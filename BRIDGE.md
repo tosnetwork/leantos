@@ -71,12 +71,12 @@ the accepted native executable hashes.
 
 [LLVM translation validation](OPT.md) checks the three numeric threshold implementations on both sides of an O3 pipeline.
 
-## Thirty-four protocol decisions
+## Forty protocol decisions
 
 Run `python3 check/decision_map.py` with the controlled toolchain. This
 additional check runs in check/verify.sh. It needs the Rattle checkout
 and the TOS source at f076bc6d. It is separate from the hosted Lean
-inventory. The runner pins all ten Rattle source files so a change
+inventory. The runner pins all eleven Rattle source files so a change
 to argument order, widths, preconditions or clauses requires review.
 
 | Rattle function | AnTT | Lean target and input relation | Result |
@@ -108,6 +108,12 @@ to argument order, widths, preconditions or clauses requires review.
 | cells.layout | shape | Cells.shape | special tag, bit count and arity |
 | cells.child_byte | agrees | Cells.childMatches for full fields with byte-sized depth suffixes | exact comparison of all 32 bytes and two depth bytes |
 | cells.stored_tag | rootTag | Cells.Stored.insertRoot | tag and surrounding compact record |
+| transfer.fund | rent, least, protected | Transfer.fund using the inbound kind, actual external fee and credit | funded balance, paid rent and outstanding debt |
+| transfer.fine | fine, penalty | Transfer.MsgPrices.fine with the route price, cell count and available funds | inspection charge |
+| transfer.send | action, needed, penalty | Transfer.send on an observed request | status, balance, charge and total held by the new message |
+| transfer.back | back | Transfer.sendBack on the balance after gas | status, balance, charge and total held by the bounced message |
+| transfer.process | admit, effect | Transfer.run with prices and the observed compute step | refusal or final phase status |
+| transfer.book | fees and collected clauses | Transfer.run_conserves on an accepted outcome with sane prices | fee sum and conservation including the arriving fee and collector |
 | blocks.chain | chain | Block.linked given an existing predecessor and consistently interned identifiers | link bit |
 | blocks.charge | direct sum | accumulated fee after a successful Block.step, both inputs below 2^120 | u128 sum |
 | blocks.commit | commit twice | Block.publish using zero status as success | root and accumulated fees |
@@ -175,3 +181,15 @@ generic wire decoder alone permits empty root lists. The child comparison
 uses the table bounds check and fully available fields. It assumes the
 observations supplied by the caller and makes no claim about how they
 were computed. Stored tags here apply to the compact root only.
+
+For transfers the input map derives the import cost, mode, credit,
+observed gas charge and route price from the Lean input. The process
+proof covers refused, skipped, failed, completed and single-send
+computations. It compares the status projection. The component proofs
+check the accounting projections separately. Send and bounce aggregate
+the outgoing value and carried fee. No address, representation, or
+message encoding equivalence follows. The book check extracts the two
+direct equations and binds the first result as the subtotal in the
+second equation. The Rattle contracts require their declared widths,
+funding and fee bounds. Nothing here proves that either production
+executor constructed the observations correctly.
