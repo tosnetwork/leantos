@@ -7,8 +7,8 @@ width, dispatch coverage and body status. All 756 intervals have a dispatch
 rule, including 122 unassigned intervals. Of 634 assigned intervals, 18
 have signed arithmetic models, 50 have stack models, 34 have null or tuple
 models, eight have integer literal models, 26 have comparison or NaN
-models, 20 have bit logic or width models, ten have shifts or powers
-and 468 still need body models.
+models, 20 have bit logic or width models, ten have shifts or powers,
+eight have extrema or absolute value models and 460 still need body models.
 An interval can describe many parameterized instructions. No interval is
 excluded on an assumption that its body is unreachable.
 
@@ -179,7 +179,12 @@ excluded on an assumption that its body is unreachable.
   the zero result for the mathematical operation separately from the
   observed rule, and cancellation before checking bounds. AnTT checks
   the width and range decisions. Bit assembly remains differential.
-  The combined runner requires 173,064 rows per version and 346,128
+* B608–B60B and B7B608–B7B60B add 1,402 rows per version. MINMAX
+  returns the smaller then larger operand. A quiet NaN input produces
+  two NaNs. ABS rejects the minimum signed value or returns a quiet NaN.
+  Lean proves the ordered permutation and the absolute value bounds.
+  AnTT checks operand selection given the comparison result.
+  The combined runner requires 174,466 rows per version and 348,932
   calls per client. Some null rows differ only in the model payload
   and produce identical native requests.
 * Lean checks four bit-vector identities, both zero-width tests, rejection

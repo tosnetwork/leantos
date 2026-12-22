@@ -96,3 +96,6 @@ shiftFits width distance = cond (eqb width 0) (ltb distance 260) (ltb (width + d
 
 abbrev pub distanceFault : Bool → Bool → ℕ
 distanceFault quiet bad = cond quiet 0 (cond bad 5 0)
+
+abbrev pub takeLeft : Bool → ℕ → Bool
+takeLeft high c = cond high (ltb 0 c) (ltb c 2)

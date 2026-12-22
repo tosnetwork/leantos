@@ -326,7 +326,7 @@ fn arithmetic(key: u64, op: u32, quiet: bool, imm: u8, budget: u32,
               left: u32, top: u32, mut x: Vec<u8>, mut y: Vec<u8>) {
     let dynamic = op == 40 || op == 41;
     let distance = op >= 12 && op <= 14;
-    let binary = op <= 2 || op == 8 || op == 12 || op == 13 || (op >= 25 && op <= 31) || dynamic || (op >= 16 && op <= 18);
+    let binary = (op >= 48 && op <= 50) || op <= 2 || op == 8 || op == 12 || op == 13 || (op >= 25 && op <= 31) || dynamic || (op >= 16 && op <= 18);
     let mut invalid = top == 2 || y[1] > 3;
     if dynamic || distance { for i in 2..33 { if y[i] != 0 { invalid = true; } } }
     let cost = 18u8 + if quiet { 8 } else { 0 } + if op == 6 || op == 7 || op == 10 || op == 11 || op == 20 || op == 21 || op >= 40 || (op >= 32 && op <= 35) { 8 } else { 0 };
@@ -350,6 +350,22 @@ fn arithmetic(key: u64, op: u32, quiet: bool, imm: u8, budget: u32,
     }
     else if op == 36 { if top == 2 { out = vec![255u8;65]; } }
     else if top == 2 || left == 2 { fault = tvm::arithmetic_fault(quiet,false); out.clear(); }
+    else if op == 51 {
+        if y[32] != 0 { negate(&mut y); }
+        let fits = y[32] == 0;
+        fault = tvm::arithmetic_fault(quiet,fits);
+        if fits { out = y; } else { out.clear(); }
+    }
+    else if op >= 48 {
+        let mut c = 1u8;
+        for i in 0..32 { c = tvm::refine(c,x[i],y[i]); }
+        c = tvm::refine(c,y[32],x[32]);
+        let first = tvm::take_left(op == 49,c);
+        for i in 0..65 { out[i] = if first { x[i] } else { y[i] }; }
+        if op == 50 {
+            for i in 0..65 { out.push(if first { y[i] } else { x[i] }); }
+        }
+    }
     else if op >= 10 && op <= 14 {
         let n = if distance { y[0] as u16 + (y[1] as u16)*256 } else { imm as u16 + 1 };
         if !distance { x = y; }
@@ -456,7 +472,7 @@ fn main() {
             let budget = next();
             let left = next();
             let top = next();
-            assert!((k <= 8 || (k >= 10 && k <= 14) || (k >= 16 && k <= 21) || (k >= 24 && k <= 37) || (k >= 40 && k <= 43)) && left <= 3 && top <= 3);
+            assert!((k <= 8 || (k >= 10 && k <= 14) || (k >= 16 && k <= 21) || (k >= 24 && k <= 37) || (k >= 40 && k <= 43) || (k >= 48 && k <= 51)) && left <= 3 && top <= 3);
             assert!((left != 2 && top != 2) || budget == 1000);
             let mut input = || {
                 let mut data = Vec::new();
