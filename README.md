@@ -156,6 +156,7 @@ weight type shim. It compiles the actual Rust quorum module with local error
 types for unrelated admission helpers. The [driver](driver/src/main.rt)
 accepts decimal u64 arguments and emits one input and result per line.
 Parsing and printing are checked by replay, outside the pure function theorem.
+See the [independent backend recheck](BACKEND.md) for the separate x86-64 artifact and its exact claim.
 
 For the threshold, each kernel checks equality to the same restricted
 arithmetic term. The connection assumes common arithmetic semantics.
