@@ -135,3 +135,6 @@ on a change. For the transfer replay alone after building the driver, run
 `python3 check/round4.py`. This omits Rattle proof builds and mutations.
 The binary is compared with the Bazel verdict output. Independent backend
 verification remains open. GitHub's quorum job does not run this suite.
+
+For additional reviewed revision pairs and the separate transfer-main
+logs, see [the native revision review](CI.md#reviewed-native-revisions).

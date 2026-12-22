@@ -42,11 +42,11 @@ for repo in tos rtos rattle; do
 done
 git archive "$sha" | tar -xf - -C "$out/ratos"
 git rev-parse "$sha" "$sha^{tree}" >"$out/revision"
-export ADMISSION_LOG="$out/admission.jsonl" POOL_LOG="$out/pool.jsonl" TRANSFER_LOG="$out/transfer" QUORUM_NATIVE=1
+export PAYMENTS_LOG="$out/payments.jsonl" ADMISSION_LOG="$out/admission.jsonl" POOL_LOG="$out/pool.jsonl" TRANSFER_LOG="$out/transfer" QUORUM_NATIVE=1
 stage=lean
 (cd "$out/ratos" && python3 check/ci-lean.py) >"$out/lean.log" 2>&1
-grep -Fx 'Lean summary 6 modules 40 theorems' "$out/lean.log"
-status success lean '40 Lean theorems across six rounds'
+grep -Fx 'Lean summary 6 modules 45 theorems' "$out/lean.log"
+status success lean '45 Lean theorems across six rounds'
 stage=suite
 (cd "$out/ratos" && /usr/bin/time -v ./check/verify.sh --main) >"$out/suite.log" 2>&1
 stage=controls

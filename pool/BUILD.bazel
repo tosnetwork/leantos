@@ -2,5 +2,5 @@ load("@rattle//bazel:rules.bzl", "rattle_library")
 
 rattle_library(
     name = "pool",
-    visibility = ["//pool_replay:__pkg__"],
+    visibility = ["//payments:__pkg__", "//pool_replay:__pkg__"],
 )

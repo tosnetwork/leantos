@@ -12,6 +12,8 @@ with tempfile.TemporaryDirectory() as d:
     directory = Path(d)
     driver = directory / "bazel-bin/pool_replay/pool_replay"
     driver.parent.mkdir(parents=True)
+    payments = directory / "bazel-bin/payments"
+    payments.symlink_to(ROOT / "bazel-bin/payments", target_is_directory=True)
     binary = ROOT / "bazel-bin/pool_replay/pool_replay"
     for kind, edit in [
         ("changed", "1s/ 1 / 0 /"),
@@ -39,7 +41,7 @@ with tempfile.TemporaryDirectory() as d:
             env={
                 k: v
                 for k, v in os.environ.items()
-                if k not in ("POOL_SOURCE", "POOL_LOG", "ADMISSION_LOG")
+                if k not in ("POOL_SOURCE", "POOL_LOG", "ADMISSION_LOG", "PAYMENTS_LOG")
             },
             text=True,
             capture_output=True,

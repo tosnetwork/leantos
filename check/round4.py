@@ -8,6 +8,7 @@ import tempfile
 from pathlib import Path
 
 from compare import ROOT, run, source
+from native_scope import reviewed
 from round2 import RTOS, TOS
 
 FILES = {
@@ -23,7 +24,7 @@ def verify(d, tos, rtos):
             if hashlib.sha256(data).hexdigest() != digest:
                 raise ValueError(f"{repo} {commit}: unexpected {name}")
     # Only run reviewed code. A new main revision needs an explicit pin review.
-    if (tos, rtos) != (TOS, RTOS):
+    if (tos, rtos) != (TOS, RTOS) and not reviewed(tos, rtos):
         raise ValueError(
             "new main tips: review native artifacts and update transfer pins"
         )
@@ -102,5 +103,10 @@ if __name__ == "__main__":
         else:
             print("transfer main tips identical to pins", flush=True)
     for pair in refs:
+        if pair != refs[0] and "TRANSFER_LOG" in os.environ:
+            os.environ["TRANSFER_LOG"] += "-main"
+            print(
+                "Reviewed proof-only change. Reuse pinned executors with the main oracle."
+            )
         with tempfile.TemporaryDirectory() as tmp:
             verify(Path(tmp), *pair)

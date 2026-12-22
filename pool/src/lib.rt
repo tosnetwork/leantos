@@ -97,3 +97,16 @@ pub fn apply(op: u8, l: u128, n: u64, u: u64, r: u64, phase: u8, amount: u128,
        slots + held > 4294967296 || ids > 4294967296 { return denied; }
     (1, debt, slots, ids, held, next)
 }
+
+// A completed payment keeps its identity forever, including after restart.
+#[total]
+pub fn payment(p: u8, op: u8) -> u8
+    ensures step { result ≡ specs.movePayment p op }
+    ensures finality { 3 ≤ p → result ≡ 5 }
+{
+    if p == 0 && op == 3 { return 1; }
+    if p == 1 && op == 6 { return 2; }
+    if p == 1 && op == 5 { return 3; }
+    if p == 2 && op == 4 { return 4; }
+    5
+}

@@ -47,8 +47,8 @@ include earlier payments.
 * Eligibility is conditional on external admission, including evidence,
   denomination, anchors, fee policy, VM checks and matching the payout.
   The route assumes authenticated messages for that payment. The model
-  does not derive hidden amounts, validate proofs, model parallel payout
-  identities or implement the VM. The post-state backing check alone cannot
+  does not derive hidden amounts, validate proofs, track multiple payout
+  identities in the original driver or implement the VM. The post-state backing check alone cannot
   predict the contract's pre-execution gas margin. Cross-language equivalence,
   driver I/O, compilation and native code correctness remain unproved.
 
@@ -86,7 +86,7 @@ two inputs on a repeated request. The projection contains no private keys.
 ## Reproduce
 
 Follow the [toolchain instructions](README.md#reproduce). Run
-`check/verify.sh` for proofs, seven named pool mutants and frozen replay.
+`check/verify.sh` for proofs, eight named pool mutants and frozen replay.
 Run `python3 check/pool-controls.py` for separate process failures on
 altered, missing, duplicate and extra driver rows and a restored replay.
 [CI](CI.md) runs Lean on hosted runners and the full pool proof and native replay on the trusted coordinator.
@@ -112,7 +112,7 @@ check/verify.sh --main
 The log path must be new. A missing archive setting prints a skip for
 fresh execution. The numeric projection remains runnable independently.
 With fresh execution, changed binary or input hashes fail closed. If a
-native main has moved, repeat at the pins without `--main` and review the
+native main has moved outside the reviewed pairs, repeat at the pins without `--main` and review the
 new revisions separately before claiming current parity.
 
 ## Admission replay
@@ -156,3 +156,48 @@ fees, bounced value, forwarding cost and final balance.
   exact exit only on the native side. The Rattle contract consumes that
   boolean. Both models assume the external verifier and value binding.
   No cryptographic security or production refinement theorem is claimed.
+
+## Overlapping payments
+
+The [second driver](payments/src/main.rt) indexes phases by both halves of
+the full intent digest. It checks the payment transition and reuses the
+verified accounting and cash functions. No slot is reused after delivery
+or recovery. The original single-payment driver still uses local phases.
+Lean proves terminal absorption and exclusion of a second settlement
+after any finite sequence of notifications. Other identifiers retain their
+phases. Splitting a history and resuming gives the same book as one fold.
+[The Lean oracle](check/pool/Payments.lean) uses distinct synthetic spend
+labels per withdrawal. Payment uniqueness and spend uniqueness are
+different properties. The model assumes authenticated messages and valid
+spend evidence. Receipt lookup and the projection between the two
+specifications remain trusted.
+
+With the same native settings, set PAYMENTS_LOG to a third new file.
+Build //payments as well as //pool_replay and run the round-five command.
+The [native driver](check/pool/multiple.py) extracts inputs from the
+pinned pool-history-development.json, defers the first return, and executes
+the second withdrawal against its preserved anchor. It matches both full
+digests to the original requests and payouts. Returned bodies must match
+the corresponding payout. Each engine runs 84 transactions across v16 and
+v17 including deployment, four deposits, a top-up, two withdrawals and
+destination setup per version. The 18 paths repeat shared prefixes for 102
+observations. They cover all six interleavings of two returns followed by
+their respective recoveries, and all three interleavings of a return and
+recovery with a delivery. Reservations fall on recovery, including dust,
+and remain held on delivery under V1. Different note order can give
+different roots. Compare clients at the same order.
+
+Twelve new processes [reload](check/pool/resume.py) saved shard and
+message records for a return, a second recovery and a delivery. Require
+identical transaction and post-state hashes. This exercises executor
+restart from serialized inputs, not a validator database or network crash.
+Four further model paths exercise duplicate notices, payment IDs sharing
+either 128-bit half and amounts below, at and above the recovery charge.
+The pool contract stores an aggregate reservation count. At-most-once
+physical delivery is an assumption on the authenticated queue. The map
+belongs to the reference observer and the proof does not imply native
+deduplication of arbitrary external notifications.
+
+The four pure notification controls also run without native material.
+For an explicitly reviewed main revision with unchanged pool and engine
+sources, see [the native revision review](CI.md#reviewed-native-revisions).

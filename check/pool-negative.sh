@@ -29,6 +29,7 @@ mutate 's/debt -= amount + fee/debt -= amount/' 'debit|liability'
 mutate 's/ids += 2/ids += 1/' spent
 mutate 's/held -= 1/held -= 0/' 'reserved|decision|capacity'
 mutate 's/if amount > fee/if amount >= fee/' 'append|decision'
+mutate 's/if p == 2 /if p == 1 /' 'step'
 cp pool/src/lib.rt "$sandbox/pool/src/"
 build
-echo 'PASS: seven pool mutants rejected, original restored'
+echo 'PASS: eight pool mutants rejected, original restored'

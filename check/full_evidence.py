@@ -15,6 +15,7 @@ GROUPS = {
         "bounds 367 PASS",
         "PASS pool 47 paths, 127 rows",
         "PASS admission 52 paths, 172 rows",
+        "PASS notifications 4 paths, 56 rows (28 accepted)",
         "Lean/RATOS 43 paths",
         "Lean/RATOS 10 paths",
         "Bridge.transport",
@@ -29,13 +30,15 @@ GROUPS = {
         "PASS: native fee table",
         "PASS pool fresh 28 transactions per engine",
         "PASS pool admission 68 transactions per engine, 24 ID and 28 input cases",
+        "PASS payments 18 paths, 102 rows (102 accepted)",
+        "PASS payment process restart 12 snapshots",
         "transfer replay: 43 cases, 73 transactions and 6 refusals; agree: rules, cpp, rust",
         "four-way 4902 invalid 1048 below 586 sufficient",
     ],
     "controls": [
         "PASS: original accepted, t/3 rejected on postcondition, original restored",
         "PASS: seven certificate mutants rejected, original restored",
-        "PASS: seven pool mutants rejected, original restored",
+        "PASS: eight pool mutants rejected, original restored",
         "PASS: vote, parent and release mutants rejected, original restored",
         "PASS: fee rounding, split, lump, flat limit, debt and overflow mutants rejected, original restored",
         "PASS: seven transfer mutants rejected, original restored",
@@ -49,6 +52,7 @@ GROUPS = {
 COUNTS = {
     "pool.jsonl": 56,
     "admission.jsonl": 136,
+    "payments.jsonl": 168,
     "transfer/cpp.jsonl": 158,
     "transfer/rust.jsonl": 158,
     "transfer/ratos.jsonl": 106,
@@ -63,7 +67,7 @@ def validate(group, text):
     for marker in GROUPS[group]:
         if marker not in text:
             raise ValueError(marker)
-    if group == "controls" and len(re.findall("^Rejected ", text, re.MULTILINE)) != 30:
+    if group == "controls" and len(re.findall("^Rejected ", text, re.MULTILINE)) != 31:
         raise ValueError("mutation count")
     if group == "proofs":
         for name in TARGETS:
@@ -107,9 +111,20 @@ def audit(d):
         validate(group, log)
     controls = (d / "controls.log").read_text()
     check_controls(controls)
-    for name, n in COUNTS.items():
+    counts = dict(COUNTS)
+    if "Pool code unchanged at reviewed main pair" in log:
+        if "Reviewed proof-only change" not in log:
+            raise ValueError("missing main transfer run")
+        counts.update(
+            {
+                name.replace("transfer/", "transfer-main/"): n
+                for name, n in COUNTS.items()
+                if name.startswith("transfer/")
+            }
+        )
+    for name, n in counts.items():
         count_rows(d / name, n)
-    for name in ("suite.log", "controls.log", *COUNTS):
+    for name in ("suite.log", "controls.log", *counts):
         path = d / name
         print(hashlib.sha256(path.read_bytes()).hexdigest(), path.stat().st_size, name)
 
