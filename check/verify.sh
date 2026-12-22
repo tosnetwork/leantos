@@ -85,6 +85,7 @@ sha256sum bazel-bin/blocks/blocks.theorem bazel-bin/block_replay/block_replay
 check/blocks-negative.sh
 if [[ -n "${BLOCK_EXPORT:-}${BLOCK_RUST:-}${BLOCK_LOG:-}" ]]; then
     python3 check/round7.py "$@"
+    if [[ ${1:-} == --main ]]; then python3 check/main_replay.py; fi
 else
     echo 'SKIPPED real block replay (see BLOCKS.md)'
 fi

@@ -61,7 +61,10 @@ def native(temp, main):
                 f"native main moved, review and repin before claiming parity: {tips}"
             )
         print(
-            "Pool code unchanged at reviewed main pair. Reuse frozen executors.", *tips
+            "Pool code unchanged at reviewed main pair. Reuse frozen executors."
+            if tips[1] == RTOS
+            else "Pool baseline followed by reviewed main replay",
+            *tips,
         )
     print(
         run(

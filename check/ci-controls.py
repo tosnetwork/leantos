@@ -3,7 +3,14 @@
 import tempfile
 from pathlib import Path
 
-from full_evidence import GROUPS, TARGETS, check_controls, count_rows, validate
+from full_evidence import (
+    GROUPS,
+    TARGETS,
+    check_controls,
+    check_main,
+    count_rows,
+    validate,
+)
 
 
 def fails(fn, *args):
@@ -42,3 +49,14 @@ fails(check_controls, records + "\nchanged exit=0")
 fails(check_controls, records.replace("exit=1", "exit=10"))
 check_controls(records)
 print("PASS evidence checks restored")
+
+revs = ["a" * 40, "b" * 40, "c" * 40, "d" * 40]
+tips = " ".join(revs[2:])
+markers = [
+    "Pool baseline followed by reviewed main replay " + tips,
+    "Main transfer executor selected " + revs[3],
+    "PASS reviewed executor pool and block replays " + tips,
+]
+for marker in markers:
+    fails(check_main, "\n".join(markers).replace(marker, ""), revs)
+check_main("\n".join(markers), revs)
