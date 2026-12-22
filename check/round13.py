@@ -17,6 +17,7 @@ from cells.cases import (
     framed,
     frames,
     legacy_flags,
+    merkle_children,
     special_layouts,
     wide,
     wider,
@@ -33,7 +34,7 @@ def sha(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def roots(raw):
+def roots(raw, *, observations=False):
     # Independent projection for these level-zero DAGs.
     if raw[:4] in (bytes.fromhex("68ff65f3"), bytes.fromhex("acc3a728")):
         w, z = raw[4] & 7, raw[5]
@@ -77,6 +78,10 @@ def roots(raw):
             max((n for n, _ in children), default=-1) + 1,
             hashlib.sha256(head + depths + hashes).digest(),
         )
+    if observations:
+        return b"".join(
+            cells[i][1] + cells[i][0].to_bytes(2, "big") for i in range(len(rows))
+        )
     return [cells[t][1].hex().upper() for t in targets]
 
 
@@ -108,28 +113,51 @@ def canonical(key, raw):
     return raw
 
 
+def model_input(key, raw):
+    # Only well-framed Merkle fixtures require child observations.
+    if key.startswith("merkle-") or key in ("special-3-1", "special-4-2"):
+        return [*raw, 257, *roots(raw, observations=True)]
+    return list(raw)
+
+
 def model(d, rows):
     os.environ["LEAN_PATH"] = str(d)
     (d / "Cells.lean").write_bytes((HERE / "Cells.lean").read_bytes())
     audit = run(d, "lean", "-DwarningAsError=true", "-o", "Cells.olean", "Cells.lean")
-    if b"sorryAx" in audit or audit.count(b"'Cells.") != 50:
+    if b"sorryAx" in audit or audit.count(b"'Cells.") != 53:
         raise ValueError(audit)
     print(audit.decode())
-    data = "".join(" ".join(map(str, b)) + "\n" for _, b, _ in rows).encode()
+    inputs = [model_input(k, b) for k, b, _ in rows]
+    controls = []
+    for (key, raw, good), args in zip(rows, inputs, strict=True):
+        if good and 257 in args:
+            changed = args.copy()
+            changed[len(raw) + 1 + 34] ^= 1  # hash of child 1
+            controls.extend([list(raw), args[:-1], args + [0], changed])
+    if len(controls) != 16:
+        raise ValueError("child observation controls")
+    inputs.extend(controls)
+    rows = rows + [("observation-control", b"", False)] * len(controls)
+    data = "".join(" ".join(map(str, b)) + "\n" for b in inputs).encode()
     results = subprocess.check_output(
         ["lean", "-DwarningAsError=true", "--run", HERE / "Oracle.lean"],
         input=data,
         cwd=d,
     )
     binary = ROOT / "bazel-bin/cells_replay/cells_replay"
-    for (key, raw, good), line in zip(rows, results.splitlines(), strict=True):
+    for (key, raw, good), args, line in zip(
+        rows, inputs, results.splitlines(), strict=True
+    ):
         expected = list(raw) if good else [256]
-        actual = run(d, binary, *map(str, raw))
+        actual = run(d, binary, *map(str, args))
         if expected != list(map(int, line.split())) or expected != list(
             map(int, actual.split())
         ):
             raise ValueError((key, line, actual))
-    print(f"PASS cells {len(rows)} structural rows", sha(data + results))
+    print("PASS child observation controls", len(controls))
+    print(
+        f"PASS cells {len(rows) - len(controls)} structural rows", sha(data + results)
+    )
 
 
 # These specific historical Rust builds consumed the complete width byte.
@@ -139,6 +167,12 @@ OLD_WIDTH_READERS = {
     "219162a32e8afd0dd05092f63fbeef2d47ba84c29a47e12047eae34ff1647993",
     "7a911117f22b4806141d750e435e6cbd9c69ec16dbb8e76ce1caad8a28ea5a4c",
     "664bc1423a1fc0bc34a7f551bdc5bb5f3729414a090568d98a766813b7a4cb41",
+}
+
+
+# The width correction alone does not change Merkle child checks.
+OLD_MERKLE_READERS = OLD_WIDTH_READERS | {
+    "a171f9987497121f59012645be38a3ac2abb7c891c4fc29b991dcba671216d22",
 }
 
 
@@ -193,6 +227,7 @@ def native(d, rows, refs):
         if baseline is None:
             baseline = effects
         differences = 0
+        merkle = 0
         for (key, raw, ok), row, expected in zip(
             trials, effects, baseline, strict=True
         ):
@@ -211,6 +246,16 @@ def native(d, rows, refs):
                     raise ValueError(("historical width", key, row))
                 differences += 1
                 continue
+            if pin in OLD_MERKLE_READERS and key.startswith("merkle-") and not ok:
+                if expected["outcome"] != "rejected" or row != {
+                    "outcome": "accepted",
+                    "root_hashes": roots(raw),
+                    "reserialized_sha256": sha(raw),
+                    "facts": {"roots": 1, "canonical": True},
+                }:
+                    raise ValueError(("historical Merkle child", key, row))
+                merkle += 1
+                continue
             if row != expected or row["outcome"] != ("accepted" if ok else "rejected"):
                 raise ValueError((key, row))
             if ok:
@@ -227,6 +272,9 @@ def native(d, rows, refs):
                 raise ValueError(key)
         if differences != (1984 if pin in OLD_WIDTH_READERS else 0):
             raise ValueError(("width differences", differences))
+        if merkle != (104 if pin in OLD_MERKLE_READERS else 0):
+            raise ValueError(("Merkle differences", merkle))
+        print("Merkle child differences vs C++", pin, merkle)
         print("Legacy width differences vs C++", pin, differences)
         result = run(
             d,
@@ -273,11 +321,12 @@ if __name__ == "__main__":
         + list(envelopes())
         + list(legacy_flags())
         + list(special_layouts())
+        + list(merkle_children())
     )
     if (
-        len({k for k, _, _ in rows}) != 4021
-        or len({raw for _, raw, _ in rows}) != 4021
-        or len(rows) != 4021
+        len({k for k, _, _ in rows}) != 4127
+        or len({raw for _, raw, _ in rows}) != 4127
+        or len(rows) != 4127
     ):
         raise ValueError("coverage")
     with tempfile.TemporaryDirectory() as tmp:

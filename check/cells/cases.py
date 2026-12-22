@@ -307,3 +307,30 @@ def special_layouts():
                 record(tag, body[:-1] + bytes([1 << i]), count, True),
                 False,
             )
+
+
+def merkle_children():
+    from hashlib import sha256
+
+    leaf = bytes([0, 2, 42])
+    digest = sha256(leaf).digest()
+    parent = bytes([1, 0, 2])
+    nested = sha256(parent[:2] + bytes(2) + digest).digest()
+    for tag, hashes, depths, refs in [
+        (3, nested, bytes([0, 1]), bytes([1])),
+        (4, nested + digest, bytes([0, 1, 0, 0]), bytes([1, 2])),
+    ]:
+
+        def envelope(fields, refs=refs, tag=tag):
+            head = bytes([8 + len(refs), 2 * (len(fields) + 1), tag])
+            return bag([head + fields + refs, parent, leaf])
+
+        payload = hashes + depths
+        yield f"merkle-{tag}", envelope(payload), True
+        for i in range(len(payload)):
+            bad = bytearray(payload)
+            bad[i] ^= 1
+            yield f"merkle-{tag}-byte-{i}", envelope(bad), False
+        if tag == 4:
+            yield "merkle-swap-hashes", envelope(digest + nested + depths), False
+            yield "merkle-swap-depths", envelope(hashes + bytes([0, 0, 0, 1])), False

@@ -885,3 +885,41 @@ end Cells
 #print axioms Cells.shape_iff
 #print axioms Cells.layout_iff
 #print axioms Cells.layout_roundtrip
+
+namespace Cells
+
+-- Each supplied observation is a level-zero representation hash followed
+-- by the two-byte depth. The record groups hashes before depths.
+def childMatches (table : List Nat) (c : Record) (j target : Nat) : Bool :=
+  let digest := (c.payload.drop (1 + 32*j)).take 32
+  let depth := (c.payload.drop (1 + 32*c.refs.length + 2*j)).take 2
+  let child := table.drop (34*target)
+  decide (34*target + 34 ≤ table.length) &&
+    digest == child.take 32 && depth == (child.drop 32).take 2
+
+def childrenMatch (table : List Nat) (c : Record) : Bool :=
+  !c.special || c.refs.zipIdx.all (fun (target,j) => childMatches table c j target)
+
+theorem child_fields (table : List Nat) (c : Record) (j t : Nat)
+    (ok : childMatches table c j t = true) :
+    34*t + 34 ≤ table.length ∧
+    (c.payload.drop (1 + 32*j)).take 32 = (table.drop (34*t)).take 32 ∧
+    (c.payload.drop (1 + 32*c.refs.length + 2*j)).take 2 =
+      ((table.drop (34*t)).drop 32).take 2 := by
+  simp [childMatches, and_assoc] at ok
+  simpa using ok
+
+theorem proof_child (table : List Nat) (c : Record) (t : Nat)
+    (special : c.special = true) (refs : c.refs = [t]) :
+    childrenMatch table c = childMatches table c 0 t := by
+  simp [childrenMatch, special, refs, List.zipIdx]
+
+theorem update_children (table : List Nat) (c : Record) (x y : Nat)
+    (special : c.special = true) (refs : c.refs = [x,y]) :
+    childrenMatch table c = (childMatches table c 0 x && childMatches table c 1 y) := by
+  simp [childrenMatch, special, refs, List.zipIdx]
+
+end Cells
+#print axioms Cells.child_fields
+#print axioms Cells.proof_child
+#print axioms Cells.update_children

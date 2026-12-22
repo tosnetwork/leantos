@@ -1,9 +1,9 @@
 import Cells
 open Cells
 
-def structural (cs : List Record) : Bool :=
-  !cs.isEmpty && cs.zipIdx.all (fun (c,i) =>
-    c.layout &&
+def structural (table : List Nat) (cs : List Record) : Bool :=
+  (table.isEmpty || table.length == 34*cs.length) && !cs.isEmpty && cs.zipIdx.all (fun (c,i) =>
+    c.layout && childrenMatch table c &&
     c.refs.all (forward i cs.length) &&
     (!c.odd || (c.payload.getLast?.getD 0) % 128 != 0))
 
@@ -23,8 +23,11 @@ def main : IO Unit := do
   repeat
     let line ← stdin.getLine
     if line.isEmpty then break
-    let some bytes := (line.trimAscii.toString.splitOn " ").mapM String.toNat?
+    let some fields := (line.trimAscii.toString.splitOn " ").mapM String.toNat?
       | throw (IO.userError "input")
+    let bytes := fields.takeWhile (· != 257)
+    let table := fields.drop (bytes.length+1)
+    if table.any (· > 255) then throw (IO.userError "observation")
     if bytes.length > 65535 || bytes.any (· > 255) then throw (IO.userError "profile")
     let magic := bytes.take 4
     let oldCrc := magic == Legacy.tag true
@@ -50,7 +53,7 @@ def main : IO Unit := do
     let out := match parsed with
       | some (roots,cs) =>
         if !roots.isEmpty && roots.all (· < cs.length) &&
-            structural cs && bounded cs then
+            structural table cs && bounded cs then
           if legacy then Legacy.frame crc (flags/8) w z cs
           else
             let core := if cache then Cache.frame (crc && !reserved) w z roots cs
@@ -61,6 +64,6 @@ def main : IO Unit := do
         else [256]
       | none => [256]
     if let some cs := unpack bytes then
-      let original := if structural cs then pack cs else [256]
+      let original := if structural table cs then pack cs else [256]
       if out != original then throw (IO.userError "compact disagreement")
     IO.println (String.intercalate " " (out.map toString))
