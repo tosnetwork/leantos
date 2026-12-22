@@ -1,0 +1,166 @@
+"""Signed arithmetic and quiet variants, including NaN on the top of stack."""
+
+import base64
+import itertools
+import json
+import os
+import subprocess
+from pathlib import Path
+
+from compare import run
+
+LIMIT = 2**256
+VALUES = (
+    -LIMIT,
+    -LIMIT + 1,
+    -(2**128),
+    -129,
+    -1,
+    0,
+    1,
+    127,
+    2**128,
+    LIMIT - 2,
+    LIMIT - 1,
+)
+
+
+def cases():
+    for quiet, op in itertools.product((0, 1), range(9)):
+        binary = op in (0, 1, 2, 8)
+        immediate = op in (6, 7)
+        for imm in range(256 if immediate else 1):
+            cost = 18 + 8 * (quiet + immediate)
+            inputs = [
+                (3 if binary else 0, 3, x, y)
+                for x in (VALUES if binary else (0,))
+                for y in VALUES
+            ]
+            edge = imm in (0, 1, 127, 128, 255)
+            if edge:
+                inputs.extend([(0, 0, 0, 0), (0, 1, 0, 0), (0, 2, 0, 0)])
+                if binary:
+                    inputs.extend(
+                        [
+                            (0, 3, 0, 1),
+                            (1, 1, 0, 0),
+                            (1, 3, 0, 1),
+                            (3, 1, 1, 0),
+                            (3, 2, 1, 0),
+                        ]
+                    )
+            for left, top, x, y in inputs:
+                budgets = [1000]
+                if edge and top != 2 and x in (0, 1) and y in (0, 1, -LIMIT, LIMIT - 1):
+                    budgets.extend(
+                        [cost - 1, cost, cost + 4, cost + 5, cost + 49, cost + 50]
+                    )
+                for gas in budgets:
+                    yield op, quiet, imm, gas, left, top, x, y
+
+
+def wire(row, version):
+    op, q, imm, g, left, top, x, y = row
+    raw = (
+        (b"\x83\xff" if top == 2 else b"") + (b"\xb7" if q else b"") + bytes([160 + op])
+    )
+    if op in (6, 7):
+        raw += bytes([imm])
+    cell = (
+        bytes.fromhex("b5ee9c720101010100")
+        + bytes([len(raw) + 2, 0, 0, len(raw) * 2])
+        + raw
+    )
+    stack = [
+        {"type": "int", "value": str(n)} if kind == 3 else {"type": "null"}
+        for kind, n in ((left, x), (top, y))
+        if kind in (1, 3)
+    ]
+    return (
+        json.dumps(
+            {
+                "code": base64.b64encode(cell).decode(),
+                "global_version": version,
+                "stack": stack,
+                "gas": {"max": g, "limit": g},
+            }
+        )
+        + "\n"
+    )
+
+
+def arithmetic(d, binary, native):
+    rows = list(cases())
+    if len(rows) != 14048 or len(set(rows)) != 14048:
+        raise ValueError("signed arithmetic coverage")
+    data = "".join(" ".join(map(str, [i, *row])) + "\n" for i, row in enumerate(rows))
+    lean = (
+        subprocess.check_output(
+            [
+                "lean",
+                "-DwarningAsError=true",
+                "--run",
+                Path(__file__).parent / "vm/Arithmetic.lean",
+            ],
+            input=data.encode(),
+            cwd=d,
+        )
+        .decode()
+        .splitlines()
+    )
+    for start in range(0, len(rows), 160):
+        subset = rows[start : start + 160]
+        args = []
+        for i, (*fields, x, y) in enumerate(subset, start):
+            args.extend(
+                map(
+                    str,
+                    [
+                        i,
+                        2001,
+                        *fields,
+                        *x.to_bytes(33, "little", signed=True),
+                        *y.to_bytes(33, "little", signed=True),
+                    ],
+                )
+            )
+        results = run(d, binary, *args).splitlines()
+        expected = []
+        for i, (row, line) in enumerate(zip(subset, results, strict=True), start):
+            key, status, gas, *digits = map(int, line.split())
+            if key != i or len(digits) not in ((1,) if status else (0, 65)):
+                raise ValueError((row, line))
+            value = (
+                str(int.from_bytes(bytes(digits), "little", signed=True))
+                if digits
+                else "NaN"
+            )
+            if lean[i] != f"{i} {status} {gas} {value}":
+                raise ValueError((row, line, lean[i]))
+            expected.append(
+                (-14 if status == 14 else status, gas, status == 0, [value])
+            )
+        if native:
+            for v in (16, 17):
+                inputs = "".join(wire(row, v) for row in subset).encode()
+                cpp, rust = (
+                    [
+                        json.loads(x)
+                        for x in subprocess.check_output(
+                            [os.environ[name], "vm"], input=inputs, cwd=d
+                        ).splitlines()
+                    ]
+                    for name in ("TRANSFER_CLI", "ELECTOR_VM")
+                )
+                for j, (c, r, obs) in enumerate(zip(cpp, rust, expected, strict=True)):
+                    if (
+                        c != r
+                        or (c["exit_code"], c["gas_used"], c["committed"], c["stack"])
+                        != obs
+                    ):
+                        raise ValueError((v, subset[j], c, r, obs))
+    if len(lean) != len(rows):
+        raise ValueError("extra arithmetic output")
+    print("PASS signed arithmetic rows", len(rows))
+    if native:
+        print("PASS signed arithmetic native calls per client", len(rows) * 2)

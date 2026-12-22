@@ -296,11 +296,92 @@ fn literal(key: u64, code: Vec<u8>, budget: u32) {
     println!();
 }
 
+// 65 little-endian bytes hold the full product of two signed 257-bit values.
+// Sign extension above bit 256 determines whether the result fits.
+fn negate(x: &mut Vec<u8>) {
+    let mut carry = 1u16;
+    for i in 0..65 {
+        let t = 255u16 - x[i] as u16 + carry;
+        x[i] = t as u8;
+        carry = t >> 8;
+    }
+}
+
+fn arithmetic(key: u64, op: u32, quiet: bool, imm: u8, budget: u32,
+              left: u32, top: u32, mut x: Vec<u8>, mut y: Vec<u8>) {
+    let binary = op <= 2 || op == 8;
+    let cost = 18u8 + if quiet { 8 } else { 0 } + if op == 6 || op == 7 { 8 } else { 0 };
+    let mut out = vec![0u8;65];
+    let mut fault = 0u8;
+    if top == 0 || (binary && left == 0) { fault = 2; }
+    else if top == 1 || (binary && left == 1) { fault = 7; }
+    else if top == 2 { fault = tvm::arithmetic_fault(quiet,false); out.clear(); }
+    else {
+        if !binary {
+            x = y;
+            let k = if op == 3 { 0 } else if op == 4 { 1 } else if op == 5 { 255 } else { imm };
+            y = vec![tvm::padding(false,k);65];
+            y[0] = k;
+        }
+        if op == 1 { negate(&mut y); }
+        if op == 2 || op == 3 { negate(&mut x); }
+        if op == 7 || op == 8 {
+            for i in 0..65 {
+                let mut carry = 0u8;
+                for j in 0..65-i {
+                    let v = tvm::limb(x[i],y[j],out[i+j],carry);
+                    out[i+j] = v as u8;
+                    carry = (v >> 8) as u8;
+                }
+            }
+        } else {
+            let mut carry = 0u8;
+            for i in 0..65 {
+                let v = tvm::limb(x[i],1,y[i],carry);
+                out[i] = v as u8;
+                carry = (v >> 8) as u8;
+            }
+        }
+        let mut fits = out[32] == 0 || out[32] == 255;
+        for i in 33..65 { if out[i] != out[32] { fits = false; } }
+        fault = tvm::arithmetic_fault(quiet,fits);
+        if !fits { out.clear(); }
+    }
+    // NaN rows prepend PUSHNAN, always with ample budget.
+    let extra = if top == 2 { 26u8 } else { 0 };
+    let (status,gas) = tvm::meter(cost,budget-extra as u32,fault);
+    if status != 0 { out = vec![if status == 14 { gas+extra } else { 0 }]; }
+    print!("{} {} {}",key,status,gas+extra);
+    for x in out { print!(" {}",x); }
+    println!();
+}
+
 fn main() {
     let mut args = std::env::args().skip(1);
     while let Some(key) = args.next() {
         let mut next = || args.next().unwrap().parse::<u32>().unwrap();
         let op = next();
+        if op == 2001 {
+            let k = next();
+            let quiet = next() == 1;
+            let imm = next() as u8;
+            let budget = next();
+            let left = next();
+            let top = next();
+            assert!(k <= 8 && left <= 3 && left != 2 && top <= 3 && (top != 2 || budget == 1000));
+            let mut input = || {
+                let mut data = Vec::new();
+                for _ in 0..32 { data.push(next() as u8); }
+                let sign = next() as u8;
+                assert!(sign == 0 || sign == 255);
+                for _ in 32..65 { data.push(sign); }
+                data
+            };
+            let x = input();
+            let y = input();
+            arithmetic(key.parse().unwrap(),k,quiet,imm,budget,left,top,x,y);
+            continue;
+        }
         if op == 2000 {
             let budget = next();
             let size = next();

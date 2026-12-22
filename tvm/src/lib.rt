@@ -130,3 +130,17 @@ pub fn long_fault(x: u8) -> u8
 {
     if x >= 248 { 6 } else if x > 240 && x != 247 { 4 } else { 0 }
 }
+
+#[total]
+pub fn limb(x: u8, y: u8, z: u8, carry: u8) -> u16
+    ensures digit { result ≡ specs.limb x y z carry }
+{
+    x as u16 * y as u16 + z as u16 + carry as u16
+}
+
+#[total]
+pub fn arithmetic_fault(quiet: bool, fits: bool) -> u8
+    ensures overflow_code { result ≡ specs.arithmeticFault quiet fits }
+{
+    if !fits && !quiet { 4 } else { 0 }
+}

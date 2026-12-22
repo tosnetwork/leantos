@@ -36,6 +36,8 @@ mutate 's/used += extra as u16/used += 0/' charged
 mutate 's/i < n || empty/i < n/' extension
 mutate 's/x <= 10 {/x < 10 {/' extension_byte
 mutate 's/x != 247/x != 246/' signed_width
+mutate 's/+ z as u16 + carry as u16/+ z as u16/' digit
+mutate 's/!quiet { 4 }/quiet { 4 }/' overflow_code
 cp tvm/src/lib.rt "$sandbox/tvm/src/"
 build
 echo 'PASS: tvm mutants rejected, original restored'

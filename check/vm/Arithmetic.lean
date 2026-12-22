@@ -1,0 +1,16 @@
+import Machine
+open Machine
+
+def main : IO Unit := do
+  let stdin ← IO.getStdin
+  repeat
+    let line ← stdin.getLine
+    if line.isEmpty then break
+    let some [key,k,q,i,g,l,t,x,y] := (line.trimAscii.toString.splitOn " ").mapM String.toInt?
+      | throw (IO.userError "arithmetic input")
+    let cost : Nat := 18 + 8*q.toNat + if k = 6 ∨ k = 7 then 8 else 0
+    let extra : Nat := if t = 2 then 26 else 0
+    let trial := Arithmetic.step k.toNat i.toNat l.toNat t.toNat x y (q == 1)
+    let (code,used,value) := Literal.run cost (g.toNat-extra) trial
+    let result := value.map toString |>.getD "NaN"
+    IO.println s!"{key} {code} {used+extra} {result}"

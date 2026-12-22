@@ -105,15 +105,15 @@
 8da000	8e0000	0	0	dispatch	unassigned
 8e0000	900000	0	16	dispatch	open
 900000	a00000	0	8	dispatch	open
-a00000	a10000	0	8	dispatch	ADD u16
-a10000	a20000	0	8	dispatch	open
-a20000	a30000	0	8	dispatch	open
-a30000	a40000	0	8	dispatch	open
-a40000	a50000	0	8	dispatch	open
-a50000	a60000	0	8	dispatch	open
-a60000	a70000	0	16	dispatch	open
-a70000	a80000	0	16	dispatch	open
-a80000	a90000	0	8	dispatch	MUL u16
+a00000	a10000	0	8	dispatch	signed arithmetic
+a10000	a20000	0	8	dispatch	signed arithmetic
+a20000	a30000	0	8	dispatch	signed arithmetic
+a30000	a40000	0	8	dispatch	signed arithmetic
+a40000	a50000	0	8	dispatch	signed arithmetic
+a50000	a60000	0	8	dispatch	signed arithmetic
+a60000	a70000	0	16	dispatch	signed arithmetic
+a70000	a80000	0	16	dispatch	signed arithmetic
+a80000	a90000	0	8	dispatch	signed arithmetic
 a90000	a91000	0	16	dispatch	open
 a91000	a92000	0	0	dispatch	unassigned
 a92000	a93000	0	16	dispatch	open
@@ -148,15 +148,15 @@ b60900	b60a00	0	16	dispatch	open
 b60a00	b60b00	0	16	dispatch	open
 b60b00	b60c00	0	16	dispatch	open
 b60c00	b7a000	0	0	dispatch	unassigned
-b7a000	b7a100	0	16	dispatch	open
-b7a100	b7a200	0	16	dispatch	open
-b7a200	b7a300	0	16	dispatch	open
-b7a300	b7a400	0	16	dispatch	open
-b7a400	b7a500	0	16	dispatch	open
-b7a500	b7a600	0	16	dispatch	open
-b7a600	b7a700	0	24	dispatch	open
-b7a700	b7a800	0	24	dispatch	open
-b7a800	b7a900	0	16	dispatch	open
+b7a000	b7a100	0	16	dispatch	signed arithmetic
+b7a100	b7a200	0	16	dispatch	signed arithmetic
+b7a200	b7a300	0	16	dispatch	signed arithmetic
+b7a300	b7a400	0	16	dispatch	signed arithmetic
+b7a400	b7a500	0	16	dispatch	signed arithmetic
+b7a500	b7a600	0	16	dispatch	signed arithmetic
+b7a600	b7a700	0	24	dispatch	signed arithmetic
+b7a700	b7a800	0	24	dispatch	signed arithmetic
+b7a800	b7a900	0	16	dispatch	signed arithmetic
 b7a900	b7a910	0	24	dispatch	open
 b7a910	b7a920	0	0	dispatch	unassigned
 b7a920	b7a930	0	24	dispatch	open

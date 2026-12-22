@@ -11,6 +11,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+from arithmetic_cases import arithmetic
 from compare import ROOT, compare, controls, parse, run, source
 from literal_cases import literals
 from native_scope import reviewed
@@ -375,7 +376,7 @@ def main(d):
     os.environ["LEAN_PATH"] = str(d)
     (d / "Machine.lean").write_bytes((HERE / "Machine.lean").read_bytes())
     log = run(d, "lean", "-DwarningAsError=true", "-o", "Machine.olean", "Machine.lean")
-    if b"sorryAx" in log or log.count(b"'Machine.") != 29:
+    if b"sorryAx" in log or log.count(b"'Machine.") != 35:
         raise ValueError(log)
     print(log.decode())
     inputs = list(rows())
@@ -423,6 +424,7 @@ def main(d):
     else:
         print("SKIPPED native VM")
     literals(d, binary, "ELECTOR_VM" in os.environ)
+    arithmetic(d, binary, "ELECTOR_VM" in os.environ)
 
 
 if __name__ == "__main__":

@@ -4,9 +4,9 @@
 zero as initialized without debugging. Columns give hexadecimal start,
 exclusive end, minimum version (zero means no wrapper), base instruction
 width, dispatch coverage and body status. All 756 intervals have a dispatch
-rule, including 122 unassigned intervals. Of 634 assigned intervals, two
-have a bounded executable arithmetic model, 50 have stack models, 34 have null or tuple models,
-eight have integer literal models and 540 still need body models.
+rule, including 122 unassigned intervals. Of 634 assigned intervals, 18
+have signed arithmetic models, 50 have stack models, 34 have null or tuple
+models, eight have integer literal models and 524 still need body models.
 An interval can describe many parameterized instructions. No interval is
 excluded on an assumption that its body is unreachable.
 
@@ -136,6 +136,23 @@ excluded on an assumption that its body is unreachable.
   the push bound and two metering results. AnTT checks the padding byte,
   the long-prefix fault classifier and metering. Byte assembly, the
   power constructors and their correspondence remain differential tests.
+* A0–A8 and B7A0–B7A8 cover ADD, SUB, SUBR, NEGATE, INC, DEC, ADDINT,
+  MULINT and MUL with normal and quiet behavior. The
+  [arithmetic runner](check/arithmetic_cases.py) uses exact arity on
+  successful inputs. It checks missing operands, nulls, all 256 signed
+  immediate encodings and a top NaN produced by PUSHNAN with 26 extra
+  gas at budget 1,000. Quiet overflow produces NaN. The normal form
+  raises code 4. Quiet forms still report underflow and type errors.
+  Each engine runs 14,048 rows per version with signed extrema, carries,
+  128-bit products, and gas boundaries. NaN on the lower input and
+  arbitrary surrounding stack frames are outside this matrix.
+* Lean evaluates mathematical integers and proves the range decision,
+  quiet output, reversed subtraction, cancellation before checking the
+  result and binary underflow precedence. Rattle uses 65 little-endian
+  two's complement bytes, enough to contain a product of two signed
+  257-bit values. AnTT checks a byte multiply-accumulate with carry and
+  the overflow status selector. The loops, sign extension, limb ordering
+  and interpretation of the output remain differentially checked.
 * Both engines run both frozen VM corpora through the TOS runner, requiring
   171,253 and 10,290 matches per engine without skips. These suites can
   overlap. The gate checks file digests. The VM source and registry are
