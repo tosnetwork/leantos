@@ -30,7 +30,7 @@ with tempfile.TemporaryDirectory() as d:
     p.write_text('{"key":1}\n')
     count_rows(p, 1)
 for group, markers in GROUPS.items():
-    data = "Exit status: 0\n" + "\n".join(markers) + "\n" + "Rejected edit\n" * 51
+    data = "Exit status: 0\n" + "\n".join(markers) + "\n" + "Rejected edit\n" * 53
     data += "".join("0" * 64 + f"  bazel-bin/{n}/{n}.theorem\n" for n in TARGETS)
     for bad in (
         data.replace(markers[0], "WRONG"),
@@ -42,6 +42,19 @@ for group, markers in GROUPS.items():
     ):
         fails(validate, group, bad)
     validate(group, data)
+    if group == "controls":
+        fails(validate, group, data.replace("Rejected edit\n", "", 1))
+        fails(validate, group, data + "Rejected edit\n")
+        scripts = Path(__file__).parent.glob("*-negative.sh")
+        if (
+            sum(
+                line.startswith("mutate ")
+                for script in scripts
+                for line in script.read_text().splitlines()
+            )
+            != 53
+        ):
+            raise ValueError("update mutation evidence count and documentation")
 records = (
     "changed exit=1\nmissing exit=1\nduplicate exit=1\nextra exit=1\nrestored exit=0"
 )

@@ -1,4 +1,4 @@
-from Prim.Native.Nat use ℕ, ◌+◌, ◌*◌
+from Prim.Native.Nat use ℕ, ◌+◌, ◌*◌, ◌-◌
 from native.Bool use ltb, eqb
 from std.Bool use Bool, cond
 
@@ -16,3 +16,20 @@ status b f = cond (ltb b (used b f)) 14 f
 
 abbrev pub calc : ℕ → ℕ → ℕ → ℕ
 calc op x y = cond (eqb op 160) (x + y) (x * y)
+
+-- Top-relative slots. k=0 is NOP, k=1/2 exchange s0/s1,
+-- k=3 duplicates, k=4 pops the top into slot i.
+abbrev pub width : ℕ → ℕ → ℕ
+width k n = cond (eqb k 3) (n + 1) (cond (eqb k 4) (n - 1) n)
+
+abbrev pub swapSlot : ℕ → ℕ → ℕ → ℕ
+swapSlot a b j = cond (eqb j a) b (cond (eqb j b) a j)
+
+abbrev pub slot : ℕ → ℕ → ℕ → ℕ
+slot k i j = cond (eqb k 1) (swapSlot 0 i j)
+  (cond (eqb k 2) (swapSlot 1 i j)
+    (cond (eqb k 3) (cond (eqb j 0) i (j - 1))
+      (cond (eqb k 4) (cond (eqb (j + 1) i) 0 (j + 1)) j)))
+
+abbrev pub fault : ℕ → ℕ → ℕ → ℕ
+fault k i n = cond (eqb k 0) 0 (cond (ltb i n) 0 2)

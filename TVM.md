@@ -1,11 +1,12 @@
-# Round 12 · Codepage zero and arithmetic
+# Round 12 · Codepage zero and selected instruction bodies
 
 **Partial.** The [interval inventory](check/vm/coverage.tsv) covers codepage
 zero as initialized without debugging. Columns give hexadecimal start,
 exclusive end, minimum version (zero means no wrapper), base instruction
 width, dispatch coverage and body status. All 756 intervals have a dispatch
 rule, including 122 unassigned intervals. Of 634 assigned intervals, two
-have a bounded executable arithmetic model and 632 still need body models.
+have a bounded executable arithmetic model, ten have stack models and
+622 still need body models.
 An interval can describe many parameterized instructions. No interval is
 excluded on an assumption that its body is unreachable.
 
@@ -35,6 +36,18 @@ excluded on an assumption that its body is unreachable.
   return costs 5. The driver checks 96 rows against both native engines
   at each of versions 16 and 17. It compares the complete native effects
   and checks the code, stack, charge and commit decision against the models.
+* The 62 one-byte encodings from 00 through 3f (excluding the two-byte
+  prefixes 10 and 11) cover NOP, SWAP, XCHG, DUP, OVER, PUSH, DROP, NIP
+  and POP. Slot zero denotes the top. POP writes the old top to the
+  selected slot before removing the top. Lean proves every output slot
+  has a valid source given sufficient depth, exchange is an involution,
+  dropping the copy preserves all source positions, and success requires
+  and suffices to have enough depth and gas. Rattle proves the width,
+  underflow and slot functions against AnTT. Width is used only on success.
+  The driver decodes and iterates outside these contracts. Compare every
+  output slot using distinct integers as position tags at depths 0 to 17
+  and eight gas limits (8,928 rows, 17,856 calls per client over v16/v17).
+  This does not prove representation or aliasing of arbitrary stack values.
 * Both engines run both frozen VM corpora through the TOS runner, requiring
   171,253 and 10,290 matches per engine without skips. These suites can
   overlap. The gate checks file digests. The VM source and registry are
@@ -55,7 +68,7 @@ check/tvm-negative.sh
 python3 check/round12.py --main
 ```
 
-Version equality, truncation, exact gas and arithmetic mutants must fail.
+Version equality, truncation, exact gas and selected instruction bodies mutants must fail.
 The table does not certify instruction bodies, signed 257-bit bounds,
 arbitrary continuations, nested exception handlers, cell operations,
 variable gas or multi-instruction rollback. These remain R12 obligations.

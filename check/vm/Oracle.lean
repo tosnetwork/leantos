@@ -11,6 +11,11 @@ def main : IO Unit := do
     if op = 0 then
       let (cost,ok) := decode (a == 1) b c d e
       IO.println s!"{k} {cost*2+ok.toNat}"
+    else if op ≥ 256 then
+      let (status,gas,stack) := shuffleResult (shuffle (op-256)) a e
+      IO.println s!"{k*1000} {stack.length*10000 + gas*100 + status}"
+      for (x,j) in stack.zipIdx do
+        IO.println s!"{k*1000+1+j} {x}"
     else
       let stack := (if d = 1 then [Value.null,.num a] else [.num b,.num a]).take c
       let r := finish (if op = 160 then .add else .mul) stack e

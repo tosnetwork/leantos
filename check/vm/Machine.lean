@@ -71,3 +71,71 @@ end Machine
 #print axioms Machine.success
 #print axioms Machine.rollback
 #print axioms Machine.boundary
+
+namespace Machine
+
+inductive Shuffle where
+  | nop
+  | exchange (a b : Nat)
+  | push (i : Nat)
+  | pop (i : Nat)
+
+def shuffle (op : Nat) : Shuffle :=
+  if op = 0 then .nop else if op < 16 then .exchange 0 op
+  else if op < 32 then .exchange 1 (op-16)
+  else if op < 48 then .push (op-32) else .pop (op-48)
+
+def need : Shuffle → Nat
+  | .nop => 0
+  | .exchange a b => max a b + 1
+  | .push i | .pop i => i+1
+
+def width (s : Shuffle) (n : Nat) : Nat :=
+  match s with
+  | .push _ => n+1
+  | .pop _ => n-1
+  | _ => n
+
+def slot (s : Shuffle) (j : Nat) : Nat :=
+  match s with
+  | .nop => j
+  | .exchange a b => if j = a then b else if j = b then a else j
+  | .push i => if j = 0 then i else j-1
+  | .pop i => if j+1 = i then 0 else j+1
+
+theorem within (s : Shuffle) (n j : Nat) (ok : need s ≤ n)
+    (out : j < width s n) : slot s j < n := by
+  cases s <;> simp [need,width,slot] at * <;> (repeat' first | omega | split)
+
+theorem involution (a b j : Nat) :
+    slot (.exchange a b) (slot (.exchange a b) j) = j := by
+  simp only [slot]
+  repeat' first | omega | split
+
+theorem restore (i j : Nat) :
+    slot (.push i) (slot (.pop 0) j) = j := by simp [slot]
+
+def shuffleResult (s : Shuffle) (n g : Nat) : Nat × Nat × List Nat :=
+  if g < 18 then (14,18,[18])
+  else if n < need s then
+    if g < 68 then (14,68,[68]) else (2,68,[0])
+  else if g < 23 then (14,23,[23])
+  else (0,23,(List.range (width s n)).map (slot s))
+
+theorem shuffleSuccess (s : Shuffle) (n g : Nat) :
+    (shuffleResult s n g).1 = 0 ↔ need s ≤ n ∧ 23 ≤ g := by
+  unfold shuffleResult
+  repeat' first | split | (simp; omega)
+
+theorem shuffleBoundary :
+    shuffleResult (shuffle 49) 2 23 = (0,23,[0]) ∧
+    shuffleResult (shuffle 33) 1 67 = (14,68,[68]) ∧
+    shuffleResult (shuffle 15) 15 68 = (2,68,[0]) ∧
+    shuffleResult (shuffle 32) 2 23 = (0,23,[0,0,1]) := by decide
+
+end Machine
+#print axioms Machine.within
+#print axioms Machine.involution
+#print axioms Machine.restore
+#print axioms Machine.shuffleSuccess
+#print axioms Machine.shuffleBoundary
