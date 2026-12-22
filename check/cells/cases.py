@@ -71,3 +71,43 @@ def chain(depth):
         + two(0)
         + data
     )
+
+
+def wide(w, z, roots, records):
+    def put(n):
+        return n.to_bytes(w, "big")
+
+    body = b"".join(
+        bytes([len(refs), len(data) * 2]) + data + b"".join(map(put, refs))
+        for data, refs in records
+    )
+    return (
+        bytes.fromhex("b5ee9c72")
+        + bytes([w, z])
+        + put(len(records))
+        + put(len(roots))
+        + put(0)
+        + len(body).to_bytes(z, "big")
+        + b"".join(map(put, roots))
+        + body
+    )
+
+
+def wider():
+    for w in range(1, 5):
+        for z in range(1, 9):
+            yield f"width-{w}-{z}", wide(w, z, [0], [(b"*", [])]), True
+    for roots in [[0, 1], [1, 0], [0, 0], [0, 1, 0]]:
+        yield (
+            "roots-" + "".join(map(str, roots)),
+            wide(1, 1, roots, [(b"A", []), (b"B", [])]),
+            True,
+        )
+    for depth in [255, 256, 1023, 1024, 1025]:
+        yield f"depth-{depth}", chain(depth), depth <= 1024
+    raw = wide(4, 8, [0], [(b"", [1]), (b"*", [])])
+    for end in range(11, len(raw)):
+        yield f"short-wide-{end}", raw[:end], False
+    yield "invalid-root", wide(2, 2, [1], [(b"*", [])]), False
+    yield "invalid-target", wide(2, 2, [0], [(b"", [256])]), False
+    yield "invalid-size", raw[:18] + bytes([255]) * 8 + raw[26:], False

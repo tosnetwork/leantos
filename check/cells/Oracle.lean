@@ -6,6 +6,17 @@ def structural (cs : List Record) : Bool :=
     c.refs.all (forward i cs.length) &&
     (!c.odd || (c.payload.getLast?.getD 0) % 128 != 0))
 
+-- Backward traversal. Each validated child is already in the suffix.
+def bounded (cs : List Record) : Bool := Id.run do
+  let mut depths := #[]
+  for c in cs.reverse do
+    let mut depth := 0
+    for j in c.refs do
+      depth := max depth (depths[cs.length-1-j]! + 1)
+    if depth > 1024 then return false
+    depths := depths.push depth
+  return true
+
 def main : IO Unit := do
   let stdin ← IO.getStdin
   repeat
@@ -13,7 +24,15 @@ def main : IO Unit := do
     if line.isEmpty then break
     let some bytes := (line.trimAscii.toString.splitOn " ").mapM String.toNat?
       | throw (IO.userError "input")
-    let out := match unpack bytes with
-      | some cs => if structural cs then pack cs else [256]
+    if bytes.length > 65535 || bytes.any (· > 255) then throw (IO.userError "profile")
+    let out := match Wide.unpack bytes with
+      | some (roots,cs) =>
+        if !roots.isEmpty && roots.all (· < cs.length) &&
+            structural cs && bounded cs then
+          Wide.pack bytes[4]! bytes[5]! roots cs
+        else [256]
       | none => [256]
+    if let some cs := unpack bytes then
+      let original := if structural cs then pack cs else [256]
+      if out != original then throw (IO.userError "compact disagreement")
     IO.println (String.intercalate " " (out.map toString))
