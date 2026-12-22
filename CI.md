@@ -142,10 +142,10 @@ codec entries must yield zero differences across all 5,037 inputs,
 including the legacy width and Merkle child cases. The pinned historical
 disagreements are described in [CELLS.md](CELLS.md).
 
-For the RTOS series based on d5215f22, verify each candidate with
+For the RTOS series based on d5215f22, verify the first five candidates with
 `git merge-tree --write-tree d5215f22 <commit>`. The keys in both
 manifests are full trees. The first two rows add only a manager test
-and the formal files above. Build the other three rows separately with
+and the formal files above. Build the remaining rows separately with
 `cargo build --release --locked -p rtos_executor --example txn_execute
 --example block_conformance --example codec_conformance` using Clang
 and a fresh target directory for each tree.
@@ -157,9 +157,15 @@ and a fresh target directory for each tree.
 | 9bbc9e0e | 88ecc5b9 | account storage accounting |
 | 6ede2f5d | f0ddf323 | deleted account debt |
 | 5529ed26 | d8334996 | ordinary and tick-tock processing |
+| cd19d577 | a0ac36af | separate send proof branch on 315e3b6f, rebuilt with settlement |
 
-For the C++ dispatch fixture use the tree obtained by combining
-8498c70b with a4b4b3bd (ac92c87d). Its checked total action fee replaces
+The last row is the full tree of cd19d577. It is independent of the
+three preceding production changes. Do not reuse its digests for a
+combination with any of them.
+
+For the C++ adapter and dispatch fixture after 792fab62 use
+2c871883 (91c6c4d8) and 8261a870 (2d5e6586). Both reflect the updated
+coverage documentation. The checked total action fee replaces
 the previous test expression. The fixture has no production callers.
 A different merge order or changed source yielding a different tree
 requires a fresh comparison before native execution.
