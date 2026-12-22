@@ -71,12 +71,12 @@ the accepted native executable hashes.
 
 [LLVM translation validation](OPT.md) checks the three numeric threshold implementations on both sides of an O3 pipeline.
 
-## Nineteen protocol decisions
+## Twenty-four protocol decisions
 
 Run `python3 check/decision_map.py` with the controlled toolchain. This
 additional check runs in check/verify.sh. It needs the Rattle checkout
 and the TOS source at f076bc6d. It is separate from the hosted Lean
-inventory. The runner pins all eight Rattle source files so a change
+inventory. The runner pins all nine Rattle source files so a change
 to argument order, widths, preconditions or clauses requires review.
 
 | Rattle function | AnTT | Lean target and input relation | Result |
@@ -93,6 +93,11 @@ to argument order, widths, preconditions or clauses requires review.
 | certificates.add | admit | Certificates.valid after adding one ID to a valid prefix with current weight, exact membership and committee lookup | decision and updated or unchanged weight |
 | certificates.enough | enough | Certificates.passes when the ID list is valid | threshold bit |
 | certificates.bounds | safe, q, enough | Certificates.bounds on weight, faults and delayed weight | overlap and availability bits |
+| pool.fresh | fresh | Pool.admitted with exact spend-set membership | distinct, unused pair |
+| pool.payment | movePayment | Payments.edge | next phase or rejection code 5 |
+| pool.route | route | Payments.edge projected to the active payout, with identity on deposit and transfer | next phase or rejection code 3 |
+| pool.cash | pinned flow clause | Pool.cash given sufficient assets | unique remaining balance |
+| pool.apply | allowed, delta, leaves, spend, reserve, route, shape | Pool.step given validity and fresh IDs for spend operations | decision and all five numeric state fields |
 | blocks.chain | chain | Block.linked given an existing predecessor and consistently interned identifiers | link bit |
 | blocks.charge | direct sum | accumulated fee after a successful Block.step, both inputs below 2^120 | u128 sum |
 | blocks.commit | commit twice | Block.publish using zero status as success | root and accumulated fees |
@@ -113,8 +118,9 @@ naturals and Booleans, including calls to earlier definitions. It emits
 both renderings from one tree. AnTT checks definitional equality of each
 rendering to the original in that module. [Lean](check/bridge/Decisions.lean)
 checks the other rendering against the actual imported definitions.
-Changing the shared increment to two must fail both checks before the
-original passes again. The parser, renderers and interpretation of the
+Changing the shared recovery increment to two or turning the pool
+reservation decrement into an increment must fail both checks independently
+before the original passes again. The parser, renderers and interpretation of the
 primitive operations are trusted. The separate Rattle proofs establish
 the implementation contracts. Storage, network delivery and production
 callers are outside these equalities.
@@ -138,3 +144,15 @@ the prefix is unchanged. The accumulator and total weight cap is
 at most the total. The Lean result encodes the first bit with weight two.
 The numerical gate assumes an admitted committee and supplies no
 signature or session authentication.
+
+Pool subtraction uses natural numbers and saturates at zero. The source
+pin covers the cash equation, which is stated directly in Rattle and
+transcribed as the flow hypothesis in Lean. The proof uses cancellation
+to fix the result. For apply, eligibility combines the event validity
+flag with exact spend freshness only for operations 2 and 3. The caller
+maintains the spent list and supplies those membership flags. The theorem
+compares the public numeric projection, including every rejected step.
+It assumes operation 1 through 6 and a stage at most 2. The Rattle width
+and capacity preconditions still apply. A terminal payment maps to idle
+in the active payout projection. The keyed payment history retains its
+terminal state. These checks assume the validity flag and payment identity.

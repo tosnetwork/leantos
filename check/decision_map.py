@@ -14,6 +14,7 @@ from round2 import TOS
 
 # Pin the reviewed widths, preconditions and result clauses, including order.
 PINS = {
+    "pool": "34d6101c2e7fbf6a55126e5f20eb8041af7a7846bef357f2f9bf888af73ac8c2",
     "certificates": "7c71f489a7bfb6e8901d1c1eb72a9d156c73bee67e92905c43ed6f2ebf6baf43",
     "finality": "efcc6bce058e4175391e6fdaab1664e44670ab5943417169540eb160b830c63e",
     "handover": "8da869fe1d5c35a42db6d47baff28bafbab285099379f8f39df8a6a23c92f203",
@@ -24,6 +25,17 @@ PINS = {
     "recovery": "c906a42a738dd1cbce68ffb3f71d73fadef855a57a41bef57e612c42ffcfde0e",
 }
 FUNCTIONS = {
+    "pool": [
+        "route",
+        "delta",
+        "leaves",
+        "spend",
+        "reserve",
+        "fresh",
+        "shape",
+        "allowed",
+        "movePayment",
+    ],
     "certificates": ["admit", "enough", "q", "safe"],
     "finality": ["approve"],
     "handover": ["admit", "window"],
@@ -51,9 +63,8 @@ def term(text, args, previous):
                 return x
 
             expr = product(expr)
-            while tokens[-1] == "+":
-                tokens.pop()
-                expr = ("+", expr, product(parse()))
+            while tokens[-1] in ("+", "-"):
+                expr = (tokens.pop(), expr, product(parse()))
             if tokens.pop() != ")":
                 raise ValueError(text)
             return expr
@@ -74,7 +85,7 @@ def render(tree, lean):
         return tree
     op, *children = tree
     parts = [render(c, lean) for c in children]
-    if op in ("+", "*", "/"):
+    if op in ("+", "-", "*", "/"):
         return f"({parts[0]} {op} {parts[1]})"
     if lean:
         if op == "cond":
@@ -88,7 +99,7 @@ def render(tree, lean):
     return "(" + " ".join([op, *parts]) + ")"
 
 
-def programs(module, mutant=False):
+def programs(module, mutant=None):
     impl = (ROOT / module / "src/lib.rt").read_bytes()
     if hashlib.sha256(impl).hexdigest() != PINS[module]:
         raise ValueError(f"review decision contracts for {module}")
@@ -115,6 +126,12 @@ def programs(module, mutant=False):
         # The two additional AnTT theorems are checked in their original
         # file. Only the preceding definitions feed the term parser.
         clean = clean.split("pub intersection :", 1)[0]
+    if module == "pool":
+        # Keep reconcile in the AnTT file, parse just the definitions.
+        clean = re.sub(
+            r"pub reconcile :.*?(?=abbrev pub shape )", "", clean, flags=re.DOTALL
+        )
+        specs = specs.replace("from std.Path use ◌≡◌\n", "")
     decls = clean.split("abbrev pub ")[1:]
     previous = {}
     lean = []
@@ -129,7 +146,9 @@ def programs(module, mutant=False):
             raise ValueError(decl)
         tree = term("(" + rhs + ")", args, previous)
         previous[name] = len(args)
-        if mutant and name == "next":
+        if mutant == "pool" and name == "reserve":
+            tree = term(rhs.replace("r - 1", "r + 1"), args, previous)
+        if mutant == "recovery" and name == "next":
             tree = term(rhs.replace("done + 1", "done + 2"), args, previous)
         params = " ".join(f"({a} : {t})" for a, t in zip(args, dom, strict=True))
         params_lean = params.replace("ℕ", "Nat")
@@ -151,6 +170,7 @@ def programs(module, mutant=False):
 
 def check(d, mutant):
     defs = [
+        "import Pool",
         "import Restart",
         "import Recovery",
         "import Elector",
@@ -174,7 +194,7 @@ def check(d, mutant):
                 }
             )
         )
-        if mutant and module != "recovery":
+        if mutant and module != mutant:
             continue
         proc = subprocess.run(
             [ANTT, "check", "--no-cache", "src"],
@@ -184,12 +204,17 @@ def check(d, mutant):
             stderr=subprocess.STDOUT,
             text=True,
         )
+        extra = {"pool": 1, "certificates": 2}.get(module, 0)
         if mutant:
-            if proc.returncode != 1 or "TypeMismatch: in `map_next`" not in proc.stdout:
+            target = "reserve" if mutant == "pool" else "next"
+            if (
+                proc.returncode != 1
+                or f"TypeMismatch: in `map_{target}`" not in proc.stdout
+            ):
                 raise ValueError(proc.stdout)
         elif (
             proc.returncode
-            or f"{3 * len(functions) + (2 if module == 'certificates' else 0)} declaration(s) admitted, 0 rejected, 0 with holes"
+            or f"{3 * len(functions) + extra} declaration(s) admitted, 0 rejected, 0 with holes"
             not in proc.stdout
         ):
             raise ValueError(proc.stdout)
@@ -204,10 +229,15 @@ def check(d, mutant):
         text=True,
     )
     if mutant:
+        expected = (
+            "'DecisionMap.poolApply' depends on axioms: [propext, sorryAx, Classical.choice, Quot.sound]"
+            if mutant == "pool"
+            else "'DecisionMap.advance' depends on axioms: [sorryAx]"
+        )
         if (
             proc.returncode != 1
             or "error: `grind` has failed" not in proc.stdout
-            or "'DecisionMap.advance' depends on axioms: [sorryAx]" not in proc.stdout
+            or expected not in proc.stdout.splitlines()
         ):
             raise ValueError(proc.stdout)
     elif (
@@ -221,6 +251,11 @@ def check(d, mutant):
             )
         )
         != {
+            "poolFresh",
+            "poolPayment",
+            "poolCash",
+            "poolApply",
+            "poolRoute",
             "vote",
             "mapped",
             "recover",
@@ -254,6 +289,7 @@ def check(d, mutant):
 def main(d):
     os.environ["LEAN_PATH"] = str(d)
     for mod in [
+        "Pool",
         "Simplex/Quorum",
         "Simplex/Vote",
         "Simplex/Protocol",
@@ -276,6 +312,7 @@ def main(d):
             data = source(ROOT.parent / "tos", TOS, "formal/lean/" + mod + ".lean")
         else:
             rel = {
+                "Pool": "pool/Pool",
                 "Guard": "validator/Rules",
                 "Cert": "certificates/Rules",
                 "Finality": "finality/Finality",
@@ -292,9 +329,11 @@ def main(d):
         )
         if b"sorryAx" in log:
             raise ValueError(mod)
-    for mutant in [False, True, False]:
+    for mutant in [None, "recovery", "pool", None]:
         check(d, mutant)
-    print("PASS nineteen decision maps, both advance mutants rejected and restored")
+    print(
+        "PASS twenty-four decision maps, advance and reserve mutants rejected and restored"
+    )
 
 
 if __name__ == "__main__":
