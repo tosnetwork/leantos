@@ -128,7 +128,7 @@ def validate(group, text):
     for marker in GROUPS[group]:
         if marker not in text:
             raise ValueError(marker)
-    if group == "controls" and len(re.findall("^Rejected ", text, re.MULTILINE)) != 51:
+    if group == "controls" and len(re.findall("^Rejected ", text, re.MULTILINE)) != 53:
         raise ValueError("mutation count")
     if group == "proofs":
         for name in TARGETS:
