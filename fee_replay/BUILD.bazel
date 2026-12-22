@@ -1,0 +1,6 @@
+load("@rattle//bazel:rules.bzl", "rattle_binary")
+
+rattle_binary(
+    name = "fee_replay",
+    deps = ["//fees", "@rattle//library/std"],
+)

@@ -1,0 +1,45 @@
+#![dialect(Rust)]
+
+// The fixture prints the full result, the first share and a checked u64 view.
+// 2^64 is reserved as the overflow marker in the last column only.
+fn main() {
+    let mut args = std::env::args().skip(1);
+    while let Some(key) = args.next() {
+        let mut next = || args.next().unwrap().parse::<u64>().unwrap();
+        let mut share = 0;
+        let amount = match next() {
+            0 => {
+                let lump = next();
+                let bit = next();
+                let cell = next();
+                let frac = next();
+                let cells = next();
+                let bits = next();
+                assert!(frac <= 65535 && cells <= 4294967295 && bits <= 4294967295);
+                let fee = fees::forward(lump, bit, cell, cells as u32, bits as u32);
+                if fee >= 5192296858534827628530496329220096 { panic!("oversized fee"); }
+                share = fees::first(fee, frac as u16);
+                fee
+            }
+            1 => fees::gas(next(), next(), next(), next()),
+            2 => {
+                let bit = next();
+                let cell = next();
+                let cells = next();
+                let bits = next();
+                let seconds = next();
+                let owed = next();
+                assert!(cells <= 4294967295 && bits <= 4294967295 && seconds <= 4294967295);
+                if bit >= 9223372036854775808 || cell >= 9223372036854775808 { panic!("price"); }
+                fees::rent(bit, cell, cells as u32, bits as u32, seconds as u32, owed)
+            }
+            3 => {
+                let hi = next();
+                let lo = next();
+                fees::ceil((hi as u128) << 64 | lo as u128)
+            }
+            _ => panic!("invalid kind"),
+        };
+        println!("{} {} {} {}", key, amount, share, fees::narrow(amount));
+    }
+}

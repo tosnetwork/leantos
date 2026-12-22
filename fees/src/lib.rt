@@ -1,0 +1,62 @@
+#[total]
+pub fn ceil(x: u128) -> u128
+    ensures exact { result ≡ specs.up x }
+    ensures bound { result ≤ 5192296858534827628530496329220096 }
+{
+    if x == 0 { return 0; }
+    (x - 1) / 65536 + 1
+}
+
+#[total]
+pub fn weighted(bit: u64, cell: u64, bits: u32, cells: u32) -> u128
+    ensures exact { result ≡ bit * bits + cell * cells }
+    ensures bound { result < 158456325028528675187087900672 }
+{
+    bit as u128 * bits as u128 + cell as u128 * cells as u128
+}
+
+#[total]
+pub fn first(fee: u128, fraction: u16) -> u128
+    requires { fee < 5192296858534827628530496329220096 }
+    ensures exact { result ≡ fee * fraction / 65536 }
+    ensures bounded { result ≤ fee }
+{
+    fee * fraction as u128 / 65536
+}
+
+// Report the first out-of-range value as a distinct u128 sentinel.
+#[total]
+pub fn narrow(x: u128) -> u128
+    ensures capped { result ≡ specs.cap x }
+    ensures fits { x < 18446744073709551616 → result ≡ x }
+    ensures overflow { 18446744073709551616 ≤ x → result ≡ 18446744073709551616 }
+{
+    if x > 18446744073709551615 { 18446744073709551616 } else { x }
+}
+
+#[total]
+pub fn forward(lump: u64, bit: u64, cell: u64, cells: u32, bits: u32) -> u128
+    ensures total_fee { result ≡ specs.forward lump bit cell cells bits }
+    ensures fits_split { result < 5192296858534827628530496329220096 }
+{
+    ceil(weighted(bit, cell, bits, cells)) + lump as u128
+}
+
+#[total]
+pub fn gas(limit: u64, flat: u64, price: u64, used: u64) -> u128
+    ensures total_fee { result ≡ specs.gas limit flat price used }
+{
+    if used <= limit { return flat as u128; }
+    let units = used - limit;
+    ceil(units as u128 * price as u128) + flat as u128
+}
+
+#[total]
+pub fn rent(bit: u64, cell: u64, cells: u32, bits: u32, seconds: u32, owed: u64) -> u128
+    requires { bit < 9223372036854775808 }
+    requires { cell < 9223372036854775808 }
+    ensures total_fee { result ≡ specs.due bit cell cells bits seconds owed }
+{
+    let rate = weighted(bit, cell, bits, cells);
+    ceil(rate * seconds as u128) + owed as u128
+}

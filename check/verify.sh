@@ -21,3 +21,16 @@ cmp bazel-bin/replay/replay.verdict bazel-bin/replay/replay
 sha256sum bazel-bin/validator/validator.theorem bazel-bin/replay/replay
 check/validator-negative.sh
 python3 check/round2.py "$@"
+check/antt.sh fees
+bazel build --define checked=off //fees //fee_replay
+test -s bazel-bin/fees/fees.theorem
+test -s bazel-bin/fee_replay/fee_replay.verdict
+cmp bazel-bin/fee_replay/fee_replay.verdict bazel-bin/fee_replay/fee_replay
+sha256sum bazel-bin/fees/fees.theorem bazel-bin/fee_replay/fee_replay
+check/fee-negative.sh
+python3 check/round3.py "$@"
+if [[ -n "${FEE_BUILD:-}" ]]; then
+    check/fee-native.sh
+else
+    echo 'SKIPPED native fee builds (set FEE_BUILD as documented in FEES.md)'
+fi

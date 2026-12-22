@@ -1,0 +1,34 @@
+from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌≤◌
+from std.Path use ◌≡◌
+from native.Bool use ltb
+from std.Bool use cond
+
+abbrev pub up : ℕ → ℕ
+up x = (x + 65535) / 65536
+
+abbrev pub cap : ℕ → ℕ
+cap x = cond (ltb x 18446744073709551616) x 18446744073709551616
+
+pub rounded : (x : ℕ) → x ≤ up x * 65536
+rounded x = omega
+
+pub minimal : (x : ℕ) → up x * 65536 < x + 65536
+minimal x = omega
+
+abbrev pub gas : ℕ → ℕ → ℕ → ℕ → ℕ
+gas limit flat price used = cond (ltb limit used) (flat + up (price * (used - limit))) flat
+
+abbrev pub forward : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ
+forward lump bit cell cells bits = lump + up (bit * bits + cell * cells)
+
+abbrev pub due : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ
+due bit cell cells bits seconds owed = up ((bit * bits + cell * cells) * seconds) + owed
+
+pub lower : (x : ℕ) → x / 65536 * 65536 ≤ x
+lower x = omega
+
+pub upper : (x : ℕ) → x < x / 65536 * 65536 + 65536
+upper x = omega
+
+pub alternate : (x : ℕ) → 0 < x → (x - 1) / 65536 + 1 ≡ up x
+alternate x positive = omega
