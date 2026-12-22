@@ -99,3 +99,11 @@ distanceFault quiet bad = cond quiet 0 (cond bad 5 0)
 
 abbrev pub takeLeft : Bool → ℕ → Bool
 takeLeft high c = cond high (ltb 0 c) (ltb c 2)
+
+abbrev pub sliceEdge : Bool → ℕ → ℕ → Bool → Bool
+sliceEdge proper a b same = cond proper (cond (ltb a b) same false)
+    (cond (ltb b a) false same)
+
+abbrev pub sliceEmpty : ℕ → ℕ → ℕ → Bool
+sliceEmpty op n refs = cond (eqb op 2) (eqb refs 0)
+    (cond (eqb n 0) (cond (eqb op 0) (eqb refs 0) true) false)

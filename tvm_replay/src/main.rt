@@ -460,11 +460,75 @@ fn arithmetic(key: u64, op: u32, quiet: bool, imm: u8, budget: u32,
     println!();
 }
 
+fn slice_result(op: u32, x: &Vec<u8>, y: &Vec<u8>, refs: u8) -> i32 {
+    if op >= 16 {
+        let mut n = 0i32;
+        for i in 0..y.len() {
+            let k = if op < 18 { i } else { y.len()-1-i };
+            if y[k] as u32 != op%2 { break; }
+            n += 1;
+        }
+        return n;
+    }
+    let result = if op <= 2 { tvm::empty_slice(op as u8,y.len() as u16,refs) }
+    else if op == 3 { !y.is_empty() && y[0] == 1 }
+    else if op == 4 || op == 5 {
+        let mut c = 1u8;
+        for i in 0..x.len() {
+            if i >= y.len() || c != 1 { break; }
+            c = tvm::refine(c,x[i],y[i]);
+        }
+        if c == 1 && x.len() != y.len() { c = if x.len() < y.len() { 0 } else { 2 }; }
+        if op == 4 { return c as i32 - 1; }
+        c == 1
+    } else {
+        let (a,b) = if op%2 == 0 { (x,y) } else { (y,x) };
+        let mut same = true;
+        if a.len() <= b.len() {
+            let offset = if op >= 12 { b.len()-a.len() } else { 0 };
+            for i in 0..a.len() {
+                if a[i] != b[offset+i] { same = false; break; }
+            }
+        }
+        tvm::edge(op%4 >= 2,a.len() as u16,b.len() as u16,same)
+    };
+    if result { -1 } else { 0 }
+}
+
 fn main() {
     let mut args = std::env::args().skip(1);
     while let Some(key) = args.next() {
         let mut next = || args.next().unwrap().parse::<u32>().unwrap();
         let op = next();
+        if op == 2002 {
+            let k = next();
+            let g = next();
+            let left = next();
+            let top = next();
+            let refs = next();
+            assert!((k < 6 || (k >= 8 && k < 20)) && refs <= 4 && left <= 2 && top <= 2);
+            let mut read = || {
+                let n = next();
+                assert!(n <= 1023);
+                let mut bits = Vec::new();
+                for _ in 0..n {
+                    let bit = next();
+                    assert!(bit <= 1);
+                    bits.push(bit as u8);
+                }
+                bits
+            };
+            let x = read();
+            let y = read();
+            let bin = k >= 4 && k < 16;
+            let f = if top == 0 || (bin && left == 0) { 2u8 }
+                else if top == 1 || (bin && left == 1) { 7u8 } else { 0u8 };
+            let (status,gas) = tvm::meter(26,g,f);
+            let value = if status == 14 { gas as i32 } else if status != 0 { 0 }
+                else { slice_result(k,&x,&y,refs as u8) };
+            println!("{} {} {} {}",key,status,gas,value);
+            continue;
+        }
         if op == 2001 {
             let k = next();
             let quiet = next() == 1;

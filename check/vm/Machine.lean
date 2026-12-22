@@ -768,3 +768,69 @@ end Machine.Extrema
 #print axioms Machine.Extrema.quietPair
 #print axioms Machine.Extrema.absLimit
 #print axioms Machine.Extrema.absQuiet
+
+namespace Machine.Slices
+
+def flag (p : Bool) : Int := if p then -1 else 0
+
+def edge (proper : Bool) (a b : List Nat) : Bool :=
+  a.isPrefixOf b && (!proper || a.length < b.length)
+
+def eval (op refs : Nat) (x y : List Nat) : Int :=
+  if op = 0 then flag (y.isEmpty && refs == 0)
+  else if op = 1 then flag y.isEmpty
+  else if op = 2 then flag (refs == 0)
+  else if op = 3 then flag (y.head? == some 1)
+  else if op = 4 then (if x < y then -1 else if y < x then 1 else 0)
+  else if op = 5 then flag (x == y)
+  else if op ≥ 16 then
+    let a := if op < 18 then y else y.reverse
+    (a.takeWhile (· == op%2)).length
+  else
+    let a := if op%2 = 0 then x else y
+    let b := if op%2 = 0 then y else x
+    flag (if op ≥ 12 then edge (decide (op%4 ≥ 2)) a.reverse b.reverse
+      else edge (decide (op%4 ≥ 2)) a b)
+
+def step (op l t refs : Nat) (x y : List Nat) : Nat × Option Int :=
+  let binary := 4 ≤ op ∧ op < 16
+  if t = 0 ∨ (binary ∧ l = 0) then (2,none)
+  else if t = 1 ∨ (binary ∧ l = 1) then (7,none)
+  else (0,some (eval op refs x y))
+
+theorem properShorter (a b : List Nat) (ok : edge true a b = true) :
+    a.length < b.length := by
+  simp [edge] at ok
+  exact ok.2
+
+theorem prefixSelf (a : List Nat) : edge false a a = true := by
+  simp [edge]
+
+theorem suffixSelf (a : List Nat) (r : Nat) : eval 12 r a a = -1 := by
+  simp [eval, prefixSelf, flag]
+
+theorem properSelf (a : List Nat) (r : Nat) : eval 10 r a a = 0 := by
+  simp [eval, edge, flag]
+
+theorem emptyRefs (r : Nat) (a : List Nat) :
+    eval 0 r a [] = -1 ↔ r = 0 := by
+  simp [eval, flag]
+
+theorem reversePrefix (x y : List Nat) (r : Nat) :
+    eval 9 r x y = eval 8 r y x := by rfl
+
+theorem reverseSuffix (x y : List Nat) (r : Nat) :
+    eval 15 r x y = eval 14 r y x := by rfl
+
+theorem underflow (x y : List Nat) (r : Nat) :
+    step 5 0 1 r x y = (2,none) := by rfl
+
+end Machine.Slices
+#print axioms Machine.Slices.properShorter
+#print axioms Machine.Slices.prefixSelf
+#print axioms Machine.Slices.suffixSelf
+#print axioms Machine.Slices.properSelf
+#print axioms Machine.Slices.emptyRefs
+#print axioms Machine.Slices.reversePrefix
+#print axioms Machine.Slices.reverseSuffix
+#print axioms Machine.Slices.underflow

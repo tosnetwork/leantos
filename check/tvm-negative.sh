@@ -47,6 +47,8 @@ mutate 's/n < 260/n <= 260/' shifted_width
 mutate '/if !quiet .* bad /s/!quiet/quiet/' shift_range
 mutate 's/order != 0/order == 0/' extremum
 mutate 's/order <= 1/order < 1/' extremum
+mutate '/if proper /s/a < b/a <= b/' relation
+mutate '/if op == 2 { refs/s/refs == 0/refs != 0/' empty
 cp tvm/src/lib.rt "$sandbox/tvm/src/"
 build
 echo 'PASS: tvm mutants rejected, original restored'

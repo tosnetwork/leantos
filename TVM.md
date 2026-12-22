@@ -8,11 +8,26 @@ rule, including 122 unassigned intervals. Of 634 assigned intervals, 18
 have signed arithmetic models, 50 have stack models, 34 have null or tuple
 models, eight have integer literal models, 26 have comparison or NaN
 models, 20 have bit logic or width models, ten have shifts or powers,
-eight have extrema or absolute value models and 460 still need body models.
+eight have extrema or absolute value models, 18 have slice comparisons
+and 442 still need body models.
 An interval can describe many parameterized instructions. No interval is
 excluded on an assumption that its body is unreachable.
 
 ## Evidence
+
+* C700–C705 and C708–C713 compare the data bits of ordinary cell
+  slices, test emptiness and count runs of equal leading or trailing
+  bits. [Slice fixtures](check/slice_cases.py) cover all bit strings up to
+  length four, longer patterns up to 1,023 bits, zero through four
+  references, nulls, underflow and gas boundaries. Each client runs
+  35,932 cases per version, 71,864 calls in total. Compare the complete
+  native objects, plus exit, gas, commit and stack against both models.
+  Only emptiness tests inspect the reference count. No slice offset,
+  exotic cell loading or general cell representation proof is implied.
+  Lean checks the direction and properness of the prefix and suffix
+  operations, empty data with references and underflow. AnTT checks
+  length and equality gating and the three emptiness tests. Bit traversal
+  and lexicographic order are tested by differential replay.
 
 * The production C++ table dumper must reproduce [the four-column
   registry](check/vm/ranges.tsv). Its second column is the assigned bit.

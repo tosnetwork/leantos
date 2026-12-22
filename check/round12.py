@@ -18,6 +18,7 @@ from native_scope import reviewed
 from round2 import RTOS, TOS
 from round5 import BINARIES
 from round11 import VM
+from slice_cases import slices
 from tuple_cases import tuple_context, tuple_rows, tuple_text
 
 HERE = ROOT / "check/vm"
@@ -376,7 +377,7 @@ def main(d):
     os.environ["LEAN_PATH"] = str(d)
     (d / "Machine.lean").write_bytes((HERE / "Machine.lean").read_bytes())
     log = run(d, "lean", "-DwarningAsError=true", "-o", "Machine.olean", "Machine.lean")
-    if b"sorryAx" in log or log.count(b"'Machine.") != 65:
+    if b"sorryAx" in log or log.count(b"'Machine.") != 73:
         raise ValueError(log)
     print(log.decode())
     inputs = list(rows())
@@ -425,6 +426,7 @@ def main(d):
         print("SKIPPED native VM")
     literals(d, binary, "ELECTOR_VM" in os.environ)
     arithmetic(d, binary, "ELECTOR_VM" in os.environ)
+    slices(d, binary, "ELECTOR_VM" in os.environ)
 
 
 if __name__ == "__main__":
