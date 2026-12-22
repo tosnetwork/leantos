@@ -9,7 +9,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from cells.cases import examples, framed, frames, wide, wider
+from cells.cases import cached, caches, examples, framed, frames, wide, wider
 from compare import ROOT, controls, run
 from native_scope import reviewed, tree
 from round2 import RTOS, TOS
@@ -24,7 +24,7 @@ def sha(data):
 
 def roots(raw):
     # Independent projection for these level-zero DAGs.
-    w, z = raw[4] & 63, raw[5]
+    w, z = raw[4] & 31, raw[5]
     indexed = bool(raw[4] & 128)
     if raw[4] & 64:
         raw = raw[:-4]
@@ -59,6 +59,12 @@ def roots(raw):
 
 
 def canonical(key, raw):
+    if key.startswith("preserve-"):
+        return cached(1, 1, int(key[-3]), int(key[-1]))
+    if key.startswith("cache-"):
+        return wide(
+            1, 1, [0, 0] if key.endswith("-1") else [0], [(b"", [1, 1]), (b"+", [])]
+        )
     if key.startswith("frame-"):
         return framed(1, 1, int(key[-1]))
     if key.startswith("width-"):
@@ -80,7 +86,7 @@ def model(d, rows):
     os.environ["LEAN_PATH"] = str(d)
     (d / "Cells.lean").write_bytes((HERE / "Cells.lean").read_bytes())
     audit = run(d, "lean", "-DwarningAsError=true", "-o", "Cells.olean", "Cells.lean")
-    if b"sorryAx" in audit or audit.count(b"'Cells.") != 31:
+    if b"sorryAx" in audit or audit.count(b"'Cells.") != 40:
         raise ValueError(audit)
     print(audit.decode())
     data = "".join(" ".join(map(str, b)) + "\n" for _, b, _ in rows).encode()
@@ -97,10 +103,19 @@ def model(d, rows):
             map(int, actual.split())
         ):
             raise ValueError((key, line, actual))
-    print("PASS cells 260 structural rows", sha(data + results))
+    print(f"PASS cells {len(rows)} structural rows", sha(data + results))
 
 
 def native(d, rows, refs):
+    # Additionally round-trip all valid cache inputs with cache mode enabled.
+    extra = [
+        ("preserve-" + k, raw, ok)
+        for k, raw, ok in rows
+        if k.startswith("cache-") and ok
+    ]
+    if len(extra) != 128:
+        raise ValueError("cache mode coverage")
+    trials = rows + extra
     config = json.loads((HERE / "tools.json").read_text())
     tools = Path(os.environ["CODEC_TOOLS"])
     binaries = [(Path(os.environ["TRANSFER_CLI"]), BINARIES["TRANSFER_CLI"])]
@@ -111,12 +126,16 @@ def native(d, rows, refs):
         json.dumps(
             {
                 "type": "cell",
-                "mode": int(k[-1]) if k.startswith("frame-") else 0,
+                "mode": 17 + 2 * int(k[-3])
+                if k.startswith("preserve-")
+                else int(k[-1])
+                if k.startswith("frame-")
+                else 0,
                 "boc": base64.b64encode(b).decode(),
             }
         )
         + "\n"
-        for k, b, _ in rows
+        for k, b, _ in trials
     ).encode()
     tos = Path(os.environ["FEE_TOS"])
     folder = tos / "test/conformance/vectors/codec/fixtures"
@@ -137,7 +156,9 @@ def native(d, rows, refs):
         effects = [json.loads(line) for line in out.splitlines()]
         if baseline is None:
             baseline = effects
-        for (key, raw, ok), row, expected in zip(rows, effects, baseline, strict=True):
+        for (key, raw, ok), row, expected in zip(
+            trials, effects, baseline, strict=True
+        ):
             if row != expected or row["outcome"] != ("accepted" if ok else "rejected"):
                 raise ValueError((key, row))
             if ok:
@@ -169,7 +190,11 @@ def native(d, rows, refs):
         ):
             raise ValueError(result[:160])
         print("PASS codec", binary, pin)
-    print("PASS cells native 260 cases and 5040 fixtures per engine", len(binaries))
+    print(f"PASS cache reserialization {len(extra)} per engine")
+    print(
+        f"PASS cells native {len(rows)} cases and 5040 fixtures per engine",
+        len(binaries),
+    )
 
 
 if __name__ == "__main__":
@@ -185,11 +210,11 @@ if __name__ == "__main__":
         if tips != (TOS, RTOS) and not reviewed(*tips):
             raise ValueError(tips)
         refs.append(tips[1])
-    rows = list(examples()) + list(wider()) + list(frames())
+    rows = list(examples()) + list(wider()) + list(frames()) + list(caches())
     if (
-        len({k for k, _, _ in rows}) != 260
-        or len({raw for _, raw, _ in rows}) != 260
-        or len(rows) != 260
+        len({k for k, _, _ in rows}) != 398
+        or len({raw for _, raw, _ in rows}) != 398
+        or len(rows) != 398
     ):
         raise ValueError("coverage")
     with tempfile.TemporaryDirectory() as tmp:

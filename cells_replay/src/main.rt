@@ -33,7 +33,9 @@ fn decode(bytes: &[u32]) -> Option<Vec<u32>> {
     if bytes[0..4] != [181,238,156,114] { return None; }
     let indexed = bytes[4] & 128 != 0;
     let crc = bytes[4] & 64 != 0;
-    let w = (bytes[4] & 63) as usize;
+    let cache = bytes[4] & 32 != 0;
+    if cache && !indexed { return None; }
+    let w = (bytes[4] & 31) as usize;
     let body_end = if crc { bytes.len()-4 } else { bytes.len() };
     let z = bytes[5] as usize;
     let header = 6+3*w+z;
@@ -52,9 +54,11 @@ fn decode(bytes: &[u32]) -> Option<Vec<u32>> {
     emit(&mut out,roots as u64,w);
     emit(&mut out,0,w);
     emit(&mut out,size,z);
+    let mut uses = vec![0u32; count as usize];
     for r in 0..roots {
         let root = word(bytes,header+r*w,w);
         if root >= count as u64 { return None; }
+        uses[root as usize] += 1;
         emit(&mut out,root,w);
     }
     if indexed {
@@ -90,14 +94,21 @@ fn decode(bytes: &[u32]) -> Option<Vec<u32>> {
         for _ in 0..m {
             let target = word(bytes,at,w);
             if cells::link(i, count, target as u32) == 0 { return None; }
+            uses[target as usize] += 1;
             let depth = heights[i as usize]+1;
             if depth > 1024 { return None; }
             if depth > heights[target as usize] { heights[target as usize] = depth; }
             emit(&mut out,target,w);
             at += w;
         }
-        if indexed && cells::index_ok(start as u32, at as u32, word(bytes,index_start+i as usize*z,z)) == 0 {
-            return None;
+        // Strictly forward references make the incoming count final here.
+        if indexed {
+            let raw = word(bytes,index_start+i as usize*z,z);
+            if cache {
+                if raw != cells::cache_entry((at-start) as u32, uses[i as usize]) { return None; }
+            } else if cells::index_ok(start as u32, at as u32, raw) == 0 {
+                return None;
+            }
         }
     }
     if at != body_end { return None; }

@@ -13,3 +13,6 @@ complete i k n = cond (ltb n (i + k)) 0 1
 
 abbrev pub indexOk : ℕ → ℕ → ℕ → ℕ
 indexOk start end offset = cond (eqb (start + offset) end) 1 0
+
+abbrev pub cached : ℕ → ℕ → ℕ
+cached end uses = end + end + cond (ltb 1 uses) 1 0

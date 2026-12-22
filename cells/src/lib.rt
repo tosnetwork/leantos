@@ -50,3 +50,12 @@ pub fn index_ok(start: u32, end: u32, offset: u64) -> u8
     if start > end { return 0; }
     if (end - start) as u64 == offset { 1 } else { 0 }
 }
+
+// Cache flags record repeated references, including references from roots.
+#[total]
+pub fn cache_entry(end: u32, uses: u32) -> u64
+    ensures entry { result ≡ specs.cached end uses }
+    ensures offset { result / 2 ≡ end }
+{
+    if uses > 1 { end as u64 * 2 + 1 } else { end as u64 * 2 }
+}
