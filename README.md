@@ -5,7 +5,8 @@ PR [![Pull request CI](https://github.com/tosnetwork/ratos/actions/workflows/ci.
 [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue)](LICENSE)
 
 An independent Rattle reference implementation of selected TOS protocol rules.
-It covers quorum weight, selected Simplex validator decisions and fee arithmetic.
+It covers quorum weight, selected Simplex validator decisions, fee arithmetic
+and ordinary native-coin transfer accounting.
 RATOS does not join a network,
 hold validator keys, or link into the [TOS](https://github.com/tosnetwork/tos)
 or [RTOS](https://github.com/tosnetwork/rtos) clients.
@@ -49,6 +50,15 @@ result exceeds u64. Lean and Rattle replay the 982 shared rows and 67
 additional boundary cases. To include both native fee-table tests, set
 [`FEE_BUILD` and the source paths](FEES.md#reproduce) before running the suite.
 
+## Ordinary transfers
+
+The [fourth round](TRANSFERS.md) follows the money from the sender through
+delivery and a possible bounce. The [Rattle library](transfer/src/lib.rt)
+checks transaction accounting and refusal behavior. The harness compares
+43 paths with Lean and, when [native binaries](TRANSFERS.md#reproduce)
+are configured, both clients. Ten more paths exercise arithmetic boundaries
+in Lean and Rattle.
+
 ## Reproduce
 
 GitHub Actions runs the pinned Lean, C++ and Rust quorum comparison.
@@ -70,7 +80,8 @@ If you already have the checkouts, keep your local changes. The harness
 reads committed TOS and RTOS files by object ID without switching branches.
 For the toolchain use a clean checkout at the exact revision above.
 
-Install Lean 4.37.1, Python 3.10+, GCC with C++20 coroutines, Rust with rustup, and
+Install Lean 4.37.1, Python 3.10+, GCC with C++20 coroutines, Rust with rustup,
+uv with Python 3.14 for the transfer fixtures, and
 Bazel 9.3.1 (or Bazelisk as `bazel`). Follow the pinned
 [Rattle build requirements](https://github.com/tosnetwork/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/README.md#building-from-source).
 The bootstrap can take hours. Run it once in a fresh toolchain checkout.
@@ -112,13 +123,15 @@ and hardware assumptions read the pinned [Rattle threat model](https://github.co
 
 ## Reading the results
 
-During a successful `check/verify.sh` run ten temporary mutants must fail their
+During a successful `check/verify.sh` run 17 temporary mutants must fail their
 functional postconditions. [The mutation test](check/negative.sh) changes a temporary copy to
 return `t / 3`. It requires a failed functional postcondition, then restores
 the code and builds again. [Validator mutations](check/validator-negative.sh)
 exercise conflicts, missing skip certificates and early release.
 [Fee mutations](check/fee-negative.sh) exercise rounding, the first share,
-fixed prices, gas limits, unpaid rent and overflow. The comparison
+fixed prices, gas limits, unpaid rent and overflow. [Transfer mutations](check/transfer-negative.sh)
+exercise rent order, debit and bounce thresholds, gas, fines and the
+accounting of forwarding fees. The comparison
 harness also rejects changed,
 missing, duplicate and extra rows before replaying real inputs.
 

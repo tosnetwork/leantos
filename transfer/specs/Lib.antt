@@ -1,0 +1,55 @@
+from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌-◌, ◌/◌
+from native.Bool use ltb, eqb
+from std.Bool use Bool, cond
+from std.Path use ◌≡◌
+
+abbrev pub least : ℕ → ℕ → ℕ
+least a b = cond (ltb a b) a b
+
+abbrev pub rent : ℕ → ℕ → ℕ → ℕ → Bool → ℕ
+rent b credit cost due protected = least due (cond protected (b - cost) (b - cost + credit))
+
+abbrev pub fine : ℕ → ℕ → ℕ → ℕ
+fine each cells funds = cond (eqb each 0) 0 (each * least cells (funds / each))
+
+abbrev pub needed : ℕ → ℕ → Bool → ℕ
+needed value fee pay = cond pay (value + fee) value
+
+abbrev pub action : ℕ → ℕ → ℕ → Bool → Bool → ℕ
+action b value fee pay ignore =
+  cond (ltb b (needed value fee pay)) (cond ignore 2 3)
+    (cond (ltb (needed value fee pay) fee) (cond ignore 2 3) 1)
+
+pub compose : (b c a i r g z f v w : ℕ) →
+  b + c ≡ a + i + r → a ≡ g + z + f + v + w →
+  b + c ≡ z + (i + r + g + f) + (v + w)
+compose b c a i r g z f v w funded sent = omega
+
+abbrev pub back : ℕ → ℕ → ℕ → ℕ
+back credit gas fee = cond (ltb credit (gas + fee)) 5 4
+
+abbrev pub protected : ℕ → Bool
+protected mode = eqb mode 1
+
+abbrev pub admit : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ
+admit kind mode b credit cost due gas =
+  cond (eqb kind 0) 0
+    (cond (ltb b cost) 0
+      (cond (ltb (b + credit - cost - rent b credit cost due (eqb mode 1)) gas) 0
+        (cond (eqb mode 0) (cond (eqb kind 1) 0 1) 1)))
+
+abbrev pub effect : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → Bool → Bool → ℕ
+effect kind mode b credit gas value fee pay ignore =
+  cond (eqb kind 4) (action b value fee pay ignore)
+    (cond (eqb mode 1) (cond (ltb kind 3) (back credit gas fee) 6) 6)
+
+-- Replace one account, consume the incoming message, and add its carried
+-- fee to the collector. All other balances and messages are unchanged.
+pub ledger : (rest b credit arrived old z fees v w next : ℕ) →
+  b + credit ≡ z + fees + v + w → next ≡ old + arrived + fees →
+  rest + b + (credit + arrived) + old ≡ rest + z + (v + w) + next
+ledger rest b credit arrived old z fees v w next local_step posted = omega
+
+abbrev pub penalty : ℕ → ℕ → ℕ → ℕ → Bool → ℕ
+penalty price cells left value pay =
+  fine (price / 65536 / 4) cells (cond pay left (least left value))
