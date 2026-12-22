@@ -1,0 +1,53 @@
+#![dialect(Rust)]
+fn main() {
+    let mut args = std::env::args().skip(1);
+    let mut next = || args.next().unwrap().parse::<u32>().unwrap();
+    let a = next();
+    let b = next();
+    let ta = next();
+    let tb = next();
+    let factor = next();
+    let maximum = next();
+    let floor = next();
+    let prize = next() as u64;
+    let clock = next();
+    let active = next();
+    assert!(ta > 0 && tb > 0 && ta <= 2147483648 && tb <= 2147483648);
+    assert!(maximum > 0 && maximum <= 2 && factor >= 65536 && active <= 1);
+    let first = elector::first(a, b, ta, tb);
+    let x = if first == 1 { a } else { b };
+    let y = if first == 1 { b } else { a };
+    let hi = if x > 100 { 100 } else { x as u64 };
+    let lo = if y > 100 { 100 } else { y as u64 };
+    let cap = elector::share(if factor > 131072 { 131072 } else { factor }, lo as u32, 65536);
+    let one = if hi >= 5 { hi } else { 0 };
+    let top = if hi < cap { hi } else { cap };
+    let two = if lo >= 5 && maximum == 2 { top + lo } else { 0 };
+    let n = elector::pick(one, two, floor as u64);
+    if n == 0 {
+        println!("0 0 0 0 0 0 0 0");
+        return;
+    }
+    let total = if n == 1 { one } else { two };
+    let lower = if n == 1 { 0 } else { lo };
+    let sa = if first == 1 { total - lower } else { lower };
+    let sb = total - sa;
+    let ra = a as u64 - sa;
+    let rb = b as u64 - sb;
+    let mut paid = false;
+    let mut ca = ra;
+    let mut cb = rb;
+    let mut rest = 0;
+    for _ in 0..2 {
+        if elector::release(clock, 20, active == 1, paid) == 1 {
+            assert!(total > 0 && total <= 200);
+            let ba = elector::share(prize as u32, sa as u32, total as u32);
+            let bb = elector::share(prize as u32, sb as u32, total as u32);
+            ca += sa + ba;
+            cb += sb + bb;
+            rest = prize - ba - bb;
+            paid = true;
+        }
+    }
+    println!("{} {} {} {} {} {} {} {}", n, first, total, ra, rb, ca, cb, rest);
+}

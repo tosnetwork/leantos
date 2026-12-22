@@ -1,0 +1,36 @@
+cell member(cell members, int id, int stake, int tm, int factor) {
+  cell c = begin_cell().store_uint(id, 80).store_uint(0, 256).end_cell();
+  repeat (10) {
+    c = begin_cell().store_uint(0, 256).store_uint(0, 256).store_uint(0, 256).store_uint(0, 248).store_ref(c).end_cell();
+  }
+  cell key = begin_cell().store_uint(1312, 32).store_ref(c).end_cell();
+  members~udict_set_builder(256, id, begin_cell().store_tomis(stake).store_uint(tm, 32)
+    .store_uint(factor, 32).store_uint(pq::key_id(1, key), 256).store_uint(id, 256).store_uint(1, 16).store_ref(key));
+  return members;
+}
+
+int balance_of(cell credits, int id) {
+  var (val, f) = credits.udict_get?(256, id);
+  if (f) { return val~load_tomis(); }
+  return 0;
+}
+
+(int, int, int, int, int, int, int, int) main(int a, int b, int ta, int tb, int factor, int maximum, int floor, int prize, int clock, int active) impure {
+  cell members = member(member(new_dict(), 1, a, ta, factor), 2, b, tb, factor);
+  var (credits, vset, weight, frozen, total, n) = try_elect(new_dict(), members, 5, 100, floor, 131072, maximum);
+  if (n == 0) { return (0, 0, 0, 0, 0, 0, 0, 0); }
+  var (entry, ok) = vset.udict_get?(16, 0);
+  throw_unless(85, ok);
+  entry~skip_bits(8);
+  int leader = entry~load_uint(256);
+  int ra = balance_of(credits, 1);
+  int rb = balance_of(credits, 2);
+  cell past = new_dict();
+  past~udict_set_builder(32, 1, pack_past_election(20, 10, 0, frozen, total, prize, new_dict()));
+  store_data(new_dict(), credits, past, 0, active, 0);
+  check_unfreeze(clock);
+  check_unfreeze(clock);
+  throw_if(86, active == 2);
+  var (_, paid, _, rest, _, _) = load_data();
+  return (n, leader, total, ra, rb, balance_of(paid, 1), balance_of(paid, 2), rest);
+}

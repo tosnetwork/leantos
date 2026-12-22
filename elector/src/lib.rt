@@ -1,0 +1,37 @@
+// Fixed IDs 1 and 2. Positive times up to 2^31 give the ordering of
+// the unsigned dictionary key with a signed negative timestamp.
+#[total]
+pub fn first(a: u32, b: u32, ta: u32, tb: u32) -> u8
+    ensures order { result ≡ specs.first a b ta tb }
+{
+    if a > b { return 1; }
+    if a == b && ta < tb { return 1; }
+    2
+}
+
+#[total]
+pub fn share(value: u32, part: u32, total: u32) -> u64
+    requires { 0 < total }
+    ensures ratio { result ≡ (value * part) / total }
+{
+    (value as u64 * part as u64) / total as u64
+}
+
+// Compare the effective one- and two-member prefixes after stake caps.
+#[total]
+pub fn pick(one: u64, two: u64, floor: u64) -> u8
+    ensures size { result ≡ specs.pick one two floor }
+{
+    if one < floor && two < floor { return 0; }
+    if two > one { return 2; }
+    if one == 0 { return 0; }
+    1
+}
+
+#[total]
+pub fn release(clock: u32, at: u32, active: bool, settled: bool) -> u8
+    ensures maturity { result ≡ specs.release clock at active settled }
+{
+    if active || settled || clock < at { return 0; }
+    1
+}

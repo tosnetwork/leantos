@@ -1,4 +1,4 @@
-"""Recheck ten Lean modules without needing the private native replay corpus."""
+"""Recheck eleven Lean modules without needing the private native replay corpus."""
 
 import os
 import re
@@ -19,6 +19,7 @@ EXPECTED = {
     "block/Block": 5,
     "handover/Handover": 12,
     "restart/Restart": 5,
+    "elector/Elector": 13,
 }
 
 

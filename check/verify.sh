@@ -104,3 +104,11 @@ cmp bazel-bin/restart_replay/restart_replay.verdict bazel-bin/restart_replay/res
 sha256sum bazel-bin/restart/restart.theorem bazel-bin/restart_replay/restart_replay
 check/restart-negative.sh
 python3 check/round10.py "$@"
+check/antt.sh elector
+bazel build --define checked=off //elector //elector_replay
+test -s bazel-bin/elector/elector.theorem
+test -s bazel-bin/elector_replay/elector_replay.verdict
+cmp bazel-bin/elector_replay/elector_replay.verdict bazel-bin/elector_replay/elector_replay
+sha256sum bazel-bin/elector/elector.theorem bazel-bin/elector_replay/elector_replay
+check/elector-negative.sh
+python3 check/round11.py "$@"
