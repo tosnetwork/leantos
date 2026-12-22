@@ -1,0 +1,41 @@
+-- Inputs are a projection of one session. See VALIDATOR.md for the encoding.
+from Prim.Native.Nat use ℕ
+from native.Bool use eqb, ltb
+from std.Bool use Bool, cond
+
+-- Same-slot pair: 0 compatible/new, 1 duplicate, 2 conflict.
+abbrev pub pair : ℕ → ℕ → Bool → ℕ
+pair a b same =
+  cond (eqb a 2) (cond (eqb b 2) 1 (cond (eqb b 1) 2 0))
+    (cond (eqb b 2) (cond (eqb a 1) 2 0)
+      (cond same (cond (eqb a b) 1 0) 2))
+
+-- 0 ready, 1 waiting for a certificate, 2 permanently rejected.
+-- evidence: 0 absent, 1 exact, 2 conflicting. The final boundary requires an exact match.
+abbrev pub parent : ℕ → ℕ → ℕ → Bool → ℕ → ℕ → ℕ
+parent slot after first occupied evidence through =
+  cond (ltb slot after) 2
+    (cond (ltb after first) 2
+      (cond occupied 2
+        (cond (eqb after 0) (cond (ltb through slot) 1 0)
+          (cond (eqb evidence 1) (cond (ltb through slot) 1 0)
+            (cond (eqb first after) 2 (cond (eqb evidence 0) 1 2))))))
+
+-- The recovered phase depends only on durable facts.
+abbrev pub recover : ℕ → ℕ
+recover s = cond (eqb s 8) 3 (cond (eqb s 7) 0 (cond (ltb s 2) 0 (cond (ltb s 5) 3 6)))
+
+-- Each row lists permitted events for one phase. 9 means denied, no state change.
+abbrev pub normal : ℕ → ℕ → ℕ
+normal s e =
+  cond (eqb s 0) (cond (eqb e 0) 1 9)
+    (cond (eqb s 1) (cond (eqb e 1) 2 (cond (eqb e 7) 7 (cond (eqb e 8) 0 9)))
+      (cond (eqb s 2) (cond (eqb e 2) 3 (cond (eqb e 7) 8 (cond (eqb e 8) 0 9)))
+        (cond (eqb s 3) (cond (eqb e 3) 4 9)
+          (cond (eqb s 4) (cond (eqb e 4) 5 9)
+            (cond (eqb s 5) (cond (eqb e 5) 6 9)
+              (cond (eqb s 6) (cond (eqb e 6) 6 9)
+                (cond (eqb s 7) (cond (eqb e 1) 8 9) 9)))))))
+
+abbrev pub step : ℕ → ℕ → ℕ
+step s e = cond (eqb e 9) (recover s) (cond (eqb e 10) s (normal s e))
