@@ -9,6 +9,9 @@ for i, (start, assigned, bits, version) in enumerate(rows):
     status = {"a00000": "ADD u16", "a80000": "MUL u16"}.get(start, "open")
     if int(start, 16) >> 16 in (0, 1, 2, 18, 32, 33, 34, 48, 49, 50):
         status = "single-byte shuffle"
+    byte = int(start, 16) >> 16
+    if byte in (0x10, 0x11, *range(0x40, 0x60), 0x66, 0x6C):
+        status = "compound stack projection"
     if assigned == "0":
         status = "unassigned"
     print(start, end, version, bits, "dispatch", status, sep="\t")

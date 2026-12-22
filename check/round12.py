@@ -25,7 +25,18 @@ def digest(data):
 
 def context(row, version):
     op, x, y, n, null, budget = row
-    code = bytes.fromhex("b5ee9c72010101010003000002") + bytes([op % 256])
+    opcode = bytes([op % 256])
+    if op >= 512:
+        byte = op - 512
+        if byte == 0x54:
+            opcode += y.to_bytes(2, "big")
+        elif byte not in (*range(0x58, 0x5E), 0x66):
+            opcode += bytes([y])
+    code = (
+        bytes.fromhex("b5ee9c720101010100")
+        + bytes([len(opcode) + 2, 0, 0, 2 * len(opcode)])
+        + opcode
+    )
     stack = [{"type": "int", "value": str(i)} for i in [x, y]]
     if op >= 256:
         # Tag each slot with its top-relative index. Wire order is bottom first.
@@ -84,6 +95,43 @@ def rows():
         for n in range(18):
             for g in (1, 17, 18, 22, 23, 67, 68, 1000):
                 yield 256 + op, n, 0, 0, 0, g
+
+    yield from compound_rows()
+
+
+def compound_rows():
+    # Every 8-bit immediate, selected three-register boundaries. Full depth
+    # 256 is model-only because the client interface allows 255 inputs.
+    for byte in (0x10, 0x11, *range(0x40, 0x60), 0x66, 0x6C):
+        if byte == 0x54:
+            args = [
+                k * 4096 + x
+                for k in range(8)
+                for x in (0, 1, 0x012, 0x123, 0x321, 0x111, 0x10F, 0xF00, 0x0F0, 0xFFF)
+            ]
+            base = 34
+        elif byte in (*range(0x58, 0x5E), 0x66):
+            args = [0]
+            base = 18
+        else:
+            args = range(16 if byte == 0x6C else 0, 256)
+            base = 26
+        for arg in args:
+            n = min(arg + 1, 255) if byte in (0x11, 0x56, 0x57) else 32
+            yield byte + 512, n, arg, 0, 0, 1000
+            if arg % 256 in (0, 1, 16, 18, 33, 255):
+                for depth in sorted({0, 1, 2, 3, 4, 15, 16, n - 1, n}):
+                    for gas in (
+                        base - 1,
+                        base,
+                        base + 4,
+                        base + 5,
+                        base + 49,
+                        base + 50,
+                    ):
+                        yield byte + 512, depth, arg, 0, 0, gas
+    for byte in (0x11, 0x56, 0x57):
+        yield byte + 512, 256, 255, 0, 0, 1000
 
 
 def original(d, cli, rust):
@@ -155,7 +203,7 @@ def native(d, body, expected):
                 ).splitlines()
             ]
 
-        for key, c, r in zip(range(9072, 18096), feed(cli), feed(rust), strict=True):
+        for key, c, r in zip(range(9072, 37179), feed(cli), feed(rust), strict=True):
             shuffle = key >= 9168
             base = key * 1000 if shuffle else key
             val, rest = divmod(expected[base], 10000)
@@ -174,6 +222,7 @@ def native(d, body, expected):
                 raise ValueError((key, body[key - 9072], c, r, expected[base], stack))
     print("PASS VM 192 native arithmetic calls per client")
     print("PASS VM 17856 native shuffle calls per client")
+    print("PASS VM 38166 native compound calls per client, 3 model-only rows")
     original(d, cli, rust)
 
 
@@ -194,7 +243,7 @@ def main(d):
     os.environ["LEAN_PATH"] = str(d)
     (d / "Machine.lean").write_bytes((HERE / "Machine.lean").read_bytes())
     log = run(d, "lean", "-DwarningAsError=true", "-o", "Machine.olean", "Machine.lean")
-    if b"sorryAx" in log or log.count(b"'Machine.") != 11:
+    if b"sorryAx" in log or log.count(b"'Machine.") != 14:
         raise ValueError(log)
     print(log.decode())
     inputs = list(rows())
@@ -215,12 +264,12 @@ def main(d):
     )
     expected = parse("Lean", raw)
     keys = set(range(9168))
-    for i in range(9168, 18096):
+    for i in range(9168, 37182):
         size = expected[i * 1000] // 10000
-        if size > 18:
+        if size > 257:
             raise ValueError("stack width")
         keys.update(range(i * 1000, i * 1000 + size + 1))
-    if len(inputs) != 18096 or set(expected) != keys:
+    if len(inputs) != 37182 or set(expected) != keys:
         raise ValueError("coverage")
     binary = ROOT / "bazel-bin/tvm_replay/tvm_replay"
     out = b"".join(
@@ -232,12 +281,12 @@ def main(d):
         if registry(d, pair[1]) != [expected[i] for i in range(9072)]:
             raise ValueError(pair)
         print(
-            "PASS CP0 756 ranges 9072 dispatches 96 arithmetic 8928 shuffle rows",
+            "PASS CP0 756 ranges 9072 dispatches 96 arithmetic 8928 shuffle 19086 compound rows",
             *pair,
             digest(data + raw),
         )
     if "ELECTOR_VM" in os.environ:
-        native(d, inputs[9072:], expected)
+        native(d, inputs[9072:37179], expected)
     else:
         print("SKIPPED native VM")
 

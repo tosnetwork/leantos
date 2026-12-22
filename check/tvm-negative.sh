@@ -28,6 +28,8 @@ mutate 's/budget < spent/budget <= spent/' outcome
 mutate 's/160/161/' arithmetic
 mutate 's/j + 1 == x/j == x/' origin
 mutate 's/i < n/i <= n/' underflow
+mutate 's/^    if j == a { b }/    if j == a { a }/' source
+mutate 's/budget < base as/budget <= base as/' gas_cost
 cp tvm/src/lib.rt "$sandbox/tvm/src/"
 build
 echo 'PASS: tvm mutants rejected, original restored'
