@@ -48,8 +48,8 @@ for repo in tos rtos; do
 done
 stage=lean
 (cd "$out/ratos" && python3 check/ci-lean.py) >"$out/lean.log" 2>&1
-grep -Fx 'Lean summary 13 modules 102 theorems' "$out/lean.log"
-status success lean '102 Lean theorems across thirteen rounds'
+grep -Fx 'Lean summary 14 modules 110 theorems' "$out/lean.log"
+status success lean '110 Lean theorems across fourteen rounds'
 stage=suite
 (cd "$out/ratos" && /usr/bin/time -v ./check/verify.sh --main) >"$out/suite.log" 2>&1
 for repo in tos rtos; do
@@ -65,4 +65,4 @@ digest=$(sha256sum "$out/manifest" | cut -c1-16)
 status success proofs "Rattle, AnTT and symbolic threshold checks passed ($digest)"
 status success native "C++ and Rust including fresh native execution passed ($digest)"
 status success controls "Mutations and comparator controls passed ($digest)"
-status success full "Thirteen rounds verified on approved tree ($digest)"
+status success full "Fourteen rounds verified on approved tree ($digest)"

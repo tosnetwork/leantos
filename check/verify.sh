@@ -130,3 +130,15 @@ cmp bazel-bin/cells_replay/cells_replay.verdict bazel-bin/cells_replay/cells_rep
 sha256sum bazel-bin/cells/cells.theorem bazel-bin/cells_replay/cells_replay
 check/cells-negative.sh
 python3 check/round13.py "$@"
+check/antt.sh recovery
+bazel build --define checked=off //recovery //recovery_replay
+test -s bazel-bin/recovery/recovery.theorem
+test -s bazel-bin/recovery_replay/recovery_replay.verdict
+cmp bazel-bin/recovery_replay/recovery_replay.verdict bazel-bin/recovery_replay/recovery_replay
+sha256sum bazel-bin/recovery/recovery.theorem bazel-bin/recovery_replay/recovery_replay
+check/recovery-negative.sh
+if [[ -n "${BLOCK_LOG:-}" ]]; then
+    python3 check/round14.py "$@"
+else
+    echo 'SKIPPED offline recovery (requires BLOCK_LOG, see RECOVERY.md)'
+fi

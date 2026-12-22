@@ -1,0 +1,10 @@
+from Prim.Native.Nat use ℕ, ◌+◌
+from native.Bool use ltb
+from std.Bool use Bool, cond
+
+abbrev pub next : ℕ → ℕ → ℕ → Bool → Bool → ℕ
+next done pos size linked durable =
+  cond (ltb done size)
+    (cond (ltb pos done) done
+      (cond (ltb done pos) done
+        (cond linked (cond durable (done + 1) done) done))) done

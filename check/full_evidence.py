@@ -31,6 +31,7 @@ GROUPS = {
         "Cells.byteRoundtrip",
         "Cells.semantic",
         "PASS cells 49 structural rows",
+        "PASS recovery transition rows 2324",
         "PASS CP0 756 ranges 9072 dispatches 96 body rows",
         "Elector.conservation",
         "PASS elector 110 model rows",
@@ -63,6 +64,7 @@ GROUPS = {
         "PASS corpus conformance-ref-cli 10290",
         "PASS corpus conformance 10290",
         "PASS cells native 52 cases and 5040 fixtures per engine",
+        "PASS recovery 366 blocks 47 segments 576 transactions 112 messages 5 cuts per engine",
     ],
     "controls": [
         "PASS: original accepted, t/3 rejected on postcondition, original restored",
@@ -74,6 +76,7 @@ GROUPS = {
         "PASS: elector mutants rejected, original restored",
         "PASS: tvm mutants rejected, original restored",
         "PASS: cells mutants rejected, original restored",
+        "PASS: recovery mutants rejected, original restored",
         "PASS: three block mutants rejected, original restored",
         "PASS finality comparator controls",
         "PASS: vote, parent and release mutants rejected, original restored",
@@ -110,6 +113,7 @@ TARGETS = [
     "elector",
     "tvm",
     "cells",
+    "recovery",
 ]
 
 
@@ -120,7 +124,7 @@ def validate(group, text):
     for marker in GROUPS[group]:
         if marker not in text:
             raise ValueError(marker)
-    if group == "controls" and len(re.findall("^Rejected ", text, re.MULTILINE)) != 48:
+    if group == "controls" and len(re.findall("^Rejected ", text, re.MULTILINE)) != 51:
         raise ValueError("mutation count")
     if group == "proofs":
         for name in TARGETS:
