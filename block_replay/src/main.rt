@@ -1,0 +1,48 @@
+#![dialect(Rust)]
+
+fn main() {
+    let mut args = std::env::args().skip(1);
+    let mut next = || args.next().unwrap().parse::<u64>().unwrap();
+    let old = next();
+    let post = next();
+    let mut code = next();
+    let count = next();
+    let mut history = Vec::new();
+    let mut fees = 0u128;
+    let mut sent = 0u64;
+    let mut received = 0u64;
+    for i in 0..count {
+        let account = next();
+        let before = next();
+        let after = next();
+        let prior = next();
+        let hash = next();
+        let lt = next();
+        let fee = next() as u128;
+        let aborted = next();
+        let exit = next();
+        let bounce = next();
+        let input = next();
+        let size = next();
+        let mut valid = true;
+        for &(key, state, prev, time) in &history {
+            if account == key { valid = blocks::chain(before, prior, lt, state, prev, time) == 1; }
+        }
+        if code == 0 && !valid { code = 8; }
+        if code == 0 {
+            if fees >= 1329227995784915872903807060280344576 { panic!("sum"); }
+            fees = blocks::charge(fees, fee);
+            sent += size;
+            if input != 0 { received += 1; }
+            history.push((account, after, hash, lt));
+        }
+        println!("{} {} {} {} {} {} {} {} {} {} {}", i, code, hash, after, fees, aborted, exit, bounce, input, size, sent);
+        for j in 0..size {
+            let output = next();
+            println!("{} {} {}", i, j, output);
+        }
+    }
+    let (root, paid) = blocks::commit(code == 0, old, post, fees);
+    if code != 0 { sent = 0; received = 0; }
+    println!("{} {} {} {} {}", code, root, paid, received, sent);
+}

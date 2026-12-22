@@ -1,0 +1,11 @@
+from Prim.Native.Nat use ℕ, ◌+◌
+from native.Bool use eqb, ltb
+from std.Bool use Bool, cond
+
+abbrev pub chain : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ
+chain before prior lt expected last time =
+  cond (eqb before expected)
+    (cond (eqb prior last) (cond (ltb time lt) 1 0) 0) 0
+
+abbrev pub commit : Bool → ℕ → ℕ → ℕ
+commit ok old next = cond ok next old

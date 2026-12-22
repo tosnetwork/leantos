@@ -37,12 +37,14 @@ GROUPS = {
         "transfer replay: 43 cases, 73 transactions and 6 refusals; agree: rules, cpp, rust",
         "four-way 4902 invalid 1048 below 586 sufficient",
         "PASS finality 13 traces 241 events",
+        "PASS blocks 366 accepted 26 rejected 576 transactions 112 outputs 79 dependencies 3 rollback controls",
     ],
     "controls": [
         "PASS: original accepted, t/3 rejected on postcondition, original restored",
         "PASS: seven certificate mutants rejected, original restored",
         "PASS: eight pool mutants rejected, original restored",
         "PASS: finality mutant rejected, original restored",
+        "PASS: three block mutants rejected, original restored",
         "PASS finality comparator controls",
         "PASS: vote, parent and release mutants rejected, original restored",
         "PASS: fee rounding, split, lump, flat limit, debt and overflow mutants rejected, original restored",
@@ -58,6 +60,8 @@ COUNTS = {
     "pool.jsonl": 56,
     "admission.jsonl": 136,
     "payments.jsonl": 168,
+    "block/TRANSFER_CLI.jsonl": 392,
+    "block/BLOCK_RUST.jsonl": 392,
     "transfer/cpp.jsonl": 158,
     "transfer/rust.jsonl": 158,
     "transfer/ratos.jsonl": 106,
@@ -70,6 +74,7 @@ TARGETS = [
     "pool",
     "certificates",
     "finality",
+    "blocks",
 ]
 
 
@@ -80,7 +85,7 @@ def validate(group, text):
     for marker in GROUPS[group]:
         if marker not in text:
             raise ValueError(marker)
-    if group == "controls" and len(re.findall("^Rejected ", text, re.MULTILINE)) != 32:
+    if group == "controls" and len(re.findall("^Rejected ", text, re.MULTILINE)) != 35:
         raise ValueError("mutation count")
     if group == "proofs":
         for name in TARGETS:

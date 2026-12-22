@@ -76,3 +76,15 @@ cmp bazel-bin/finality_replay/finality_replay.verdict bazel-bin/finality_replay/
 sha256sum bazel-bin/finality/finality.theorem bazel-bin/finality_replay/finality_replay
 check/finality-negative.sh
 python3 check/round8.py "$@"
+check/antt.sh blocks
+bazel build --define checked=off //blocks //block_replay
+test -s bazel-bin/blocks/blocks.theorem
+test -s bazel-bin/block_replay/block_replay.verdict
+cmp bazel-bin/block_replay/block_replay.verdict bazel-bin/block_replay/block_replay
+sha256sum bazel-bin/blocks/blocks.theorem bazel-bin/block_replay/block_replay
+check/blocks-negative.sh
+if [[ -n "${BLOCK_EXPORT:-}${BLOCK_RUST:-}${BLOCK_LOG:-}" ]]; then
+    python3 check/round7.py "$@"
+else
+    echo 'SKIPPED real block replay (see BLOCKS.md)'
+fi

@@ -1,0 +1,26 @@
+// Cell hashes are injectively interned within the corpus. The first
+// transaction of an account is checked by the native state reader.
+#[total]
+pub fn chain(before: u64, prior: u64, lt: u64, expected: u64, last: u64, time: u64) -> u8
+    ensures link { result ≡ specs.chain before prior lt expected last time }
+{
+    if before != expected || prior != last || lt <= time { 0 } else { 1 }
+}
+
+#[total]
+pub fn charge(total: u128, fee: u128) -> u128
+    requires { total < 1329227995784915872903807060280344576 }
+    requires { fee < 1329227995784915872903807060280344576 }
+    ensures sum { result ≡ total + fee }
+{
+    total + fee
+}
+
+// Install the authenticated state root and aggregate fees atomically.
+#[total]
+pub fn commit(ok: bool, old: u64, post: u64, fees: u128) -> (u64,u128)
+    ensures root { result.0 ≡ specs.commit ok old post }
+    ensures total { result.1 ≡ specs.commit ok 0 fees }
+{
+    if ok { (post, fees) } else { (old, 0) }
+}

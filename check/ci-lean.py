@@ -1,4 +1,4 @@
-"""Recheck seven Lean modules without needing the private native replay corpus."""
+"""Recheck eight Lean modules without needing the private native replay corpus."""
 
 import os
 import re
@@ -16,6 +16,7 @@ EXPECTED = {
     "pool/Pool": 15,
     "certificates/Rules": 7,
     "finality/Finality": 6,
+    "block/Block": 5,
 }
 
 
