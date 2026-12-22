@@ -1,0 +1,44 @@
+name: Native quorum CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  quorum:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Check replay scripts
+        run: |
+          for script in check/*.sh; do bash -n "$script"; done
+          python3 -m compileall -q check
+      - name: Fetch the native sources pinned in check/compare.py
+        run: |
+          for repo in tos rtos; do
+            rev=$(python3 -c "from check.compare import ${repo^^}; print(${repo^^})")
+            [[ "$rev" =~ ^[0-9a-f]{40}$ ]]
+            git init -q "$RUNNER_TEMP/$repo"
+            git -C "$RUNNER_TEMP/$repo" remote add origin "https://github.com/tosnetwork/$repo.git"
+            git -C "$RUNNER_TEMP/$repo" fetch --depth=1 --no-tags --filter=blob:none \
+              origin "$rev"
+          done
+      - name: Install Lean 4.37.1
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fsSLO --retry 5 https://github.com/leanprover/lean4/releases/download/v4.37.1/lean-4.37.1-linux.tar.zst
+          echo 'dd354d8f12414de3ca9c53290c70c38f4272bd6d6c9b659da24fd3438873bea1  lean-4.37.1-linux.tar.zst' | sha256sum --check --strict
+          mkdir lean
+          tar --zstd -xf lean-4.37.1-linux.tar.zst -C lean --strip-components=1
+          echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
+      - name: Compare C++ and Rust with Lean
+        run: python3 check/compare.py --native-only --tos "$RUNNER_TEMP/tos" --rtos "$RUNNER_TEMP/rtos"
