@@ -13,6 +13,25 @@ fn main() {
             assert!(a <= 1 && b <= 255 && c <= 255 && d <= 24 && e <= 24);
             let (cost, ok) = tvm::decode(a == 1, b as u8, c as u8, d as u8, e as u8);
             println!("{} {}", key, 2 * cost + ok as u16);
+        } else if op >= 256 {
+            let byte = op - 256;
+            assert!(byte < 64 && byte != 16 && byte != 17 && a <= 255);
+            let k = if byte == 0 { 0u8 } else { (1 + byte / 16) as u8 };
+            let i = (byte % 16) as u8;
+            let (fault, width) = tvm::shape(k, i, a as u8);
+            let (status, gas) = tvm::finish(e, fault);
+            let size = if status == 0 { width } else { 1u16 };
+            let base = key.parse::<u64>().unwrap() * 1000;
+            println!("{} {}", base, size as u32 * 10000 + gas as u32 * 100 + status as u32);
+            let mut j = 0u16;
+            while j < size {
+                assert!(j <= 255);
+                let source = if status == 14 { gas as u16 } else if status == 0 {
+                    tvm::slot(k, i, j)
+                } else { 0 };
+                println!("{} {}", base + 1 + j as u64, source);
+                j += 1;
+            }
         } else {
             assert!(op == 160 || op == 168);
             assert!(a <= 65535 && b <= 65535 && c <= 2 && d <= 1);

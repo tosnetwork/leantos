@@ -1,15 +1,15 @@
-000000	010000	0	8	dispatch	open
-010000	020000	0	8	dispatch	open
-020000	100000	0	8	dispatch	open
+000000	010000	0	8	dispatch	single-byte shuffle
+010000	020000	0	8	dispatch	single-byte shuffle
+020000	100000	0	8	dispatch	single-byte shuffle
 100000	110000	0	16	dispatch	open
 110000	120000	0	16	dispatch	open
-120000	200000	0	8	dispatch	open
-200000	210000	0	8	dispatch	open
-210000	220000	0	8	dispatch	open
-220000	300000	0	8	dispatch	open
-300000	310000	0	8	dispatch	open
-310000	320000	0	8	dispatch	open
-320000	400000	0	8	dispatch	open
+120000	200000	0	8	dispatch	single-byte shuffle
+200000	210000	0	8	dispatch	single-byte shuffle
+210000	220000	0	8	dispatch	single-byte shuffle
+220000	300000	0	8	dispatch	single-byte shuffle
+300000	310000	0	8	dispatch	single-byte shuffle
+310000	320000	0	8	dispatch	single-byte shuffle
+320000	400000	0	8	dispatch	single-byte shuffle
 400000	500000	0	16	dispatch	open
 500000	510000	0	16	dispatch	open
 510000	520000	0	16	dispatch	open

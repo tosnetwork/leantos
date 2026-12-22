@@ -1,4 +1,4 @@
-"""Codepage zero dispatch and an executable two-opcode body projection."""
+"""Codepage zero dispatch and arithmetic and stack projections."""
 
 import argparse
 import base64
@@ -25,8 +25,12 @@ def digest(data):
 
 def context(row, version):
     op, x, y, n, null, budget = row
-    code = bytes.fromhex("b5ee9c72010101010003000002") + bytes([op])
+    code = bytes.fromhex("b5ee9c72010101010003000002") + bytes([op % 256])
     stack = [{"type": "int", "value": str(i)} for i in [x, y]]
+    if op >= 256:
+        # Tag each slot with its top-relative index. Wire order is bottom first.
+        n = x
+        stack = [{"type": "int", "value": str(i)} for i in reversed(range(n))]
     if null:
         stack[1] = {"type": "null"}
     return {
@@ -73,6 +77,13 @@ def rows():
         ]:
             for g in (1, 17, 18, 22, 23, 67, 68, 1000):
                 yield op, x, y, n, null, g
+
+    for op in range(64):
+        if op in (16, 17):
+            continue
+        for n in range(18):
+            for g in (1, 17, 18, 22, 23, 67, 68, 1000):
+                yield 256 + op, n, 0, 0, 0, g
 
 
 def original(d, cli, rust):
@@ -144,17 +155,25 @@ def native(d, body, expected):
                 ).splitlines()
             ]
 
-        for key, c, r in zip(range(9072, 9168), feed(cli), feed(rust), strict=True):
-            val, rest = divmod(expected[key], 10000)
+        for key, c, r in zip(range(9072, 18096), feed(cli), feed(rust), strict=True):
+            shuffle = key >= 9168
+            base = key * 1000 if shuffle else key
+            val, rest = divmod(expected[base], 10000)
+            stack = (
+                [str(expected[base + j]) for j in range(val, 0, -1)]
+                if shuffle
+                else [str(val)]
+            )
             gas, code = divmod(rest, 100)
             if c != r or (
                 c["exit_code"],
                 c["gas_used"],
                 c["committed"],
                 c["stack"],
-            ) != (-14 if code == 14 else code, gas, code == 0, [str(val)]):
-                raise ValueError((key, c, r, expected[key]))
+            ) != (-14 if code == 14 else code, gas, code == 0, stack):
+                raise ValueError((key, body[key - 9072], c, r, expected[base], stack))
     print("PASS VM 192 native arithmetic calls per client")
+    print("PASS VM 17856 native shuffle calls per client")
     original(d, cli, rust)
 
 
@@ -175,7 +194,7 @@ def main(d):
     os.environ["LEAN_PATH"] = str(d)
     (d / "Machine.lean").write_bytes((HERE / "Machine.lean").read_bytes())
     log = run(d, "lean", "-DwarningAsError=true", "-o", "Machine.olean", "Machine.lean")
-    if b"sorryAx" in log or log.count(b"'Machine.") != 6:
+    if b"sorryAx" in log or log.count(b"'Machine.") != 11:
         raise ValueError(log)
     print(log.decode())
     inputs = list(rows())
@@ -195,7 +214,13 @@ def main(d):
         cwd=d,
     )
     expected = parse("Lean", raw)
-    if set(expected) != set(range(9168)):
+    keys = set(range(9168))
+    for i in range(9168, 18096):
+        size = expected[i * 1000] // 10000
+        if size > 18:
+            raise ValueError("stack width")
+        keys.update(range(i * 1000, i * 1000 + size + 1))
+    if len(inputs) != 18096 or set(expected) != keys:
         raise ValueError("coverage")
     binary = ROOT / "bazel-bin/tvm_replay/tvm_replay"
     out = b"".join(
@@ -207,7 +232,7 @@ def main(d):
         if registry(d, pair[1]) != [expected[i] for i in range(9072)]:
             raise ValueError(pair)
         print(
-            "PASS CP0 756 ranges 9072 dispatches 96 body rows",
+            "PASS CP0 756 ranges 9072 dispatches 96 arithmetic 8928 shuffle rows",
             *pair,
             digest(data + raw),
         )

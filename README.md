@@ -85,7 +85,7 @@ certificates and compares 13 signing traces. See [round 7](BLOCKS.md) for block 
 [Round 9](HANDOVER.md) covers committee transitions and conditional progress.
 [Round 10](RESTART.md) checks durable signing decisions across process restarts.
 [Round 11](ELECTOR.md) compares stake selection and refunds on both TVMs.
-[Round 12](TVM.md) audits codepage zero dispatch and a first arithmetic subset.
+[Round 12](TVM.md) audits codepage zero dispatch, bounded arithmetic and single-byte stack operations.
 [Round 13](CELLS.md) proves compact BOC round trips and compares native codecs.
 [Round 14](RECOVERY.md) checks ordered replay and restart in an offline journal.
 

@@ -26,6 +26,8 @@ mutate 's/version < minver/version <= minver/' gate
 mutate 's/bits < needed/bits <= needed/' gate
 mutate 's/budget < spent/budget <= spent/' outcome
 mutate 's/160/161/' arithmetic
+mutate 's/j + 1 == x/j == x/' origin
+mutate 's/i < n/i <= n/' underflow
 cp tvm/src/lib.rt "$sandbox/tvm/src/"
 build
 echo 'PASS: tvm mutants rejected, original restored'
