@@ -202,6 +202,94 @@ theorem poolApply (s : Pool.State) (e : Pool.Event)
     simp [Pool.step, Pool.proposes, Pool.admitted, viewPool, common_allowed, eligible,
       poolFresh, Pool.spends, common_delta, common_leaves, common_spend, common_reserve,
       common_route, common_shape, h, Bool.toNat] <;> grind
+
+theorem cellDescriptor (c : Cells.Record) (bits : Nat)
+    (size : c.payload.length = (bits+7)/8)
+    (partialByte : c.odd = decide (bits % 8 ≠ 0)) :
+    c.wire = cell_flags c.refs.length c.special :: cell_lengthByte bits ::
+      (c.payload ++ c.refs) := by
+  cases sp : c.special <;>
+    simp [Cells.Record.wire,cell_flags,cell_lengthByte,sp,Bool.toNat,partialByte,size] <;>
+    split <;> omega
+
+theorem cellLink (i n j : Nat) :
+    cell_link i n j = (Cells.forward i n j).toNat := by
+  simp [cell_link,Cells.forward,Bool.toNat]
+  grind
+
+theorem cellComplete (a w n m : Nat) (tail : List Nat) :
+    cell_complete a (n + m*w) (a + tail.length) = 1 ↔
+    n ≤ tail.length ∧ m*w ≤ (tail.drop n).length := by
+  simp [cell_complete]
+  omega
+
+theorem cellAppend (w hi b : Nat) (xs rest : List Nat)
+    (consumed : Cells.Wide.consume w xs = some (hi,b::rest)) :
+    Cells.Wide.consume (w+1) xs = some (cell_appendByte hi b,rest) := by
+  simp [Cells.Wide.consume,consumed,cell_appendByte]
+
+theorem cellIndex (a z w next : Nat) (c : Cells.Record) (cs : List Cells.Record)
+    (ok : cell_indexOk a next (Cells.Wide.wire w c).length = 1) :
+    Cells.Frame.offsets w z a (c::cs) =
+      Cells.Wide.emit z next ++ Cells.Frame.offsets w z next cs := by
+  simp [cell_indexOk] at ok
+  simp [Cells.Frame.offsets,ok]
+
+theorem cellCache (a n : Nat) : cell_cached a n = Cells.Cache.entry a n := by
+  simp [cell_cached,Cells.Cache.entry,Nat.two_mul]
+
+theorem cellRoots (legacy : Bool) (roots : List Nat) :
+    cell_rootCount legacy roots.length = 1 ↔
+    (if legacy then roots.length = 1 else roots ≠ []) := by
+  cases legacy <;> simp [cell_rootCount]
+
+theorem cellShape (tag bits refs : Nat) :
+    cell_shape tag bits refs = (Cells.shape tag bits refs).toNat := by
+  simp [cell_shape,Bool.toNat,Cells.shape_iff]
+  grind
+
+theorem cellChild (stored observed d0 d1 e0 e1 : Nat)
+    (lo : d1 < 256) (other : e1 < 256) :
+    cell_agrees stored observed (d0*256+d1) (e0*256+e1) = 1 ↔
+      stored = observed ∧ [d0,d1] = [e0,e1] := by
+  simp [cell_agrees]
+  grind
+
+theorem cellChildren (table : List Nat) (c : Cells.Record) (j t d0 d1 e0 e1 : Nat)
+    (lo : d1 < 256) (other : e1 < 256)
+    (dep : (c.payload.drop (1+32*c.refs.length+2*j)).take 2 = [d0,d1])
+    (exp : ((table.drop (34*t)).drop 32).take 2 = [e0,e1])
+    (size : ((c.payload.drop (1+32*j)).take 32).length = 32) :
+    let stored := (c.payload.drop (1+32*j)).take 32
+    let observed := (table.drop (34*t)).take 32
+    Cells.childMatches table c j t = true ↔
+      34*t+34 ≤ table.length ∧ ∀ k : Nat, k < 32 →
+        cell_agrees (stored[k]?.getD 0) (observed[k]?.getD 0) (d0*256+d1) (e0*256+e1) = 1 := by
+  intro stored observed
+  have forward : Cells.childMatches table c j t = true ↔
+      34*t+34 ≤ table.length ∧ stored = observed ∧ [d0,d1] = [e0,e1] := by
+    simp [Cells.childMatches,stored,observed,dep,exp,and_assoc,-List.drop_drop]
+  rw [forward]
+  constructor
+  · rintro ⟨bound,eq,depth⟩
+    refine ⟨bound,fun k _ => ?_⟩
+    rw [cellChild _ _ _ _ _ _ lo other]
+    exact ⟨by rw [eq],depth⟩
+  · rintro ⟨bound,all⟩
+    have obs : observed.length = 32 := by
+      simp [observed]
+      omega
+    have hs : stored.length = 32 := size
+    refine ⟨bound,?_,((cellChild _ _ _ _ _ _ lo other).mp (all 0 (by decide))).2⟩
+    apply List.ext_getElem (hs.trans obs.symm)
+    intro k left right
+    have eq := ((cellChild _ _ _ _ _ _ lo other).mp (all k (by omega))).1
+    simpa [List.getElem?_eq_getElem left,List.getElem?_eq_getElem right] using eq
+
+theorem cellTag (obs tail : List Nat) (n size a b : Nat) :
+    Cells.Stored.insertRoot obs ([181,238,156,114,1,1,n,1,0,size,0,a,b] ++ tail) =
+      [181,238,156,114,1,1,n,1,0,size+34,0,cell_rootTag a,b] ++ obs ++ tail := by
+  rfl
 end DecisionMap
 #print axioms DecisionMap.vote
 #print axioms DecisionMap.mapped
@@ -231,3 +319,14 @@ end DecisionMap
 #print axioms DecisionMap.poolRoute
 #print axioms DecisionMap.poolCash
 #print axioms DecisionMap.poolApply
+#print axioms DecisionMap.cellDescriptor
+#print axioms DecisionMap.cellLink
+#print axioms DecisionMap.cellComplete
+#print axioms DecisionMap.cellAppend
+#print axioms DecisionMap.cellIndex
+#print axioms DecisionMap.cellCache
+#print axioms DecisionMap.cellRoots
+#print axioms DecisionMap.cellShape
+#print axioms DecisionMap.cellChild
+#print axioms DecisionMap.cellTag
+#print axioms DecisionMap.cellChildren

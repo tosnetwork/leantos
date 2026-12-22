@@ -14,6 +14,7 @@ from round2 import TOS
 
 # Pin the reviewed widths, preconditions and result clauses, including order.
 PINS = {
+    "cells": "d438dea3c293bea2d9c8643a86c2b710f8d67b5a424a48d75ed7390243f23620",
     "pool": "34d6101c2e7fbf6a55126e5f20eb8041af7a7846bef357f2f9bf888af73ac8c2",
     "certificates": "7c71f489a7bfb6e8901d1c1eb72a9d156c73bee67e92905c43ed6f2ebf6baf43",
     "finality": "efcc6bce058e4175391e6fdaab1664e44670ab5943417169540eb160b830c63e",
@@ -25,6 +26,19 @@ PINS = {
     "recovery": "c906a42a738dd1cbce68ffb3f71d73fadef855a57a41bef57e612c42ffcfde0e",
 }
 FUNCTIONS = {
+    "cells": [
+        "flags",
+        "link",
+        "complete",
+        "indexOk",
+        "cached",
+        "rootCount",
+        "shape",
+        "agrees",
+        "rootTag",
+        "lengthByte",
+        "appendByte",
+    ],
     "pool": [
         "route",
         "delta",
@@ -104,20 +118,24 @@ def programs(module, mutant=None):
     if hashlib.sha256(impl).hexdigest() != PINS[module]:
         raise ValueError(f"review decision contracts for {module}")
     specs = (ROOT / module / "specs/Lib.antt").read_text()
-    # Two direct arithmetic contracts use no separate AnTT definition.
-    if module in ("blocks", "elector"):
-        name, clause, args = (
-            ("charge", "sum", "total fee")
-            if module == "blocks"
-            else ("share", "ratio", "value part total")
-        )
-        (rhs,) = re.findall(
-            rf"^    ensures {clause} \{{ result ≡ (.+) \}}$",
-            impl.decode(),
-            re.MULTILINE,
-        )
+    # Direct arithmetic clauses use no separate AnTT definition.
+    direct = {
+        "blocks": [("charge", "sum", "result", "total fee")],
+        "elector": [("share", "ratio", "result", "value part total")],
+        "cells": [
+            ("lengthByte", "length", "result.1", "bits"),
+            ("appendByte", "encoded", "result", "high byte"),
+        ],
+    }
+    if module in direct:
         specs = specs.replace(
             "from Prim.Native.Nat use ℕ", "from Prim.Native.Nat use ℕ, ◌*◌, ◌/◌"
+        )
+    for name, clause, result, args in direct.get(module, []):
+        (rhs,) = re.findall(
+            rf"^    ensures {clause} \{{ {re.escape(result)} ≡ (.+) \}}$",
+            impl.decode(),
+            re.MULTILINE,
         )
         domain = "ℕ → " * len(args.split()) + "ℕ"
         specs += f"\nabbrev pub {name} : {domain}\n{name} {args} = ({rhs})\n"
@@ -146,6 +164,8 @@ def programs(module, mutant=None):
             raise ValueError(decl)
         tree = term("(" + rhs + ")", args, previous)
         previous[name] = len(args)
+        if mutant == "cells" and name == "link":
+            tree = term(rhs.replace("ltb i j", "ltb j i"), args, previous)
         if mutant == "pool" and name == "reserve":
             tree = term(rhs.replace("r - 1", "r + 1"), args, previous)
         if mutant == "recovery" and name == "next":
@@ -165,11 +185,17 @@ def programs(module, mutant=None):
     if module == "certificates":
         # Handover already exports a distinct admit function.
         lean = [line.replace("common_admit ", "common_admitId ") for line in lean]
+    if module == "cells":
+        lean = [
+            re.sub(r"\bend\b", "«end»", line.replace("common_", "cell_"))
+            for line in lean
+        ]
     return re.sub(r"\bat\b", "«at»", "\n".join(lean)), "\n\n".join(antt) + "\n"
 
 
 def check(d, mutant):
     defs = [
+        "import Cells",
         "import Pool",
         "import Restart",
         "import Recovery",
@@ -206,7 +232,7 @@ def check(d, mutant):
         )
         extra = {"pool": 1, "certificates": 2}.get(module, 0)
         if mutant:
-            target = "reserve" if mutant == "pool" else "next"
+            target = {"cells": "link", "pool": "reserve", "recovery": "next"}[mutant]
             if (
                 proc.returncode != 1
                 or f"TypeMismatch: in `map_{target}`" not in proc.stdout
@@ -229,11 +255,11 @@ def check(d, mutant):
         text=True,
     )
     if mutant:
-        expected = (
-            "'DecisionMap.poolApply' depends on axioms: [propext, sorryAx, Classical.choice, Quot.sound]"
-            if mutant == "pool"
-            else "'DecisionMap.advance' depends on axioms: [sorryAx]"
-        )
+        expected = {
+            "cells": "'DecisionMap.cellLink' depends on axioms: [propext, sorryAx]",
+            "pool": "'DecisionMap.poolApply' depends on axioms: [propext, sorryAx, Classical.choice, Quot.sound]",
+            "recovery": "'DecisionMap.advance' depends on axioms: [sorryAx]",
+        }[mutant]
         if (
             proc.returncode != 1
             or "error: `grind` has failed" not in proc.stdout
@@ -251,6 +277,17 @@ def check(d, mutant):
             )
         )
         != {
+            "cellDescriptor",
+            "cellLink",
+            "cellComplete",
+            "cellAppend",
+            "cellIndex",
+            "cellCache",
+            "cellRoots",
+            "cellShape",
+            "cellChild",
+            "cellChildren",
+            "cellTag",
             "poolFresh",
             "poolPayment",
             "poolCash",
@@ -289,6 +326,7 @@ def check(d, mutant):
 def main(d):
     os.environ["LEAN_PATH"] = str(d)
     for mod in [
+        "Cells",
         "Pool",
         "Simplex/Quorum",
         "Simplex/Vote",
@@ -312,6 +350,7 @@ def main(d):
             data = source(ROOT.parent / "tos", TOS, "formal/lean/" + mod + ".lean")
         else:
             rel = {
+                "Cells": "cells/Cells",
                 "Pool": "pool/Pool",
                 "Guard": "validator/Rules",
                 "Cert": "certificates/Rules",
@@ -329,10 +368,10 @@ def main(d):
         )
         if b"sorryAx" in log:
             raise ValueError(mod)
-    for mutant in [None, "recovery", "pool", None]:
+    for mutant in [None, "recovery", "pool", "cells", None]:
         check(d, mutant)
     print(
-        "PASS twenty-four decision maps, advance and reserve mutants rejected and restored"
+        "PASS thirty-four decision maps, advance, reserve and link mutants rejected and restored"
     )
 
 

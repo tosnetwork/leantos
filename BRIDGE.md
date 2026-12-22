@@ -71,12 +71,12 @@ the accepted native executable hashes.
 
 [LLVM translation validation](OPT.md) checks the three numeric threshold implementations on both sides of an O3 pipeline.
 
-## Twenty-four protocol decisions
+## Thirty-four protocol decisions
 
 Run `python3 check/decision_map.py` with the controlled toolchain. This
 additional check runs in check/verify.sh. It needs the Rattle checkout
 and the TOS source at f076bc6d. It is separate from the hosted Lean
-inventory. The runner pins all nine Rattle source files so a change
+inventory. The runner pins all ten Rattle source files so a change
 to argument order, widths, preconditions or clauses requires review.
 
 | Rattle function | AnTT | Lean target and input relation | Result |
@@ -98,6 +98,16 @@ to argument order, widths, preconditions or clauses requires review.
 | pool.route | route | Payments.edge projected to the active payout, with identity on deposit and transfer | next phase or rejection code 3 |
 | pool.cash | pinned flow clause | Pool.cash given sufficient assets | unique remaining balance |
 | pool.apply | allowed, delta, leaves, spend, reserve, route, shape | Pool.step given validity and fresh IDs for spend operations | decision and all five numeric state fields |
+| cells.descriptor | flags and length clause | Cells.Record.wire with payload size and partial-byte flag derived from bits | both descriptor bytes |
+| cells.link | link | Cells.forward | strict reference order and valid target |
+| cells.complete | complete | tail from the current position | space for payload and all fixed-width references |
+| cells.append_byte | encoded clause | Cells.Wide.consume after a successful prefix | next value and unread tail |
+| cells.index_ok | indexOk | Cells.Frame.offsets with the record wire length | emitted offset and next base on acceptance |
+| cells.cache_entry | cached | Cells.Cache.entry | doubled end with use bit |
+| cells.root_count | rootCount | replay root list policy | one legacy root or nonempty generic list |
+| cells.layout | shape | Cells.shape | special tag, bit count and arity |
+| cells.child_byte | agrees | Cells.childMatches for full fields with byte-sized depth suffixes | exact comparison of all 32 bytes and two depth bytes |
+| cells.stored_tag | rootTag | Cells.Stored.insertRoot | tag and surrounding compact record |
 | blocks.chain | chain | Block.linked given an existing predecessor and consistently interned identifiers | link bit |
 | blocks.charge | direct sum | accumulated fee after a successful Block.step, both inputs below 2^120 | u128 sum |
 | blocks.commit | commit twice | Block.publish using zero status as success | root and accumulated fees |
@@ -118,14 +128,14 @@ naturals and Booleans, including calls to earlier definitions. It emits
 both renderings from one tree. AnTT checks definitional equality of each
 rendering to the original in that module. [Lean](check/bridge/Decisions.lean)
 checks the other rendering against the actual imported definitions.
-Changing the shared recovery increment to two or turning the pool
-reservation decrement into an increment must fail both checks independently
+Changing the shared recovery increment to two, turning the pool
+reservation decrement into an increment, or reversing the cell link must fail both checks independently
 before the original passes again. The parser, renderers and interpretation of the
 primitive operations are trusted. The separate Rattle proofs establish
 the implementation contracts. Storage, network delivery and production
 callers are outside these equalities.
 
-For the sum and ratio the runner reads the arithmetic result clause
+For the sum, ratio, descriptor length and byte append the runner reads the arithmetic result clause
 directly from the pinned Rattle declaration. It generates the matching
 AnTT definition before checking the shared term. Multiplication and
 division bind more tightly than addition. The link check assumes a
@@ -156,3 +166,12 @@ It assumes operation 1 through 6 and a stage at most 2. The Rattle width
 and capacity preconditions still apply. A terminal payment maps to idle
 in the active payout projection. The keyed payment history retains its
 terminal state. These checks assume the validity flag and payment identity.
+
+The cell proofs use the descriptor payload length rounded up to whole
+bytes. They use the partial-byte flag without checking the payload contents. The
+bounds predicate separates the payload and reference space. The root
+count predicate belongs to the replay admission policy. The underlying
+generic wire decoder alone permits empty root lists. The child comparison
+uses the table bounds check and fully available fields. It assumes the
+observations supplied by the caller and makes no claim about how they
+were computed. Stored tags here apply to the compact root only.
