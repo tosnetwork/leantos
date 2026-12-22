@@ -1,0 +1,27 @@
+#![dialect(Rust)]
+fn main() {
+    let mut args = std::env::args().skip(1);
+    while let Some(key) = args.next() {
+        let mut next = || args.next().unwrap().parse::<u32>().unwrap();
+        let op = next();
+        let a = next();
+        let b = next();
+        let c = next();
+        let d = next();
+        let e = next();
+        if op == 0 {
+            assert!(a <= 1 && b <= 255 && c <= 255 && d <= 24 && e <= 24);
+            let (cost, ok) = tvm::decode(a == 1, b as u8, c as u8, d as u8, e as u8);
+            println!("{} {}", key, 2 * cost + ok as u16);
+        } else {
+            assert!(op == 160 || op == 168);
+            assert!(a <= 65535 && b <= 65535 && c <= 2 && d <= 1);
+            let fault = if c < 2 { 2u8 } else if d == 1 { 7u8 } else { 0u8 };
+            let (result, cost) = tvm::finish(e, fault);
+            let val = if result == 14 { cost as u64 } else if result == 0 {
+                tvm::calc(op as u8, a as u16, b as u16) as u64
+            } else { 0 };
+            println!("{} {}", key, val * 10000 + cost as u64 * 100 + result as u64);
+        }
+    }
+}

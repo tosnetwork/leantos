@@ -113,3 +113,12 @@ cmp bazel-bin/elector_replay/elector_replay.verdict bazel-bin/elector_replay/ele
 sha256sum bazel-bin/elector/elector.theorem bazel-bin/elector_replay/elector_replay
 check/elector-negative.sh
 python3 check/round11.py "$@"
+python3 check/vm/inventory.py | cmp - check/vm/coverage.tsv
+check/antt.sh tvm
+bazel build --define checked=off //tvm //tvm_replay
+test -s bazel-bin/tvm/tvm.theorem
+test -s bazel-bin/tvm_replay/tvm_replay.verdict
+cmp bazel-bin/tvm_replay/tvm_replay.verdict bazel-bin/tvm_replay/tvm_replay
+sha256sum bazel-bin/tvm/tvm.theorem bazel-bin/tvm_replay/tvm_replay
+check/tvm-negative.sh
+python3 check/round12.py "$@"

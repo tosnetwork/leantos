@@ -1,0 +1,18 @@
+from Prim.Native.Nat use ℕ, ◌+◌, ◌*◌
+from native.Bool use ltb, eqb
+from std.Bool use Bool, cond
+
+abbrev pub charge : Bool → ℕ → ℕ → ℕ → ℕ
+charge assigned v w n = cond assigned (cond (ltb w v) 10 (10 + n)) 10
+
+abbrev pub gate : Bool → ℕ → ℕ → ℕ → ℕ → ℕ
+gate assigned v w n b = cond (ltb b n) 0 (cond (ltb w v) 0 (cond assigned 1 0))
+
+abbrev pub used : ℕ → ℕ → ℕ
+used b f = cond (ltb b 18) 18 (cond (eqb f 0) 23 68)
+
+abbrev pub status : ℕ → ℕ → ℕ
+status b f = cond (ltb b (used b f)) 14 f
+
+abbrev pub calc : ℕ → ℕ → ℕ → ℕ
+calc op x y = cond (eqb op 160) (x + y) (x * y)

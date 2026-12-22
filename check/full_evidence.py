@@ -26,6 +26,9 @@ GROUPS = {
         "Restart.across",
         "Elector.dust",
         "Elector.earliest",
+        "Machine.dispatch",
+        "Machine.gas",
+        "PASS CP0 756 ranges 9072 dispatches 96 body rows",
         "Elector.conservation",
         "PASS elector 110 model rows",
         "PASS restart 18 actions",
@@ -51,6 +54,11 @@ GROUPS = {
         "PASS restart native C++ 2 reopens 13 actor cases Rust 21 cuts",
         "PASS elector native 110 dual VM calls",
         "PASS elector rollback 86",
+        "PASS VM 192 native arithmetic calls per client",
+        "PASS corpus conformance-ref-cli 171253",
+        "PASS corpus conformance 171253",
+        "PASS corpus conformance-ref-cli 10290",
+        "PASS corpus conformance 10290",
     ],
     "controls": [
         "PASS: original accepted, t/3 rejected on postcondition, original restored",
@@ -60,6 +68,7 @@ GROUPS = {
         "PASS: handover mutants rejected, original restored",
         "PASS: restart mutant rejected, original restored",
         "PASS: elector mutants rejected, original restored",
+        "PASS: tvm mutants rejected, original restored",
         "PASS: three block mutants rejected, original restored",
         "PASS finality comparator controls",
         "PASS: vote, parent and release mutants rejected, original restored",
@@ -94,6 +103,7 @@ TARGETS = [
     "handover",
     "restart",
     "elector",
+    "tvm",
 ]
 
 
@@ -104,7 +114,7 @@ def validate(group, text):
     for marker in GROUPS[group]:
         if marker not in text:
             raise ValueError(marker)
-    if group == "controls" and len(re.findall("^Rejected ", text, re.MULTILINE)) != 41:
+    if group == "controls" and len(re.findall("^Rejected ", text, re.MULTILINE)) != 45:
         raise ValueError("mutation count")
     if group == "proofs":
         for name in TARGETS:
