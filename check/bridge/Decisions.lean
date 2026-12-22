@@ -153,6 +153,55 @@ theorem tallyStep (c : Committee) (ids : List Nat) (prior : Certificates.valid c
     obtain ⟨h,_⟩ := accepted.2.1 i (by simp)
     simp [accepted, lookup h, newWeight c ids ⟨i,h⟩ fresh]
   · simp [accepted]
+
+theorem poolFresh (s : Pool.State) (e : Pool.Event) :
+    common_fresh e.a e.b (decide (e.a ∈ s.spent)) (decide (e.b ∈ s.spent)) = 1 ↔
+    e.a ≠ e.b ∧ e.a ∉ s.spent ∧ e.b ∉ s.spent := by
+  simp [common_fresh]
+  grind
+
+theorem poolPayment (p op : Nat) :
+    common_movePayment p op = (Payments.edge p op).getD 5 := by
+  unfold common_movePayment Payments.edge
+  grind [Option.getD]
+
+theorem poolCash (old credit paid out carry result : Nat)
+    (budget : paid + out + carry ≤ old + credit)
+    (flow : result + paid + out + carry = old + credit) :
+    result = old + credit - (paid + out + carry) := by
+  have := Pool.cash old credit paid out carry budget
+  omega
+
+theorem poolRoute (p op : Nat) (hi : op ≤ 6) :
+    common_route p op =
+      (if op < 3 then p else
+       match Payments.edge p op with
+       | none => 3
+       | some q => if q ≥ 3 then 0 else q) := by
+  unfold common_route Payments.edge
+  grind
+
+def eligible (s : Pool.State) (e : Pool.Event) : Bool :=
+  e.valid && (!decide (Pool.spends e) ||
+    decide (common_fresh e.a e.b (decide (e.a ∈ s.spent)) (decide (e.b ∈ s.spent)) = 1))
+
+def viewPool (s : Pool.State) := (s.debt,s.leaves,s.index,s.held,s.stage)
+
+theorem poolApply (s : Pool.State) (e : Pool.Event)
+    (phase : s.stage ≤ 2) (lo : 1 ≤ e.op) (hi : e.op ≤ 6) :
+    let accept := common_allowed e.op s.debt s.leaves s.index s.held s.stage
+      e.amount e.fee e.backing (eligible s e)
+    (accept, if accept = 1 then
+       (common_delta e.op s.debt e.amount e.fee,
+        s.leaves + common_leaves e.op e.amount e.fee,
+        s.index + common_spend e.op, common_reserve e.op s.held, common_route s.stage e.op)
+      else viewPool s) =
+    ((Pool.step s e).1.toNat, viewPool (Pool.step s e).2) := by
+  have ops : e.op = 1 ∨ e.op = 2 ∨ e.op = 3 ∨ e.op = 4 ∨ e.op = 5 ∨ e.op = 6 := by omega
+  rcases ops with h|h|h|h|h|h <;>
+    simp [Pool.step, Pool.proposes, Pool.admitted, viewPool, common_allowed, eligible,
+      poolFresh, Pool.spends, common_delta, common_leaves, common_spend, common_reserve,
+      common_route, common_shape, h, Bool.toNat] <;> grind
 end DecisionMap
 #print axioms DecisionMap.vote
 #print axioms DecisionMap.mapped
@@ -177,3 +226,8 @@ end DecisionMap
 #print axioms DecisionMap.numeric
 #print axioms DecisionMap.bounds
 #print axioms DecisionMap.tallyStep
+#print axioms DecisionMap.poolFresh
+#print axioms DecisionMap.poolPayment
+#print axioms DecisionMap.poolRoute
+#print axioms DecisionMap.poolCash
+#print axioms DecisionMap.poolApply
