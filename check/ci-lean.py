@@ -13,7 +13,7 @@ EXPECTED = {
     "validator/Rules": 6,
     "Fees": 8,
     "transfer/Accounting": 6,
-    "pool/Pool": 8,
+    "pool/Pool": 10,
     "certificates/Rules": 7,
 }
 

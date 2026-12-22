@@ -42,17 +42,17 @@ for repo in tos rtos rattle; do
 done
 git archive "$sha" | tar -xf - -C "$out/ratos"
 git rev-parse "$sha" "$sha^{tree}" >"$out/revision"
-export POOL_LOG="$out/pool.jsonl" TRANSFER_LOG="$out/transfer" QUORUM_NATIVE=1
+export ADMISSION_LOG="$out/admission.jsonl" POOL_LOG="$out/pool.jsonl" TRANSFER_LOG="$out/transfer" QUORUM_NATIVE=1
 stage=lean
 (cd "$out/ratos" && python3 check/ci-lean.py) >"$out/lean.log" 2>&1
-grep -Fx 'Lean summary 6 modules 38 theorems' "$out/lean.log"
-status success lean '38 Lean theorems across six rounds'
+grep -Fx 'Lean summary 6 modules 40 theorems' "$out/lean.log"
+status success lean '40 Lean theorems across six rounds'
 stage=suite
 (cd "$out/ratos" && /usr/bin/time -v ./check/verify.sh --main) >"$out/suite.log" 2>&1
 stage=controls
 (cd "$out/ratos" && python3 check/pool-controls.py) >"$out/controls.log" 2>&1
 stage=evidence
-python3 check/full_evidence.py "$out" | tee "$out/manifest"
+python3 "$out/ratos/check/full_evidence.py" "$out" | tee "$out/manifest"
 sha256sum "$out/revision" "$out/lean.log" >>"$out/manifest"
 digest=$(sha256sum "$out/manifest" | cut -c1-16)
 status success proofs "Rattle, AnTT and symbolic threshold checks passed ($digest)"

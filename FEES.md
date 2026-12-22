@@ -96,4 +96,4 @@ Run [check/fee-native.sh](check/fee-native.sh) separately with the same
 environment to repeat those checks. The native builds always use the
 pins. The optional main pass repeats the Lean/Rattle comparison and
 table checks at fetched tips. At initial acceptance the tips matched the
-pins. Count the cases once. The GitHub Actions quorum job covers round 1 only.
+pins. Count the cases once. [CI](CI.md) runs Lean on hosted runners and the full native and Rattle checks on the trusted coordinator.

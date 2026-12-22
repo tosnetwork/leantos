@@ -12,7 +12,7 @@ def main : IO Unit := do
     for i in [:count] do
       let [op,amount,fee,backing,valid,a,b,old,credit,paid,out,carry] :=
         (fields.drop (12*i)).take 12 | throw (IO.userError "invalid event")
-      let (ok,t) := Pool.step s ⟨op,amount,fee,backing,valid == 1,a,b⟩
+      let (ok,t) := Pool.gate s ⟨op,amount,fee,backing,true,a,b⟩ (if valid == 1 then .accepted else .refused) true
       let balance := old + credit - (paid + out + carry)
       IO.println s!"{i} {ok.toNat} {t.debt} {t.leaves} {t.index} {t.held} {t.stage} {t.spent.length} {balance}"
       s := t

@@ -69,7 +69,8 @@ withdrawals and the two possible payout paths. Lean proves single use of
 opaque spend identifiers across arbitrary histories. Rattle checks the
 accounting step and freshness predicate. The default comparison uses
 frozen observations. [Fresh execution](POOL.md#reproduce) needs both clients
-and the archived v16 and v17 inputs.
+and the archived v16 and v17 inputs. It adds 24 duplicate-ID cases and 28
+[external admission checks](POOL.md#admission-replay).
 
 ## Weighted certificates
 

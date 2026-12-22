@@ -89,7 +89,7 @@ Follow the [toolchain instructions](README.md#reproduce). Run
 `check/verify.sh` for proofs, seven named pool mutants and frozen replay.
 Run `python3 check/pool-controls.py` for separate process failures on
 altered, missing, duplicate and extra driver rows and a restored replay.
-The CI quorum job does not run the pool proof.
+[CI](CI.md) runs Lean on hosted runners and the full pool proof and native replay on the trusted coordinator.
 
 For fresh offline replay use Python 3.11+, uv and the pinned TOS Python
 environment. Obtain the archived inputs listed in [input.sha256](check/pool/input.sha256)
@@ -114,3 +114,45 @@ fresh execution. The numeric projection remains runnable independently.
 With fresh execution, changed binary or input hashes fail closed. If a
 native main has moved, repeat at the pins without `--main` and review the
 new revisions separately before claiming current parity.
+
+## Admission replay
+
+With the native settings above, set ADMISSION_LOG to a second new file.
+Run `python3 check/round5.py --main` after building pool_replay. Cargo builds
+[paths.rs](check/pool/paths.rs) in a temporary archive of the pinned
+shielded-pool-circuit sources with the original lockfile. All transactions
+use existing public test inputs on isolated engines. No live ledger is used.
+
+[The driver](check/pool/admission.py) executes 68 transactions per engine
+including setup and successful controls. The 52 new paths share prefixes.
+They yield 172 four-way accounting observations, separate from the original
+47 paths. Both native engines must agree on transaction, account and shard
+hashes, gas-inclusive fees and the refund. Each failed transaction aborts,
+leaves the entire pool data hash unchanged and balances incoming cash,
+fees, bounced value, forwarding cost and final balance.
+
+* For each version and operation we map the two full identifiers and a fresh
+  value injectively to labels 1, 2 and 3. For either original identifier,
+  repeat it within the pair or reuse it in either slot after a successful
+  spend. Use the actual current anchor and authenticate the predecessor
+  against the appropriate tree, including any tentative first insertion.
+  All 24 failures must reach imt_insert exit 116. These tests stop before
+  signature and proof checks. The accounting comparison deliberately sets
+  the other eligibility flag true to exercise freshness independently.
+  On a second withdrawal the single-payment model can also refuse on phase
+  or debt. Only the native trace establishes the actual rejection site.
+* The 28 input cases require digest and second signature refusal (137, 138),
+  invalid proof layout (241), verifier decoding error (11) and a changed note
+  (262). Withdrawals also change recipient and fee (262) and use a disallowed
+  denomination (202). Changing one permitted amount to another (1 to
+  10 TOS) reaches proof rejection (262) on both versions. Exit 202
+  establishes policy enforcement before proof checking. In the pinned
+  shielded/transact.fc, public_inputs_of passes the amount as well as fee
+  and recipient hash to the verifier.
+* In Lean, Pool.unauthorized rules out state writes for error, refusal,
+  a failed binding or a false eligibility flag. Pool.authorized reduces a
+  bound positive result to the existing accounting step. The executable
+  comparison projects every negative input result to false, retaining the
+  exact exit only on the native side. The Rattle contract consumes that
+  boolean. Both models assume the external verifier and value binding.
+  No cryptographic security or production refinement theorem is claimed.
