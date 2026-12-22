@@ -7,7 +7,7 @@ project=$(mktemp -d)
 trap 'rm -rf "$project"' EXIT
 mkdir "$project/src"
 name=${1:-quorum}
-case "$name" in quorum|validator|fees|pool|certificates) ;; *) exit 2 ;; esac
+case "$name" in quorum|validator|fees|transfer|pool|certificates) ;; *) exit 2 ;; esac
 cp "$name"/specs/Lib.antt "$project/src/"
 cd "$project"
 python3 - "$rattle/antt/lib" "$name" > antt-project.json <<'PY'

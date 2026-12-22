@@ -1,0 +1,98 @@
+#![dialect(Rust)]
+
+// One process per path. A single message slot is sufficient for these
+// send -> deliver -> optional return paths, including self transfers.
+fn main() {
+    let mut args = std::env::args().skip(1);
+    let mut next = || args.next().unwrap().parse::<u128>().unwrap();
+    let mut prices = [[0u64; 9]; 2];
+    for chain in 0..2 {
+        for j in 0..9 {
+            let n = next();
+            assert!(n <= 18446744073709551615);
+            prices[chain][j] = n as u64;
+        }
+    }
+    let chains = [next(), next()];
+    assert!(chains[0] <= 1 && chains[1] <= 1);
+    let mut balances = [next(), next()];
+    let initial = balances[0] + balances[1];
+    let mut pool = 0u128;
+    let mut incoming = 0u128;
+    let mut arrived = 0u128;
+    let mut mode = 0u8;
+    let mut account = 0usize;
+    let mut origin = 0usize;
+    let steps = next();
+    for step in 0..steps {
+        if step > 0 { assert!(mode != 0); }
+        let ext_cells = next();
+        let ext_bits = next();
+        let rc = next();
+        let rb = next();
+        let seconds = next();
+        let owed = next();
+        let kind = next();
+        let used = next();
+        let to = next();
+        let value = next();
+        let bounce = next();
+        let pay = next();
+        let ignore = next();
+        let cells = next();
+        let bits = next();
+        assert!(ext_cells <= 4294967295 && ext_bits <= 4294967295);
+        assert!(rc <= 4294967295 && rb <= 4294967295 && seconds <= 4294967295);
+        assert!(owed <= 18446744073709551615 && used <= 18446744073709551615);
+        assert!(cells <= 4294967295 && bits <= 4294967295);
+        assert!(to <= 1 && bounce <= 1 && pay <= 1 && ignore <= 1);
+        let dst = if kind == 4 { to as usize } else { origin };
+        let chain = chains[account];
+        let own = prices[chain as usize];
+        let route = prices[(chain | chains[dst]) as usize];
+        let cost = if mode == 0 {
+            fees::forward(own[0], own[1], own[2], ext_cells as u32, ext_bits as u32)
+        } else { 0 };
+        let gas = if kind <= 1 { 0 } else {
+            fees::gas(own[4], own[5], own[6], used as u64)
+        };
+        let bit = own[7];
+        let cell = own[8];
+        if bit >= 9223372036854775808 || cell >= 9223372036854775808 { panic!("rent price"); }
+        let due = fees::rent(bit, cell, rc as u32, rb as u32, seconds as u32, owed as u64);
+        let fee = fees::forward(route[0], route[1], route[2], cells as u32, bits as u32);
+        assert!(route[3] <= 65535);
+        if fee >= 5192296858534827628530496329220096 { panic!("split"); }
+        let mine = fees::first(fee, route[3] as u16);
+        let old = balances[account];
+        let coin = 1329227995784915872903807060280344576u128;
+        if old >= coin || incoming >= coin || value >= coin || mine > fee { panic!("domain"); }
+        if mode > 2 || kind > 4 { panic!("phase"); }
+        if (mode == 0 && incoming != 0) || (mode > 0 && cost != 0) || (kind == 1 && gas != 0) { panic!("input"); }
+        let (status, balance, debt, import, paid, charged, action, out, carry) =
+            transfer::process(mode, kind as u8, old, incoming, cost, due, gas, value, fee, mine,
+                              route[2], cells as u32, pay == 1, ignore == 1);
+        let mut fees = 0;
+        let mut flag = 0;
+        if status != 0 {
+            let bound = 21267647932558653966460912964485513216u128;
+            if pool >= bound || arrived >= bound || import >= bound || paid >= bound || charged >= bound || action >= bound { panic!("book"); }
+            let (current, collected) = transfer::book(pool, arrived, import, paid, charged, action);
+            fees = current;
+            pool = collected;
+            balances[account] = balance;
+            incoming = out;
+            arrived = carry;
+            if status == 1 { flag = bounce; }
+            mode = if status == 1 || status == 4 { if flag == 1 { 1 } else { 2 } } else { 0 };
+        }
+        let total = balances[0] + balances[1] + incoming + arrived + pool;
+        assert!(total == initial);
+        println!("{} {} {} {} {} {} {} {} {} {} {} {} {} {} {}", step, status, account,
+                 balance, debt, import, paid, charged, action, fees, dst, out, carry, flag, total);
+        if status != 0 {
+            origin = account;
+            account = dst;
+        }
+    }
+}
