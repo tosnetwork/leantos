@@ -1,5 +1,9 @@
 # RATOS
 
+PR [![Pull request CI](https://github.com/tosnetwork/ratos/actions/workflows/ci.yml/badge.svg?event=pull_request)](https://github.com/tosnetwork/ratos/actions/workflows/ci.yml?query=event%3Apull_request)
+· main [![Native quorum on main](https://github.com/tosnetwork/ratos/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/tosnetwork/ratos/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush)
+[![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue)](LICENSE)
+
 An independent Rattle reference implementation of selected TOS protocol rules.
 The first rule is the numerical quorum threshold. RATOS does not join a network,
 hold validator keys, or link into the [TOS](https://github.com/tosnetwork/tos)
@@ -27,6 +31,9 @@ Only the specification multiplies large numbers. The implementation divides
 by a nonzero constant and subtracts a value no larger than the original.
 
 ## Reproduce
+
+GitHub Actions runs the pinned Lean, C++ and Rust quorum comparison.
+Run the full checks below to include Rattle and the AnTT proofs.
 
 Use x86-64 Linux with AVX2. Build in a trusted, isolated environment with
 private caches. Put four repositories side by side. From their parent directory:
