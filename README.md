@@ -70,7 +70,8 @@ opaque spend identifiers across arbitrary histories. Rattle checks the
 accounting step and freshness predicate. The default comparison uses
 frozen observations. [Fresh execution](POOL.md#reproduce) needs both clients
 and the archived v16 and v17 inputs. It adds 24 duplicate-ID cases and 28
-[external admission checks](POOL.md#admission-replay).
+[external admission checks](POOL.md#admission-replay). [Payment traces](POOL.md#overlapping-payments)
+cover two simultaneous payouts and restarts of isolated executors.
 
 ## Weighted certificates
 
@@ -147,7 +148,7 @@ and hardware assumptions read the pinned [Rattle threat model](https://github.co
 
 ## Reading the results
 
-During a successful `check/verify.sh` run 31 temporary mutants must fail their
+During a successful `check/verify.sh` run 32 temporary mutants must fail their
 functional postconditions. [The mutation test](check/negative.sh) changes a temporary copy to
 return `t / 3`. It requires a failed functional postcondition, then restores
 the code and builds again. [Validator mutations](check/validator-negative.sh)
@@ -155,7 +156,7 @@ exercise conflicts, missing skip certificates and early release.
 [Fee mutations](check/fee-negative.sh) exercise rounding, the first share,
 fixed prices, gas limits, unpaid rent and overflow. [Transfer mutations](check/transfer-negative.sh)
 check accounting and rejection paths. [Pool mutations](check/pool-negative.sh)
-check spend identifiers, reservations and fee accounting. The comparison
+check spend identifiers, reservations, payout phases and fee accounting. The comparison
 harness also rejects changed,
 missing, duplicate and extra rows before replaying real inputs.
 

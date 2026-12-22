@@ -1,0 +1,49 @@
+#![dialect(Rust)]
+
+// Full 256-bit payment digests. Lookup uses the last committed observation.
+fn main() {
+    let mut args = std::env::args().skip(1);
+    let mut next = || args.next().unwrap().parse::<u128>().unwrap();
+    let mut debt = next();
+    let mut n = next();
+    let mut u = next();
+    let mut held = next();
+    let mut history = Vec::new();
+    let coin = 1329227995784915872903807060280344576u128;
+    let count = next();
+    for i in 0..count {
+        let hi = next();
+        let lo = next();
+        let op = next();
+        let amount = next();
+        let fee = next();
+        let backing = next();
+        let old = next();
+        let credit = next();
+        let paid = next();
+        let out = next();
+        let carry = next();
+        assert!(paid < coin && out < coin && carry < coin);
+        if old >= coin || credit >= coin || paid + out + carry > old + credit { panic!("cash"); }
+        let balance = pool::cash(old, credit, paid, out, carry);
+        if op < 3 || op > 6 || debt >= coin || amount >= coin || fee >= coin { panic!("input"); }
+        if n > 4294967296 || held > 4294967296 || n + held > 4294967296 || u > 4294967296 { panic!("capacity"); }
+        let mut phase = 0u8;
+        for &(a, b, p) in &history {
+            if hi == a && lo == b { phase = p; }
+        }
+        let target = pool::payment(phase, op as u8);
+        let local = if phase < 3 { phase } else { 0 };
+        let (ok, d, c, ids, r, _) = pool::apply(op as u8, debt, n as u64, u as u64,
+            held as u64, local, amount, fee, backing, target != 5);
+        if ok == 1 {
+            phase = target;
+            history.push((hi, lo, phase));
+        }
+        debt = d;
+        n = c as u128;
+        u = ids as u128;
+        held = r as u128;
+        println!("{} {} {} {} {} {} {} {}", i, ok, debt, n, u, held, phase, balance);
+    }
+}

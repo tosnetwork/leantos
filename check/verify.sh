@@ -28,6 +28,10 @@ sha256sum bazel-bin/certificates/certificates.theorem bazel-bin/certificates_rep
 check/certificates-negative.sh
 python3 check/round6.py "$@"
 check/antt.sh pool
+bazel build --define checked=off //payments
+test -s bazel-bin/payments/payments.verdict
+cmp bazel-bin/payments/payments.verdict bazel-bin/payments/payments
+sha256sum bazel-bin/payments/payments
 bazel build --define checked=off //pool //pool_replay
 test -s bazel-bin/pool/pool.theorem
 test -s bazel-bin/pool_replay/pool_replay.verdict

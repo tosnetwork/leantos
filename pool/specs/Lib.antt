@@ -53,3 +53,12 @@ allowed op l n u r phase a f backing eligible =
         (cond (ltb (delta op l a f) 1329227995784915872903807060280344576)
           (cond (ltb 4294967296 (n + leaves op a f + reserve op r)) 0
             (cond (ltb 4294967296 (u + spend op)) 0 (shape op l r a f))) 0))) 0
+
+-- Per-payment automaton. Delivered and recovered are terminal.
+-- 5 means reject, leaving the original phase untouched.
+abbrev pub movePayment : ℕ → ℕ → ℕ
+movePayment p op =
+  cond (eqb op 3) (cond (eqb p 0) 1 5)
+    (cond (eqb op 4) (cond (eqb p 2) 4 5)
+      (cond (eqb op 5) (cond (eqb p 1) 3 5)
+        (cond (eqb op 6) (cond (eqb p 1) 2 5) 5)))

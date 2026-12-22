@@ -39,7 +39,7 @@ with tempfile.TemporaryDirectory() as d:
             env={
                 k: v
                 for k, v in os.environ.items()
-                if k not in ("POOL_SOURCE", "POOL_LOG", "ADMISSION_LOG")
+                if k not in ("POOL_SOURCE", "POOL_LOG", "ADMISSION_LOG", "PAYMENTS_LOG")
             },
             text=True,
             capture_output=True,

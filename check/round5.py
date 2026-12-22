@@ -12,6 +12,8 @@ from pathlib import Path
 from compare import ROOT, run
 from round2 import RTOS, TOS
 
+import payments
+
 HERE = ROOT / "check/pool"
 DIGEST = "a421035f7d195537348546dd975d57c5850e21f2d5a8535cb393b15723a99868"
 BINARIES = {
@@ -216,27 +218,32 @@ def admission(temp):
 
 def check(temp, main):
     paths = list(cases(native(temp, main)))
-    for name in ["Pool.lean", "Oracle.lean"]:
+    for name in ["Pool.lean", "Oracle.lean", "Payments.lean"]:
         shutil.copy(HERE / name, temp)
     lean = ["lean", "-DwarningAsError=true"]
     audit = run(temp, *lean, "-o", "Pool.olean", "Pool.lean").decode()
     print(audit)
-    if audit.count("depends on axioms: [propext, Classical.choice, Quot.sound]") != 10:
+    if audit.count("depends on axioms: [propext, Classical.choice, Quot.sound]") != 15:
         raise ValueError("unexpected Lean assumptions")
     replay(paths, temp, lean, "pool")
     if "POOL_SOURCE" in os.environ:
         replay(admission(temp), temp, lean, "admission")
-    elif "ADMISSION_LOG" in os.environ:
+        replay(list(payments.cases(temp, HERE)), temp, lean, "payments")
+        replay(list(payments.controls()), temp, lean, "notifications")
+    elif "ADMISSION_LOG" in os.environ or "PAYMENTS_LOG" in os.environ:
         raise ValueError("missing native admission inputs")
 
 
 def replay(paths, temp, lean, label):
+    multi = label in ("payments", "notifications")
+    module = "Payments.lean" if multi else "Oracle.lean"
+    target = "payments" if multi else "pool_replay"
     commands = [
         " ".join(map(str, [*s, len(rows), *(v for row in rows for v in row)]))
         for _, s, rows, _ in paths
     ]
     result = subprocess.check_output(
-        [*lean, "--run", "Oracle.lean"],
+        [*lean, "--run", module],
         cwd=temp,
         env=dict(os.environ, LEAN_PATH=str(temp)),
         input="\n".join(commands) + "\n",
@@ -247,7 +254,7 @@ def replay(paths, temp, lean, label):
     digest = hashlib.sha256()
     for (key, _, rows, expected), cmd in zip(paths, commands, strict=True):
         model = [list(map(int, next(lines).split())) for _ in rows]
-        raw = run(ROOT, ROOT / "bazel-bin/pool_replay/pool_replay", *cmd.split())
+        raw = run(ROOT, ROOT / "bazel-bin" / target / target, *cmd.split())
         compare(key, "".join(" ".join(map(str, r)) + "\n" for r in model), raw.decode())
         if expected is not None:
             compare(key, expected, model)
