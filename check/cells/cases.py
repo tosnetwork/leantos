@@ -211,3 +211,49 @@ def caches():
         raw[:4] + bytes([161]) + raw[5:11] + bytes([0]) + raw[11:],
         False,
     )
+
+
+def legacy(w, z, crc):
+    raw = framed(w, z, 1)
+    pos = 6 + 3 * w + z
+    raw = (
+        bytes.fromhex("acc3a728" if crc else "68ff65f3")
+        + bytes([w])
+        + raw[5:pos]
+        + raw[pos + w :]
+    )
+    return raw + (checksum(raw) if crc else b"")
+
+
+def envelopes():
+    for w in range(1, 5):
+        for z in range(1, 9):
+            for crc in [0, 1]:
+                yield f"legacy-{w}-{z}-{crc}", legacy(w, z, crc), True
+    for mask in (8, 16, 24):
+        for mode in range(4):
+            raw = bytearray(framed(1, 1, mode))
+            raw[4] |= mask
+            if mode & 2:
+                raw[-4:] = checksum(raw[:-4])
+            yield f"reserved-{mask}-{mode}", bytes(raw), True
+    for crc in (0, 1):
+        for position in (7, 10, 11):
+            raw = bytearray(legacy(1, 1, crc))
+            raw[position] += 1
+            if crc:
+                raw[-4:] = checksum(raw[:-4])
+            yield f"legacy-bad-{crc}-{position}", bytes(raw), False
+    raw = legacy(1, 1, 1)
+    yield "legacy-bad-crc", raw[:-1] + bytes([raw[-1] ^ 1]), False
+    for mask in (8, 16, 24):
+        for mode in (2, 3):
+            raw = bytearray(framed(1, 1, mode))
+            raw[4] |= mask
+            yield f"stale-{mask}-{mode}", bytes(raw), False
+        for crc in (0, 1):
+            raw = bytearray(cached(1, 1, crc, 1))
+            raw[4] |= mask
+            if crc:
+                raw[-4:] = checksum(raw[:-4])
+            yield f"reserved-cache-{mask}-{crc}", bytes(raw), True

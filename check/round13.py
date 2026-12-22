@@ -9,7 +9,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from cells.cases import cached, caches, examples, framed, frames, wide, wider
+from cells.cases import cached, caches, envelopes, examples, framed, frames, wide, wider
 from compare import ROOT, controls, run
 from native_scope import reviewed, tree
 from round2 import RTOS, TOS
@@ -24,7 +24,18 @@ def sha(data):
 
 def roots(raw):
     # Independent projection for these level-zero DAGs.
-    w, z = raw[4] & 31, raw[5]
+    if raw[:4] in (bytes.fromhex("68ff65f3"), bytes.fromhex("acc3a728")):
+        w, z = raw[4:6]
+        pos = 6 + 3 * w + z
+        crc = raw[0] == 172
+        raw = (
+            bytes.fromhex("b5ee9c72")
+            + bytes([128 + 64 * crc + w])
+            + raw[5:pos]
+            + bytes(w)
+            + raw[pos:]
+        )
+    w, z = raw[4] & 7, raw[5]
     indexed = bool(raw[4] & 128)
     if raw[4] & 64:
         raw = raw[:-4]
@@ -59,6 +70,10 @@ def roots(raw):
 
 
 def canonical(key, raw):
+    if key.startswith("reserved-cache-"):
+        return wide(1, 1, [0, 0], [(b"", [1, 1]), (b"+", [])])
+    if key.startswith(("legacy-", "reserved-")):
+        return framed(1, 1, 0)
     if key.startswith("preserve-"):
         return cached(1, 1, int(key[-3]), int(key[-1]))
     if key.startswith("cache-"):
@@ -86,7 +101,7 @@ def model(d, rows):
     os.environ["LEAN_PATH"] = str(d)
     (d / "Cells.lean").write_bytes((HERE / "Cells.lean").read_bytes())
     audit = run(d, "lean", "-DwarningAsError=true", "-o", "Cells.olean", "Cells.lean")
-    if b"sorryAx" in audit or audit.count(b"'Cells.") != 40:
+    if b"sorryAx" in audit or audit.count(b"'Cells.") != 46:
         raise ValueError(audit)
     print(audit.decode())
     data = "".join(" ".join(map(str, b)) + "\n" for _, b, _ in rows).encode()
@@ -210,11 +225,17 @@ if __name__ == "__main__":
         if tips != (TOS, RTOS) and not reviewed(*tips):
             raise ValueError(tips)
         refs.append(tips[1])
-    rows = list(examples()) + list(wider()) + list(frames()) + list(caches())
+    rows = (
+        list(examples())
+        + list(wider())
+        + list(frames())
+        + list(caches())
+        + list(envelopes())
+    )
     if (
-        len({k for k, _, _ in rows}) != 398
-        or len({raw for _, raw, _ in rows}) != 398
-        or len(rows) != 398
+        len({k for k, _, _ in rows}) != 493
+        or len({raw for _, raw, _ in rows}) != 493
+        or len(rows) != 493
     ):
         raise ValueError("coverage")
     with tempfile.TemporaryDirectory() as tmp:

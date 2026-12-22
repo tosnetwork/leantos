@@ -59,3 +59,11 @@ pub fn cache_entry(end: u32, uses: u32) -> u64
 {
     if uses > 1 { end as u64 * 2 + 1 } else { end as u64 * 2 }
 }
+
+#[total]
+pub fn root_count(legacy: bool, n: u32) -> u8
+    ensures admitted { result ≡ specs.rootCount legacy n }
+{
+    if legacy { return if n == 1 { 1 } else { 0 }; }
+    if n == 0 { 0 } else { 1 }
+}

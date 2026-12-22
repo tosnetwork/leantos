@@ -25,21 +25,38 @@ def main : IO Unit := do
     let some bytes := (line.trimAscii.toString.splitOn " ").mapM String.toNat?
       | throw (IO.userError "input")
     if bytes.length > 65535 || bytes.any (· > 255) then throw (IO.userError "profile")
+    let magic := bytes.take 4
+    let oldCrc := magic == Legacy.tag true
+    let legacy := oldCrc || magic == Legacy.tag false
     let flags := bytes[4]?.getD 0
     let idx := decide (flags ≥ 128)
-    let crc := decide (flags % 128 ≥ 64)
+    let crc := if legacy then oldCrc else decide (flags % 128 ≥ 64)
     let cache := decide (flags % 64 ≥ 32)
-    let w := flags%32
+    let w := if legacy then flags else flags%8
     let z := bytes[5]?.getD 0
+    -- The generic reader ignores bits 3 and 4. Check the checksum over
+    -- the received bytes, retaining those bits on re-encoding.
+    let reserved := !legacy && flags%32 ≥ 8
+    let encoded := if reserved then
+        let core := if crc then bytes.take (bytes.length-4) else bytes
+        core.set 4 (Frame.flag idx false w + cache.toNat*32)
+      else bytes
     let parsed := if 0 < w ∧ w ≤ 4 ∧ 0 < z ∧ z ≤ 8 then
-        if cache then (if idx then Cache.parse crc w z bytes else none)
-        else Frame.parse idx crc w z bytes
+        if legacy then Legacy.parse crc w z bytes
+        else if cache then (if idx then Cache.parse (crc && !reserved) w z encoded else none)
+        else Frame.parse idx (crc && !reserved) w z encoded
       else none
     let out := match parsed with
       | some (roots,cs) =>
         if !roots.isEmpty && roots.all (· < cs.length) &&
             structural cs && bounded cs then
-          if cache then Cache.frame crc w z roots cs else Frame.frame idx crc w z roots cs
+          if legacy then Legacy.frame crc w z cs
+          else
+            let core := if cache then Cache.frame (crc && !reserved) w z roots cs
+              else Frame.frame idx (crc && !reserved) w z roots cs
+            let raw := core.set 4 flags
+            let regenerated := if reserved && crc then raw ++ Frame.checksum raw else raw
+            if regenerated = bytes then regenerated else [256]
         else [256]
       | none => [256]
     if let some cs := unpack bytes then
