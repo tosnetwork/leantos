@@ -1,0 +1,10 @@
+#![dialect(Rust)]
+
+// Only the pure library promises functional correctness. This process
+// exposes the actual inputs alongside outputs for differential tests.
+fn main() {
+    for arg in std::env::args().skip(1) {
+        let total = arg.parse::<u64>().unwrap();
+        println!("{} {}", total, quorum::quorum_threshold(total));
+    }
+}

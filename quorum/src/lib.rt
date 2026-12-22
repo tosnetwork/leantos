@@ -1,0 +1,11 @@
+// The domain is the entire u64 range, including zero. Committee admission
+// and authentication of voting weights belong to the caller.
+#[total]
+pub fn quorum_threshold(total: u64) -> u64
+    ensures reached { 2 * total ≤ 3 * result }
+    ensures least { 3 * result < 2 * total + 3 }
+    ensures bounded { result ≤ total }
+    ensures reference { result ≡ specs.threshold total }
+{
+    total - total / 3
+}

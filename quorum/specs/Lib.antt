@@ -1,0 +1,13 @@
+-- Natural numbers here, not wrapping machine arithmetic.
+from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌≤◌
+from std.Path use ◌≡◌
+
+abbrev pub threshold : ℕ → ℕ
+threshold t = (2 * t + 2) / 3
+
+-- Check the arithmetic independently of the compiler-generated obligations.
+pub exact : (t : ℕ) → t - t / 3 ≡ threshold t
+exact t = omega
+
+pub least : (t q : ℕ) → 2 * t ≤ 3 * q → 3 * q < 2 * t + 3 → q ≡ threshold t
+least t q reached below = omega

@@ -1,0 +1,97 @@
+# RATOS
+
+An independent Rattle reference implementation of selected TOS protocol rules.
+The first rule is the numerical quorum threshold. RATOS does not join a network,
+hold validator keys, or link into the [TOS](https://github.com/tosnetwork/tos)
+or [RTOS](https://github.com/tosnetwork/rtos) clients.
+
+## Quorum threshold
+
+For every unsigned 64-bit total weight `t`, return the **least** integer `q`
+such that `3q ≥ 2t`. For example, a total of 6 requires 4, and 7 requires 5.
+The numerical result for 0 is 0. Admitting a committee, authenticating votes
+and counting each signer once are outside this function's contract.
+
+| Layer | What to inspect |
+| --- | --- |
+| Reference | [Simplex.threshold](https://github.com/tosnetwork/tos/blob/9eb45461ccb653cf0ed8997ee13f62ec049ab392/formal/lean/Simplex/Quorum.lean) defines `(2t + 2) div 3` on natural numbers. |
+| Implementation | [Rattle library](quorum/src/lib.rt) computes `t - t / 3` using unsigned division. There is no precondition on the total. |
+| Arithmetic | [AnTT](quorum/specs/Lib.antt) checks exactness and uniqueness. [Lean](check/Contract.lean) checks the contract against the imported definition, including the case `q = 0`. |
+| Function | The [proof module](quorum/proofs/Lib.antt) supplies the tactic for compiler-generated obligations, including machine arithmetic and the four return clauses. |
+| Replay | [Comparison harness](check/compare.py) regenerates the original 88 rows in Lean and adds six upper-bound cases. Each program runs separately. |
+
+Write `t = 3k + r`, where `r` is 0, 1 or 2. The implementation returns
+`2k + r`, so `3q = 2t + r`. The lower bound gives sufficiency and the strict
+upper bound `3q < 2t + 3` gives minimality without subtracting from zero.
+Only the specification multiplies large numbers. The implementation divides
+by a nonzero constant and subtracts a value no larger than the original.
+
+## Reproduce
+
+Use x86-64 Linux with AVX2. Build in a trusted, isolated environment with
+private caches. Put four repositories side by side. From their parent directory:
+
+```bash
+git clone https://github.com/tosnetwork/ratos.git
+git clone https://github.com/tosnetwork/rattle.git
+git -C rattle checkout --detach 3237c1496bb7566637d2bacf51c67d8c984d4e56
+git clone https://github.com/tosnetwork/tos.git
+git -C tos fetch origin refs/pull/666/head
+git clone https://github.com/tosnetwork/rtos.git
+```
+
+If you already have the checkouts, keep your local changes. The harness
+reads committed TOS and RTOS files by object ID without switching branches.
+For the toolchain use a clean checkout at the exact revision above.
+
+Install Lean 4.37.1, Python 3.10+, GCC with C++17, Rust with rustup, and
+Bazel 9.3.1 (or Bazelisk as `bazel`). Follow the pinned
+[Rattle build requirements](https://github.com/tosnetwork/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/README.md#building-from-source).
+The bootstrap can take hours. Run it once in a fresh toolchain checkout.
+
+```bash
+(cd rattle/antt && rustup target add x86_64-unknown-linux-musl)
+(cd rattle/rattle && ./bootstrap.sh)
+(cd rattle/rattle && echo hello | bazel run --define checked=off //tests/programs/cat)
+cd ratos
+./check/verify.sh
+```
+
+To replay the fixed baseline and then compare the current remote main branches:
+
+```bash
+git -C ../tos fetch origin main
+git -C ../rtos fetch origin main
+./check/verify.sh --main
+```
+
+For diagnostics, `./check/antt.sh` checks the natural-number lemmas only.
+`python3 check/compare.py --native-only` needs no Rattle and deliberately
+skips RATOS. Neither command alone verifies the Rattle implementation.
+
+## What the comparison covers
+
+The pinned TOS tree is `9eb45461ccb653cf0ed8997ee13f62ec049ab392` and the
+RTOS tree is `aff10f52f35306bf772e2b2f951c2d7116a9a74d`. The harness uses
+the actual C++ header twice (128-bit and forced portable) with the TOS ESBMC
+weight type shim. It compiles the actual Rust quorum module with local error
+types for unrelated admission helpers. The [driver](driver/src/main.rt)
+accepts decimal u64 arguments and emits one input and result per line.
+Parsing and printing are checked by replay, outside the pure function theorem.
+
+The Lean and AnTT statements correspond by inspection. Each system checks
+its own terms. There is no verified translation between them. Sample agreement
+cannot establish a theorem about the production clients. For the compiler
+and hardware assumptions read the pinned [Rattle threat model](https://github.com/tosnetwork/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/docs/THREAT_MODEL.md).
+
+## Reading the results
+
+During a successful `check/verify.sh` run you will see one **expected build
+failure**. [The mutation test](check/negative.sh) changes a temporary copy to
+return `t / 3`. It requires a failed functional postcondition, then restores
+the code and builds again. The comparison harness also rejects changed,
+missing, duplicate and extra rows before replaying real inputs.
+
+See the [pilot report](PILOT.md) for measured build times, the statement
+review and the limits of the evidence. This is an experimental reference
+implementation. Keep the toolchain and all build caches out of production.
