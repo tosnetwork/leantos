@@ -923,3 +923,56 @@ end Cells
 #print axioms Cells.child_fields
 #print axioms Cells.proof_child
 #print axioms Cells.update_children
+
+namespace Cells.Stored
+
+-- A compact root carries its representation hash followed by its depth.
+-- The independent observation table supplies the expected 34 bytes.
+def insertRoot (obs : List Nat) : List Nat → List Nat
+  | 181::238::156::114::1::1::n::1::0::size::0::a::b::tail =>
+    [181,238,156,114,1,1,n,1,0,size+34,0,a+16,b] ++ obs ++ tail
+  | _ => []
+
+def stripRoot (obs : List Nat) : List Nat → Option (List Nat)
+  | 181::238::156::114::1::1::n::1::0::size::0::a::b::tail =>
+    if obs.length = 34 ∧ 34 ≤ size ∧ 16 ≤ a ∧ a < 32 ∧ tail.take 34 = obs then
+      some ([181,238,156,114,1,1,n,1,0,size-34,0,a-16,b] ++ tail.drop 34)
+    else none
+  | _ => none
+
+theorem strip_insert (obs : List Nat) (c : Record) (cs : List Record)
+    (h : obs.length = 34) (ok : c.valid) :
+    stripRoot obs (insertRoot obs (pack (c::cs))) = some (pack (c::cs)) := by
+  have bound : c.special.toNat*8 + c.refs.length < 16 := by
+    have := ok.1
+    cases c.special <;> simp <;> omega
+  have take (rest : List Nat) : (obs ++ rest).take 34 = obs := by
+    rw [← h, List.take_left]
+  have drop (rest : List Nat) : (obs ++ rest).drop 34 = rest := by
+    rw [← h, List.drop_left]
+  simp [pack,encode,Record.wire,insertRoot,stripRoot,h,take,drop,bound]
+
+theorem unpack_insert (obs : List Nat) (c : Record) (cs : List Record)
+    (h : obs.length = 34) (ok : ∀ r ∈ c::cs, r.valid) :
+    (stripRoot obs (insertRoot obs (pack (c::cs)))).bind unpack = some (c::cs) := by
+  rw [strip_insert obs c cs h (ok c (by simp))]
+  exact roundtrip _ ok
+
+theorem exact (obs raw restored : List Nat) (h : stripRoot obs raw = some restored) :
+    obs.length = 34 ∧ insertRoot obs restored = raw := by
+  unfold stripRoot at h
+  split at h
+  · split at h
+    · rename_i good
+      obtain ⟨len,size,tag,_,bytes⟩ := good
+      cases h
+      refine ⟨len, ?_⟩
+      rw [← bytes]
+      simp [insertRoot, Nat.sub_add_cancel size, Nat.sub_add_cancel tag]
+    · contradiction
+  · contradiction
+
+end Cells.Stored
+#print axioms Cells.Stored.strip_insert
+#print axioms Cells.Stored.unpack_insert
+#print axioms Cells.Stored.exact

@@ -19,6 +19,7 @@ from cells.cases import (
     legacy_flags,
     merkle_children,
     special_layouts,
+    stored_roots,
     wide,
     wider,
 )
@@ -86,6 +87,8 @@ def roots(raw, *, observations=False):
 
 
 def canonical(key, raw):
+    if key.startswith("stored-"):
+        return raw[:9] + bytes([raw[9] - 34, 0, raw[11] - 16, raw[12]]) + raw[47:]
     if key.startswith("reserved-cache-"):
         return wide(1, 1, [0, 0], [(b"", [1, 1]), (b"+", [])])
     if key.startswith(("legacy-", "reserved-")):
@@ -114,7 +117,8 @@ def canonical(key, raw):
 
 
 def model_input(key, raw):
-    # Only well-framed Merkle fixtures require child observations.
+    if key.startswith("stored-"):
+        return [*raw, 257, *roots(canonical(key, raw), observations=True)]
     if key.startswith("merkle-") or key in ("special-3-1", "special-4-2"):
         return [*raw, 257, *roots(raw, observations=True)]
     return list(raw)
@@ -124,7 +128,7 @@ def model(d, rows):
     os.environ["LEAN_PATH"] = str(d)
     (d / "Cells.lean").write_bytes((HERE / "Cells.lean").read_bytes())
     audit = run(d, "lean", "-DwarningAsError=true", "-o", "Cells.olean", "Cells.lean")
-    if b"sorryAx" in audit or audit.count(b"'Cells.") != 53:
+    if b"sorryAx" in audit or audit.count(b"'Cells.") != 56:
         raise ValueError(audit)
     print(audit.decode())
     inputs = [model_input(k, b) for k, b, _ in rows]
@@ -132,10 +136,11 @@ def model(d, rows):
     for (key, raw, good), args in zip(rows, inputs, strict=True):
         if good and 257 in args:
             changed = args.copy()
-            changed[len(raw) + 1 + 34] ^= 1  # hash of child 1
+            target = 0 if key.startswith("stored-") else 1
+            changed[len(raw) + 1 + 34 * target] ^= 1
             controls.extend([list(raw), args[:-1], args + [0], changed])
-    if len(controls) != 16:
-        raise ValueError("child observation controls")
+    if len(controls) != 120:
+        raise ValueError("cell observation controls")
     inputs.extend(controls)
     rows = rows + [("observation-control", b"", False)] * len(controls)
     data = "".join(" ".join(map(str, b)) + "\n" for b in inputs).encode()
@@ -154,7 +159,7 @@ def model(d, rows):
             map(int, actual.split())
         ):
             raise ValueError((key, line, actual))
-    print("PASS child observation controls", len(controls))
+    print("PASS cell observation controls", len(controls))
     print(
         f"PASS cells {len(rows) - len(controls)} structural rows", sha(data + results)
     )
@@ -259,8 +264,8 @@ def native(d, rows, refs):
             if row != expected or row["outcome"] != ("accepted" if ok else "rejected"):
                 raise ValueError((key, row))
             if ok:
-                hashes = roots(raw)
                 normalized = canonical(key, raw)
+                hashes = roots(normalized if key.startswith("stored-") else raw)
                 if (
                     row["facts"]
                     != {"canonical": normalized == raw, "roots": len(hashes)}
@@ -322,11 +327,12 @@ if __name__ == "__main__":
         + list(legacy_flags())
         + list(special_layouts())
         + list(merkle_children())
+        + list(stored_roots())
     )
     if (
-        len({k for k, _, _ in rows}) != 4127
-        or len({raw for _, raw, _ in rows}) != 4127
-        or len(rows) != 4127
+        len({k for k, _, _ in rows}) != 5037
+        or len({raw for _, raw, _ in rows}) != 5037
+        or len(rows) != 5037
     ):
         raise ValueError("coverage")
     with tempfile.TemporaryDirectory() as tmp:

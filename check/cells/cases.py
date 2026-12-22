@@ -334,3 +334,29 @@ def merkle_children():
         if tag == 4:
             yield "merkle-swap-hashes", envelope(digest + nested + depths), False
             yield "merkle-swap-depths", envelope(hashes + bytes([0, 0, 0, 1])), False
+
+
+def stored_roots():
+    """Compact root descriptor with independently calculated metadata."""
+    from hashlib import sha256
+
+    for key, raw, good in examples():
+        if not good or not key.startswith(("bits-", "shared-", "library")):
+            continue
+        tag = raw[11]
+        children = tag % 8
+        if children:
+            leaf = bytes([0, 2, 42])
+            material = (
+                raw[11:13] + bytes(2 * children) + sha256(leaf).digest() * children
+            )
+        else:
+            material = raw[11:]
+        stored = sha256(material).digest() + bytes([0, int(bool(children))])
+        header = raw[:9] + bytes([raw[9] + 34, 0, tag + 16, raw[12]])
+        encoded = header + stored + raw[13:]
+        yield f"stored-{key}", encoded, True
+        for i in range(34):
+            bad = bytearray(encoded)
+            bad[13 + i] ^= 1
+            yield f"stored-{key}-byte-{i}", bytes(bad), False

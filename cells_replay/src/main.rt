@@ -71,12 +71,25 @@ fn decode(bytes: &[u32], observations: &[u32]) -> Option<Vec<u32>> {
     let mut heights = vec![0u32; count as usize];
     for i in 0..count {
         if at + 2 > body_end { return None; }
-        let a = bytes[at];
+        let raw_tag = bytes[at];
+        let a = raw_tag % 16;
         let b = bytes[at+1];
         at += 2;
         let m = a % 8;
         let n = (b + 1) / 2;
-        if m > 4 || a >= 16 || cells::complete(at as u32, n + m*w as u32, body_end as u32) == 0 { return None; }
+        if raw_tag >= 32 { return None; }
+        let stored = raw_tag >= 16;
+        if stored {
+            if i != 0 || legacy || bytes[4] != 1 || z != 1 || roots != 1 || bytes[header] != 0 ||
+                observations.is_empty() || at + 34 > body_end { return None; }
+            let dep = word(bytes,at+32,2) as u16;
+            let expected = word(observations,32,2) as u16;
+            for k in 0..32 {
+                if cells::child_byte(bytes[at+k] as u8, observations[k] as u8, dep, expected) == 0 { return None; }
+            }
+            at += 34;
+        }
+        if m > 4 || cells::complete(at as u32, n + m*w as u32, body_end as u32) == 0 { return None; }
         let mut bits = n * 8;
         if b % 2 != 0 {
             let mut last = bytes[at+n as usize-1];
@@ -90,8 +103,11 @@ fn decode(bytes: &[u32], observations: &[u32]) -> Option<Vec<u32>> {
         if bits > 1023 { return None; }
         if a >= 8 && (bits < 8 || cells::layout(bytes[at] as u8, bits as u16, m as u8) == 0) { return None; }
         let (tag, size) = cells::descriptor(m as u8, a >= 8, bits as u16);
-        out.push(tag as u32);
+        out.push(if stored { cells::stored_tag(tag) as u32 } else { tag as u32 });
         out.push(size as u32);
+        if stored {
+            for k in 0..34 { out.push(observations[k]); }
+        }
         let payload = at;
         for _ in 0..n {
             out.push(bytes[at]);
