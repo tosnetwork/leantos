@@ -45,6 +45,8 @@ mutate '/if invalid /s/!quiet/quiet/' invalid_size
 mutate 's/n as u32 <= 257/n as u32 <= 256/' shifted_width
 mutate 's/n < 260/n <= 260/' shifted_width
 mutate '/if !quiet .* bad /s/!quiet/quiet/' shift_range
+mutate 's/order != 0/order == 0/' extremum
+mutate 's/order <= 1/order < 1/' extremum
 cp tvm/src/lib.rt "$sandbox/tvm/src/"
 build
 echo 'PASS: tvm mutants rejected, original restored'

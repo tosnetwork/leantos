@@ -376,7 +376,7 @@ def main(d):
     os.environ["LEAN_PATH"] = str(d)
     (d / "Machine.lean").write_bytes((HERE / "Machine.lean").read_bytes())
     log = run(d, "lean", "-DwarningAsError=true", "-o", "Machine.olean", "Machine.lean")
-    if b"sorryAx" in log or log.count(b"'Machine.") != 59:
+    if b"sorryAx" in log or log.count(b"'Machine.") != 65:
         raise ValueError(log)
     print(log.decode())
     inputs = list(rows())

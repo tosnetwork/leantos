@@ -28,11 +28,20 @@ VALUES = (
 def cases():
     for quiet, op in itertools.product(
         (0, 1),
-        [*range(9), *range(10, 15), *range(16, 22), *range(24, 38), *range(40, 44)],
+        [
+            *range(9),
+            *range(10, 15),
+            *range(16, 22),
+            *range(24, 38),
+            *range(40, 44),
+            *range(48, 52),
+        ],
     ):
         if quiet and op in (36, 37):
             continue
-        binary = op in (0, 1, 2, 8, 12, 13, 16, 17, 18, 40, 41) or 25 <= op <= 31
+        binary = (
+            op in (0, 1, 2, 8, 12, 13, 16, 17, 18, 40, 41, 48, 49, 50) or 25 <= op <= 31
+        )
         immediate = op in (6, 7, 10, 11, 20, 21) or 32 <= op <= 35
         for imm in range(256 if immediate else 1):
             cost = 18 + 8 * (quiet + (immediate or op >= 40))
@@ -139,7 +148,7 @@ def wire(row, version):
 
 def arithmetic(d, binary, native):
     rows = list(cases())
-    if len(rows) != 173064 or len(set(rows)) != 173064:
+    if len(rows) != 174466 or len(set(rows)) != 174466:
         raise ValueError("signed integer operations coverage")
     data = "".join(" ".join(map(str, [i, *row])) + "\n" for i, row in enumerate(rows))
     lean = (
@@ -176,18 +185,16 @@ def arithmetic(d, binary, native):
         expected = []
         for i, (row, line) in enumerate(zip(subset, results, strict=True), start):
             key, status, gas, *digits = map(int, line.split())
-            if key != i or len(digits) not in ((1,) if status else (0, 65)):
+            count = 2 if row[0] == 50 and status == 0 else 1
+            if key != i or len(digits) not in ((1,) if status else (0, 65 * count)):
                 raise ValueError((row, line))
-            value = (
-                str(int.from_bytes(bytes(digits), "little", signed=True))
-                if digits
-                else "NaN"
-            )
-            if lean[i] != f"{i} {status} {gas} {value}":
+            values = [
+                str(int.from_bytes(bytes(digits[j : j + 65]), "little", signed=True))
+                for j in range(0, len(digits), 65)
+            ] or ["NaN"] * count
+            if lean[i] != f"{i} {status} {gas} " + " ".join(values):
                 raise ValueError((row, line, lean[i]))
-            expected.append(
-                (-14 if status == 14 else status, gas, status == 0, [value])
-            )
+            expected.append((-14 if status == 14 else status, gas, status == 0, values))
         if native:
             for v in (16, 17):
                 inputs = "".join(wire(row, v) for row in subset).encode()

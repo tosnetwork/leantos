@@ -719,3 +719,52 @@ end Machine.Shift
 #print axioms Machine.Shift.quietNull
 #print axioms Machine.Shift.storedZero
 #print axioms Machine.Shift.lastZero
+
+namespace Machine.Extrema
+
+def step (op _a left top : Nat) (x y : Int) (quiet : Bool) : Nat × Option Int :=
+  let binary := op ≠ 51
+  if top = 0 ∨ (binary ∧ left = 0) then (2,none)
+  else if top = 1 ∨ (binary ∧ left = 1) then (7,none)
+  else if top = 2 ∨ (binary ∧ left = 2) then Arithmetic.result quiet none
+  else Arithmetic.result quiet (some (if op = 51 then (y.natAbs : Int)
+    else if op = 49 then max x y else min x y))
+
+def pair (l t : Nat) (x y : Int) (q : Bool) :=
+  (step 50 0 l t x y q, step 49 0 l t x y q)
+
+theorem ordered (x y : Int) : min x y ≤ max x y := by omega
+
+theorem permutation (x y : Int) :
+    (min x y, max x y) = (x,y) ∨ (min x y, max x y) = (y,x) := by
+  simp; omega
+
+theorem both (x y : Int) (q : Bool) (a : -(2^256) ≤ x) (b : x < 2^256)
+    (c : -(2^256) ≤ y) (d : y < 2^256) :
+    pair 3 3 x y q = ((0,some (min x y)),(0,some (max x y))) := by
+  have lo : -(2^256) ≤ min x y ∧ min x y < 2^256 := by omega
+  have hi : -(2^256) ≤ max x y ∧ max x y < 2^256 := by omega
+  have pl : Literal.push (min x y) = (0,some (min x y)) := ite_eq_left lo
+  have ph : Literal.push (max x y) = (0,some (max x y)) := ite_eq_left hi
+  cases q <;> simp [pair, step, Arithmetic.result, pl, ph]
+
+theorem quietPair (x y : Int) :
+    pair 2 3 x y true = ((0,none),(0,none)) ∧
+    pair 3 2 x y true = ((0,none),(0,none)) := by
+  simp [pair, step, Arithmetic.result]
+
+theorem absLimit (x : Int) :
+    step 51 0 0 3 0 x false = (0,some (x.natAbs : Int)) ↔
+      -(2^256) < x ∧ x < 2^256 := by
+  simp [step, Arithmetic.result, Literal.push]
+  omega
+
+theorem absQuiet : step 51 0 0 3 0 (-(2^256)) true = (0,none) := by decide
+
+end Machine.Extrema
+#print axioms Machine.Extrema.ordered
+#print axioms Machine.Extrema.permutation
+#print axioms Machine.Extrema.both
+#print axioms Machine.Extrema.quietPair
+#print axioms Machine.Extrema.absLimit
+#print axioms Machine.Extrema.absQuiet

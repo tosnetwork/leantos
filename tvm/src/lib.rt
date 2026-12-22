@@ -188,3 +188,10 @@ pub fn distance_fault(quiet: bool, bad: bool) -> u8
 {
     if !quiet && bad { 5 } else { 0 }
 }
+
+#[total]
+pub fn take_left(high: bool, order: u8) -> bool
+    ensures extremum { result ≡ specs.takeLeft high order }
+{
+    if high { order != 0 } else { order <= 1 }
+}

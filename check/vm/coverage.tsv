@@ -143,10 +143,10 @@ b60100	b60200	0	16	dispatch	bit logic and width
 b60200	b60300	0	16	dispatch	bit logic and width
 b60300	b60400	0	16	dispatch	bit logic and width
 b60400	b60800	0	0	dispatch	unassigned
-b60800	b60900	0	16	dispatch	open
-b60900	b60a00	0	16	dispatch	open
-b60a00	b60b00	0	16	dispatch	open
-b60b00	b60c00	0	16	dispatch	open
+b60800	b60900	0	16	dispatch	extrema and absolute value
+b60900	b60a00	0	16	dispatch	extrema and absolute value
+b60a00	b60b00	0	16	dispatch	extrema and absolute value
+b60b00	b60c00	0	16	dispatch	extrema and absolute value
 b60c00	b7a000	0	0	dispatch	unassigned
 b7a000	b7a100	0	16	dispatch	signed arithmetic
 b7a100	b7a200	0	16	dispatch	signed arithmetic
@@ -184,10 +184,10 @@ b7b601	b7b602	0	24	dispatch	bit logic and width
 b7b602	b7b603	0	24	dispatch	bit logic and width
 b7b603	b7b604	0	24	dispatch	bit logic and width
 b7b604	b7b608	0	0	dispatch	unassigned
-b7b608	b7b609	0	24	dispatch	open
-b7b609	b7b60a	0	24	dispatch	open
-b7b60a	b7b60b	0	24	dispatch	open
-b7b60b	b7b60c	0	24	dispatch	open
+b7b608	b7b609	0	24	dispatch	extrema and absolute value
+b7b609	b7b60a	0	24	dispatch	extrema and absolute value
+b7b60a	b7b60b	0	24	dispatch	extrema and absolute value
+b7b60b	b7b60c	0	24	dispatch	extrema and absolute value
 b7b60c	b7b800	0	0	dispatch	unassigned
 b7b800	b7b900	0	16	dispatch	signed comparison and NaN
 b7b900	b7ba00	0	16	dispatch	signed comparison and NaN
