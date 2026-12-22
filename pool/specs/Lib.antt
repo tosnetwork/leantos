@@ -1,0 +1,55 @@
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌
+from std.Path use ◌≡◌
+from native.Bool use ltb, eqb
+from std.Bool use Bool, cond
+
+-- 0 idle, 1 in flight, 2 returning, 3 invalid edge.
+abbrev pub route : ℕ → ℕ → ℕ
+route phase op =
+  cond (eqb op 3) (cond (eqb phase 0) 1 3)
+    (cond (eqb op 4) (cond (eqb phase 2) 0 3)
+      (cond (eqb op 5) (cond (eqb phase 1) 0 3)
+        (cond (eqb op 6) (cond (eqb phase 1) 2 3) phase)))
+
+abbrev pub delta : ℕ → ℕ → ℕ → ℕ → ℕ
+delta op l amount fee =
+  cond (eqb op 1) (l + amount)
+    (cond (eqb op 3) (l - (amount + fee))
+      (cond (eqb op 4) (l + (amount - fee)) l))
+
+abbrev pub leaves : ℕ → ℕ → ℕ → ℕ
+leaves op amount fee =
+  cond (eqb op 1) 1
+    (cond (ltb op 4) 3 (cond (eqb op 4) (cond (ltb fee amount) 1 0) 0))
+
+abbrev pub spend : ℕ → ℕ
+spend op = cond (eqb op 2) 2 (cond (eqb op 3) 2 0)
+
+abbrev pub reserve : ℕ → ℕ → ℕ
+reserve op r = cond (eqb op 3) (r + 1) (cond (eqb op 4) (r - 1) r)
+
+abbrev pub fresh : ℕ → ℕ → Bool → Bool → ℕ
+fresh a b left right = cond (eqb a b) 0 (cond left 0 (cond right 0 1))
+
+-- A fee retained by the pool is a reduction of liability, not a second
+-- outgoing transfer. Surplus is the difference between assets and claims.
+pub reconcile : (before credit after paid value carry l free : ℕ) →
+  before + credit ≡ after + paid + value + carry → after ≡ l + free →
+  before + credit ≡ l + free + paid + value + carry
+reconcile before credit after paid value carry l free flow split = omega
+
+abbrev pub shape : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ
+shape op l r a f =
+  cond (eqb op 1) (cond (eqb a 0) 0 1)
+    (cond (eqb op 2) (cond (eqb (a + f) 0) 1 0)
+      (cond (eqb op 3) (cond (ltb l (a + f)) 0 (cond (eqb a 0) 0 (cond (eqb f 0) 0 1)))
+        (cond (eqb op 4) (cond (eqb r 0) 0 1) 1)))
+
+abbrev pub allowed : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → Bool → ℕ
+allowed op l n u r phase a f backing eligible =
+  cond eligible
+    (cond (eqb (route phase op) 3) 0
+      (cond (ltb backing (delta op l a f)) 0
+        (cond (ltb (delta op l a f) 1329227995784915872903807060280344576)
+          (cond (ltb 4294967296 (n + leaves op a f + reserve op r)) 0
+            (cond (ltb 4294967296 (u + spend op)) 0 (shape op l r a f))) 0))) 0
