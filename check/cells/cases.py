@@ -164,3 +164,50 @@ def frames():
         + bytes([43]) * 127,
         False,
     )
+
+
+def cached(w, z, crc, duplicate_root, flipped=None):
+    roots = [0, 0] if duplicate_root else [0]
+    data = wide(w, z, roots, [(b"", [1, 1]), (b"+", [])])
+    start = 6 + (3 + len(roots)) * w + z
+    # Cell zero appears in roots only. The leaf has two incoming edges.
+    entries = [2 * (2 + 2 * w) + int(duplicate_root), 2 * (5 + 2 * w) + 1]
+    if flipped is not None:
+        entries[flipped] ^= 1
+    raw = (
+        data[:4]
+        + bytes([w + 160 + 64 * crc])
+        + data[5:start]
+        + b"".join(n.to_bytes(z, "big") for n in entries)
+        + data[start:]
+    )
+    return raw + (checksum(raw) if crc else b"")
+
+
+def caches():
+    for w in range(1, 5):
+        for z in range(1, 9):
+            for crc in [0, 1]:
+                for repeated in [0, 1]:
+                    yield (
+                        f"cache-{w}-{z}-{crc}-{repeated}",
+                        cached(w, z, crc, repeated),
+                        True,
+                    )
+    for crc in [0, 1]:
+        for repeated in [0, 1]:
+            for flip in [0, 1]:
+                yield (
+                    f"flip-{crc}-{repeated}-{flip}",
+                    cached(1, 1, crc, repeated, flip),
+                    False,
+                )
+    raw = framed(1, 1, 0)
+    yield "cache-without-index", raw[:4] + bytes([33]) + raw[5:], False
+    # The body's length is representable, but its doubled offset is not.
+    raw = wide(1, 1, [0], [(bytes(126), [])])
+    yield (
+        "wrapped-cache",
+        raw[:4] + bytes([161]) + raw[5:11] + bytes([0]) + raw[11:],
+        False,
+    )

@@ -507,20 +507,16 @@ theorem offsetBytes (w z base : Nat) (cs : List Record) :
     · exact bytes _ _ _ h
     · exact ih _ b h
 
-theorem byteRange (idx crc : Bool) (w z : Nat) (roots : List Nat) (cs : List Record)
-    (ok : Wide.fits w z roots cs) : ∀ b ∈ frame idx crc w z roots cs, b < 256 := by
-  have hw := ok.2.1
+theorem envelopeBytes (crc : Bool) (w z : Nat) (roots : List Nat) (cs : List Record)
+    (ok : Wide.fits w z roots cs) (flags : Nat) (index : List Nat)
+    (flagOk : flags < 256) (indexOk : ∀ x ∈ index, x < 256) :
+    let body := cs.flatMap (wire w)
+    let raw := [181,238,156,114,flags,z] ++ (emit w cs.length ++
+      (emit w roots.length ++ (emit w 0 ++ (emit z body.length ++
+        (many w roots ++ (index ++ body))))))
+    ∀ b ∈ (if crc then raw ++ checksum raw else raw), b < 256 := by
   have hz := ok.2.2.2.1
-  have flagOk : flag idx crc w < 256 := by cases idx <;> cases crc <;> simp [flag] <;> omega
-  have indexOk : ∀ x ∈ (if idx then offsets w z 0 cs else []), x < 256 := by
-    split
-    · exact offsetBytes _ _ _ _
-    · simp
-  let body := cs.flatMap (wire w)
-  let index := if idx then offsets w z 0 cs else []
-  let raw := [181,238,156,114,flag idx crc w,z] ++ (emit w cs.length ++
-    (emit w roots.length ++ (emit w 0 ++ (emit z body.length ++
-      (many w roots ++ (index ++ body))))))
+  intro body raw
   have core : ∀ b ∈ raw, b < 256 := by
     intro b hb
     simp only [raw,List.mem_append] at hb
@@ -543,6 +539,16 @@ theorem byteRange (idx crc : Bool) (w z : Nat) (roots : List Nat) (cs : List Rec
     · exact bytes _ _ _ (List.mem_reverse.mp h)
   · exact core b hb
 
+theorem byteRange (idx crc : Bool) (w z : Nat) (roots : List Nat) (cs : List Record)
+    (ok : Wide.fits w z roots cs) : ∀ b ∈ frame idx crc w z roots cs, b < 256 := by
+  have hw := ok.2.1
+  have flagOk : flag idx crc w < 256 := by cases idx <;> cases crc <;> simp [flag] <;> omega
+  have indexOk : ∀ x ∈ (if idx then offsets w z 0 cs else []), x < 256 := by
+    split
+    · exact offsetBytes _ _ _ _
+    · simp
+  exact envelopeBytes crc w z roots cs ok _ _ flagOk indexOk
+
 theorem byteRoundtrip (idx crc : Bool) (w z : Nat) (roots : List Nat) (cs : List Record)
     (ok : Wide.fits w z roots cs) :
     parse idx crc w z (((frame idx crc w z roots cs).map UInt8.ofNat).map UInt8.toNat) =
@@ -560,3 +566,128 @@ end Cells.Frame
 #print axioms Cells.Frame.offsetBytes
 #print axioms Cells.Frame.byteRange
 #print axioms Cells.Frame.byteRoundtrip
+
+namespace Cells.Cache
+open Wide Frame
+
+-- Cell identity is the serialized index. Count duplicate roots and edges.
+def entry (atByte uses : Nat) := 2*atByte + if uses > 1 then 1 else 0
+
+theorem entryFields (atByte uses : Nat) :
+    entry atByte uses / 2 = atByte ∧ (entry atByte uses % 2 = 1 ↔ uses > 1) := by
+  unfold entry
+  split <;> omega
+
+def entries (w : Nat) (refs : List Nat) (i base : Nat) : List Record → List Nat
+  | [] => []
+  | c::cs =>
+    let next := base + (wire w c).length
+    entry next (refs.count i) :: entries w refs (i+1) next cs
+
+theorem entriesLength (w : Nat) (refs : List Nat) (i base : Nat) (cs : List Record) :
+    (entries w refs i base cs).length = cs.length := by
+  induction cs generalizing i base with
+  | nil => rfl
+  | cons c cs ih => simp [entries,ih]
+
+def table (w : Nat) (roots : List Nat) (cs : List Record) :=
+  entries w (roots ++ cs.flatMap Record.refs) 0 0 cs
+
+def frame (crc : Bool) (w z : Nat) (roots : List Nat) (cs : List Record) :=
+  let body := cs.flatMap (wire w)
+  let index := many z (table w roots cs)
+  let raw := [181,238,156,114,flag true crc w + 32,z] ++ (emit w cs.length ++
+    (emit w roots.length ++ (emit w 0 ++ (emit z body.length ++
+      (many w roots ++ (index ++ body))))))
+  if crc then raw ++ checksum raw else raw
+
+def parse (crc : Bool) (w z : Nat) (raw : List Nat) := do
+  let (roots,cs) ← candidate true w z raw
+  if (table w roots cs).all (· < 256^z) && frame crc w z roots cs == raw
+    then some (roots,cs) else none
+
+theorem exactFrame (crc : Bool) (w z : Nat) (raw roots : List Nat) (cs : List Record)
+    (ok : parse crc w z raw = some (roots,cs)) :
+    frame crc w z roots cs = raw ∧ ∀ x ∈ table w roots cs, x < 256^z := by
+  unfold parse at ok
+  cases h : candidate true w z raw with
+  | none => simp [h] at ok
+  | some pair =>
+    obtain ⟨rs,ds⟩ := pair
+    simp [h] at ok
+    obtain ⟨⟨p,q⟩,rfl,rfl⟩ := ok
+    exact ⟨q,p⟩
+
+theorem indexLength (w z : Nat) (roots : List Nat) (cs : List Record) :
+    (many z (table w roots cs)).length = cs.length*z := by
+  have h : ∀ xs : List Nat, (many z xs).length = xs.length*z := by
+    intro xs
+    induction xs with
+    | nil => simp [many]
+    | cons x xs ih => simp [many,emitLength] at *; simp [ih,Nat.add_mul,Nat.add_comm]
+  rw [h,table,entriesLength]
+
+theorem readBody (w z : Nat) (roots : List Nat) (cs : List Record)
+    (flags : Nat) (tail : List Nat) (ok : Wide.fits w z roots cs) :
+    let body := cs.flatMap (wire w)
+    let idx := many z (table w roots cs)
+    let raw := [181,238,156,114,flags,z] ++ (emit w cs.length ++ (emit w roots.length ++
+      (emit w 0 ++ (emit z body.length ++ (many w roots ++ (idx ++ (body ++ tail)))))))
+    candidate true w z raw = some (roots,cs) := by
+  obtain ⟨p,_,_,_,n,r,size,rf,cf⟩ := ok
+  have zero : 0 < 256^w := by omega
+  have a := manySize w roots p
+  have b := minSize w cs
+  have h2 : ¬ cs.length > ((cs.flatMap (wire w)).length + tail.length) / 2 := by omega
+  have drop : ∀ t xs : List Nat, List.drop t.length (t ++ xs) = xs := by simp
+  simp [-List.length_flatMap,-List.append_assoc,candidate,word _ _ n,
+    word _ _ r,word _ _ zero,word _ _ size,sequence w roots _ rf,
+    Wide.records w cs tail cf,h2,← indexLength w z roots cs,drop]
+  all_goals omega
+
+theorem roundtrip (crc : Bool) (w z : Nat) (roots : List Nat) (cs : List Record)
+    (ok : Wide.fits w z roots cs) (bound : ∀ x ∈ table w roots cs, x < 256^z) :
+    parse crc w z (frame crc w z roots cs) = some (roots,cs) := by
+  have h : candidate true w z (frame crc w z roots cs) = some (roots,cs) := by
+    let body := cs.flatMap (wire w)
+    let idx := many z (table w roots cs)
+    let tagged := [181,238,156,114,flag true true w + 32,z] ++ (emit w cs.length ++
+      (emit w roots.length ++ (emit w 0 ++ (emit z body.length ++
+        (many w roots ++ (idx ++ body))))))
+    cases crc
+    · simpa only [frame,Bool.false_eq_true,ite_false,List.append_nil] using
+        readBody w z roots cs (flag true false w + 32) [] ok
+    · simpa only [frame,ite_true,List.append_assoc] using
+        readBody w z roots cs (flag true true w + 32) (checksum tagged) ok
+  simp [parse,h]
+  exact bound
+
+theorem byteRange (crc : Bool) (w z : Nat) (roots : List Nat) (cs : List Record)
+    (ok : Wide.fits w z roots cs) : ∀ b ∈ frame crc w z roots cs, b < 256 := by
+  have hw := ok.2.1
+  have hf : flag true crc w + 32 < 256 := by cases crc <;> simp [flag] <;> omega
+  exact envelopeBytes crc w z roots cs ok _ _ hf (manyBytes _ _)
+
+theorem byteRoundtrip (crc : Bool) (w z : Nat) (roots : List Nat) (cs : List Record)
+    (ok : Wide.fits w z roots cs) (bound : ∀ x ∈ table w roots cs, x < 256^z) :
+    parse crc w z (((frame crc w z roots cs).map UInt8.ofNat).map UInt8.toNat) =
+      some (roots,cs) := by
+  rw [List.map_map]
+  have h : (frame crc w z roots cs).map (UInt8.toNat ∘ UInt8.ofNat) =
+      (frame crc w z roots cs).map id := by
+    apply List.map_congr_left
+    intro b hb
+    simp [Nat.mod_eq_of_lt (byteRange crc w z roots cs ok b hb)]
+  rw [h,List.map_id]
+  exact roundtrip crc w z roots cs ok bound
+
+end Cells.Cache
+#print axioms Cells.Cache.entryFields
+#print axioms Cells.Cache.entriesLength
+#print axioms Cells.Cache.exactFrame
+#print axioms Cells.Cache.indexLength
+#print axioms Cells.Cache.readBody
+#print axioms Cells.Cache.roundtrip
+#print axioms Cells.Frame.envelopeBytes
+#print axioms Cells.Cache.byteRange
+#print axioms Cells.Cache.byteRoundtrip

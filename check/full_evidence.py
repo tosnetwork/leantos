@@ -40,7 +40,7 @@ GROUPS = {
         "Cells.Frame.byteRoundtrip",
         "Cells.Frame.exactFrame",
         "Cells.semantic",
-        "PASS cells 260 structural rows",
+        "PASS cells 398 structural rows",
         "PASS recovery transition rows 2324",
         "PASS CP0 756 ranges 9072 dispatches 96 arithmetic 8928 shuffle 19086 compound rows",
         "Elector.conservation",
@@ -75,7 +75,8 @@ GROUPS = {
         "PASS corpus conformance 171253",
         "PASS corpus conformance-ref-cli 10290",
         "PASS corpus conformance 10290",
-        "PASS cells native 260 cases and 5040 fixtures per engine",
+        "PASS cache reserialization 128 per engine",
+        "PASS cells native 398 cases and 5040 fixtures per engine",
         "PASS recovery 366 blocks 47 segments 576 transactions 112 messages 5 cuts per engine",
     ],
     "controls": [
@@ -136,7 +137,7 @@ def validate(group, text):
     for marker in GROUPS[group]:
         if marker not in text:
             raise ValueError(marker)
-    if group == "controls" and len(re.findall("^Rejected ", text, re.MULTILINE)) != 57:
+    if group == "controls" and len(re.findall("^Rejected ", text, re.MULTILINE)) != 58:
         raise ValueError("mutation count")
     if group == "proofs":
         for name in TARGETS:
