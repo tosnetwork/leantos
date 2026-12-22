@@ -89,6 +89,49 @@ fn compound(key: u64, op: u32, n: u32, arg: u32, budget: u32) {
     let mut j = 1u64;
     for x in stack.slots { println!("{} {}", key+j, x); j += 1; }
 }
+// x is the lower argument when the instruction takes two; y is on top.
+// The input interface caps depth at 255, so variable surcharges are zero.
+fn dynamic(key: u64, op: u32, n: u32, x: u32, y: u32, missing: u32, budget: u32) {
+    assert!(n <= 255);
+    let pair = op == 99 || op == 100;
+    let mut fault = 0u8;
+    if op != 104 {
+        if missing != 0 { fault = 2; }
+        if fault == 0 && pair { fault = tvm::operand(y); }
+        if fault == 0 { fault = tvm::operand(x); }
+        if fault == 0 {
+            let extra = if pair { y } else if op <= 98 || op == 103 { 1 } else { 0 };
+            fault = tvm::room(n,x,extra);
+        }
+    }
+    let (code, gas) = tvm::meter(18,budget,fault);
+    let mut s = Vec::new();
+    if code != 0 {
+        s.push(if code == 14 { gas as u32 } else { 0 });
+    } else {
+        for i in 0..n { s.push(i); }
+        let a = x as usize;
+        let b = y as usize;
+        match op {
+            96 => { let tag = s[a]; s.insert(0,tag); }
+            97 => { let tag = s.remove(a); s.insert(0,tag); }
+            98 => { let tag = s.remove(0); s.insert(a,tag); }
+            99 => { for i in 0..a { let tag = s.remove(b + i); s.insert(0,tag); } s[0..a].reverse(); }
+            100 => { s[b..b+a].reverse(); }
+            101 => { for _ in 0..a { s.remove(0); } }
+            103 => { s.swap(0,a); }
+            104 => { s.insert(0,n); }
+            105 => {}
+            106 => { while s.len() > a { s.pop(); } }
+            107 => { while s.len() > a { s.remove(0); } }
+            _ => panic!("unknown dynamic stack opcode"),
+        }
+    }
+    println!("{} {}",key,s.len()*10000 + gas as usize*100+code as usize);
+    let mut j = 1u64;
+    for x in s { println!("{} {}",key+j,x); j += 1; }
+}
+
 fn main() {
     let mut args = std::env::args().skip(1);
     while let Some(key) = args.next() {
@@ -103,6 +146,8 @@ fn main() {
             assert!(a <= 1 && b <= 255 && c <= 255 && d <= 24 && e <= 24);
             let (cost, ok) = tvm::decode(a == 1, b as u8, c as u8, d as u8, e as u8);
             println!("{} {}", key, 2 * cost + ok as u16);
+        } else if op >= 768 {
+            dynamic(key.parse::<u64>().unwrap()*1000,op-768,a,b,c,d,e);
         } else if op >= 512 {
             compound(key.parse::<u64>().unwrap()*1000,op-512,a,b,e);
         } else if op >= 256 {

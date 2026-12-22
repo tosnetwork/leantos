@@ -12,7 +12,8 @@ def main : IO Unit := do
       let (cost,ok) := decode (a == 1) b c d e
       IO.println s!"{k} {cost*2+ok.toNat}"
     else if op ≥ 256 then
-      let (status,gas,stack) := if op ≥ 512 then compound (op-512) b a e
+      let (status,gas,stack) := if op ≥ 768 then Dynamic.run (op-768) a b c d e
+        else if op ≥ 512 then compound (op-512) b a e
         else shuffleResult (shuffle (op-256)) a e
       IO.println s!"{k*1000} {stack.length*10000 + gas*100 + status}"
       for (x,j) in stack.zipIdx do

@@ -251,3 +251,64 @@ end Machine
 #print axioms Machine.allWithin
 #print axioms Machine.successOrigin
 #print axioms Machine.compoundBoundary
+
+namespace Machine.Dynamic
+
+-- Inputs have n tagged data slots below zero, one or two operands.
+-- A missing operand wins over a type fault. For pairs inspect the top first.
+def operand (x : Nat) := if x = 2147483646 then 7 else if x ≥ 2^30 then 5 else 0
+
+def need (op x y : Nat) :=
+  if op = 104 then 0 else if op = 99 ∨ op = 100 then x+y
+  else if op ≤ 98 ∨ op = 103 then x+1 else x
+
+def fault (op n x y missing : Nat) :=
+  if op = 104 then 0 else if missing ≠ 0 then 2
+  else if (op = 99 ∨ op = 100) ∧ operand y ≠ 0 then operand y
+  else if operand x ≠ 0 then operand x else if n < need op x y then 2 else 0
+
+def width (op n x : Nat) :=
+  if op = 96 ∨ op = 104 then n+1 else if op = 101 then n-x
+  else if op = 106 ∨ op = 107 then x else n
+
+-- Output position to input position. DEPTH synthesizes the value n.
+def slot (op n x y j : Nat) : Nat :=
+  if op = 96 then if j = 0 then x else j-1
+  else if op = 97 then if j = 0 then x else if j ≤ x then j-1 else j
+  else if op = 98 then if j = x then 0 else if j < x then j+1 else j
+  else if op = 99 then if j < x then y+j else if j < x+y then j-x else j
+  else if op = 100 then if y ≤ j ∧ j < y+x then y+x-1-(j-y) else j
+  else if op = 101 then j+x
+  else if op = 103 then if j = 0 then x else if j = x then 0 else j
+  else if op = 104 then if j = 0 then n else j-1
+  else if op = 107 then n-x+j else j
+
+theorem within (op n x y j : Nat) (ok : need op x y ≤ n) (h : j < width op n x) :
+    slot op n x y j < n ∨ (op = 104 ∧ j = 0 ∧ slot op n x y j = n) := by
+  unfold need at ok
+  unfold width at h
+  unfold slot
+  repeat' first | omega | split | split at ok | split at h
+
+theorem rollInverse (n x j : Nat) :
+    slot 97 n x 0 (slot 98 n x 0 j) = j := by
+  simp [slot]
+  repeat' first | omega | split
+
+def run (op n x y missing gas : Nat) : Nat × Nat × List Nat :=
+  let f := fault op n x y missing
+  let cost := if f = 0 then 23 else 68
+  if gas < 18 then (14,18,[18]) else if gas < cost then (14,cost,[cost])
+  else if f ≠ 0 then (f,68,[0])
+  else (0,23,(List.range (width op n x)).map (slot op n x y))
+
+theorem success (op n x y m g : Nat) :
+    (run op n x y m g).1 = 0 ↔ fault op n x y m = 0 ∧ g ≥ 23 := by
+  unfold run
+  dsimp only
+  by_cases h : fault op n x y m = 0 <;> simp [h] <;> repeat' first | omega | split
+
+end Machine.Dynamic
+#print axioms Machine.Dynamic.within
+#print axioms Machine.Dynamic.rollInverse
+#print axioms Machine.Dynamic.success

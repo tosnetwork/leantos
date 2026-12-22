@@ -73,3 +73,19 @@ pub fn meter(base: u8, budget: u32, fault: u8) -> (u8, u8)
     let used = base + if fault == 0 { 5u8 } else { 50u8 };
     if budget < used as u32 { (14, used) } else { (fault, used) }
 }
+
+#[total]
+pub fn operand(x: u32) -> u8
+    ensures range_fault { result ≡ specs.operand x }
+{
+    if x == 2147483646 { 7 } else if x >= 1073741824 { 5 } else { 0 }
+}
+
+#[total]
+pub fn room(n: u32, x: u32, y: u32) -> u8
+    requires { x < 1073741824 }
+    requires { y < 1073741824 }
+    ensures depth_fault { result ≡ specs.enough n x y }
+{
+    if x + y > n { 2 } else { 0 }
+}

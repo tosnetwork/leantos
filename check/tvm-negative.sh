@@ -30,6 +30,8 @@ mutate 's/j + 1 == x/j == x/' origin
 mutate 's/i < n/i <= n/' underflow
 mutate 's/^    if j == a { b }/    if j == a { a }/' source
 mutate 's/budget < base as/budget <= base as/' gas_cost
+mutate 's/x >= 1073741824/x > 1073741824/' range_fault
+mutate 's/x + y > n/x + y >= n/' depth_fault
 cp tvm/src/lib.rt "$sandbox/tvm/src/"
 build
 echo 'PASS: tvm mutants rejected, original restored'

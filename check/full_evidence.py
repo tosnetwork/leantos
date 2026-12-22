@@ -42,7 +42,7 @@ GROUPS = {
         "Cells.semantic",
         "PASS cells 398 structural rows",
         "PASS recovery transition rows 2324",
-        "PASS CP0 756 ranges 9072 dispatches 96 arithmetic 8928 shuffle 19086 compound rows",
+        "PASS CP0 756 ranges 9072 dispatches 96 arithmetic 8928 shuffle 19086 compound 2694 dynamic rows",
         "Elector.conservation",
         "PASS elector 110 model rows",
         "PASS restart 18 actions",
@@ -69,6 +69,7 @@ GROUPS = {
         "PASS elector native 110 dual VM calls",
         "PASS elector rollback 86",
         "PASS VM 17856 native shuffle calls per client",
+        "PASS VM 5388 native dynamic calls per client",
         "PASS VM 38166 native compound calls per client, 3 model-only rows",
         "PASS VM 192 native arithmetic calls per client",
         "PASS corpus conformance-ref-cli 171253",
@@ -137,7 +138,7 @@ def validate(group, text):
     for marker in GROUPS[group]:
         if marker not in text:
             raise ValueError(marker)
-    if group == "controls" and len(re.findall("^Rejected ", text, re.MULTILINE)) != 58:
+    if group == "controls" and len(re.findall("^Rejected ", text, re.MULTILINE)) != 60:
         raise ValueError("mutation count")
     if group == "proofs":
         for name in TARGETS:

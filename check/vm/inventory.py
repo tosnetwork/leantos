@@ -12,6 +12,8 @@ for i, (start, assigned, bits, version) in enumerate(rows):
     byte = int(start, 16) >> 16
     if byte in (0x10, 0x11, *range(0x40, 0x60), 0x66, 0x6C):
         status = "compound stack projection"
+    if 0x60 <= byte <= 0x6B and byte != 0x66:
+        status = "dynamic stack up to 255 inputs"
     if assigned == "0":
         status = "unassigned"
     print(start, end, version, bits, "dispatch", status, sep="\t")
