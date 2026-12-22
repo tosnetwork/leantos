@@ -1,0 +1,21 @@
+// The authorized descriptor comes from an authenticated final boundary.
+#[total]
+pub fn admit(finalized: bool, anchored: bool, session: u32, version: u32, incoming: u32, weights: u32) -> u8
+    ensures boundary { result ≡ specs.admit finalized anchored session version incoming weights }
+    ensures fresh { result ≡ 1 → incoming ≡ session }
+{
+    if !finalized || !anchored { return 0; }
+    if incoming != session || weights != version { return 0; }
+    1
+}
+
+// Uniform upper bounds for one eligible, participating quorum.
+#[total]
+pub fn window(eligible: bool, quorum: bool, net: u64, work: u64, timeout: u64) -> u8
+    requires { net ≤ 4294967295 }
+    requires { work ≤ 4294967295 }
+    ensures timing { result ≡ specs.window eligible quorum net work timeout }
+{
+    if !eligible || !quorum { return 0; }
+    if net * 3 + work * 2 <= timeout { 1 } else { 0 }
+}

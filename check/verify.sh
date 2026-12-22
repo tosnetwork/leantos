@@ -88,3 +88,11 @@ if [[ -n "${BLOCK_EXPORT:-}${BLOCK_RUST:-}${BLOCK_LOG:-}" ]]; then
 else
     echo 'SKIPPED real block replay (see BLOCKS.md)'
 fi
+check/antt.sh handover
+bazel build --define checked=off //handover //handover_replay
+test -s bazel-bin/handover/handover.theorem
+test -s bazel-bin/handover_replay/handover_replay.verdict
+cmp bazel-bin/handover_replay/handover_replay.verdict bazel-bin/handover_replay/handover_replay
+sha256sum bazel-bin/handover/handover.theorem bazel-bin/handover_replay/handover_replay
+check/handover-negative.sh
+python3 check/round9.py "$@"
