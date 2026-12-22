@@ -5,7 +5,7 @@ import json
 import os
 from pathlib import Path
 
-from compare import ROOT, run
+from compare import ATTEMPT, PRINTED, ROOT, run, tos_tree
 
 SETTLEMENT = "73a5562b33e28f5251b13fcdd25ba332fc3c85ff"
 RUST_BASE = "44ef248666a7de7a61e2ea2ca6c1f11cdd6ebcfc"
@@ -19,7 +19,11 @@ def tree(rev):
 
 
 def reviewed(tos, rtos):
-    return tos == SETTLEMENT and (rtos == RUST_BASE or tree(rtos) in BUILDS)
+    accepted = tos == SETTLEMENT or tos_tree(ROOT.parent / "tos", tos) in (
+        PRINTED,
+        ATTEMPT,
+    )
+    return accepted and (rtos == RUST_BASE or tree(rtos) in BUILDS)
 
 
 def engines(rev):

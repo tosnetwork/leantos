@@ -75,16 +75,37 @@ def controls():
             print("EXPECTED REJECTION", result.stderr.decode().strip())
 
 
+# Merge commits may have a new identity. Only these exact trees add printed rules.
+PRINTED = "e3a6f3bc5bdcd11e0109119c9cb01012344a7dc6"
+ATTEMPT = "b8a550831dd65ba5530a8a27cbc93077630fefe8"
+
+
+def tos_tree(repo, rev):
+    return run(repo, "git", "rev-parse", rev + "^{tree}").decode().strip()
+
+
+def transfer_modules(repo, rev):
+    imports = source(repo, rev, "formal/lean/Vectors.lean").decode().splitlines()
+    if "import Transfer.Printed" in imports:
+        key = tos_tree(repo, rev)
+        modules = ["Transfer/Rules", "Transfer/Settle"]
+        if key == ATTEMPT:
+            modules += ["Transfer/Conservation", "Transfer/Attempt"]
+        elif key != PRINTED:
+            raise ValueError(f"unreviewed printed rules tree {key}")
+        return [*modules, "Transfer/Printed"]
+    if "import Transfer.Settle" in imports:
+        return ["Transfer/Rules", "Transfer/Settle"]
+    if "import Transfer.Rules" in imports:
+        return ["Transfer/Rules"]
+    return []
+
+
 def replay(d, args, tos, rtos, pinned):
     print("baseline" if pinned else "main", tos, rtos, flush=True)
     (d / "Vectors.lean").write_bytes(source(args.tos, tos, "formal/lean/Vectors.lean"))
     modules = ["Simplex/Quorum", "Simplex/Vote"]
-    # TOS #667 extended the generator to include fees.
-    imports = (d / "Vectors.lean").read_text().splitlines()
-    if "import Transfer.Settle" in imports:
-        modules.extend(["Transfer/Rules", "Transfer/Settle"])
-    elif "import Transfer.Rules" in imports:
-        modules.append("Transfer/Rules")
+    modules.extend(transfer_modules(args.tos, tos))
     for mod in modules:
         file = mod + ".lean"
         (d / file).parent.mkdir(exist_ok=True)

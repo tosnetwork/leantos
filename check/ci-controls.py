@@ -2,7 +2,10 @@
 
 import tempfile
 from pathlib import Path
+from unittest.mock import patch
 
+import compare
+import native_scope
 from full_evidence import (
     GROUPS,
     TARGETS,
@@ -73,3 +76,25 @@ markers = [
 for marker in markers:
     fails(check_main, "\n".join(markers).replace(marker, ""), revs)
 check_main("\n".join(markers), revs)
+
+# A matching import alone cannot enroll another revision for native replay.
+with patch.object(compare, "source", return_value=b"import Transfer.Printed\n"):
+    for key, extra in (
+        (compare.PRINTED, []),
+        (compare.ATTEMPT, ["Transfer/Conservation", "Transfer/Attempt"]),
+        ("0" * 40, None),
+    ):
+        with patch.object(compare, "run", return_value=key.encode()):
+            if native_scope.reviewed("tip", native_scope.RUST_BASE) != (
+                extra is not None
+            ):
+                raise ValueError("unexpected TOS tree admission")
+            if extra is None:
+                fails(compare.transfer_modules, Path("."), "tip")
+            elif compare.transfer_modules(Path("."), "tip") != [
+                "Transfer/Rules",
+                "Transfer/Settle",
+                *extra,
+                "Transfer/Printed",
+            ]:
+                raise ValueError("wrong printed-rule dependencies")

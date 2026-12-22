@@ -10,8 +10,7 @@ from collections import Counter
 from pathlib import Path
 
 import fee_map
-from compare import ROOT, run, source
-from native_scope import SETTLEMENT
+from compare import ROOT, run, source, transfer_modules
 from round2 import RTOS, TOS
 
 DIGEST = "fdd5cd5c6d95acaf0314aed49c8038604e00e8e72d5d39365ca881b3e9fa02fe"
@@ -55,8 +54,7 @@ def prepare(d, tos, rtos):
     for mod in [
         "Simplex/Quorum",
         "Simplex/Vote",
-        "Transfer/Rules",
-        *(["Transfer/Settle"] if tos == SETTLEMENT else []),
+        *transfer_modules(ROOT.parent / "tos", tos),
         "Vectors",
         "Fees",
         "FeeOracle",

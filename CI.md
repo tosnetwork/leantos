@@ -62,6 +62,15 @@ source review plus reuse of unchanged executors, not a second native
 binary build. Reject any other revision pair pending a new review. The
 clean native checkouts and the sibling repositories must agree on main.
 
+Two additional TOS trees are accepted for this same execution scope.
+The printed-rule tree at dbf90259 adds Transfer.Printed after Transfer.Settle.
+The attempt tree at 93f39174 also requires Transfer.Conservation and
+Transfer.Attempt before Transfer.Printed. The attempt header is still
+isolated from node execution. Check the full tree IDs in check/compare.py
+before reusing any executable. Neither a matching import nor a descendant
+commit is sufficient. Review a production call site separately and rebuild
+its affected executables. The Rust tree and executable checks still apply.
+
 ## Production executor changes after 44ef2486
 
 The RTOS external message limit change touches account and transaction

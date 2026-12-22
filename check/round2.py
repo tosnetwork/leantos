@@ -10,8 +10,7 @@ import tempfile
 from collections import Counter
 from pathlib import Path
 
-from compare import ROOT, compare, parse, run, source
-from native_scope import SETTLEMENT
+from compare import ROOT, compare, parse, run, source, transfer_modules
 
 HERE = ROOT / "check/validator"
 TOS = "f076bc6d556836f1dab542f93fa8ddccad82867c"
@@ -80,8 +79,7 @@ def lean(d, args, tos, rtos):
         "Simplex/Protocol",
         "Simplex/Journal",
         "Simplex/Release",
-        "Transfer/Rules",
-        *(["Transfer/Settle"] if tos == SETTLEMENT else []),
+        *transfer_modules(args.tos, tos),
         "Vectors",
         "Rules",
         "Oracle",
