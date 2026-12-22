@@ -81,7 +81,10 @@ check_main("\n".join(markers), revs)
 with patch.object(compare, "source", return_value=b"import Transfer.Printed\n"):
     for key, extra in (
         (compare.PRINTED, []),
-        (compare.ATTEMPT, ["Transfer/Conservation", "Transfer/Attempt"]),
+        *(
+            (tree, ["Transfer/Conservation", "Transfer/Attempt"])
+            for tree in compare.ATTEMPT_TREES
+        ),
         ("0" * 40, None),
     ):
         with patch.object(compare, "run", return_value=key.encode()):

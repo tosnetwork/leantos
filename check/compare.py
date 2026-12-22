@@ -77,7 +77,11 @@ def controls():
 
 # Merge commits may have a new identity. Only these exact trees add printed rules.
 PRINTED = "e3a6f3bc5bdcd11e0109119c9cb01012344a7dc6"
-ATTEMPT = "b8a550831dd65ba5530a8a27cbc93077630fefe8"
+ATTEMPT_TREES = (
+    "b8a550831dd65ba5530a8a27cbc93077630fefe8",  # isolated attempt
+    "e5f1c01ba3e1738d52cc03507b83fb73c47f0f7b",  # adapter
+    "1bada6db0764832e1a8f6eb565c5d3f3edc4b782",  # dispatch fixture
+)
 
 
 def tos_tree(repo, rev):
@@ -89,7 +93,7 @@ def transfer_modules(repo, rev):
     if "import Transfer.Printed" in imports:
         key = tos_tree(repo, rev)
         modules = ["Transfer/Rules", "Transfer/Settle"]
-        if key == ATTEMPT:
+        if key in ATTEMPT_TREES:
             modules += ["Transfer/Conservation", "Transfer/Attempt"]
         elif key != PRINTED:
             raise ValueError(f"unreviewed printed rules tree {key}")

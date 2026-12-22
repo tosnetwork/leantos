@@ -62,14 +62,25 @@ source review plus reuse of unchanged executors, not a second native
 binary build. Reject any other revision pair pending a new review. The
 clean native checkouts and the sibling repositories must agree on main.
 
-Two additional TOS trees are accepted for this same execution scope.
+Four additional TOS trees are accepted for this same execution scope.
 The printed-rule tree at dbf90259 adds Transfer.Printed after Transfer.Settle.
 The attempt tree at 93f39174 also requires Transfer.Conservation and
-Transfer.Attempt before Transfer.Printed. The attempt header is still
-isolated from node execution. Check the full tree IDs in check/compare.py
+Transfer.Attempt before Transfer.Printed. The adapter and dispatch fixture trees combine
+that same attempt with d2f5007ec and 05ff1e36e respectively. Both headers
+are still isolated from node execution. Check the full tree IDs in check/compare.py
 before reusing any executable. Neither a matching import nor a descendant
 commit is sufficient. Review a production call site separately and rebuild
 its affected executables. The Rust tree and executable checks still apply.
+
+The RTOS printed proof at 9caeffea changes only the formal workflow,
+documentation, source pin, Kani harness and generated rule. The transfer
+inputs included by the examples are unchanged. The tree b407024d reuses
+the reviewed 03b6288e tools. Its combination ed793283 with 190ae69f
+reuses the latter's width-corrected tools. Place the existing binaries
+under the new full tree names in RATOS_MAIN_TOOLS and CODEC_TOOLS.
+Check the same hashes for all three tools and retain the 1,984 historical
+width differences only for the old reader. Neither change authorizes a
+different node implementation.
 
 ## Production executor changes after 44ef2486
 
