@@ -5,8 +5,8 @@ zero as initialized without debugging. Columns give hexadecimal start,
 exclusive end, minimum version (zero means no wrapper), base instruction
 width, dispatch coverage and body status. All 756 intervals have a dispatch
 rule, including 122 unassigned intervals. Of 634 assigned intervals, two
-have a bounded executable arithmetic model, ten have stack models and
-622 still need body models.
+have a bounded executable arithmetic model, 39 have stack models and
+593 still need body models.
 An interval can describe many parameterized instructions. No interval is
 excluded on an assumption that its body is unreachable.
 
@@ -48,6 +48,23 @@ excluded on an assumption that its body is unreachable.
   output slot using distinct integers as position tags at depths 0 to 17
   and eight gas limits (8,928 rows, 17,856 calls per client over v16/v17).
   This does not prove representation or aliasing of arbitrary stack values.
+* Another 29 assigned intervals cover the extended XCHG and PUSH/POP
+  encodings, two- and three-register combinations, fixed block operations,
+  rotations, reversals, TUCK and BLKDROP2. The Lean plan composes
+  exchanges, copies and pops. It traces each output position backwards
+  and proves that every successful composition refers only to existing
+  input slots. Underflow discards intermediate values. The Rattle driver
+  applies the permutations forwards, using checked exchange indices
+  and the proved meter for base costs 18, 26 or 34. Host vector operations
+  and the mapping from immediate fields to permutations are tested.
+  Invalid XCHG combinations throw code 6 before checking depth. The
+  plan is specified only for the listed encodings and valid field widths.
+* Of 19,086 new rows, 19,083 run on each native client at both versions.
+  The interface in test/conformance/ref/harness-vm.cpp limits initial
+  stacks to 255 items. Success with slot 255 for long XCHG, PUSH and
+  POP at depth 256 is model-only. The rows exercise all assigned one-byte
+  immediate values and selected 12-bit combinations, with targeted depth
+  and gas boundaries. They do not exhaust register triples at every depth.
 * Both engines run both frozen VM corpora through the TOS runner, requiring
   171,253 and 10,290 matches per engine without skips. These suites can
   overlap. The gate checks file digests. The VM source and registry are

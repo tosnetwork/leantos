@@ -1,8 +1,8 @@
 000000	010000	0	8	dispatch	single-byte shuffle
 010000	020000	0	8	dispatch	single-byte shuffle
 020000	100000	0	8	dispatch	single-byte shuffle
-100000	110000	0	16	dispatch	open
-110000	120000	0	16	dispatch	open
+100000	110000	0	16	dispatch	compound stack projection
+110000	120000	0	16	dispatch	compound stack projection
 120000	200000	0	8	dispatch	single-byte shuffle
 200000	210000	0	8	dispatch	single-byte shuffle
 210000	220000	0	8	dispatch	single-byte shuffle
@@ -10,46 +10,46 @@
 300000	310000	0	8	dispatch	single-byte shuffle
 310000	320000	0	8	dispatch	single-byte shuffle
 320000	400000	0	8	dispatch	single-byte shuffle
-400000	500000	0	16	dispatch	open
-500000	510000	0	16	dispatch	open
-510000	520000	0	16	dispatch	open
-520000	530000	0	16	dispatch	open
-530000	540000	0	16	dispatch	open
-540000	541000	0	24	dispatch	open
-541000	542000	0	24	dispatch	open
-542000	543000	0	24	dispatch	open
-543000	544000	0	24	dispatch	open
-544000	545000	0	24	dispatch	open
-545000	546000	0	24	dispatch	open
-546000	547000	0	24	dispatch	open
-547000	548000	0	24	dispatch	open
+400000	500000	0	16	dispatch	compound stack projection
+500000	510000	0	16	dispatch	compound stack projection
+510000	520000	0	16	dispatch	compound stack projection
+520000	530000	0	16	dispatch	compound stack projection
+530000	540000	0	16	dispatch	compound stack projection
+540000	541000	0	24	dispatch	compound stack projection
+541000	542000	0	24	dispatch	compound stack projection
+542000	543000	0	24	dispatch	compound stack projection
+543000	544000	0	24	dispatch	compound stack projection
+544000	545000	0	24	dispatch	compound stack projection
+545000	546000	0	24	dispatch	compound stack projection
+546000	547000	0	24	dispatch	compound stack projection
+547000	548000	0	24	dispatch	compound stack projection
 548000	550000	0	0	dispatch	unassigned
-550000	560000	0	16	dispatch	open
-560000	570000	0	16	dispatch	open
-570000	580000	0	16	dispatch	open
-580000	590000	0	8	dispatch	open
-590000	5a0000	0	8	dispatch	open
-5a0000	5b0000	0	8	dispatch	open
-5b0000	5c0000	0	8	dispatch	open
-5c0000	5d0000	0	8	dispatch	open
-5d0000	5e0000	0	8	dispatch	open
-5e0000	5f0000	0	16	dispatch	open
-5f0000	5f1000	0	16	dispatch	open
-5f1000	600000	0	16	dispatch	open
+550000	560000	0	16	dispatch	compound stack projection
+560000	570000	0	16	dispatch	compound stack projection
+570000	580000	0	16	dispatch	compound stack projection
+580000	590000	0	8	dispatch	compound stack projection
+590000	5a0000	0	8	dispatch	compound stack projection
+5a0000	5b0000	0	8	dispatch	compound stack projection
+5b0000	5c0000	0	8	dispatch	compound stack projection
+5c0000	5d0000	0	8	dispatch	compound stack projection
+5d0000	5e0000	0	8	dispatch	compound stack projection
+5e0000	5f0000	0	16	dispatch	compound stack projection
+5f0000	5f1000	0	16	dispatch	compound stack projection
+5f1000	600000	0	16	dispatch	compound stack projection
 600000	610000	0	8	dispatch	open
 610000	620000	0	8	dispatch	open
 620000	630000	0	8	dispatch	open
 630000	640000	0	8	dispatch	open
 640000	650000	0	8	dispatch	open
 650000	660000	0	8	dispatch	open
-660000	670000	0	8	dispatch	open
+660000	670000	0	8	dispatch	compound stack projection
 670000	680000	0	8	dispatch	open
 680000	690000	0	8	dispatch	open
 690000	6a0000	0	8	dispatch	open
 6a0000	6b0000	0	8	dispatch	open
 6b0000	6c0000	0	8	dispatch	open
 6c0000	6c1000	0	0	dispatch	unassigned
-6c1000	6d0000	0	16	dispatch	open
+6c1000	6d0000	0	16	dispatch	compound stack projection
 6d0000	6e0000	0	8	dispatch	open
 6e0000	6f0000	0	8	dispatch	open
 6f0000	6f1000	0	16	dispatch	open

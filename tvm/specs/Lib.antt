@@ -33,3 +33,9 @@ slot k i j = cond (eqb k 1) (swapSlot 0 i j)
 
 abbrev pub fault : ℕ → ℕ → ℕ → ℕ
 fault k i n = cond (eqb k 0) 0 (cond (ltb i n) 0 2)
+
+abbrev pub spend : ℕ → ℕ → ℕ → ℕ
+spend base budget f = cond (ltb budget base) base (base + cond (eqb f 0) 5 50)
+
+abbrev pub code : ℕ → ℕ → ℕ → ℕ
+code base budget f = cond (ltb budget (spend base budget f)) 14 f

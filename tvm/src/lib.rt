@@ -54,3 +54,22 @@ pub fn slot(k: u8, i: u8, j: u16) -> u16
     if k == 4 { return if j + 1 == x { 0 } else { j + 1 }; }
     j
 }
+
+#[total]
+pub fn exchange(a: u16, b: u16, j: u16) -> u16
+    ensures source { result ≡ specs.swapSlot a b j }
+    ensures moved { j ≡ a → result ≡ b }
+{
+    if j == a { b } else if j == b { a } else { j }
+}
+
+#[total]
+pub fn meter(base: u8, budget: u32, fault: u8) -> (u8, u8)
+    requires { base ≤ 34 }
+    ensures gas_cost { result.1 ≡ specs.spend base budget fault }
+    ensures final_code { result.0 ≡ specs.code base budget fault }
+{
+    if budget < base as u32 { return (14, base); }
+    let used = base + if fault == 0 { 5u8 } else { 50u8 };
+    if budget < used as u32 { (14, used) } else { (fault, used) }
+}

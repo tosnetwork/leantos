@@ -1,4 +1,94 @@
 #![dialect(Rust)]
+// Apply each instruction forwards to a stack of top-relative position tags.
+struct Stack {
+    slots: Vec<u16>,
+    fault: u8,
+}
+
+impl Stack {
+    fn swap(&mut self, i: usize, j: usize) {
+        if self.fault != 0 { return; }
+        if i >= self.slots.len() || j >= self.slots.len() { self.fault = 2; return; }
+        let a = self.slots[tvm::exchange(i as u16,j as u16,i as u16) as usize];
+        let b = self.slots[tvm::exchange(i as u16,j as u16,j as u16) as usize];
+        self.slots[i] = a;
+        self.slots[j] = b;
+    }
+    fn copy(&mut self, i: usize) {
+        if self.fault != 0 { return; }
+        if i >= self.slots.len() { self.fault = 2; return; }
+        let value = self.slots[i];
+        self.slots.insert(0,value);
+    }
+    fn drop_at(&mut self, i: usize) {
+        if self.fault != 0 { return; }
+        if i >= self.slots.len() { self.fault = 2; return; }
+        self.slots.remove(i);
+    }
+    fn run(&mut self, op: u32, arg: usize) {
+        let x = (arg >> 8) & 15;
+        let y = (arg >> 4) & 15;
+        let z = arg & 15;
+        match op {
+            0x10 => if y == 0 || y >= z { self.fault = 6; } else { self.swap(y,z); },
+            0x11 => self.swap(0,arg),
+            0x40..=0x4f => { self.swap(2,(op & 15) as usize); self.swap(1,y); self.swap(0,z); }
+            0x50 => { self.swap(1,y); self.swap(0,z); }
+            0x51 => { self.swap(0,y); self.copy(z); }
+            0x52 => { self.copy(y); self.swap(0,1); self.swap(0,z); }
+            0x53 => { self.copy(y); self.copy(z+1); }
+            0x54 => match arg >> 12 {
+                0 => { self.swap(2,x); self.swap(1,y); self.swap(0,z); }
+                1 => { self.swap(1,x); self.swap(0,y); self.copy(z); }
+                2 => { self.swap(1,x); self.copy(y); self.swap(0,1); self.swap(0,z); }
+                3 => { self.swap(0,x); self.copy(y); self.copy(z+1); }
+                4 => { self.copy(x); self.swap(0,2); self.swap(1,y); self.swap(0,z); }
+                5 => { self.copy(x); self.swap(0,1); self.swap(0,y); self.copy(z); }
+                6 => { self.copy(x); self.swap(0,1); self.copy(y); self.swap(0,1); self.swap(0,z); }
+                7 => { self.copy(x); self.copy(y+1); self.copy(z+2); }
+                _ => self.fault = 6,
+            },
+            0x55 => {
+                if y+z+2 > self.slots.len() { self.fault = 2; return; }
+                self.slots[..y+z+2].rotate_left(z+1);
+            }
+            0x56 => self.copy(arg),
+            0x57 => {
+                if arg >= self.slots.len() { self.fault = 2; return; }
+                self.slots[arg] = self.slots[0];
+                self.drop_at(0);
+            }
+            0x58 => { self.swap(1,2); self.swap(0,1); }
+            0x59 => { self.swap(0,1); self.swap(1,2); }
+            0x5a => { self.swap(0,2); self.swap(1,3); }
+            0x5b => { self.drop_at(0); self.drop_at(0); }
+            0x5c => { self.copy(1); self.copy(1); }
+            0x5d => { self.copy(3); self.copy(3); }
+            0x5e => {
+                if y+z+2 > self.slots.len() { self.fault = 2; return; }
+                self.slots[z..z+y+2].reverse();
+            }
+            0x5f => if y == 0 { for _ in 0..z { self.drop_at(0); } }
+                else { for _ in 0..y { self.copy(z); } },
+            0x66 => { self.swap(0,1); self.copy(1); }
+            0x6c => if y == 0 { self.fault = 6; } else { for _ in 0..y { self.drop_at(z); } },
+            _ => self.fault = 6,
+        }
+    }
+}
+
+fn compound(key: u64, op: u32, n: u32, arg: u32, budget: u32) {
+    assert!(n <= 256 && arg <= 65535);
+    let mut stack = Stack { slots: Vec::new(), fault: 0 };
+    for i in 0..n { stack.slots.push(i as u16); }
+    stack.run(op,arg as usize);
+    let cost = if op == 0x54 { 34u8 } else if (op >= 0x58 && op <= 0x5d) || op == 0x66 { 18u8 } else { 26u8 };
+    let (code, gas) = tvm::meter(cost,budget,stack.fault);
+    if code != 0 { stack.slots = vec![if code == 14 { gas as u16 } else { 0 }]; }
+    println!("{} {}", key, stack.slots.len() * 10000 + gas as usize * 100 + code as usize);
+    let mut j = 1u64;
+    for x in stack.slots { println!("{} {}", key+j, x); j += 1; }
+}
 fn main() {
     let mut args = std::env::args().skip(1);
     while let Some(key) = args.next() {
@@ -13,6 +103,8 @@ fn main() {
             assert!(a <= 1 && b <= 255 && c <= 255 && d <= 24 && e <= 24);
             let (cost, ok) = tvm::decode(a == 1, b as u8, c as u8, d as u8, e as u8);
             println!("{} {}", key, 2 * cost + ok as u16);
+        } else if op >= 512 {
+            compound(key.parse::<u64>().unwrap()*1000,op-512,a,b,e);
         } else if op >= 256 {
             let byte = op - 256;
             assert!(byte < 64 && byte != 16 && byte != 17 && a <= 255);
