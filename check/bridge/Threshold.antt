@@ -1,0 +1,18 @@
+-- Appended to the actual AnTT module. No shadow copy of threshold.
+abbrev pub shared : ℕ → ℕ
+shared t = @EXPR@
+
+pub source : (t : ℕ) → shared t ≡ threshold t
+source t = refl
+
+pub reachedShared : (t : ℕ) → 2 * t ≤ 3 * shared t
+reachedShared t = omega
+
+pub leastShared : (t : ℕ) → 3 * shared t < 2 * t + 3
+leastShared t = omega
+
+pub boundedShared : (t : ℕ) → shared t ≤ t
+boundedShared t = omega
+
+pub uniqueShared : (t q : ℕ) → 2 * t ≤ 3 * q → 3 * q < 2 * t + 3 → q ≡ shared t
+uniqueShared t q lower upper = omega

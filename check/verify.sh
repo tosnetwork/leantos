@@ -13,6 +13,12 @@ cmp bazel-bin/driver/driver.verdict bazel-bin/driver/driver
 sha256sum bazel-bin/quorum/quorum.theorem bazel-bin/driver/driver
 check/negative.sh
 python3 check/compare.py "$@"
+python3 check/bridge.py "$@"
+if [[ "${QUORUM_NATIVE:-0}" == 1 ]]; then
+    python3 check/bridge_native.py "$@"
+else
+    echo 'SKIPPED ESBMC and Kani threshold proofs (see BRIDGE.md)'
+fi
 check/antt.sh certificates
 bazel build --define checked=off //certificates //certificates_replay
 test -s bazel-bin/certificates/certificates.theorem

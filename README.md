@@ -32,6 +32,9 @@ upper bound `3q < 2t + 3` gives minimality without subtracting from zero.
 Only the specification multiplies large numbers. The implementation divides
 by a nonzero constant and subtracts a value no larger than the original.
 
+[Shared threshold proof](BRIDGE.md) links both specification kernels and
+three native source checks through one natural-number expression.
+
 ## Validator decisions
 
 The [second round](VALIDATOR.md) covers same-slot vote conflicts, parent
