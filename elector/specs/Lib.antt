@@ -1,0 +1,14 @@
+from Prim.Native.Nat use ℕ
+from native.Bool use ltb, eqb
+from std.Bool use Bool, cond
+
+abbrev pub first : ℕ → ℕ → ℕ → ℕ → ℕ
+first a b ta tb = cond (eqb a b) (cond (ltb ta tb) 1 2) (cond (ltb b a) 1 2)
+
+abbrev pub pick : ℕ → ℕ → ℕ → ℕ
+pick a b floor = cond (ltb a b) (cond (ltb b floor) 0 2)
+  (cond (eqb a 0) 0 (cond (ltb a floor) 0 1))
+
+abbrev pub release : ℕ → ℕ → Bool → Bool → ℕ
+release clock at active settled =
+  cond (ltb clock at) 0 (cond active 0 (cond settled 0 1))
