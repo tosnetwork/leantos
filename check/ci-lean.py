@@ -1,4 +1,4 @@
-"""Recheck nine Lean modules without needing the private native replay corpus."""
+"""Recheck ten Lean modules without needing the private native replay corpus."""
 
 import os
 import re
@@ -18,6 +18,7 @@ EXPECTED = {
     "finality/Finality": 6,
     "block/Block": 5,
     "handover/Handover": 12,
+    "restart/Restart": 5,
 }
 
 
@@ -65,6 +66,8 @@ def main(d):
         (ROOT / "check/finality/Finality.lean").read_bytes()
     )
     run(d, "lean", "-DwarningAsError=true", "-o", "Finality.olean", "Finality.lean")
+    (d / "Guard.lean").write_bytes((ROOT / "check/validator/Rules.lean").read_bytes())
+    run(d, "lean", "-DwarningAsError=true", "-o", "Guard.olean", "Guard.lean")
     for module in EXPECTED:
         audit(d, module)
     print("Lean summary", len(EXPECTED), "modules", sum(EXPECTED.values()), "theorems")

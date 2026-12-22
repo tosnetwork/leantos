@@ -45,8 +45,8 @@ git rev-parse "$sha" "$sha^{tree}" >"$out/revision"
 export BLOCK_LOG="$out/block" PAYMENTS_LOG="$out/payments.jsonl" ADMISSION_LOG="$out/admission.jsonl" POOL_LOG="$out/pool.jsonl" TRANSFER_LOG="$out/transfer" QUORUM_NATIVE=1
 stage=lean
 (cd "$out/ratos" && python3 check/ci-lean.py) >"$out/lean.log" 2>&1
-grep -Fx 'Lean summary 9 modules 68 theorems' "$out/lean.log"
-status success lean '68 Lean theorems across nine rounds'
+grep -Fx 'Lean summary 10 modules 73 theorems' "$out/lean.log"
+status success lean '73 Lean theorems across ten rounds'
 stage=suite
 (cd "$out/ratos" && /usr/bin/time -v ./check/verify.sh --main) >"$out/suite.log" 2>&1
 stage=controls
@@ -58,4 +58,4 @@ digest=$(sha256sum "$out/manifest" | cut -c1-16)
 status success proofs "Rattle, AnTT and symbolic threshold checks passed ($digest)"
 status success native "C++ and Rust including fresh native execution passed ($digest)"
 status success controls "Mutations and comparator controls passed ($digest)"
-status success full "Nine rounds verified on approved tree ($digest)"
+status success full "Ten rounds verified on approved tree ($digest)"

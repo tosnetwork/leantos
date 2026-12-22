@@ -1,6 +1,6 @@
 # Verification on pull requests and main
 
-GitHub Actions checks the nine Lean modules, comparator failure controls
+GitHub Actions checks the ten Lean modules, comparator failure controls
 and native quorum on both events. This public job needs only the pinned
 sources and Lean distribution. It has read-only permissions.
 
@@ -21,7 +21,7 @@ subscription to untrusted pushes.
 Use the [toolchain](README.md#reproduce), [native source verifiers](BRIDGE.md),
 [fee targets](FEES.md#reproduce), [transaction engines](TRANSFERS.md#reproduce)
 and [pool archive](POOL.md#reproduce). Prepare the six environment paths
-described there plus POOL_SOURCE and [both block tools](BLOCKS.md). Fetch native main refs first.
+described there plus POOL_SOURCE and [both block tools](BLOCKS.md) and [restart tools](RESTART.md). Fetch native main refs first.
 
 ```bash
 # Run from the reviewed RATOS checkout. Supply its full SHA independently.
@@ -35,9 +35,9 @@ scripts. To post aggregate statuses with the authenticated GitHub CLI,
 pass `--publish` as the third argument. This option requires commit status
 write permission. No logs, local paths or native material are posted.
 
-The runner requires the nine Lean modules, all nine theorem artifacts,
+The runner requires the ten Lean modules, all ten theorem artifacts,
 the shared-expression and symbolic checks, native executions, comparator
-failures, the 38 mutation failures and restoration. It checks
+failures, the 39 mutation failures and restoration. It checks
 the receipt counts and records their digests. See `manifest`, `revision`,
 `suite.log`, `controls.log` and `lean.log` in the output directory. Keep
 them on controlled storage. A changed pin or input requires a new run.

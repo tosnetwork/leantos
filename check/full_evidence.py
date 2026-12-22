@@ -23,6 +23,8 @@ GROUPS = {
         "Finality.boundary",
         "Handover.progress",
         "Handover.changing",
+        "Restart.across",
+        "PASS restart 18 actions",
         "Handover.transition",
         "PASS handover 8 native gates 18 model windows",
         "PASS shared threshold: C++ wide, C++ portable, Rust",
@@ -42,6 +44,7 @@ GROUPS = {
         "four-way 4902 invalid 1048 below 586 sufficient",
         "PASS finality 13 traces 241 events",
         "PASS blocks 366 accepted 26 rejected 576 transactions 112 outputs 79 dependencies 3 rollback controls",
+        "PASS restart native C++ 2 reopens 13 actor cases Rust 21 cuts",
     ],
     "controls": [
         "PASS: original accepted, t/3 rejected on postcondition, original restored",
@@ -49,6 +52,7 @@ GROUPS = {
         "PASS: eight pool mutants rejected, original restored",
         "PASS: finality mutant rejected, original restored",
         "PASS: handover mutants rejected, original restored",
+        "PASS: restart mutant rejected, original restored",
         "PASS: three block mutants rejected, original restored",
         "PASS finality comparator controls",
         "PASS: vote, parent and release mutants rejected, original restored",
@@ -81,6 +85,7 @@ TARGETS = [
     "finality",
     "blocks",
     "handover",
+    "restart",
 ]
 
 
@@ -91,7 +96,7 @@ def validate(group, text):
     for marker in GROUPS[group]:
         if marker not in text:
             raise ValueError(marker)
-    if group == "controls" and len(re.findall("^Rejected ", text, re.MULTILINE)) != 37:
+    if group == "controls" and len(re.findall("^Rejected ", text, re.MULTILINE)) != 38:
         raise ValueError("mutation count")
     if group == "proofs":
         for name in TARGETS:

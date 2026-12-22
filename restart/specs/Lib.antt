@@ -1,0 +1,6 @@
+from Prim.Native.Nat use ℕ
+from native.Bool use eqb
+from std.Bool use Bool, cond
+
+abbrev pub action : ℕ → Bool → ℕ
+action p conflict = cond (eqb p 0) 0 (cond conflict 3 (cond (eqb p 6) 2 (cond (eqb p 3) 1 3)))

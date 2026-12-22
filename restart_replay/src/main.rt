@@ -1,0 +1,10 @@
+#![dialect(Rust)]
+fn main() {
+    for i in 0u8..9u8 {
+        let phase = validator::recover(i);
+        assert!(phase == 0 || phase == 3 || phase == 6);
+        for b in 0u8..2u8 {
+            println!("{} {}", 2*i+b, restart::action(phase, b == 1));
+        }
+    }
+}

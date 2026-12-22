@@ -96,3 +96,11 @@ cmp bazel-bin/handover_replay/handover_replay.verdict bazel-bin/handover_replay/
 sha256sum bazel-bin/handover/handover.theorem bazel-bin/handover_replay/handover_replay
 check/handover-negative.sh
 python3 check/round9.py "$@"
+check/antt.sh restart
+bazel build --define checked=off //restart //restart_replay
+test -s bazel-bin/restart/restart.theorem
+test -s bazel-bin/restart_replay/restart_replay.verdict
+cmp bazel-bin/restart_replay/restart_replay.verdict bazel-bin/restart_replay/restart_replay
+sha256sum bazel-bin/restart/restart.theorem bazel-bin/restart_replay/restart_replay
+check/restart-negative.sh
+python3 check/round10.py "$@"

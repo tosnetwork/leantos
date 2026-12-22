@@ -1,0 +1,11 @@
+// Input is the durable phase returned by validator::recover.
+#[total]
+pub fn action(phase: u8, conflict: bool) -> u8
+    ensures decision { result ≡ specs.action phase conflict }
+    ensures durable { result ≡ 2 → phase ≡ 6 }
+{
+    if phase == 0 { return 0; }
+    if conflict { return 3; }
+    if phase == 3 { return 1; }
+    if phase == 6 { 2 } else { 3 }
+}
