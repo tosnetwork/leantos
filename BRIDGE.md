@@ -59,3 +59,12 @@ the symbolic input primitives. Neither kernel rechecks the other's proof
 object. Extending the method to effects or arbitrary programs needs
 additional semantic arguments. Source proofs do not establish correctness
 of an optimized release binary, its callers or its configuration.
+
+### Native crate dependencies
+
+Kani compiles the full proof crate when selecting a single harness.
+The bridge stages the printed settlement rules, send adapter and native
+field projections only when the selected revision imports them. All
+inputs come from the same RTOS commit. Missing imported sources fail
+the run. This staging neither runs the settlement proofs nor expands
+the accepted native executable hashes.

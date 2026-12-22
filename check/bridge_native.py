@@ -113,13 +113,26 @@ def verify(d, tos, rtos):
     )
     crate = d / "formal/kani"
     flags = []
-    if "mod settlement;" in (crate / "src/lib.rs").read_text():
+    modules = (crate / "src/lib.rs").read_text()
+    if "mod settlement;" in modules:
         copy(
             "rtos",
             rtos,
             ["executor/src/settlement.rs", "formal/kani/src/settlement_proofs.rs"],
         )
         flags = ["-Z", "stubbing"]
+    # The selected harness still builds the complete Kani crate. Copy
+    # only the known source paths, from the same commit as lib.rs.
+    if "mod rules;" in modules:
+        copy("rtos", rtos, ["formal/rules/settlement.rs"])
+    if "mod send_adapter;" in modules:
+        copy(
+            "rtos",
+            rtos,
+            ["executor/src/send_adapter.rs", "formal/kani/src/adapter_proofs.rs"],
+        )
+        if "mod plain_fields;" in (crate / "src/adapter_proofs.rs").read_text():
+            copy("rtos", rtos, ["executor/src/plain_fields.rs"])
     module = crate / "src/quorum_proofs.rs"
     with module.open("a") as f:
         f.write("\n" + (HERE / "native.rs").read_text().replace("BRIDGE_EXPR", expr))
