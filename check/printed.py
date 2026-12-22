@@ -7,11 +7,14 @@ from compare import ROOT, run, source
 REVISION = "f7340282d42d2501d664015b536f65c92042161b"
 
 
-def check_printed(d):
+ATTEMPT = "8498c70b64f95099243a2f862ee83d38ae527be9"
+
+
+def check_printed(d, revision=REVISION):
     repo = ROOT.parent / "tos"
     directory = ROOT / "check/printer"
     if (
-        source(repo, REVISION, "formal/lean/Transfer/Rules.lean")
+        source(repo, revision, "formal/lean/Transfer/Rules.lean")
         != (d / "Transfer/Rules.lean").read_bytes()
     ):
         raise ValueError("transfer rules differ")
@@ -25,9 +28,43 @@ def check_printed(d):
         if b"sorryAx" in log:
             raise ValueError(name)
 
-    compile_module("Settle", source(repo, REVISION, "formal/lean/Transfer/Settle.lean"))
-    original = source(repo, REVISION, "formal/lean/Transfer/Printed.lean")
+    settle = source(repo, revision, "formal/lean/Transfer/Settle.lean")
+    if revision == REVISION:
+        compile_module("Settle", settle)
+    elif revision == ATTEMPT:
+        if (
+            settle != (d / "Transfer/Settle.lean").read_bytes()
+            or source(repo, revision, "formal/lean/Transfer/Conservation.lean")
+            != (d / "Transfer/Conservation.lean").read_bytes()
+        ):
+            raise ValueError("attempt dependencies changed")
+        compile_module(
+            "Attempt", source(repo, revision, "formal/lean/Transfer/Attempt.lean")
+        )
+    else:
+        raise ValueError(revision)
+    original = source(repo, revision, "formal/lean/Transfer/Printed.lean")
+    if revision == ATTEMPT:
+        prior = (d / "Transfer/Printed.lean").read_bytes()
+        marker = b"/-! ### Printing -/"
+        if original[original.index(marker) :] != prior[prior.index(marker) :]:
+            raise ValueError("printer implementation changed")
     compile_module("Printed", original)
+    names = b"look funds share allowed fine forward first debit verdict left"
+    if revision == ATTEMPT:
+        names += b" sum too_big too_much answer"
+    if (
+        run(
+            d,
+            "lean",
+            "-DwarningAsError=true",
+            "--run",
+            directory / "Emit.lean",
+            "names",
+        )
+        != names + b"\n"
+    ):
+        raise ValueError("printer rule inventory")
     for language, suffix in [("cpp", "h"), ("rust", "rs")]:
         result = run(
             d,
@@ -37,9 +74,12 @@ def check_printed(d):
             directory / "Emit.lean",
             language,
         )
-        if result != source(repo, REVISION, "formal/rules/settlement." + suffix):
+        if result != source(repo, revision, "formal/rules/settlement." + suffix):
             raise ValueError(language)
-    print("PASS printed settlement files", REVISION, flush=True)
+    print("PASS printed settlement files", revision, flush=True)
+    if revision == ATTEMPT:
+        # The identical printer has already been mutated in the settlement pass.
+        return
     for before, after, goal in [
         (b" + {b.show", b" - {b.show", b"Meaning.add"),
         (b" ? {a} : {b}", b" ? {b} : {a}", b"(target Lang.cpp).choose"),

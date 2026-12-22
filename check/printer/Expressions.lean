@@ -84,7 +84,7 @@ theorem prints (l : Lang) (names : List String) (args : List Nat)
 def valid (r : Rule) : Bool :=
   decide r.params.Nodup && inScope r.params.length r.body
 
-theorem inventory : rules.length = 10 ∧ rules.all valid = true := by decide
+theorem inventory : rules.all valid = true := by decide
 
 def bindings : List String → List Nat → String → Option Nat
   | s :: ss, n :: ns, key => if key = s then some n else bindings ss ns key
@@ -119,7 +119,7 @@ theorem rule (r : Rule) (member : r ∈ rules) (args : List Nat)
     (arity : args.length = r.params.length) (_inputs : ∀ n ∈ args, n < 2^128)
     (ok : bounded args r.body) (l : Lang) :
     Meaning l (bindings r.params args) (r.body.show (target l) r.params) (r.apply args) := by
-  have v := List.all_eq_true.mp inventory.2 r member
+  have v := List.all_eq_true.mp inventory r member
   simp only [valid, Bool.and_eq_true, decide_eq_true_eq] at v
   exact prints l _ _ _ (lookup _ _ v.1 arity) _ v.2 ok
 

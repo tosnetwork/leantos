@@ -1,6 +1,6 @@
 # Verification on pull requests and main
 
-GitHub Actions checks the fifteen Lean modules, comparator failure controls
+GitHub Actions checks the sixteen Lean modules, comparator failure controls
 and native quorum on both events. This public job needs only the pinned
 sources and Lean distribution. It has read-only permissions.
 
@@ -45,6 +45,22 @@ condition and changing addition to subtraction must break the matching
 proof. The original module is rebuilt before the final axiom audit.
 These checks run separately from the 84 verification script mutations.
 
+### Attempt and finish
+
+The candidate at 8498c70b64f95099243a2f862ee83d38ae527be9 adds four
+rules. Fetch this TOS commit as well. The check requires identical Rules,
+Settle, Conservation and printer implementation bytes. Both printed files
+must match this second commit. The earlier mutations apply to the shared
+printer. Replay the twenty expression proofs over the expanded inventory
+and count each theorem once. Both runs check the ordered rule names.
+
+[Eight more results](check/printer/Attempt.lean) fix the fourteen names,
+bound sum, message size, total size and answer, exclude overflowing sums
+and check reported and ignored refusal codes. Size and usage arguments
+are unsigned 64-bit values. Sums must fit in 128 bits. The answer flag
+is at most one. These are conditional per-call results on a pinned
+candidate. They do not certify production call sites or deployment.
+
 ## Controlled run
 
 The coordinator runs a reviewed SHA on a trusted machine. Public pull
@@ -71,7 +87,7 @@ scripts. To post aggregate statuses with the authenticated GitHub CLI,
 pass `--publish` as the third argument. This option requires commit status
 write permission. No logs, local paths or native material are posted.
 
-The runner requires the fifteen Lean modules, all fourteen theorem artifacts,
+The runner requires the sixteen Lean modules, all fourteen theorem artifacts,
 the shared-expression and symbolic checks, native executions, comparator
 failures, the 84 mutation failures and restoration. It checks
 the receipt counts and records their digests. See `manifest`, `revision`,

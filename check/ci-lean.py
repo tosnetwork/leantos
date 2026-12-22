@@ -1,4 +1,4 @@
-"""Recheck fifteen Lean modules without needing the private native replay corpus."""
+"""Recheck sixteen Lean modules without needing the private native replay corpus."""
 
 import os
 import re
@@ -6,7 +6,7 @@ import tempfile
 from pathlib import Path
 
 from compare import ROOT, run, source
-from printed import check_printed
+from printed import ATTEMPT, check_printed
 from round2 import TOS
 
 EXPECTED = {
@@ -25,6 +25,7 @@ EXPECTED = {
     "cells/Cells": 53,
     "recovery/Recovery": 8,
     "printer/Expressions": 20,
+    "printer/Attempt": 8,
 }
 
 
@@ -76,6 +77,21 @@ def main(d):
     run(d, "lean", "-DwarningAsError=true", "-o", "Guard.olean", "Guard.lean")
     check_printed(d)
     for module in EXPECTED:
+        if module == "printer/Attempt":
+            check_printed(d, ATTEMPT)
+            # Recheck all twenty shared results against the larger inventory.
+            audit(d, "printer/Expressions")
+            (d / "Expressions.lean").write_bytes(
+                (ROOT / "check/printer/Expressions.lean").read_bytes()
+            )
+            run(
+                d,
+                "lean",
+                "-DwarningAsError=true",
+                "-o",
+                "Expressions.olean",
+                "Expressions.lean",
+            )
         audit(d, module)
     print("Lean summary", len(EXPECTED), "modules", sum(EXPECTED.values()), "theorems")
 
