@@ -70,3 +70,38 @@ the run. This staging neither runs the settlement proofs nor expands
 the accepted native executable hashes.
 
 [LLVM translation validation](OPT.md) checks the three numeric threshold implementations on both sides of an O3 pipeline.
+
+## Six validator and recovery decisions
+
+Run `python3 check/decision_map.py` with the controlled toolchain. This
+additional check runs in check/verify.sh. It needs the Rattle checkout
+and the TOS source at f076bc6d. It is separate from the hosted Lean
+inventory. The runner pins all three Rattle source files so a change
+to argument order, widths, preconditions or clauses requires review.
+
+| Rattle function | AnTT | Lean target and input relation | Result |
+|---|---|---|---|
+| validator.vote | pair | RATOS.incompatible on two SlotVote values, tags 0–2 and hash equality when both carry hashes | 2 conflict, 1 duplicate, 0 compatible |
+| validator.parent | parent | RATOS.parent with Boolean occupancy encoded as 0 or 1, evidence 0–2 and through reaching slot iff every bit in the interval is set | 0 ready, 1 wait, 2 reject |
+| validator.recover | recover | RATOS.step at event 9, phase 0–8 | durable phase |
+| validator.step | step via normal and recover | RATOS.step for phases 0–8 and events 0–10 | next phase or denial marker 9 |
+| restart.action | action | Restart.action on the original phase, with recovered phase supplied to Rattle and the same conflict bit | action code including refusal |
+| recovery.advance | next | Recovery.advance given immutable position, chain length, link and durability flags | progress stays fixed or increases by one |
+
+All unsigned arguments are interpreted by their natural value. The Rattle
+contract for advance requires progress at most the u32 chain length.
+The Lean equality holds over all naturals. Vote comparison uses arbitrary
+decidable hash equality. The parent mapping assumes interval coverage
+agrees and leaves construction of the bit mask and prefix to the caller.
+The restart result covers the three reachable durable phases.
+
+The runner reads the AnTT definitions as conditional expressions over
+naturals and Booleans, including calls to earlier definitions. It emits
+both renderings from one tree. AnTT checks definitional equality of each
+rendering to the original in that module. [Lean](check/bridge/Decisions.lean)
+checks the other rendering against the actual imported definitions.
+Changing the shared increment to two must fail both checks before the
+original passes again. The parser, renderers and interpretation of the
+primitive operations are trusted. The separate Rattle proofs establish
+the implementation contracts. Storage, network delivery and production
+callers are outside these equalities.
