@@ -66,6 +66,9 @@ The [settlement printer check](check/printer/Expressions.lean) proves
 a conditional evaluation derivation for the C++ and Rust expressions
 of all ten settlement rules and the four additional attempt rules. [CI](CI.md#settlement-expressions) also
 compares both regenerated files with the pinned source.
+The [division proof](CI.md#division-and-settlement) connects the
+quotient and reader checks to the trial and its transfer outcome,
+conditional on the stated harness interface and message limits.
 
 ## Shielded pool
 
@@ -105,7 +108,7 @@ four-way cases and 367 model-only fault and availability cases.
 
 ## Reproduce
 
-GitHub Actions checks the sixteen Lean modules, failure controls and the
+GitHub Actions checks the seventeen Lean modules, failure controls and the
 pinned Lean, C++ and Rust quorum comparison. [Full verification](CI.md)
 requires the separate `ratos/full` commit status from the trusted coordinator.
 Run the full checks below to include Rattle and the AnTT proofs.
