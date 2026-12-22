@@ -5,7 +5,8 @@ PR [![Pull request CI](https://github.com/tosnetwork/ratos/actions/workflows/ci.
 [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue)](LICENSE)
 
 An independent Rattle reference implementation of selected TOS protocol rules.
-It covers quorum weight, selected Simplex validator decisions and fee arithmetic.
+It covers quorum weight, selected Simplex validator decisions, fee arithmetic
+and shielded pool accounting.
 RATOS does not join a network,
 hold validator keys, or link into the [TOS](https://github.com/tosnetwork/tos)
 or [RTOS](https://github.com/tosnetwork/rtos) clients.
@@ -48,6 +49,15 @@ flat and variable gas charges, and rent for a single price period. The
 result exceeds u64. Lean and Rattle replay the 982 shared rows and 67
 additional boundary cases. To include both native fee-table tests, set
 [`FEE_BUILD` and the source paths](FEES.md#reproduce) before running the suite.
+
+## Shielded pool
+
+The [fifth round](POOL.md) covers deposits, transfers inside the pool,
+withdrawals and the two possible payout paths. Lean proves single use of
+opaque spend identifiers across arbitrary histories. Rattle checks the
+accounting step and freshness predicate. The default comparison uses
+frozen observations. [Fresh execution](POOL.md#reproduce) needs both clients
+and the archived v16 and v17 inputs.
 
 ## Reproduce
 
@@ -112,7 +122,7 @@ and hardware assumptions read the pinned [Rattle threat model](https://github.co
 
 ## Reading the results
 
-During a successful `check/verify.sh` run ten temporary mutants must fail their
+During a successful `check/verify.sh` run seventeen temporary mutants must fail their
 functional postconditions. [The mutation test](check/negative.sh) changes a temporary copy to
 return `t / 3`. It requires a failed functional postcondition, then restores
 the code and builds again. [Validator mutations](check/validator-negative.sh)
