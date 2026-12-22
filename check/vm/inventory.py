@@ -22,6 +22,14 @@ for i, (start, assigned, bits, version) in enumerate(rows):
         status = "signed arithmetic"
     if 0xB8 <= byte <= 0xC5 or 0xB7B8 <= int(start, 16) >> 8 <= 0xB7C3:
         status = "signed comparison and NaN"
+    prefix = int(start, 16) >> 8
+    if (
+        0xB0 <= byte <= 0xB5
+        or 0xB7B0 <= prefix <= 0xB7B5
+        or 0xB600 <= prefix <= 0xB603
+        or 0xB7B600 <= int(start, 16) <= 0xB7B603
+    ):
+        status = "bit logic and width"
     if assigned == "0":
         status = "unassigned"
     print(start, end, version, bits, "dispatch", status, sep="\t")

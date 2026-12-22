@@ -603,3 +603,67 @@ end Machine.Comparison
 #print axioms Machine.Comparison.immediate
 #print axioms Machine.Comparison.detect
 #print axioms Machine.Comparison.check
+
+namespace Machine.Bits
+
+def logic (op : Nat) (a b : BitVec 257) : BitVec 257 :=
+  match op with
+  | 16 => a &&& b
+  | 17 => a ||| b
+  | 18 => a ^^^ b
+  | _ => ~~~b
+
+def width (signed : Bool) (x : Int) : Nat :=
+  let n := if x < 0 then (-x-1).toNat else x.toNat
+  (if n = 0 then 0 else n.log2 + 1) + (if signed ∧ x ≠ 0 then 1 else 0)
+
+def fits (signed : Bool) (n : Nat) (x : Int) : Prop :=
+  if signed then -(2^n) ≤ 2*x ∧ 2*x < 2^n else 0 ≤ x ∧ x < 2^n
+
+def step (op a left top : Nat) (x y : Int) (quiet : Bool) : Nat × Option Int := by
+  let dynamic := op = 40 ∨ op = 41
+  let binary := dynamic ∨ (16 ≤ op ∧ op ≤ 18)
+  let invalid := (if quiet then 0 else 5, @none Int)
+  let failed := Arithmetic.result quiet none
+  letI (s : Bool) (n : Nat) (v : Int) : Decidable (fits s n v) := by unfold fits; split <;> infer_instance
+  exact if top = 0 ∨ (binary ∧ left = 0) then (2,none)
+    else if top = 1 then (7,none)
+    else if dynamic ∧ (top = 2 ∨ y < 0 ∨ y > 1023) then (5,none)
+    else if binary ∧ left = 1 then (7,none)
+    else if op ≥ 42 then
+      if top = 2 ∨ (op = 43 ∧ y < 0) then invalid
+      else (0,some (width (op == 42) y : Nat))
+    else if top = 2 ∨ (binary ∧ left = 2) then failed
+    else if op ≤ 19 then (0,some (logic op (.ofInt 257 x) (.ofInt 257 y)).toInt)
+    else
+      let z := if dynamic then x else y
+      let limit := if dynamic then y.toNat else a+1
+      if fits (op == 20 || op == 40) limit z then (0,some z) else failed
+
+theorem selfAnd (x : BitVec 257) : logic 16 x x = x := BitVec.and_self
+theorem selfOr (x : BitVec 257) : logic 17 x x = x := BitVec.or_self
+theorem selfXor (x : BitVec 257) : logic 18 x x = 0 := BitVec.xor_self
+theorem twice (x : BitVec 257) : logic 19 x (logic 19 x x) = x := BitVec.not_not
+
+theorem signedZero (x : Int) : fits true 0 x ↔ x = 0 := by
+  simp [fits]; omega
+
+theorem unsignedZero (x : Int) : fits false 0 x ↔ x = 0 := by
+  simp [fits]; omega
+
+theorem rejectNegative (n : Nat) (x : Int) (h : x < 0) : ¬fits false n x := by
+  simp [fits]; omega
+
+theorem limit (q : Bool) (x y : Int) (h : 1023 < y) :
+    step 40 0 1 3 x y q = (5,none) := by
+  simp [step,h]
+
+end Machine.Bits
+#print axioms Machine.Bits.selfAnd
+#print axioms Machine.Bits.selfOr
+#print axioms Machine.Bits.selfXor
+#print axioms Machine.Bits.twice
+#print axioms Machine.Bits.signedZero
+#print axioms Machine.Bits.unsignedZero
+#print axioms Machine.Bits.rejectNegative
+#print axioms Machine.Bits.limit

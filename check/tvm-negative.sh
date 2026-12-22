@@ -40,6 +40,8 @@ mutate 's/+ z as u16 + carry as u16/+ z as u16/' digit
 mutate 's/!quiet { 4 }/quiet { 4 }/' overflow_code
 mutate 's/else if y < x { 2 }/else if y < x { 1 }/' comparison_digit
 mutate 's/k == 5 { c != 1 }/k == 5 { c == 1 }/' comparison_predicate
+mutate 's/width <= limit/width < limit/' required_bits
+mutate '/if invalid /s/!quiet/quiet/' invalid_size
 cp tvm/src/lib.rt "$sandbox/tvm/src/"
 build
 echo 'PASS: tvm mutants rejected, original restored'

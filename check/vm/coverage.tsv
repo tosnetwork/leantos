@@ -132,16 +132,16 @@ ac0000	ad0000	0	8	dispatch	open
 ad0000	ae0000	0	8	dispatch	open
 ae0000	af0000	0	8	dispatch	open
 af0000	b00000	0	0	dispatch	unassigned
-b00000	b10000	0	8	dispatch	open
-b10000	b20000	0	8	dispatch	open
-b20000	b30000	0	8	dispatch	open
-b30000	b40000	0	8	dispatch	open
-b40000	b50000	0	16	dispatch	open
-b50000	b60000	0	16	dispatch	open
-b60000	b60100	0	16	dispatch	open
-b60100	b60200	0	16	dispatch	open
-b60200	b60300	0	16	dispatch	open
-b60300	b60400	0	16	dispatch	open
+b00000	b10000	0	8	dispatch	bit logic and width
+b10000	b20000	0	8	dispatch	bit logic and width
+b20000	b30000	0	8	dispatch	bit logic and width
+b30000	b40000	0	8	dispatch	bit logic and width
+b40000	b50000	0	16	dispatch	bit logic and width
+b50000	b60000	0	16	dispatch	bit logic and width
+b60000	b60100	0	16	dispatch	bit logic and width
+b60100	b60200	0	16	dispatch	bit logic and width
+b60200	b60300	0	16	dispatch	bit logic and width
+b60300	b60400	0	16	dispatch	bit logic and width
 b60400	b60800	0	0	dispatch	unassigned
 b60800	b60900	0	16	dispatch	open
 b60900	b60a00	0	16	dispatch	open
@@ -173,16 +173,16 @@ b7ac00	b7ad00	0	16	dispatch	open
 b7ad00	b7ae00	0	16	dispatch	open
 b7ae00	b7af00	0	16	dispatch	open
 b7af00	b7b000	0	0	dispatch	unassigned
-b7b000	b7b100	0	16	dispatch	open
-b7b100	b7b200	0	16	dispatch	open
-b7b200	b7b300	0	16	dispatch	open
-b7b300	b7b400	0	16	dispatch	open
-b7b400	b7b500	0	24	dispatch	open
-b7b500	b7b600	0	24	dispatch	open
-b7b600	b7b601	0	24	dispatch	open
-b7b601	b7b602	0	24	dispatch	open
-b7b602	b7b603	0	24	dispatch	open
-b7b603	b7b604	0	24	dispatch	open
+b7b000	b7b100	0	16	dispatch	bit logic and width
+b7b100	b7b200	0	16	dispatch	bit logic and width
+b7b200	b7b300	0	16	dispatch	bit logic and width
+b7b300	b7b400	0	16	dispatch	bit logic and width
+b7b400	b7b500	0	24	dispatch	bit logic and width
+b7b500	b7b600	0	24	dispatch	bit logic and width
+b7b600	b7b601	0	24	dispatch	bit logic and width
+b7b601	b7b602	0	24	dispatch	bit logic and width
+b7b602	b7b603	0	24	dispatch	bit logic and width
+b7b603	b7b604	0	24	dispatch	bit logic and width
 b7b604	b7b608	0	0	dispatch	unassigned
 b7b608	b7b609	0	24	dispatch	open
 b7b609	b7b60a	0	24	dispatch	open

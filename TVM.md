@@ -7,7 +7,7 @@ width, dispatch coverage and body status. All 756 intervals have a dispatch
 rule, including 122 unassigned intervals. Of 634 assigned intervals, 18
 have signed arithmetic models, 50 have stack models, 34 have null or tuple
 models, eight have integer literal models, 26 have comparison or NaN
-models and 498 still need body models.
+models, 20 have bit logic or width models and 478 still need body models.
 An interval can describe many parameterized instructions. No interval is
 excluded on an assumption that its body is unreachable.
 
@@ -153,8 +153,21 @@ excluded on an assumption that its body is unreachable.
   six predicates use −1 for true and 0 for false. All signed byte
   immediates are checked below, at and above equality. ISNAN consumes
   the operand and CHKNAN preserves every valid integer. Null and missing
-  operands still raise errors for quiet instructions. The combined
-  runner requires 47,454 rows and 94,908 native calls per client.
+  operands still raise errors for quiet instructions. These comparisons and
+  the arithmetic cases account for 47,454 rows per version.
+* B0–B5 and B600–B603, plus their quiet variants, add 65,548 rows per
+  version. AND, OR, XOR and NOT use signed 257-bit words. FITS and UFITS
+  check all 256 immediate widths. FITSX and UFITSX pop a width from
+  0 through 1,023. An invalid width raises code 5 even on the quiet path,
+  before reading the lower operand. A valid width that is too small
+  produces code 4 or a quiet NaN. Zero fits zero bits. BITSIZE and
+  UBITSIZE return zero for zero. UBITSIZE rejects negative integers with
+  code 5 or quiet NaN. The combined runner requires 113,002 rows per
+  version and 226,004 native calls per client.
+* Lean checks four bit-vector identities, both zero-width tests, rejection
+  of negative unsigned inputs and dynamic width error precedence. AnTT
+  checks width acceptance and the invalid size status. The bit scan and
+  two's complement encoding are still checked through replay.
 * Lean proves sign reversal, equality and order, complementary predicates,
   immediate correspondence, NaN detection and valid CHKNAN identity.
   Rattle scans low bytes first, then compares the sign bytes in reverse
