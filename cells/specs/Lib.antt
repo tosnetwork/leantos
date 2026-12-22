@@ -19,3 +19,8 @@ cached end uses = end + end + cond (ltb 1 uses) 1 0
 
 abbrev pub rootCount : Bool → ℕ → ℕ
 rootCount legacy count = cond legacy (cond (eqb count 1) 1 0) (cond (eqb count 0) 0 1)
+
+abbrev pub shape : ℕ → ℕ → ℕ → ℕ
+shape tag bits refs = cond (eqb tag 2) (cond (eqb bits 264) (cond (eqb refs 0) 1 0) 0)
+  (cond (eqb tag 3) (cond (eqb bits 280) (cond (eqb refs 1) 1 0) 0)
+    (cond (eqb tag 4) (cond (eqb bits 552) (cond (eqb refs 2) 1 0) 0) 0))

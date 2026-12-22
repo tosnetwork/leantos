@@ -31,10 +31,11 @@ not imply that a client should accept every table that fits.
 
 Rattle checks the descriptor, forward index, available byte predicate
 and big-endian accumulator against AnTT. The byte update also proves
-that division and remainder recover its two arguments. Seven mutations
+that division and remainder recover its two arguments. Ten mutations
 change the exotic flag, allow self-reference, reject an exact fit,
 change the accumulator radix, accept a later index offset or mark a
-single use as cached. The last mutation admits the wrong legacy root count. Driver traversal, encoding and depth
+single use as cached. The seventh admits the wrong legacy root count. Three more change the
+library and proof lengths and the update reference count. Driver traversal, encoding and depth
 checks are tested. The harness takes at most 65,535 input bytes.
 The Lean oracle checks depths from children to parents. The Rattle
 driver propagates the longest depth from parents to children. Both
@@ -131,7 +132,18 @@ and 256 invalid low widths. The historical Rust binary hashes listed
 in OLD_WIDTH_READERS must reproduce exactly 1,984 BOC rejections
 on those valid inputs. This is a recorded disagreement. Every other
 case must match C++ and every new Rust build must match all cases.
-Compare 3,725 keyed
+Add 296 level-zero special records. Both drivers reject an empty tag,
+unknown tags, pruned branches requiring a nonzero mask, partial bytes,
+and wrong lengths or reference counts. For library, Merkle proof and
+Merkle update the pairs (bits, references) must be (264, 0), (280, 1)
+and (552, 2) respectively. Lean proves the byte and bit criteria agree
+on special records and compact round trips preserve the layout verdict.
+The checked Rattle function receives the decoded tag, bit and reference
+counts. The valid update fixture uses two references to the same leaf.
+This check alone accepts well-shaped records with incorrect embedded
+child hashes or depths. Native clients also validate those fields.
+
+Compare 4,021 keyed
 cases across Lean, Rattle and both native clients, including the original
 compact examples. Compare complete native results, ordered root hashes,
 canonical flags and digests of the expected reserialization. For single
