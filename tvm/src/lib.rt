@@ -160,3 +160,17 @@ pub fn predicate(k: u8, c: u8) -> bool
     else if k == 3 { c < 2 } else if k == 4 { c == 2 }
     else if k == 5 { c != 1 } else { c > 0 }
 }
+
+#[total]
+pub fn fits_width(signed: bool, negative: bool, width: u16, limit: u16) -> bool
+    ensures required_bits { result ≡ specs.fitsWidth signed negative width limit }
+{
+    (signed || !negative) && width <= limit
+}
+
+#[total]
+pub fn size_fault(quiet: bool, invalid: bool) -> u8
+    ensures invalid_size { result ≡ specs.sizeFault quiet invalid }
+{
+    if invalid && !quiet { 5 } else { 0 }
+}

@@ -82,3 +82,11 @@ predicate k c = cond (eqb k 1) (eqb c 0)
       (cond (eqb k 3) (ltb c 2)
         (cond (eqb k 4) (eqb c 2)
           (cond (eqb k 5) (cond (eqb c 1) false true) (ltb 0 c)))))
+
+abbrev pub fitsWidth : Bool → Bool → ℕ → ℕ → Bool
+fitsWidth signed negative width limit =
+  cond signed (cond (ltb limit width) false true)
+    (cond negative false (cond (ltb limit width) false true))
+
+abbrev pub sizeFault : Bool → Bool → ℕ
+sizeFault quiet invalid = cond invalid (cond quiet 0 5) 0

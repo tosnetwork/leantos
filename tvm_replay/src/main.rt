@@ -307,16 +307,60 @@ fn negate(x: &mut Vec<u8>) {
     }
 }
 
+// Number of bits through the highest bit differing from the sign extension,
+// plus one sign bit for nonzero signed values (including -1).
+fn bit_width(a: &Vec<u8>, signed: bool) -> u16 {
+    let mut width = 0u16;
+    for i in 0..32 {
+        let v = a[i] ^ a[32];
+        if v != 0 {
+            for j in 0..8 {
+                if (v >> j) & 1 != 0 { width = (i*8+j+1) as u16; }
+            }
+        }
+    }
+    if signed && (width != 0 || a[32] != 0) { width+1 } else { width }
+}
+
 fn arithmetic(key: u64, op: u32, quiet: bool, imm: u8, budget: u32,
               left: u32, top: u32, mut x: Vec<u8>, mut y: Vec<u8>) {
-    let binary = op <= 2 || op == 8 || (op >= 25 && op <= 31);
-    let cost = 18u8 + if quiet { 8 } else { 0 } + if op == 6 || op == 7 || (op >= 32 && op <= 35) { 8 } else { 0 };
+    let dynamic = op == 40 || op == 41;
+    let binary = op <= 2 || op == 8 || (op >= 25 && op <= 31) || dynamic || (op >= 16 && op <= 18);
+    let mut invalid = top == 2 || y[1] > 3;
+    if dynamic { for i in 2..33 { if y[i] != 0 { invalid = true; } } }
+    let cost = 18u8 + if quiet { 8 } else { 0 } + if op == 6 || op == 7 || op == 20 || op == 21 || op >= 40 || (op >= 32 && op <= 35) { 8 } else { 0 };
     let mut out = vec![0u8;65];
     let mut fault = 0u8;
     if top == 0 || (binary && left == 0) { fault = 2; }
+    else if dynamic && invalid { fault = 5; }
     else if top == 1 || (binary && left == 1) { fault = 7; }
+    else if op == 42 || op == 43 {
+        let bad = top == 2 || (op == 43 && y[32] != 0);
+        fault = tvm::size_fault(quiet,bad);
+        if bad { out.clear(); }
+        else {
+            let w = bit_width(&y,op == 42);
+            out[0] = w as u8;
+            out[1] = (w >> 8) as u8;
+        }
+    }
     else if op == 36 { if top == 2 { out = vec![255u8;65]; } }
     else if top == 2 || left == 2 { fault = tvm::arithmetic_fault(quiet,false); out.clear(); }
+    else if op >= 16 && op <= 19 {
+        for i in 0..65 {
+            out[i] = if op == 16 { x[i] & y[i] } else if op == 17 { x[i] | y[i] }
+                else if op == 18 { x[i] ^ y[i] } else { 255-y[i] };
+        }
+    }
+    else if op == 20 || op == 21 || dynamic {
+        let signed = op == 20 || op == 40;
+        let n = if dynamic { y[0] as u16 + (y[1] as u16)*256 } else { imm as u16 + 1 };
+        out = if dynamic { x } else { y };
+        if !tvm::fits_width(signed,out[32] != 0,bit_width(&out,signed),n) {
+            fault = tvm::arithmetic_fault(quiet,false);
+            out.clear();
+        }
+    }
     else if op == 37 { out = y; }
     else if op >= 24 {
         if !binary {
@@ -390,7 +434,7 @@ fn main() {
             let budget = next();
             let left = next();
             let top = next();
-            assert!((k <= 8 || (k >= 24 && k <= 37)) && left <= 3 && top <= 3);
+            assert!((k <= 8 || (k >= 16 && k <= 21) || (k >= 24 && k <= 37) || (k >= 40 && k <= 43)) && left <= 3 && top <= 3);
             assert!((left != 2 && top != 2) || budget == 1000);
             let mut input = || {
                 let mut data = Vec::new();
