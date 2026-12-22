@@ -80,12 +80,13 @@ fn decode(bytes: &[u32], observations: &[u32]) -> Option<Vec<u32>> {
         if raw_tag >= 32 { return None; }
         let stored = raw_tag >= 16;
         if stored {
-            if i != 0 || legacy || bytes[4] != 1 || z != 1 || roots != 1 || bytes[header] != 0 ||
+            if legacy || cache || bytes[4] & 24 != 0 ||
                 observations.is_empty() || at + 34 > body_end { return None; }
             let dep = word(bytes,at+32,2) as u16;
-            let expected = word(observations,32,2) as u16;
+            let base = i as usize * 34;
+            let expected = word(observations,base+32,2) as u16;
             for k in 0..32 {
-                if cells::child_byte(bytes[at+k] as u8, observations[k] as u8, dep, expected) == 0 { return None; }
+                if cells::child_byte(bytes[at+k] as u8, observations[base+k] as u8, dep, expected) == 0 { return None; }
             }
             at += 34;
         }
@@ -106,7 +107,7 @@ fn decode(bytes: &[u32], observations: &[u32]) -> Option<Vec<u32>> {
         out.push(if stored { cells::stored_tag(tag) as u32 } else { tag as u32 });
         out.push(size as u32);
         if stored {
-            for k in 0..34 { out.push(observations[k]); }
+            for k in 0..34 { out.push(observations[i as usize * 34+k]); }
         }
         let payload = at;
         for _ in 0..n {

@@ -30,12 +30,12 @@ def main : IO Unit := do
     if table.any (· > 255) then throw (IO.userError "observation")
     if bytes.length > 65535 || bytes.any (· > 255) then throw (IO.userError "profile")
     if let some plain := Stored.stripRoot (table.take 34) bytes then
-      let result := match unpack plain with
-        | some cs => if structural table cs && bounded cs then
+      -- A second marked record needs the general reader below.
+      if let some cs := unpack plain then
+        let result := if structural table cs && bounded cs then
             Stored.insertRoot (table.take 34) (pack cs) else [256]
-        | none => [256]
-      IO.println (String.intercalate " " (result.map toString))
-      continue
+        IO.println (String.intercalate " " (result.map toString))
+        continue
     let magic := bytes.take 4
     let oldCrc := magic == Legacy.tag true
     let legacy := oldCrc || magic == Legacy.tag false
@@ -57,6 +57,17 @@ def main : IO Unit := do
         else if cache then (if idx then Cache.parse (crc && !reserved) w z encoded else none)
         else Frame.parse idx (crc && !reserved) w z encoded
       else none
+    -- Generic level-zero records carrying explicit metadata. Check offsets
+    -- and CRC over the marked representation, then inspect the plain graph.
+    if parsed.isNone && !legacy && !cache && !reserved && !table.isEmpty &&
+        0 < w && w ≤ 4 && 0 < z && z ≤ 8 then
+      if let some (roots,items) := Marked.checked idx crc w z table bytes then
+        let cs := items.map Prod.fst
+        let good := !roots.isEmpty && roots.all (· < cs.length) &&
+          structural table cs && bounded cs
+        let result := if good then Marked.frame idx crc w z roots items else [256]
+        IO.println (String.intercalate " " (result.map toString))
+        continue
     let out := match parsed with
       | some (roots,cs) =>
         if !roots.isEmpty && roots.all (· < cs.length) &&

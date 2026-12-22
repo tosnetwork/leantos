@@ -360,3 +360,77 @@ def stored_roots():
             bad = bytearray(encoded)
             bad[13 + i] ^= 1
             yield f"stored-{key}-byte-{i}", bytes(bad), False
+
+
+def marked_plain():
+    return wide(1, 1, [0], [(b"Z", [1, 1]), (b"X", [])])
+
+
+def marked_frames():
+    """All generic widths and four frame modes, root, child or both marked."""
+    from hashlib import sha256
+
+    leaf = b"\x00\x02X"
+    child = sha256(leaf).digest()
+    root = sha256(b"\x02\x02Z" + bytes(4) + child * 2).digest()
+    for w in range(1, 5):
+        for z in range(1, 9):
+            for mode in range(4):
+                for mask in (1, 2, 3):
+                    key = f"marked-{w}-{z}-{mode}-{mask}"
+                    records = []
+                    edits = []
+                    for i, (data, digest) in enumerate(
+                        [
+                            (b"\x02\x02Z" + (1).to_bytes(w, "big") * 2, root),
+                            (leaf, child),
+                        ]
+                    ):
+                        if mask & (1 << i):
+                            start = sum(map(len, records)) + 2
+                            edits.extend([start, start + 31, start + 32, start + 33])
+                            data = (
+                                bytes([data[0] + 16, data[1]])
+                                + digest
+                                + bytes([0, 1 - i])
+                                + data[2:]
+                            )
+                        records.append(data)
+                    body = b"".join(records)
+                    index = b""
+                    if mode & 1:
+                        index = len(records[0]).to_bytes(z, "big") + len(body).to_bytes(
+                            z, "big"
+                        )
+                    header = (
+                        bytes.fromhex("b5ee9c72")
+                        + bytes([w + (mode & 1) * 128 + (mode >> 1) * 64, z])
+                        + (2).to_bytes(w, "big")
+                        + (1).to_bytes(w, "big")
+                        + bytes(w)
+                        + len(body).to_bytes(z, "big")
+                        + bytes(w)
+                        + index
+                    )
+                    core = header + body
+                    crc = bool(mode & 2)
+                    raw = core + (checksum(core) if crc else b"")
+                    yield key, raw, True
+                    for pos in edits:
+                        changed = bytearray(core)
+                        changed[len(header) + pos] ^= 1
+                        yield (
+                            f"{key}-byte-{pos}",
+                            bytes(changed) + (checksum(changed) if crc else b""),
+                            False,
+                        )
+                    if index:
+                        wrong = bytearray(core)
+                        wrong[len(header) - z - 1] ^= 1
+                        yield (
+                            key + "-offset",
+                            bytes(wrong) + (checksum(wrong) if crc else b""),
+                            False,
+                        )
+                    if crc:
+                        yield key + "-crc", raw[:-1] + bytes([raw[-1] ^ 1]), False
