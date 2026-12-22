@@ -2,5 +2,5 @@ load("@rattle//bazel:rules.bzl", "rattle_library")
 
 rattle_library(
     name = "fees",
-    visibility = ["//fee_replay:__pkg__"],
+    visibility = ["//fee_replay:__pkg__", "//transfer_replay:__pkg__"],
 )

@@ -42,3 +42,11 @@ if [[ -n "${FEE_BUILD:-}" ]]; then
 else
     echo 'SKIPPED native fee builds (set FEE_BUILD as documented in FEES.md)'
 fi
+check/antt.sh transfer
+bazel build --define checked=off //transfer //transfer_replay
+test -s bazel-bin/transfer/transfer.theorem
+test -s bazel-bin/transfer_replay/transfer_replay.verdict
+cmp bazel-bin/transfer_replay/transfer_replay.verdict bazel-bin/transfer_replay/transfer_replay
+sha256sum bazel-bin/transfer/transfer.theorem bazel-bin/transfer_replay/transfer_replay
+check/transfer-negative.sh
+python3 check/round4.py "$@"

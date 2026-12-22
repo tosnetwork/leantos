@@ -1,0 +1,148 @@
+// The harness checks the 120-bit coin domain at entry. Wider intermediate
+// balances leave room for incoming credit and accumulated charges.
+#[total]
+pub fn fund(b: u128, credit: u128, cost: u128, due: u128, protected: bool) -> (u128, u128, u128)
+    requires { cost ≤ b }
+    requires { b < 1329227995784915872903807060280344576 }
+    requires { credit < 1329227995784915872903807060280344576 }
+    ensures paid { result.1 ≡ specs.rent b credit cost due protected }
+    ensures debt { result.1 + result.2 ≡ due }
+    ensures funded { result.0 + cost + result.1 ≡ b + credit }
+{
+    let base = b - cost;
+    let available = if protected { base } else { base + credit };
+    let paid = if available < due { available } else { due };
+    (base + credit - paid, paid, due - paid)
+}
+
+#[total]
+pub fn fine(each: u64, cells: u32, funds: u128) -> u128
+    ensures penalty { result ≡ specs.fine each cells funds }
+    ensures affordable { result ≤ funds }
+{
+    if each == 0 { return 0; }
+    let limit = funds / each as u128;
+    let n = if limit < cells as u128 { limit } else { cells as u128 };
+    n * each as u128
+}
+
+// Return (phase code, balance, collected, outgoing value, forwarding remainder).
+#[total]
+pub fn send(b: u128, value: u128, fee: u128, mine: u128, penalty: u128, pay: bool, ignore: bool)
+    -> (u8, u128, u128, u128, u128)
+    requires { value < 1329227995784915872903807060280344576 }
+    requires { fee < 1329227995784915872903807060280344576 }
+    requires { mine ≤ fee }
+    requires { penalty ≤ b }
+    ensures status { result.0 ≡ specs.action b value fee pay ignore }
+    ensures debit { result.0 ≡ 1 → result.1 + specs.needed value fee pay ≡ b }
+    ensures share { result.0 ≡ 1 → result.2 ≡ mine }
+    ensures carry { result.0 ≡ 1 → result.4 + mine ≡ fee }
+    ensures charge { 1 < result.0 → result.2 ≡ penalty }
+    ensures absent { 1 < result.0 → result.3 + result.4 ≡ 0 }
+    ensures conserve { result.1 + result.2 + result.3 + result.4 ≡ b }
+{
+    let debit = if pay { value + fee } else { value };
+    if b < debit || debit < fee {
+        let code = if ignore { 2u8 } else { 3u8 };
+        return (code, b - penalty, penalty, 0, 0);
+    }
+    (1, b - debit, mine, debit - fee, fee - mine)
+}
+
+// A bounce is paid only out of the unspent incoming value.
+#[total]
+pub fn back(b: u128, credit: u128, gas: u128, fee: u128, mine: u128)
+    -> (u8, u128, u128, u128, u128)
+    requires { credit ≤ b }
+    requires { gas ≤ b }
+    requires { mine ≤ fee }
+    ensures status { result.0 ≡ specs.back credit gas fee }
+    ensures sent { result.0 ≡ 4 → result.3 + fee + gas ≡ credit }
+    ensures share { result.0 ≡ 4 → result.2 ≡ mine }
+    ensures carry { result.0 ≡ 4 → result.4 + mine ≡ fee }
+    ensures kept { result.0 ≡ 5 → result.2 + result.3 + result.4 ≡ 0 }
+    ensures conserve { result.1 + gas + result.2 + result.3 + result.4 ≡ b }
+{
+    if credit < gas || credit - gas < fee {
+        return (5, b - gas, 0, 0, 0);
+    }
+    (4, b - credit, mine, credit - gas - fee, fee - mine)
+}
+
+// mode: external, bounceable, nonbounceable. kind: refused, skipped,
+// failed, done, send. Gas is the observed charge (zero for skipped).
+// Return status, balance, debt, import, storage, gas, action fee, value, carry.
+#[total]
+pub fn process(mode: u8, kind: u8, b: u128, credit: u128, cost: u128, due: u128,
+               gas: u128, value: u128, fee: u128, mine: u128, cell_price: u64, cells: u32,
+               pay: bool, ignore: bool)
+    -> (u8, u128, u128, u128, u128, u128, u128, u128, u128)
+    requires { mode ≤ 2 }
+    requires { kind ≤ 4 }
+    requires { mode ≡ 0 → credit ≡ 0 }
+    requires { 0 < mode → cost ≡ 0 }
+    requires { kind ≡ 1 → gas ≡ 0 }
+    requires { b < 1329227995784915872903807060280344576 }
+    requires { credit < 1329227995784915872903807060280344576 }
+    requires { value < 1329227995784915872903807060280344576 }
+    requires { fee < 1329227995784915872903807060280344576 }
+    requires { mine ≤ fee }
+    ensures refusal { result.0 ≡ 0 → specs.admit kind mode b credit cost due gas ≡ 0 }
+    ensures accepted { 0 < result.0 → specs.admit kind mode b credit cost due gas ≡ 1 }
+    ensures unchanged { result.0 ≡ 0 → result.1 ≡ b }
+    ensures empty { result.0 ≡ 0 → result.2 + result.3 + result.4 + result.5 + result.6 + result.7 + result.8 ≡ 0 }
+    ensures debt { 0 < result.0 → result.2 + result.4 ≡ due }
+    ensures rent { 0 < result.0 → result.4 ≡ specs.rent b credit cost due (specs.protected mode) }
+    ensures import_fee { 0 < result.0 → result.3 ≡ cost }
+    ensures gas_fee { 0 < result.0 → result.5 ≡ gas }
+    ensures phase { 0 < result.0 → result.0 ≡ specs.effect kind mode (b + credit - cost - result.4 - gas) credit gas value fee pay ignore }
+    ensures sent { result.0 ≡ 1 → result.7 + fee ≡ specs.needed value fee pay }
+    ensures bounced { result.0 ≡ 4 → result.7 + fee + gas ≡ credit }
+    ensures send_part { result.0 ≡ 1 → result.6 ≡ mine }
+    ensures back_part { result.0 ≡ 4 → result.6 ≡ mine }
+    ensures send_rest { result.0 ≡ 1 → result.8 + mine ≡ fee }
+    ensures back_rest { result.0 ≡ 4 → result.8 + mine ≡ fee }
+    ensures ignored { result.0 ≡ 2 → result.6 ≡ specs.penalty cell_price cells (b + credit - cost - result.4 - gas) value pay }
+    ensures aborted { result.0 ≡ 3 → result.6 ≡ specs.penalty cell_price cells (b + credit - cost - result.4 - gas) value pay }
+    ensures no_send { 1 < result.0 → result.0 < 4 → result.7 + result.8 ≡ 0 }
+    ensures retained { 4 < result.0 → result.6 + result.7 + result.8 ≡ 0 }
+    ensures conserve { 0 < result.0 → b + credit ≡ result.1 + result.3 + result.4 + result.5 + result.6 + result.7 + result.8 }
+{
+    if kind == 0 || (mode == 0 && kind == 1) || b < cost {
+        return (0, b, 0, 0, 0, 0, 0, 0, 0);
+    }
+    let (available, paid, owed) = fund(b, credit, cost, due, mode == 1);
+    if gas > available {
+        return (0, b, 0, 0, 0, 0, 0, 0, 0);
+    }
+    let left = available - gas;
+    let (status, balance, charge, out, carry) = if kind == 4 {
+        let funds = if pay || left < value { left } else { value };
+        let penalty = fine(cell_price / 262144, cells, funds);
+        send(left, value, fee, mine, penalty, pay, ignore)
+    } else if mode == 1 && kind <= 2 {
+        back(available, credit, gas, fee, mine)
+    } else {
+        (6u8, left, 0, 0, 0)
+    };
+    (status, balance, owed, cost, paid, gas, charge, out, carry)
+}
+
+// Commit one accepted transaction. The incoming forwarding remainder is
+// collected separately from this transaction's four fees.
+#[total]
+pub fn book(pool: u128, arrived: u128, cost: u128, paid: u128, gas: u128, charge: u128)
+    -> (u128, u128)
+    requires { pool < 21267647932558653966460912964485513216 }
+    requires { arrived < 21267647932558653966460912964485513216 }
+    requires { cost < 21267647932558653966460912964485513216 }
+    requires { paid < 21267647932558653966460912964485513216 }
+    requires { gas < 21267647932558653966460912964485513216 }
+    requires { charge < 21267647932558653966460912964485513216 }
+    ensures fees { result.0 ≡ cost + paid + gas + charge }
+    ensures collected { result.1 ≡ pool + arrived + result.0 }
+{
+    let fees = (cost + paid) + (gas + charge);
+    (fees, pool + fees + arrived)
+}
