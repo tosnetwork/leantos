@@ -1,5 +1,5 @@
 from Prim.Native.Nat use ℕ, ◌+◌
-from native.Bool use ltb
+from native.Bool use ltb, eqb
 from std.Bool use Bool, cond
 
 abbrev pub flags : ℕ → Bool → ℕ
@@ -10,3 +10,6 @@ link i n j = cond (ltb i j) (cond (ltb j n) 1 0) 0
 
 abbrev pub complete : ℕ → ℕ → ℕ → ℕ
 complete i k n = cond (ltb n (i + k)) 0 1
+
+abbrev pub indexOk : ℕ → ℕ → ℕ → ℕ
+indexOk start end offset = cond (eqb (start + offset) end) 1 0

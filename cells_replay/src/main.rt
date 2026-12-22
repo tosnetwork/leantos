@@ -15,10 +15,26 @@ fn emit(out: &mut Vec<u32>, x: u64, w: usize) {
     }
 }
 
+fn checksum(bytes: &[u32]) -> u32 {
+    let mut crc = 0xffffffffu32;
+    for &b in bytes {
+        crc ^= b;
+        for _ in 0..8 {
+            let low = crc & 1;
+            crc >>= 1;
+            if low != 0 { crc ^= 0x82f63b78u32; }
+        }
+    }
+    !crc
+}
+
 fn decode(bytes: &[u32]) -> Option<Vec<u32>> {
     if bytes.len() < 11 || bytes.len() > 65535 { return None; }
     if bytes[0..4] != [181,238,156,114] { return None; }
-    let w = bytes[4] as usize;
+    let indexed = bytes[4] & 128 != 0;
+    let crc = bytes[4] & 64 != 0;
+    let w = (bytes[4] & 63) as usize;
+    let body_end = if crc { bytes.len()-4 } else { bytes.len() };
     let z = bytes[5] as usize;
     let header = 6+3*w+z;
     if w == 0 || w > 4 || z == 0 || z > 8 || header > bytes.len() { return None; }
@@ -27,8 +43,11 @@ fn decode(bytes: &[u32]) -> Option<Vec<u32>> {
     if count == 0 || roots == 0 || word(bytes,6+2*w,w) != 0 { return None; }
     let size = word(bytes,6+3*w,z);
     let mut at = header+roots*w;
-    if at > bytes.len() || size != (bytes.len()-at) as u64 || count as u64 > size/2 { return None; }
-    let mut out = vec![181,238,156,114,w as u32,z as u32];
+    let index_start = at;
+    if indexed { at += count as usize*z; }
+    let start = at;
+    if at > body_end || size != (body_end-at) as u64 || count as u64 > size/2 { return None; }
+    let mut out = vec![181,238,156,114,bytes[4],z as u32];
     emit(&mut out,count as u64,w);
     emit(&mut out,roots as u64,w);
     emit(&mut out,0,w);
@@ -38,15 +57,18 @@ fn decode(bytes: &[u32]) -> Option<Vec<u32>> {
         if root >= count as u64 { return None; }
         emit(&mut out,root,w);
     }
+    if indexed {
+        for i in index_start..start { out.push(bytes[i]); }
+    }
     let mut heights = vec![0u32; count as usize];
     for i in 0..count {
-        if at + 2 > bytes.len() { return None; }
+        if at + 2 > body_end { return None; }
         let a = bytes[at];
         let b = bytes[at+1];
         at += 2;
         let m = a % 8;
         let n = (b + 1) / 2;
-        if m > 4 || a >= 16 || cells::complete(at as u32, n + m*w as u32, bytes.len() as u32) == 0 { return None; }
+        if m > 4 || a >= 16 || cells::complete(at as u32, n + m*w as u32, body_end as u32) == 0 { return None; }
         let mut bits = n * 8;
         if b % 2 != 0 {
             let mut last = bytes[at+n as usize-1];
@@ -74,8 +96,19 @@ fn decode(bytes: &[u32]) -> Option<Vec<u32>> {
             emit(&mut out,target,w);
             at += w;
         }
+        if indexed && cells::index_ok(start as u32, at as u32, word(bytes,index_start+i as usize*z,z)) == 0 {
+            return None;
+        }
     }
-    if at != bytes.len() { return None; }
+    if at != body_end { return None; }
+    if crc {
+        let sum = checksum(&out);
+        for j in 0..4 {
+            let byte = (sum >> (8*j)) & 255;
+            if bytes[body_end+j] != byte { return None; }
+            out.push(byte);
+        }
+    }
     Some(out)
 }
 fn main() {
