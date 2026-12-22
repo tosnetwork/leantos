@@ -86,7 +86,7 @@ certificates and compares 13 signing traces. See [round 7](BLOCKS.md) for block 
 [Round 10](RESTART.md) checks durable signing decisions across process restarts.
 [Round 11](ELECTOR.md) compares stake selection and refunds on both TVMs.
 [Round 12](TVM.md) audits codepage zero dispatch, bounded arithmetic and single-byte stack operations.
-[Round 13](CELLS.md) proves compact BOC round trips and compares native codecs.
+[Round 13](CELLS.md) proves variable-width BOC round trips and compares native codecs.
 [Round 14](RECOVERY.md) checks ordered replay and restart in an offline journal.
 
 
@@ -166,7 +166,7 @@ and hardware assumptions read the pinned [Rattle threat model](https://github.co
 
 ## Reading the results
 
-During a successful `check/verify.sh` run 54 temporary mutants must fail their
+During a successful `check/verify.sh` run 55 temporary mutants must fail their
 functional postconditions. [The mutation test](check/negative.sh) changes a temporary copy to
 return `t / 3`. It requires a failed functional postcondition, then restores
 the code and builds again. [Validator mutations](check/validator-negative.sh)

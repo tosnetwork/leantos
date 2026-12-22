@@ -28,3 +28,15 @@ pub fn complete(at: u32, remaining: u32, total: u32) -> u8
     if at > total { return 0; }
     if remaining <= total - at { 1 } else { 0 }
 }
+
+// Most significant byte first. The input accumulator holds at most
+// seven bytes. The caller checks this bound before every update.
+#[total]
+pub fn append_byte(high: u64, byte: u8) -> u64
+    requires { high < 72057594037927936 }
+    ensures encoded { result ≡ high * 256 + byte }
+    ensures prefix { result / 256 ≡ high }
+    ensures suffix { result % 256 ≡ byte }
+{
+    high * 256 + byte as u64
+}

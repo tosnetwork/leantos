@@ -1,7 +1,7 @@
-# Round 13 · Compact cell graph encoding
+# Round 13 · Variable-width cell graph encoding
 
 The [Lean codec](check/cells/Cells.lean) takes an ordered graph of
-level-zero records with no cached hashes. The wire profile uses generic
+level-zero records with no cached hashes. The original compact profile uses generic
 magic b5ee9c72, a single root at index zero, one-byte indices and offsets,
 no absent records, index, cache flags or CRC. Forward references allow
 sharing and each target decreases the remaining suffix length. Payloads
@@ -17,33 +17,52 @@ advertised body. Record.valid only specifies structural bounds. The
 model does not validate every exotic payload or require reachability
 of every table row.
 
-Rattle checks the descriptor, forward index and available byte predicates
-against AnTT. A Rust-dialect driver checks the envelope, reads each record,
-derives bit lengths and calls the proved operations before emitting bytes.
-The executable rejects missing completion bits and out-of-range links.
-Three mutations change the exotic flag, permit self-reference or reject
-exactly fitting input. The common model inputs cover ordinary cells from
-0 to 1,023 bits, a library reference, shared children up to four links,
-truncations, bad references, padding, magic and counts.
+## Variable-width profile
+
+Cells.Wide extends this structural round trip to one through four bytes
+per index and one through eight per body size. Under fits, the widths
+can hold the record count, ordered roots, references and total body
+length. The proof composes big-endian words with arbitrary trailing
+bytes, lists, descriptors, records and the entire envelope. It proves
+the UInt8 round trip preserves both the ordered root indices and all
+records. It also preserves any shared deterministic observation of them.
+The structural theorem allows empty or disconnected tables and does
+not imply that a client should accept every table that fits.
+
+Rattle checks the descriptor, forward index, available byte predicate
+and big-endian accumulator against AnTT. The byte update also proves
+that division and remainder recover its two arguments. Four mutations
+change the exotic flag, allow self-reference, reject an exact fit or
+change the accumulator radix. Driver traversal, encoding and depth
+checks are tested. The harness takes at most 65,535 input bytes.
+The Lean oracle checks depths from children to parents. The Rattle
+driver propagates the longest depth from parents to children. Both
+check forward links, root indices, completion bits, nonempty tables
+and a maximum depth of 1,024. Forward links alone do not imply that
+every record is reachable. The model preserves the supplied widths
+and order even when clients would normalize them.
 
 ## Native scope
 
-The same 49 inputs run through both clients. Successful rows require
-byte equality with the original through the clients' canonical flags
-(TOS test/conformance/ref/harness-codec.cpp and RTOS
-executor/examples/codec_conformance.rs), the reserialized SHA-256 and
-an independent level-zero representation hash over descriptors, child
-depths and child hashes. SHA-256 is a trusted library operation. Three
-additional native cases test chains of depths 1,023 through 1,025. The
-first two must serialize identically and the last must be rejected.
-Both frozen engines and the reviewed Rust main also run the 5,040 frozen
-codec fixtures. That count includes typed TL-B data. It is not a count
-of independently proved BOC round trips.
+The 49 compact examples include ordinary records up to 1,023 bits, a
+library reference, shared children, malformed links and truncations.
+The 72 extra examples cover all 32 width pairs, root order and repetition,
+deep chains (255, 256, 1,023, 1,024 and 1,025), bad indices, an oversized
+body length and truncated wide headers and records. Compare 121 keyed
+cases across Lean, Rattle and both native clients, including the original
+compact examples. Compare complete native results, ordered root hashes,
+canonical flags and digests of the expected reserialization. For single
+leaves expect minimal widths. For the two-leaf examples derive reversed
+first-occurrence order and eliminate unreferenced leaves. This is a
+fixture-specific canonicalization check. The independent representation
+calculation uses descriptors, child depths and child hashes and trusts
+the SHA-256 library. Depth 1,025 must be rejected by every participant.
+Both frozen engines and the reviewed Rust main also run 5,040 frozen
+codec fixtures, including typed TL-B data.
 
-General multi-root ordering, alternate width, CRC and index modes,
-higher-level masks, full exotic-cell validity and the implementation
-of native root computation remain open. Tests outside the compact
-profile do not extend the Lean theorem.
+General canonical graph ordering, indexed and CRC envelopes, higher-level
+masks, full exotic payload checks, resource proofs for the traversals
+and native root computation remain open.
 
 ## Reproduction
 

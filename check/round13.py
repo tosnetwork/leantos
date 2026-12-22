@@ -1,4 +1,4 @@
-"""Byte-level compact BOC round trips and native parser boundaries."""
+"""Byte-level variable-width BOC round trips and native parser boundaries."""
 
 import argparse
 import base64
@@ -9,7 +9,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from cells.cases import chain, examples
+from cells.cases import examples, wide, wider
 from compare import ROOT, controls, run
 from native_scope import reviewed, tree
 from round2 import RTOS, TOS
@@ -22,15 +22,22 @@ def sha(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def root(raw):
-    # Independent projection for these canonical level-zero DAGs.
-    pos = 11
+def roots(raw):
+    # Independent projection for these level-zero DAGs.
+    w, z = raw[4:6]
+
+    def word(at):
+        return int.from_bytes(raw[at : at + w], "big")
+
+    pos = 6 + 3 * w + z
+    targets = [word(pos + i * w) for i in range(word(6 + w))]
+    pos += len(targets) * w
     rows = []
-    for _ in range(raw[6]):
+    for _ in range(word(6)):
         count = raw[pos] % 8
         end = pos + 2 + (raw[pos + 1] + 1) // 2
-        rows.append((raw[pos:end], raw[end : end + count]))
-        pos = end + count
+        rows.append((raw[pos:end], [word(end + i * w) for i in range(count)]))
+        pos = end + count * w
     if pos != len(raw):
         raise ValueError("size")
     cells = {}
@@ -43,14 +50,30 @@ def root(raw):
             max((n for n, _ in children), default=-1) + 1,
             hashlib.sha256(head + depths + hashes).digest(),
         )
-    return cells[0][1].hex().upper()
+    return [cells[t][1].hex().upper() for t in targets]
+
+
+def canonical(key, raw):
+    if key.startswith("width-"):
+        return wide(1, 1, [0], [(b"*", [])])
+    if key.startswith("roots-"):
+        # Distinct leaf roots are stored in reverse first-occurrence order.
+        order = list(key.removeprefix("roots-"))
+        unique = list(reversed(dict.fromkeys(order)))
+        return wide(
+            1,
+            1,
+            [unique.index(i) for i in order],
+            [(b"AB"[int(i) : int(i) + 1], []) for i in unique],
+        )
+    return raw
 
 
 def model(d, rows):
     os.environ["LEAN_PATH"] = str(d)
     (d / "Cells.lean").write_bytes((HERE / "Cells.lean").read_bytes())
     audit = run(d, "lean", "-DwarningAsError=true", "-o", "Cells.olean", "Cells.lean")
-    if b"sorryAx" in audit or audit.count(b"'Cells.") != 10:
+    if b"sorryAx" in audit or audit.count(b"'Cells.") != 23:
         raise ValueError(audit)
     print(audit.decode())
     data = "".join(" ".join(map(str, b)) + "\n" for _, b, _ in rows).encode()
@@ -67,7 +90,7 @@ def model(d, rows):
             map(int, actual.split())
         ):
             raise ValueError((key, line, actual))
-    print("PASS cells 49 structural rows", sha(data + results))
+    print("PASS cells 121 structural rows", sha(data + results))
 
 
 def native(d, rows, refs):
@@ -77,12 +100,9 @@ def native(d, rows, refs):
     for revision in dict.fromkeys(refs):
         key = tree(revision)
         binaries.append((tools / key / "codec_conformance", config[key]))
-    cases = rows + [
-        (str(depth), chain(depth), depth <= 1024) for depth in [1023, 1024, 1025]
-    ]
     data = "".join(
         json.dumps({"type": "cell", "boc": base64.b64encode(b).decode()}) + "\n"
-        for _, b, _ in cases
+        for _, b, _ in rows
     ).encode()
     tos = Path(os.environ["FEE_TOS"])
     folder = tos / "test/conformance/vectors/codec/fixtures"
@@ -103,15 +123,18 @@ def native(d, rows, refs):
         effects = [json.loads(line) for line in out.splitlines()]
         if baseline is None:
             baseline = effects
-        for (key, raw, ok), row, expected in zip(cases, effects, baseline, strict=True):
+        for (key, raw, ok), row, expected in zip(rows, effects, baseline, strict=True):
             if row != expected or row["outcome"] != ("accepted" if ok else "rejected"):
                 raise ValueError((key, row))
             if ok:
-                if row["facts"] != {"canonical": True, "roots": 1} or row[
-                    "reserialized_sha256"
-                ] != sha(raw):
-                    raise ValueError(key)
-                if len(raw) <= 266 and row["root_hashes"] != [root(raw)]:
+                hashes = roots(raw)
+                normalized = canonical(key, raw)
+                if (
+                    row["facts"]
+                    != {"canonical": normalized == raw, "roots": len(hashes)}
+                    or row["reserialized_sha256"] != sha(normalized)
+                    or row["root_hashes"] != hashes
+                ):
                     raise ValueError((key, row))
             elif row["reason"] != "boc":
                 raise ValueError(key)
@@ -132,7 +155,7 @@ def native(d, rows, refs):
         ):
             raise ValueError(result[:160])
         print("PASS codec", binary, pin)
-    print("PASS cells native 52 cases and 5040 fixtures per engine", len(binaries))
+    print("PASS cells native 121 cases and 5040 fixtures per engine", len(binaries))
 
 
 if __name__ == "__main__":
@@ -148,8 +171,8 @@ if __name__ == "__main__":
         if tips != (TOS, RTOS) and not reviewed(*tips):
             raise ValueError(tips)
         refs.append(tips[1])
-    rows = list(examples())
-    if len({k for k, _, _ in rows}) != 49 or len(rows) != 49:
+    rows = list(examples()) + list(wider())
+    if len({k for k, _, _ in rows}) != 121 or len(rows) != 121:
         raise ValueError("coverage")
     with tempfile.TemporaryDirectory() as tmp:
         model(Path(tmp), rows)
