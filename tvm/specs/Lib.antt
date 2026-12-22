@@ -1,6 +1,6 @@
 from Prim.Native.Nat use ℕ, ◌+◌, ◌*◌, ◌-◌
 from native.Bool use ltb, eqb
-from std.Bool use Bool, cond
+from std.Bool use Bool, cond, true, false
 
 abbrev pub charge : Bool → ℕ → ℕ → ℕ → ℕ
 charge assigned v w n = cond assigned (cond (ltb w v) 10 (10 + n)) 10
@@ -70,3 +70,15 @@ limb x y z carry = x * y + z + carry
 
 abbrev pub arithmeticFault : Bool → Bool → ℕ
 arithmeticFault quiet fits = cond fits 0 (cond quiet 0 4)
+
+-- 0, 1 and 2 encode less, equal and greater. A more significant
+-- non-equal byte overrides the decision on the low bytes.
+abbrev pub refine : ℕ → ℕ → ℕ → ℕ
+refine prior x y = cond (ltb x y) 0 (cond (ltb y x) 2 prior)
+
+abbrev pub predicate : ℕ → ℕ → Bool
+predicate k c = cond (eqb k 1) (eqb c 0)
+    (cond (eqb k 2) (eqb c 1)
+      (cond (eqb k 3) (ltb c 2)
+        (cond (eqb k 4) (eqb c 2)
+          (cond (eqb k 5) (cond (eqb c 1) false true) (ltb 0 c)))))

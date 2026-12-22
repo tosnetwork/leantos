@@ -1,4 +1,4 @@
-"""Signed arithmetic and quiet variants, including NaN on the top of stack."""
+"""Signed arithmetic, comparison and NaN on either side of a binary operator."""
 
 import base64
 import itertools
@@ -26,9 +26,11 @@ VALUES = (
 
 
 def cases():
-    for quiet, op in itertools.product((0, 1), range(9)):
-        binary = op in (0, 1, 2, 8)
-        immediate = op in (6, 7)
+    for quiet, op in itertools.product((0, 1), [*range(9), *range(24, 38)]):
+        if quiet and op >= 36:
+            continue
+        binary = op in (0, 1, 2, 8) or 25 <= op <= 31
+        immediate = op in (6, 7) or 32 <= op <= 35
         for imm in range(256 if immediate else 1):
             cost = 18 + 8 * (quiet + immediate)
             inputs = [
@@ -36,6 +38,11 @@ def cases():
                 for x in (VALUES if binary else (0,))
                 for y in VALUES
             ]
+            if 32 <= op <= 35:
+                k = imm if imm < 128 else imm - 256
+                inputs.extend(
+                    (0, 3, 0, n) for n in (k - 1, k, k + 1) if n not in VALUES
+                )
             edge = imm in (0, 1, 127, 128, 255)
             if edge:
                 inputs.extend([(0, 0, 0, 0), (0, 1, 0, 0), (0, 2, 0, 0)])
@@ -47,11 +54,21 @@ def cases():
                             (1, 3, 0, 1),
                             (3, 1, 1, 0),
                             (3, 2, 1, 0),
+                            (2, 3, 0, 1),
+                            (2, 2, 0, 0),
+                            (2, 1, 0, 0),
+                            (1, 2, 0, 0),
                         ]
                     )
             for left, top, x, y in inputs:
                 budgets = [1000]
-                if edge and top != 2 and x in (0, 1) and y in (0, 1, -LIMIT, LIMIT - 1):
+                if (
+                    edge
+                    and left != 2
+                    and top != 2
+                    and x in (0, 1)
+                    and y in (0, 1, -LIMIT, LIMIT - 1)
+                ):
                     budgets.extend(
                         [cost - 1, cost, cost + 4, cost + 5, cost + 49, cost + 50]
                     )
@@ -64,8 +81,10 @@ def wire(row, version):
     raw = (
         (b"\x83\xff" if top == 2 else b"") + (b"\xb7" if q else b"") + bytes([160 + op])
     )
-    if op in (6, 7):
+    if op in (6, 7) or 32 <= op <= 35:
         raw += bytes([imm])
+    if left == 2:
+        raw = bytes.fromhex("83ff" if top == 2 else "83ff01") + raw
     cell = (
         bytes.fromhex("b5ee9c720101010100")
         + bytes([len(raw) + 2, 0, 0, len(raw) * 2])
@@ -91,8 +110,8 @@ def wire(row, version):
 
 def arithmetic(d, binary, native):
     rows = list(cases())
-    if len(rows) != 14048 or len(set(rows)) != 14048:
-        raise ValueError("signed arithmetic coverage")
+    if len(rows) != 47454 or len(set(rows)) != 47454:
+        raise ValueError("signed arithmetic and comparisons coverage")
     data = "".join(" ".join(map(str, [i, *row])) + "\n" for i, row in enumerate(rows))
     lean = (
         subprocess.check_output(
@@ -161,6 +180,9 @@ def arithmetic(d, binary, native):
                         raise ValueError((v, subset[j], c, r, obs))
     if len(lean) != len(rows):
         raise ValueError("extra arithmetic output")
-    print("PASS signed arithmetic rows", len(rows))
+    print("PASS signed arithmetic and comparisons rows", len(rows))
     if native:
-        print("PASS signed arithmetic native calls per client", len(rows) * 2)
+        print(
+            "PASS signed arithmetic and comparisons native calls per client",
+            len(rows) * 2,
+        )

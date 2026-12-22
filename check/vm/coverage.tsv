@@ -189,18 +189,18 @@ b7b609	b7b60a	0	24	dispatch	open
 b7b60a	b7b60b	0	24	dispatch	open
 b7b60b	b7b60c	0	24	dispatch	open
 b7b60c	b7b800	0	0	dispatch	unassigned
-b7b800	b7b900	0	16	dispatch	open
-b7b900	b7ba00	0	16	dispatch	open
-b7ba00	b7bb00	0	16	dispatch	open
-b7bb00	b7bc00	0	16	dispatch	open
-b7bc00	b7bd00	0	16	dispatch	open
-b7bd00	b7be00	0	16	dispatch	open
-b7be00	b7bf00	0	16	dispatch	open
-b7bf00	b7c000	0	16	dispatch	open
-b7c000	b7c100	0	24	dispatch	open
-b7c100	b7c200	0	24	dispatch	open
-b7c200	b7c300	0	24	dispatch	open
-b7c300	b7c400	0	24	dispatch	open
+b7b800	b7b900	0	16	dispatch	signed comparison and NaN
+b7b900	b7ba00	0	16	dispatch	signed comparison and NaN
+b7ba00	b7bb00	0	16	dispatch	signed comparison and NaN
+b7bb00	b7bc00	0	16	dispatch	signed comparison and NaN
+b7bc00	b7bd00	0	16	dispatch	signed comparison and NaN
+b7bd00	b7be00	0	16	dispatch	signed comparison and NaN
+b7be00	b7bf00	0	16	dispatch	signed comparison and NaN
+b7bf00	b7c000	0	16	dispatch	signed comparison and NaN
+b7c000	b7c100	0	24	dispatch	signed comparison and NaN
+b7c100	b7c200	0	24	dispatch	signed comparison and NaN
+b7c200	b7c300	0	24	dispatch	signed comparison and NaN
+b7c300	b7c400	0	24	dispatch	signed comparison and NaN
 b7c400	b7f921	0	0	dispatch	unassigned
 b7f921	b7f922	4	24	dispatch	open
 b7f922	b7f923	4	24	dispatch	open
@@ -208,20 +208,20 @@ b7f923	b7f924	4	24	dispatch	open
 b7f924	b7f925	4	24	dispatch	open
 b7f925	b7f926	4	24	dispatch	open
 b7f926	b80000	0	0	dispatch	unassigned
-b80000	b90000	0	8	dispatch	open
-b90000	ba0000	0	8	dispatch	open
-ba0000	bb0000	0	8	dispatch	open
-bb0000	bc0000	0	8	dispatch	open
-bc0000	bd0000	0	8	dispatch	open
-bd0000	be0000	0	8	dispatch	open
-be0000	bf0000	0	8	dispatch	open
-bf0000	c00000	0	8	dispatch	open
-c00000	c10000	0	16	dispatch	open
-c10000	c20000	0	16	dispatch	open
-c20000	c30000	0	16	dispatch	open
-c30000	c40000	0	16	dispatch	open
-c40000	c50000	0	8	dispatch	open
-c50000	c60000	0	8	dispatch	open
+b80000	b90000	0	8	dispatch	signed comparison and NaN
+b90000	ba0000	0	8	dispatch	signed comparison and NaN
+ba0000	bb0000	0	8	dispatch	signed comparison and NaN
+bb0000	bc0000	0	8	dispatch	signed comparison and NaN
+bc0000	bd0000	0	8	dispatch	signed comparison and NaN
+bd0000	be0000	0	8	dispatch	signed comparison and NaN
+be0000	bf0000	0	8	dispatch	signed comparison and NaN
+bf0000	c00000	0	8	dispatch	signed comparison and NaN
+c00000	c10000	0	16	dispatch	signed comparison and NaN
+c10000	c20000	0	16	dispatch	signed comparison and NaN
+c20000	c30000	0	16	dispatch	signed comparison and NaN
+c30000	c40000	0	16	dispatch	signed comparison and NaN
+c40000	c50000	0	8	dispatch	signed comparison and NaN
+c50000	c60000	0	8	dispatch	signed comparison and NaN
 c60000	c70000	0	0	dispatch	unassigned
 c70000	c70100	0	16	dispatch	open
 c70100	c70200	0	16	dispatch	open

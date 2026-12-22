@@ -20,6 +20,8 @@ for i, (start, assigned, bits, version) in enumerate(rows):
         status = "integer literals"
     if 0xA0 <= byte <= 0xA8 or 0xB7A0 <= int(start, 16) >> 8 <= 0xB7A8:
         status = "signed arithmetic"
+    if 0xB8 <= byte <= 0xC5 or 0xB7B8 <= int(start, 16) >> 8 <= 0xB7C3:
+        status = "signed comparison and NaN"
     if assigned == "0":
         status = "unassigned"
     print(start, end, version, bits, "dispatch", status, sep="\t")
