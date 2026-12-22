@@ -71,12 +71,12 @@ the accepted native executable hashes.
 
 [LLVM translation validation](OPT.md) checks the three numeric threshold implementations on both sides of an O3 pipeline.
 
-## Six validator and recovery decisions
+## Sixteen protocol decisions
 
 Run `python3 check/decision_map.py` with the controlled toolchain. This
 additional check runs in check/verify.sh. It needs the Rattle checkout
 and the TOS source at f076bc6d. It is separate from the hosted Lean
-inventory. The runner pins all three Rattle source files so a change
+inventory. The runner pins all seven Rattle source files so a change
 to argument order, widths, preconditions or clauses requires review.
 
 | Rattle function | AnTT | Lean target and input relation | Result |
@@ -87,6 +87,16 @@ to argument order, widths, preconditions or clauses requires review.
 | validator.step | step via normal and recover | RATOS.step for phases 0–8 and events 0–10 | next phase or denial marker 9 |
 | restart.action | action | Restart.action on the original phase, with recovered phase supplied to Rattle and the same conflict bit | action code including refusal |
 | recovery.advance | next | Recovery.advance given immutable position, chain length, link and durability flags | progress stays fixed or increases by one |
+| finality.approve | approve | Simplex.Trace.allowed for an honest voter with exact free, parent and certificate facts | authorization bit |
+| handover.admit | admit | finalized and anchored with Handover.accepts on both descriptor fields | admission bit |
+| handover.window | window | eligible, participating quorum and duration bound, with Handover.completes under Good | timing bit |
+| blocks.chain | chain | Block.linked given an existing predecessor and consistently interned identifiers | link bit |
+| blocks.charge | direct sum | accumulated fee after a successful Block.step, both inputs below 2^120 | u128 sum |
+| blocks.commit | commit twice | Block.publish using zero status as success | root and accumulated fees |
+| elector.first | first | Elector.before on two stakes and timestamps | first or second |
+| elector.pick | pick | Elector.choose on two effective prefix totals and floor | zero, one or two |
+| elector.share | direct ratio | Elector.bonus on u32 inputs with positive total | truncated u64 reward |
+| elector.release | release | mature inactive account with covered stake and paid-epoch membership | applying exit or retaining account |
 
 All unsigned arguments are interpreted by their natural value. The Rattle
 contract for advance requires progress at most the u32 chain length.
@@ -105,3 +115,13 @@ original passes again. The parser, renderers and interpretation of the
 primitive operations are trusted. The separate Rattle proofs establish
 the implementation contracts. Storage, network delivery and production
 callers are outside these equalities.
+
+For the sum and ratio the runner reads the arithmetic result clause
+directly from the pinned Rattle declaration. It generates the matching
+AnTT definition before checking the shared term. Multiplication and
+division bind more tightly than addition. The link check assumes a
+previous transaction. Publication projects only the root and fees.
+The release theorem checks the resulting account, including a repeated
+exit on an already paid epoch. The timing result uses u32 bounds on net
+and work, and requires the delay and eligible quorum assumptions of Good
+for the progress conclusion. The timer test alone cannot imply progress.

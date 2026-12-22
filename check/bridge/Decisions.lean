@@ -34,6 +34,67 @@ theorem advance (d i n : Nat) (linked durable : Bool) :
     common_next d i n linked durable = Recovery.advance n d ⟨i,linked,durable⟩ := by
   unfold common_next Recovery.advance
   grind
+
+open Simplex.Trace
+
+theorem approval {H : Type} [DecidableEq H] {X : Setting H} (L : Votes X)
+    (i : Fin X.n) (v : Vote H) (honest : X.byz i = false) :
+    (match v with
+      | .notarize c => common_approve 0 (freeB L i v) (readyB L (X.parentOf c) c.slot) false
+      | .finalize c => common_approve 1 (freeB L i v) false (certB L (.notarize c))
+      | .skip _ => common_approve 2 (freeB L i v) false false) =
+    (allowed L i v).toNat := by
+  cases v <;> simp [allowed,honest,common_approve] <;> split <;> simp_all [Bool.toNat] <;> grind
+
+theorem handoff (x y : Handover.Epoch) (f a : Bool) :
+    common_admit f a x.session x.version y.session y.version =
+    (f && a && Handover.accepts x y).toNat := by
+  cases x; cases y; cases f <;> cases a <;>
+    simp [Handover.accepts,common_admit,Bool.toNat] <;> grind
+
+theorem timing (e q : Bool) (d w t : Nat) :
+    common_window e q d w t = (e && q && decide (3*d + 2*w ≤ t)).toNat := by
+  cases e <;> cases q <;> simp [common_window,Bool.toNat] <;> grind
+
+theorem progress {c : Committee} (w : Handover.Window c) (live : Fin c.n → Prop)
+    (quorum : c.Quorum live) (d p : Nat) (good : Handover.Good w live d p) :
+    common_window true true d p w.timeout = 1 ∧
+    Handover.finalized w (w.start + 3*d + 2*p) := by
+  exact ⟨by simp [timing,good.duration], Handover.completes w live quorum d p good⟩
+
+theorem order (a b ta tb : Nat) :
+    common_first a b ta tb = (if Elector.before a b ta tb then 1 else 2) := by
+  simp [common_first,Elector.before]
+  grind
+
+theorem pick (x y f : Nat) : common_pick x y f = Elector.choose x y f := by
+  unfold common_pick Elector.choose
+  grind
+
+theorem share (v p n : Nat) : common_share v p n = Elector.bonus v p n := rfl
+
+theorem release (s : Elector.Account) (clock maturity epoch stake reward : Nat)
+    (active : Bool) (held : stake ≤ s.locked) :
+    (if common_release clock maturity active (decide (epoch ∈ s.paid)) = 1
+      then Elector.exit s epoch stake reward else s) =
+    (if maturity ≤ clock ∧ active = false then Elector.exit s epoch stake reward else s) := by
+  cases active <;> simp [common_release, Elector.exit, held] <;> grind
+
+theorem link (p t : Block.Tx) :
+    common_chain t.before t.prior t.lt p.after p.hash p.lt =
+    (Block.linked t (some p)).toNat := by
+  simp [common_chain,Block.linked,Bool.toNat]
+  grind
+
+theorem charge (s : Block.State) (t : Block.Tx) (ok : (Block.step s t).code = 0) :
+    common_charge s.fees t.fee = (Block.step s t).fees :=
+  (Block.applied s t ok).2.2.2.1.symm
+
+theorem commit (s : Block.State) (old post : Nat) :
+    (common_commit (decide (s.code = 0)) old post,common_commit (decide (s.code = 0)) 0 s.fees) =
+    ((Block.publish old post s).1,(Block.publish old post s).2.1) := by
+  simp [common_commit,Block.publish]
+  split <;> simp
 end DecisionMap
 #print axioms DecisionMap.vote
 #print axioms DecisionMap.mapped
@@ -41,3 +102,14 @@ end DecisionMap
 #print axioms DecisionMap.step
 #print axioms DecisionMap.restart
 #print axioms DecisionMap.advance
+#print axioms DecisionMap.approval
+#print axioms DecisionMap.handoff
+#print axioms DecisionMap.timing
+#print axioms DecisionMap.progress
+#print axioms DecisionMap.order
+#print axioms DecisionMap.pick
+#print axioms DecisionMap.share
+#print axioms DecisionMap.release
+#print axioms DecisionMap.link
+#print axioms DecisionMap.charge
+#print axioms DecisionMap.commit
