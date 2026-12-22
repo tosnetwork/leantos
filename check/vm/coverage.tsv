@@ -223,25 +223,25 @@ c30000	c40000	0	16	dispatch	signed comparison and NaN
 c40000	c50000	0	8	dispatch	signed comparison and NaN
 c50000	c60000	0	8	dispatch	signed comparison and NaN
 c60000	c70000	0	0	dispatch	unassigned
-c70000	c70100	0	16	dispatch	open
-c70100	c70200	0	16	dispatch	open
-c70200	c70300	0	16	dispatch	open
-c70300	c70400	0	16	dispatch	open
-c70400	c70500	0	16	dispatch	open
-c70500	c70600	0	16	dispatch	open
+c70000	c70100	0	16	dispatch	slice comparisons
+c70100	c70200	0	16	dispatch	slice comparisons
+c70200	c70300	0	16	dispatch	slice comparisons
+c70300	c70400	0	16	dispatch	slice comparisons
+c70400	c70500	0	16	dispatch	slice comparisons
+c70500	c70600	0	16	dispatch	slice comparisons
 c70600	c70800	0	0	dispatch	unassigned
-c70800	c70900	0	16	dispatch	open
-c70900	c70a00	0	16	dispatch	open
-c70a00	c70b00	0	16	dispatch	open
-c70b00	c70c00	0	16	dispatch	open
-c70c00	c70d00	0	16	dispatch	open
-c70d00	c70e00	0	16	dispatch	open
-c70e00	c70f00	0	16	dispatch	open
-c70f00	c71000	0	16	dispatch	open
-c71000	c71100	0	16	dispatch	open
-c71100	c71200	0	16	dispatch	open
-c71200	c71300	0	16	dispatch	open
-c71300	c71400	0	16	dispatch	open
+c70800	c70900	0	16	dispatch	slice comparisons
+c70900	c70a00	0	16	dispatch	slice comparisons
+c70a00	c70b00	0	16	dispatch	slice comparisons
+c70b00	c70c00	0	16	dispatch	slice comparisons
+c70c00	c70d00	0	16	dispatch	slice comparisons
+c70d00	c70e00	0	16	dispatch	slice comparisons
+c70e00	c70f00	0	16	dispatch	slice comparisons
+c70f00	c71000	0	16	dispatch	slice comparisons
+c71000	c71100	0	16	dispatch	slice comparisons
+c71100	c71200	0	16	dispatch	slice comparisons
+c71200	c71300	0	16	dispatch	slice comparisons
+c71300	c71400	0	16	dispatch	slice comparisons
 c71400	c80000	0	0	dispatch	unassigned
 c80000	c90000	0	8	dispatch	open
 c90000	ca0000	0	8	dispatch	open

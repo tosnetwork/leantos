@@ -195,3 +195,17 @@ pub fn take_left(high: bool, order: u8) -> bool
 {
     if high { order != 0 } else { order <= 1 }
 }
+
+#[total]
+pub fn edge(proper: bool, a: u16, b: u16, same: bool) -> bool
+    ensures relation { result ≡ specs.sliceEdge proper a b same }
+{
+    same && (if proper { a < b } else { a <= b })
+}
+
+#[total]
+pub fn empty_slice(op: u8, n: u16, refs: u8) -> bool
+    ensures empty { result ≡ specs.sliceEmpty op n refs }
+{
+    if op == 2 { refs == 0 } else { n == 0 && (op != 0 || refs == 0) }
+}
