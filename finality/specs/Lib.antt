@@ -1,0 +1,8 @@
+from Prim.Native.Nat use ℕ
+from native.Bool use eqb
+from std.Bool use Bool, cond
+
+abbrev pub approve : ℕ → Bool → Bool → Bool → ℕ
+approve k free parent notarized =
+  cond free (cond (eqb k 2) 1
+    (cond (eqb k 1) (cond notarized 1 0) (cond parent 1 0))) 0

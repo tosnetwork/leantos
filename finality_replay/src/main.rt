@@ -1,0 +1,58 @@
+#![dialect(Rust)]
+
+// Unit weights in the executable examples. Each record is one attempted
+// signature, not a packet. The last member is faulty in the boundary case.
+fn main() {
+    let mut args = std::env::args().skip(1);
+    let mut next = || args.next().unwrap().parse::<u32>().unwrap();
+    let n = next();
+    let faulty = next();
+    assert!(n >= 1 && n <= 4 && faulty <= 1);
+    let count = next();
+    let mut log = Vec::new();
+    for i in 0..count {
+        let who = next();
+        let k = next();
+        let slot = next();
+        let fork = next();
+        assert!(who < n && k < 3 && slot < 4 && fork < 2);
+        assert!(k != 2 || fork == 0);
+        let after = if slot == 0 { 0 } else if slot == 3 { 3 } else { 1 };
+        let mut free = true;
+        let mut repeated = false;
+        let mut notes = 0u64;
+        let mut votes = 0u64;
+        let mut parent_n = 0u64;
+        let mut parent_f = 0u64;
+        let mut skips = 0u64;
+        for &(v, t, s, b) in &log {
+            if s == slot {
+                if v == who {
+                    assert!(t <= 2 && k <= 2);
+                    let d = validator::vote(t as u8, k as u8, b == fork);
+                    if d == 2 { free = false; }
+                    if d == 1 { repeated = true; }
+                }
+                if t == 0 && b == fork { notes += 1; }
+                if t == k && b == fork { votes += 1; }
+            }
+            if s + 1 == after && b == fork {
+                if t == 0 { parent_n += 1; }
+                if t == 1 { parent_f += 1; }
+            }
+            if s == 1 && t == 2 { skips += 1; }
+        }
+        let total = n as u64;
+        let evidence = certificates::enough(parent_n, total) == 1 || certificates::enough(parent_f, total) == 1;
+        let through = if slot == 2 && certificates::enough(skips, total) == 0 { 1 } else { slot };
+        let ready = validator::parent(slot, after, 0, false, if evidence { 1 } else { 0 }, through) == 0;
+        let certified = certificates::enough(notes, total) == 1;
+        let ok = who + faulty >= n || finality::approve(k as u8, free, ready, certified) == 1;
+        if ok && !repeated {
+            log.push((who, k, slot, fork));
+            votes += 1;
+        }
+        let threshold = certificates::enough(votes, total);
+        println!("{} {} {} {} {}", i, if ok {1} else {0}, if repeated {1} else {0}, threshold, log.len());
+    }
+}

@@ -19,6 +19,8 @@ GROUPS = {
         "Lean/RATOS 43 paths",
         "Lean/RATOS 10 paths",
         "Bridge.transport",
+        "Finality.safety",
+        "Finality.boundary",
         "PASS shared threshold: C++ wide, C++ portable, Rust",
     ],
     "native": [
@@ -34,11 +36,14 @@ GROUPS = {
         "PASS payment process restart 12 snapshots",
         "transfer replay: 43 cases, 73 transactions and 6 refusals; agree: rules, cpp, rust",
         "four-way 4902 invalid 1048 below 586 sufficient",
+        "PASS finality 13 traces 241 events",
     ],
     "controls": [
         "PASS: original accepted, t/3 rejected on postcondition, original restored",
         "PASS: seven certificate mutants rejected, original restored",
         "PASS: eight pool mutants rejected, original restored",
+        "PASS: finality mutant rejected, original restored",
+        "PASS finality comparator controls",
         "PASS: vote, parent and release mutants rejected, original restored",
         "PASS: fee rounding, split, lump, flat limit, debt and overflow mutants rejected, original restored",
         "PASS: seven transfer mutants rejected, original restored",
@@ -57,7 +62,15 @@ COUNTS = {
     "transfer/rust.jsonl": 158,
     "transfer/ratos.jsonl": 106,
 }
-TARGETS = ["quorum", "validator", "fees", "transfer", "pool", "certificates"]
+TARGETS = [
+    "quorum",
+    "validator",
+    "fees",
+    "transfer",
+    "pool",
+    "certificates",
+    "finality",
+]
 
 
 def validate(group, text):
@@ -67,7 +80,7 @@ def validate(group, text):
     for marker in GROUPS[group]:
         if marker not in text:
             raise ValueError(marker)
-    if group == "controls" and len(re.findall("^Rejected ", text, re.MULTILINE)) != 31:
+    if group == "controls" and len(re.findall("^Rejected ", text, re.MULTILINE)) != 32:
         raise ValueError("mutation count")
     if group == "proofs":
         for name in TARGETS:

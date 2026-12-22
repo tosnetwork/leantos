@@ -68,3 +68,11 @@ cmp bazel-bin/transfer_replay/transfer_replay.verdict bazel-bin/transfer_replay/
 sha256sum bazel-bin/transfer/transfer.theorem bazel-bin/transfer_replay/transfer_replay
 check/transfer-negative.sh
 python3 check/round4.py "$@"
+check/antt.sh finality
+bazel build --define checked=off //finality //finality_replay
+test -s bazel-bin/finality/finality.theorem
+test -s bazel-bin/finality_replay/finality_replay.verdict
+cmp bazel-bin/finality_replay/finality_replay.verdict bazel-bin/finality_replay/finality_replay
+sha256sum bazel-bin/finality/finality.theorem bazel-bin/finality_replay/finality_replay
+check/finality-negative.sh
+python3 check/round8.py "$@"

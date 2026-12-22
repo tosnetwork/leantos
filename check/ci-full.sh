@@ -31,7 +31,7 @@ fail() {
 }
 stage=setup
 trap fail EXIT
-status pending full 'Six-round checks in progress'
+status pending full 'Proof and replay checks in progress'
 for key in FEE_BUILD FEE_TOS FEE_RTOS POOL_SOURCE TRANSFER_EMULATOR TRANSFER_CLI TRANSFER_EXECUTOR; do
     [[ -n ${!key:-} ]] || { echo "Missing $key" >&2; exit 1; }
 done
@@ -45,8 +45,8 @@ git rev-parse "$sha" "$sha^{tree}" >"$out/revision"
 export PAYMENTS_LOG="$out/payments.jsonl" ADMISSION_LOG="$out/admission.jsonl" POOL_LOG="$out/pool.jsonl" TRANSFER_LOG="$out/transfer" QUORUM_NATIVE=1
 stage=lean
 (cd "$out/ratos" && python3 check/ci-lean.py) >"$out/lean.log" 2>&1
-grep -Fx 'Lean summary 6 modules 45 theorems' "$out/lean.log"
-status success lean '45 Lean theorems across six rounds'
+grep -Fx 'Lean summary 7 modules 51 theorems' "$out/lean.log"
+status success lean '51 Lean theorems across rounds 1-6 and 8'
 stage=suite
 (cd "$out/ratos" && /usr/bin/time -v ./check/verify.sh --main) >"$out/suite.log" 2>&1
 stage=controls
@@ -58,4 +58,4 @@ digest=$(sha256sum "$out/manifest" | cut -c1-16)
 status success proofs "Rattle, AnTT and symbolic threshold checks passed ($digest)"
 status success native "C++ and Rust including fresh native execution passed ($digest)"
 status success controls "Mutations and comparator controls passed ($digest)"
-status success full "Six rounds verified on approved tree ($digest)"
+status success full "Rounds 1-6 and 8 verified on approved tree ($digest)"
