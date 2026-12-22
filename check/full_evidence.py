@@ -11,7 +11,7 @@ GROUPS = {
         "RATOS 94 PASS",
         "RATOS 5714 PASS",
         "PASS seven fee terms, both rounding mutants rejected and restored",
-        "PASS six decision maps, both advance mutants rejected and restored",
+        "PASS sixteen decision maps, both advance mutants rejected and restored",
         "Lean/RATOS 982 fixed + 67 extra",
         "certificate 6536 PASS",
         "bounds 367 PASS",

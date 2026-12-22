@@ -14,11 +14,19 @@ from round2 import TOS
 
 # Pin the reviewed widths, preconditions and result clauses, including order.
 PINS = {
+    "finality": "efcc6bce058e4175391e6fdaab1664e44670ab5943417169540eb160b830c63e",
+    "handover": "8da869fe1d5c35a42db6d47baff28bafbab285099379f8f39df8a6a23c92f203",
+    "elector": "c07ccdcc329f645adb79ff6e8f0ef33c405653a1a61c56db47236b34cc2ab752",
+    "blocks": "90c8947e136655cc9b4e53ec559229c71e9f60a748f523501ac5f3dc6b368f2e",
     "validator": "3cf1a8822db94fb6124a0d3855195e14a0a4f729ff20229d91b7b488cf8ebead",
     "restart": "8d831cddb419c4f4250cf2a0936e3648090801232d249f9f514910941a15fcf8",
     "recovery": "c906a42a738dd1cbce68ffb3f71d73fadef855a57a41bef57e612c42ffcfde0e",
 }
 FUNCTIONS = {
+    "finality": ["approve"],
+    "handover": ["admit", "window"],
+    "elector": ["first", "pick", "release", "share"],
+    "blocks": ["chain", "commit", "charge"],
     "validator": ["pair", "parent", "recover", "normal", "step"],
     "restart": ["action"],
     "recovery": ["next"],
@@ -34,9 +42,16 @@ def term(text, args, previous):
         t = tokens.pop()
         if t == "(":
             expr = parse()
-            if tokens[-1] == "+":
+
+            def product(x):
+                while tokens[-1] in ("*", "/"):
+                    x = (tokens.pop(), x, parse())
+                return x
+
+            expr = product(expr)
+            while tokens[-1] == "+":
                 tokens.pop()
-                expr = ("+", expr, parse())
+                expr = ("+", expr, product(parse()))
             if tokens.pop() != ")":
                 raise ValueError(text)
             return expr
@@ -57,8 +72,8 @@ def render(tree, lean):
         return tree
     op, *children = tree
     parts = [render(c, lean) for c in children]
-    if op == "+":
-        return f"({parts[0]} + {parts[1]})"
+    if op in ("+", "*", "/"):
+        return f"({parts[0]} {op} {parts[1]})"
     if lean:
         if op == "cond":
             return f"(if {parts[0]} then {parts[1]} else {parts[2]})"
@@ -76,6 +91,23 @@ def programs(module, mutant=False):
     if hashlib.sha256(impl).hexdigest() != PINS[module]:
         raise ValueError(f"review decision contracts for {module}")
     specs = (ROOT / module / "specs/Lib.antt").read_text()
+    # Two direct arithmetic contracts use no separate AnTT definition.
+    if module in ("blocks", "elector"):
+        name, clause, args = (
+            ("charge", "sum", "total fee")
+            if module == "blocks"
+            else ("share", "ratio", "value part total")
+        )
+        (rhs,) = re.findall(
+            rf"^    ensures {clause} \{{ result ≡ (.+) \}}$",
+            impl.decode(),
+            re.MULTILINE,
+        )
+        specs = specs.replace(
+            "from Prim.Native.Nat use ℕ", "from Prim.Native.Nat use ℕ, ◌*◌, ◌/◌"
+        )
+        domain = "ℕ → " * len(args.split()) + "ℕ"
+        specs += f"\nabbrev pub {name} : {domain}\n{name} {args} = ({rhs})\n"
     clean = re.sub(r"--[^\n]*", "", specs)
     decls = clean.split("abbrev pub ")[1:]
     previous = {}
@@ -105,11 +137,19 @@ def programs(module, mutant=False):
         )
     if list(previous) != FUNCTIONS[module]:
         raise ValueError(module)
-    return "\n".join(lean), "\n\n".join(antt) + "\n"
+    return re.sub(r"\bat\b", "«at»", "\n".join(lean)), "\n\n".join(antt) + "\n"
 
 
 def check(d, mutant):
-    defs = ["import Restart", "import Recovery", "namespace DecisionMap"]
+    defs = [
+        "import Restart",
+        "import Recovery",
+        "import Elector",
+        "import Block",
+        "import Handover",
+        "import Simplex.Trace",
+        "namespace DecisionMap",
+    ]
     for module, functions in FUNCTIONS.items():
         le, ant = programs(module, mutant)
         defs.append(le)
@@ -171,7 +211,25 @@ def check(d, mutant):
                 re.MULTILINE,
             )
         )
-        != {"vote", "mapped", "recover", "step", "restart", "advance"}
+        != {
+            "vote",
+            "mapped",
+            "recover",
+            "step",
+            "restart",
+            "advance",
+            "approval",
+            "handoff",
+            "timing",
+            "progress",
+            "order",
+            "pick",
+            "share",
+            "release",
+            "link",
+            "charge",
+            "commit",
+        }
     ):
         raise ValueError(proc.stdout)
     else:
@@ -186,6 +244,13 @@ def main(d):
         "Simplex/Protocol",
         "Simplex/Journal",
         "Simplex/Release",
+        "Simplex/Trace",
+        "Simplex/Witness",
+        "Cert",
+        "Finality",
+        "Handover",
+        "Block",
+        "Elector",
         "Guard",
         "Restart",
         "Recovery",
@@ -197,6 +262,11 @@ def main(d):
         else:
             rel = {
                 "Guard": "validator/Rules",
+                "Cert": "certificates/Rules",
+                "Finality": "finality/Finality",
+                "Handover": "handover/Handover",
+                "Block": "block/Block",
+                "Elector": "elector/Elector",
                 "Restart": "restart/Restart",
                 "Recovery": "recovery/Recovery",
             }[mod]
@@ -209,7 +279,7 @@ def main(d):
             raise ValueError(mod)
     for mutant in [False, True, False]:
         check(d, mutant)
-    print("PASS six decision maps, both advance mutants rejected and restored")
+    print("PASS sixteen decision maps, both advance mutants rejected and restored")
 
 
 if __name__ == "__main__":
