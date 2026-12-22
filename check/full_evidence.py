@@ -23,6 +23,8 @@ GROUPS = {
         "Finality.boundary",
         "Handover.progress",
         "Handover.changing",
+        "Restart.across",
+        "PASS restart 18 actions",
         "Handover.transition",
         "PASS handover 8 native gates 18 model windows",
         "PASS shared threshold: C++ wide, C++ portable, Rust",
@@ -42,6 +44,7 @@ GROUPS = {
         "four-way 4902 invalid 1048 below 586 sufficient",
         "PASS finality 13 traces 241 events",
         "PASS blocks 366 accepted 26 rejected 576 transactions 112 outputs 79 dependencies 3 rollback controls",
+        "PASS restart native C++ 2 reopens 13 actor cases Rust 21 cuts",
     ],
     "controls": [
         "PASS: original accepted, t/3 rejected on postcondition, original restored",
@@ -49,6 +52,7 @@ GROUPS = {
         "PASS: eight pool mutants rejected, original restored",
         "PASS: finality mutant rejected, original restored",
         "PASS: handover mutants rejected, original restored",
+        "PASS: restart mutant rejected, original restored",
         "PASS: three block mutants rejected, original restored",
         "PASS finality comparator controls",
         "PASS: vote, parent and release mutants rejected, original restored",
@@ -81,6 +85,7 @@ TARGETS = [
     "finality",
     "blocks",
     "handover",
+    "restart",
 ]
 
 
@@ -91,7 +96,7 @@ def validate(group, text):
     for marker in GROUPS[group]:
         if marker not in text:
             raise ValueError(marker)
-    if group == "controls" and len(re.findall("^Rejected ", text, re.MULTILINE)) != 37:
+    if group == "controls" and len(re.findall("^Rejected ", text, re.MULTILINE)) != 38:
         raise ValueError("mutation count")
     if group == "proofs":
         for name in TARGETS:
@@ -129,12 +134,29 @@ def check_controls(controls):
         raise ValueError("control exits")
 
 
+def check_main(log, revisions):
+    if len(revisions) != 4 or any(
+        not re.fullmatch("[0-9a-f]{40}", rev) for rev in revisions
+    ):
+        raise ValueError("missing source revisions")
+    tos, rtos = revisions[-2:]
+    if rtos != "44ef248666a7de7a61e2ea2ca6c1f11cdd6ebcfc":
+        for marker in (
+            "Pool baseline followed by reviewed main replay " + tos + " " + rtos,
+            "Main transfer executor selected " + rtos,
+            "PASS reviewed executor pool and block replays " + tos + " " + rtos,
+        ):
+            if marker not in log.splitlines():
+                raise ValueError(marker)
+
+
 def audit(d):
     log = (d / "suite.log").read_text()
     for group in GROUPS:
         validate(group, log)
     controls = (d / "controls.log").read_text()
     check_controls(controls)
+    check_main(log, (d / "revision").read_text().splitlines())
     counts = dict(COUNTS)
     if "Pool code unchanged at reviewed main pair" in log:
         if "Reviewed proof-only change" not in log:
@@ -144,6 +166,20 @@ def audit(d):
                 name.replace("transfer/", "transfer-main/"): n
                 for name, n in COUNTS.items()
                 if name.startswith("transfer/")
+            }
+        )
+    if "Pool baseline followed by reviewed main replay" in log:
+        if (
+            "Main transfer executor selected" not in log
+            or "PASS reviewed executor pool and block replays" not in log
+        ):
+            raise ValueError("missing reviewed execution")
+        counts.update(
+            {
+                name.replace("transfer/", "transfer-main/")
+                if name.startswith("transfer/")
+                else "main-" + name: n
+                for name, n in COUNTS.items()
             }
         )
     for name, n in counts.items():

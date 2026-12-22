@@ -1,0 +1,6 @@
+load("@rattle//bazel:rules.bzl", "rattle_binary")
+
+rattle_binary(
+    name = "restart_replay",
+    deps = ["//restart", "//validator", "@rattle//library/std"],
+)
