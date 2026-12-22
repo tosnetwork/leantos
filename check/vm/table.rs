@@ -20,7 +20,8 @@ fn main() {
         );
         for v in [16, 17, i32::from(row.version.saturating_sub(1))] {
             for b in [1, 8, 16, 24] {
-                let (gas, ok) = dispatch(row.start, b, v);
+                let prefix = row.start & (0xffffff_u32 << (24 - b));
+                let (gas, ok) = dispatch(prefix, b, v);
                 eprintln!("{}", 2 * gas + i64::from(ok));
             }
         }

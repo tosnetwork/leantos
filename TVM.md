@@ -18,7 +18,10 @@ excluded on an assumption that its body is unreachable.
   16,777,216 prefixes. It compares the complete table with the same registry.
 * For each interval the executable checks lengths 1, 8, 16 and 24 at
   versions 16 and 17 and the preceding version of the gate, saturated at
-  zero. The 9,072 observations include repeated controls. C++ supplies
+  zero. The starting prefix is truncated to that length, padded on the
+  right with zeros, then looked up again. One bit from 0xa00000 therefore
+  chooses 0x800000 and costs 26 gas, even though ADD costs 18.
+  The 9,072 observations include repeated controls. C++ supplies
   the table. Lean, Rattle and Rust independently evaluate these gates.
   An unassigned or disabled range costs 10. An enabled one charges
   10 plus the registered width even on truncation.

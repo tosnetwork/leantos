@@ -2,6 +2,7 @@
 
 import argparse
 import base64
+import bisect
 import hashlib
 import json
 import os
@@ -50,10 +51,16 @@ def registry(d, rev):
 
 
 def rows():
-    for line in (HERE / "ranges.tsv").read_text().splitlines():
-        _, a, b, v = line.split()
-        for version in (16, 17, max(int(v) - 1, 0)):
+    intervals = [
+        line.split() for line in (HERE / "ranges.tsv").read_text().splitlines()
+    ]
+    starts = [int(row[0], 16) for row in intervals]
+    for start, row in zip(starts, intervals, strict=True):
+        for version in (16, 17, max(int(row[3]) - 1, 0)):
             for bits in (1, 8, 16, 24):
+                unit = 2 ** (24 - bits)
+                padded = start - start % unit
+                _, a, b, v = intervals[bisect.bisect_right(starts, padded) - 1]
                 yield (0, int(a), int(v), version, int(b), bits)
     for op in (160, 168):
         for x, y, n, null in [
@@ -172,6 +179,14 @@ def main(d):
         raise ValueError(log)
     print(log.decode())
     inputs = list(rows())
+    # Truncating ADD (0xa0) to one bit selects 0x800000, with a 16-bit charge.
+    if (0, 1, 0, 16, 16, 1) != inputs[
+        [line[:6] for line in (HERE / "ranges.tsv").read_text().splitlines()].index(
+            "a00000"
+        )
+        * 12
+    ]:
+        raise ValueError("short prefix was not zero padded")
     lines = [" ".join(map(str, [i, *row])) for i, row in enumerate(inputs)]
     data = ("\n".join(lines) + "\n").encode()
     raw = subprocess.check_output(
