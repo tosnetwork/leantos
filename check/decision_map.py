@@ -14,6 +14,7 @@ from round2 import TOS
 
 # Pin the reviewed widths, preconditions and result clauses, including order.
 PINS = {
+    "certificates": "7c71f489a7bfb6e8901d1c1eb72a9d156c73bee67e92905c43ed6f2ebf6baf43",
     "finality": "efcc6bce058e4175391e6fdaab1664e44670ab5943417169540eb160b830c63e",
     "handover": "8da869fe1d5c35a42db6d47baff28bafbab285099379f8f39df8a6a23c92f203",
     "elector": "c07ccdcc329f645adb79ff6e8f0ef33c405653a1a61c56db47236b34cc2ab752",
@@ -23,6 +24,7 @@ PINS = {
     "recovery": "c906a42a738dd1cbce68ffb3f71d73fadef855a57a41bef57e612c42ffcfde0e",
 }
 FUNCTIONS = {
+    "certificates": ["admit", "enough", "q", "safe"],
     "finality": ["approve"],
     "handover": ["admit", "window"],
     "elector": ["first", "pick", "release", "share"],
@@ -109,6 +111,10 @@ def programs(module, mutant=False):
         domain = "ℕ → " * len(args.split()) + "ℕ"
         specs += f"\nabbrev pub {name} : {domain}\n{name} {args} = ({rhs})\n"
     clean = re.sub(r"--[^\n]*", "", specs)
+    if module == "certificates":
+        # The two additional AnTT theorems are checked in their original
+        # file. Only the preceding definitions feed the term parser.
+        clean = clean.split("pub intersection :", 1)[0]
     decls = clean.split("abbrev pub ")[1:]
     previous = {}
     lean = []
@@ -121,7 +127,7 @@ def programs(module, mutant=False):
         dom = types.split(" → ")
         if fn != name or dom.pop() != "ℕ" or len(dom) != len(args):
             raise ValueError(decl)
-        tree = term(rhs, args, previous)
+        tree = term("(" + rhs + ")", args, previous)
         previous[name] = len(args)
         if mutant and name == "next":
             tree = term(rhs.replace("done + 1", "done + 2"), args, previous)
@@ -137,6 +143,9 @@ def programs(module, mutant=False):
         )
     if list(previous) != FUNCTIONS[module]:
         raise ValueError(module)
+    if module == "certificates":
+        # Handover already exports a distinct admit function.
+        lean = [line.replace("common_admit ", "common_admitId ") for line in lean]
     return re.sub(r"\bat\b", "«at»", "\n".join(lean)), "\n\n".join(antt) + "\n"
 
 
@@ -180,7 +189,7 @@ def check(d, mutant):
                 raise ValueError(proc.stdout)
         elif (
             proc.returncode
-            or f"{3 * len(functions)} declaration(s) admitted, 0 rejected, 0 with holes"
+            or f"{3 * len(functions) + (2 if module == 'certificates' else 0)} declaration(s) admitted, 0 rejected, 0 with holes"
             not in proc.stdout
         ):
             raise ValueError(proc.stdout)
@@ -219,6 +228,12 @@ def check(d, mutant):
             "restart",
             "advance",
             "approval",
+            "insertWeight",
+            "newWeight",
+            "appendId",
+            "numeric",
+            "bounds",
+            "tallyStep",
             "handoff",
             "timing",
             "progress",
@@ -279,7 +294,7 @@ def main(d):
             raise ValueError(mod)
     for mutant in [False, True, False]:
         check(d, mutant)
-    print("PASS sixteen decision maps, both advance mutants rejected and restored")
+    print("PASS nineteen decision maps, both advance mutants rejected and restored")
 
 
 if __name__ == "__main__":

@@ -95,6 +95,64 @@ theorem commit (s : Block.State) (old post : Nat) :
     ((Block.publish old post s).1,(Block.publish old post s).2.1) := by
   simp [common_commit,Block.publish]
   split <;> simp
+open Certificates
+
+theorem insertWeight {n : Nat} (w : Fin n → Nat) (ids : List Nat)
+    (i : Fin n) (fresh : i.val ∉ ids) (xs : List (Fin n)) (nd : xs.Nodup) :
+    tally w (i.val :: ids) xs =
+    tally w ids xs + (if i ∈ xs then w i else 0) := by
+  induction xs with
+  | nil => simp [tally]
+  | cons x xs ih =>
+    obtain ⟨out,rest⟩ := List.nodup_cons.mp nd
+    by_cases same : x = i
+    · subst x
+      simp [tally,ih rest,fresh,out,Nat.add_comm]
+    · have ne : x.val ≠ i.val := fun h => same (Fin.ext h)
+      simp [tally,ih rest,ne,Ne.symm same,Nat.add_assoc]
+
+theorem newWeight (c : Committee) (ids : List Nat) (i : Fin c.n)
+    (fresh : i.val ∉ ids) :
+    weight c (i.val::ids) = weight c ids + c.weight i := by
+  unfold weight
+  rw [insertWeight _ _ i fresh _ (List.nodup_finRange _)]
+  simp [List.mem_finRange]
+
+theorem appendId (c : Committee) (ids : List Nat) (prior : Certificates.valid c ids)
+    (i : Nat) (w : Nat) (lookup : ∀ h : i < c.n, w = c.weight ⟨i,h⟩) :
+    common_admitId i c.n (decide (i ∈ ids)) (weight c ids) w =
+      (if Certificates.valid c (i::ids) then 1 else 0) := by
+  obtain ⟨nd,pos,_⟩ := prior
+  by_cases bound : i < c.n
+  · by_cases seen : i ∈ ids
+    · simp [common_admitId,Certificates.valid,seen]
+    · have hw := newWeight c ids ⟨i,bound⟩ seen
+      simp [common_admitId, Certificates.valid, bound, seen, nd, hw, lookup bound,cap]
+      grind
+  · simp [common_admitId,Certificates.valid,bound]
+
+theorem numeric (c : Committee) (ids : List Nat) (total : Nat) :
+    Certificates.passes c total ids ↔
+    Certificates.valid c ids ∧ common_enough (weight c ids) total = 1 := by
+  rw [Certificates.exact_gate]
+  simp [common_enough]
+
+theorem bounds (t f d : Nat) :
+    2 * common_safe t f + common_enough (t - (f+d)) t = Certificates.bounds t f d := by
+  unfold common_safe common_enough common_q Certificates.bounds threshold
+  split <;> split <;> split <;> omega
+
+theorem tallyStep (c : Committee) (ids : List Nat) (prior : Certificates.valid c ids)
+    (i w : Nat) (lookup : ∀ h : i < c.n, w = c.weight ⟨i,h⟩) :
+    (if common_admitId i c.n (decide (i ∈ ids)) (weight c ids) w = 1
+      then weight c ids + w else weight c ids) =
+    (if Certificates.valid c (i::ids) then weight c (i::ids) else weight c ids) := by
+  rw [appendId c ids prior i w lookup]
+  by_cases accepted : Certificates.valid c (i::ids)
+  · have fresh := (List.nodup_cons.mp accepted.1).1
+    obtain ⟨h,_⟩ := accepted.2.1 i (by simp)
+    simp [accepted, lookup h, newWeight c ids ⟨i,h⟩ fresh]
+  · simp [accepted]
 end DecisionMap
 #print axioms DecisionMap.vote
 #print axioms DecisionMap.mapped
@@ -113,3 +171,9 @@ end DecisionMap
 #print axioms DecisionMap.link
 #print axioms DecisionMap.charge
 #print axioms DecisionMap.commit
+#print axioms DecisionMap.insertWeight
+#print axioms DecisionMap.newWeight
+#print axioms DecisionMap.appendId
+#print axioms DecisionMap.numeric
+#print axioms DecisionMap.bounds
+#print axioms DecisionMap.tallyStep
