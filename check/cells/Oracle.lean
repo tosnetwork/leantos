@@ -3,6 +3,7 @@ open Cells
 
 def structural (cs : List Record) : Bool :=
   !cs.isEmpty && cs.zipIdx.all (fun (c,i) =>
+    c.layout &&
     c.refs.all (forward i cs.length) &&
     (!c.odd || (c.payload.getLast?.getD 0) % 128 != 0))
 

@@ -21,7 +21,7 @@ EXPECTED = {
     "restart/Restart": 5,
     "elector/Elector": 13,
     "vm/Machine": 59,
-    "cells/Cells": 47,
+    "cells/Cells": 50,
     "recovery/Recovery": 8,
 }
 

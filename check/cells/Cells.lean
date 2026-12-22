@@ -843,3 +843,45 @@ theorem decodeFrame (crc : Bool) (high w z : Nat) (cs : List Record)
 
 end Cells.Legacy
 #print axioms Cells.Legacy.decodeFrame
+
+namespace Cells
+
+def shape (tag bits refs : Nat) : Bool :=
+  match tag with
+  | 2 => bits == 264 && refs == 0
+  | 3 => bits == 280 && refs == 1
+  | 4 => bits == 552 && refs == 2
+  | _ => false
+
+theorem shape_iff (tag bits refs : Nat) :
+    shape tag bits refs = true ↔
+      (tag = 2 ∧ bits = 264 ∧ refs = 0) ∨
+      (tag = 3 ∧ bits = 280 ∧ refs = 1) ∨
+      (tag = 4 ∧ bits = 552 ∧ refs = 2) := by
+  unfold shape
+  split <;> simp_all
+
+def Record.layout (c : Record) : Bool :=
+  !c.special || (!c.odd &&
+    shape (c.payload.headD 0) (8*c.payload.length) c.refs.length)
+
+theorem layout_iff (c : Record) (h : c.special = true) :
+    c.layout = true ↔ c.odd = false ∧
+      ((c.payload.headD 0 = 2 ∧ c.payload.length = 33 ∧ c.refs.length = 0) ∨
+       (c.payload.headD 0 = 3 ∧ c.payload.length = 35 ∧ c.refs.length = 1) ∨
+       (c.payload.headD 0 = 4 ∧ c.payload.length = 69 ∧ c.refs.length = 2)) := by
+  have lib : 8*c.payload.length = 264 ↔ c.payload.length = 33 := by omega
+  have proof : 8*c.payload.length = 280 ↔ c.payload.length = 35 := by omega
+  have update : 8*c.payload.length = 552 ↔ c.payload.length = 69 := by omega
+  simp [Record.layout, h, shape_iff, lib, proof, update]
+
+theorem layout_roundtrip (cs : List Record) (ok : ∀ c ∈ cs, c.valid) :
+    (unpack (pack cs)).map (fun xs => xs.all Record.layout) =
+      some (cs.all Record.layout) := by
+  rw [roundtrip cs ok]
+  rfl
+
+end Cells
+#print axioms Cells.shape_iff
+#print axioms Cells.layout_iff
+#print axioms Cells.layout_roundtrip

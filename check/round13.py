@@ -17,6 +17,7 @@ from cells.cases import (
     framed,
     frames,
     legacy_flags,
+    special_layouts,
     wide,
     wider,
 )
@@ -111,7 +112,7 @@ def model(d, rows):
     os.environ["LEAN_PATH"] = str(d)
     (d / "Cells.lean").write_bytes((HERE / "Cells.lean").read_bytes())
     audit = run(d, "lean", "-DwarningAsError=true", "-o", "Cells.olean", "Cells.lean")
-    if b"sorryAx" in audit or audit.count(b"'Cells.") != 47:
+    if b"sorryAx" in audit or audit.count(b"'Cells.") != 50:
         raise ValueError(audit)
     print(audit.decode())
     data = "".join(" ".join(map(str, b)) + "\n" for _, b, _ in rows).encode()
@@ -271,11 +272,12 @@ if __name__ == "__main__":
         + list(caches())
         + list(envelopes())
         + list(legacy_flags())
+        + list(special_layouts())
     )
     if (
-        len({k for k, _, _ in rows}) != 3725
-        or len({raw for _, raw, _ in rows}) != 3725
-        or len(rows) != 3725
+        len({k for k, _, _ in rows}) != 4021
+        or len({raw for _, raw, _ in rows}) != 4021
+        or len(rows) != 4021
     ):
         raise ValueError("coverage")
     with tempfile.TemporaryDirectory() as tmp:

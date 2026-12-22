@@ -67,3 +67,14 @@ pub fn root_count(legacy: bool, n: u32) -> u8
     if legacy { return if n == 1 { 1 } else { 0 }; }
     if n == 0 { 0 } else { 1 }
 }
+
+// Exotic cells in the level-zero profile. Child observations are separate.
+#[total]
+pub fn layout(tag: u8, bits: u16, refs: u8) -> u8
+    ensures shape { result ≡ specs.shape tag bits refs }
+{
+    if tag == 2 && bits == 264 && refs == 0 { return 1; }
+    if tag == 3 && bits == 280 && refs == 1 { return 1; }
+    if tag == 4 && bits == 552 && refs == 2 { return 1; }
+    0
+}

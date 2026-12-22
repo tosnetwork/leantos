@@ -277,3 +277,33 @@ def legacy_flags():
                 if crc:
                     raw[-4:] = checksum(raw[:-4])
                 yield f"invalid-old-{crc}-{low}-{high}", bytes(raw), False
+
+
+def special_layouts():
+    from hashlib import sha256
+
+    def record(tag, body, count, odd=False):
+        data = bytes([tag]) + body
+        return bag(
+            [bytes([8 + count, 2 * len(data) - odd]) + data + bytes([1]) * count]
+            + ([leaf] if count else [])
+        )
+
+    leaf = bytes([0, 2, 42])
+    digest = sha256(leaf).digest()
+    yield "empty-special", bag([bytes([8, 0])]), False
+    for tag in range(256):
+        if tag not in (2, 3, 4):
+            yield f"special-tag-{tag}", record(tag, digest, 0), False
+    for tag, count in [(2, 0), (3, 1), (4, 2)]:
+        body = digest * max(1, count) + bytes(count * 2)
+        for refs in range(5):
+            yield f"special-{tag}-{refs}", record(tag, body, refs), refs == count
+        for name, data in [("short", body[:-1]), ("long", body + b"x")]:
+            yield f"special-{tag}-{name}", record(tag, data, count), False
+        for i in range(7):
+            yield (
+                f"special-{tag}-partial-{i}",
+                record(tag, body[:-1] + bytes([1 << i]), count, True),
+                False,
+            )

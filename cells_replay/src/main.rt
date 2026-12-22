@@ -87,6 +87,7 @@ fn decode(bytes: &[u32]) -> Option<Vec<u32>> {
             }
         }
         if bits > 1023 { return None; }
+        if a >= 8 && (bits < 8 || cells::layout(bytes[at] as u8, bits as u16, m as u8) == 0) { return None; }
         let (tag, size) = cells::descriptor(m as u8, a >= 8, bits as u16);
         out.push(tag as u32);
         out.push(size as u32);
