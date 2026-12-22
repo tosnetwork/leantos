@@ -1,5 +1,8 @@
 """Exercise fail-closed decisions without the private corpus."""
 
+import hashlib
+import json
+import os
 import tempfile
 from pathlib import Path
 from unittest.mock import patch
@@ -10,7 +13,9 @@ from full_evidence import (
     GROUPS,
     TARGETS,
     check_controls,
+    check_cpp,
     check_main,
+    compare_transfers,
     count_rows,
     validate,
 )
@@ -89,7 +94,7 @@ with patch.object(compare, "source", return_value=b"import Transfer.Printed\n"):
     ):
         with patch.object(compare, "run", return_value=key.encode()):
             if native_scope.reviewed("tip", native_scope.RUST_BASE) != (
-                extra is not None
+                extra is not None and key not in compare.SEND_TREES
             ):
                 raise ValueError("unexpected TOS tree admission")
             if extra is None:
@@ -101,3 +106,72 @@ with patch.object(compare, "source", return_value=b"import Transfer.Printed\n"):
                 "Transfer/Printed",
             ]:
                 raise ValueError("wrong printed-rule dependencies")
+
+# A successful frozen replay cannot replace a production send replay.
+with patch("full_evidence.tos_tree", return_value=compare.SEND_TREES[0]):
+    receipts = [
+        native_scope.cpp_receipt(stage, revs[2])
+        for stage in ("transfer", "pool-block", "recovery")
+    ]
+    log = "\n".join(receipts)
+    for line in receipts:
+        fails(check_cpp, log.replace(line, ""), revs[2])
+        fails(check_cpp, log + "\n" + line, revs[2])
+    fails(check_cpp, log, revs[1])
+    check_cpp(log, revs[2])
+
+with (
+    tempfile.TemporaryDirectory() as d,
+    patch.dict(os.environ, RATOS_MAIN_TOOLS=d),
+    patch.object(native_scope, "tos_tree", return_value=compare.SEND_TREES[-1]),
+):
+    base = Path(d).resolve() / compare.SEND_TREES[0]
+    base.mkdir()
+    fake = {
+        name: hashlib.sha256(name.encode()).hexdigest() for name in native_scope.CPP
+    }
+    links = "".join(
+        f"{name} => {base / name} (0x1)\n" for name in fake if name.endswith(".so")
+    )
+    for name in fake:
+        (base / name).write_bytes(name.encode())
+    with (
+        patch.object(native_scope, "CPP", fake),
+        patch.object(native_scope, "run") as loader,
+    ):
+        for name in fake:
+            (base / name).write_bytes(b"wrong")
+            fails(native_scope.cpp_engines, "tip")
+            (base / name).write_bytes(name.encode())
+        loader.assert_not_called()
+        for lib in ("libconformance-ref.so", "libemulator.so"):
+            loader.return_value = links.replace(
+                str(base / lib), "/other/" + lib
+            ).encode()
+            fails(native_scope.cpp_engines, "tip")
+        loader.return_value = links.encode()
+        if native_scope.cpp_engines("tip") != fake or any(
+            os.environ[var] != str(base / name)
+            for var, name in (
+                ("TRANSFER_CLI", "conformance-ref-cli"),
+                ("TRANSFER_EMULATOR", "libemulator.so"),
+            )
+        ):
+            raise ValueError("main C++ selection")
+
+# Ignore only the time measurement of an otherwise identical emulator result.
+with tempfile.TemporaryDirectory() as d:
+    frozen, current = (Path(d) / name for name in ("old", "new"))
+    answer = '{"transaction":"original","elapsed_time":0.1}'
+    row = {"step": 1, "answer": answer}
+    frozen.write_text(json.dumps(row))
+    for changed in (
+        {"step": 2},
+        {"answer": answer.replace("original", "wrong")},
+        {"answer": answer.replace(',"elapsed_time":0.1', "")},
+        {"answer": answer.replace("0.1", "false")},
+    ):
+        current.write_text(json.dumps(row | changed))
+        fails(compare_transfers, frozen, current)
+    current.write_text(json.dumps(row).replace("0.1", "0.2"))
+    compare_transfers(frozen, current)

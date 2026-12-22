@@ -10,7 +10,7 @@ import tempfile
 from pathlib import Path
 
 from compare import ROOT, controls, run
-from native_scope import RUST_BASE, engines, reviewed
+from native_scope import RUST_BASE, cpp_engines, cpp_receipt, engines, reviewed
 from round7 import PINS
 
 HERE = ROOT / "check/recovery"
@@ -342,27 +342,30 @@ def recover(db, rows, engine):
     c.close()
 
 
-def main(d, latest):
+def replay(d, tips):
     rows, sizes = corpus(Path(os.environ["BLOCK_LOG"]))
     model(d, sizes)
-    tools = []
-    for name in ("TRANSFER_CLI", "BLOCK_RUST"):
+
+    def execute(label, name, digest):
         binary = Path(os.environ[name])
-        pinned(binary, PINS[name])
-        tools.append(binary)
-    if latest:
-        tos, rtos = [
-            run(ROOT.parent / r, "git", "rev-parse", "origin/main").decode().strip()
-            for r in ("tos", "rtos")
-        ]
+        pinned(binary, digest)
+        recover(d / f"journal-{label}", rows, binary)
+        print("PASS recovery engine", binary, flush=True)
+
+    # Complete both frozen runs before changing the loader's library path.
+    for name in ("TRANSFER_CLI", "BLOCK_RUST"):
+        execute(name, name, PINS[name])
+    if tips:
+        tos, rtos = tips
         if not reviewed(tos, rtos):
             raise ValueError("unreviewed tips")
         if rtos != RUST_BASE:
-            engines(rtos)
-            tools.append(Path(os.environ["BLOCK_RUST"]))
-    for i, engine in enumerate(tools):
-        recover(d / f"journal-{i}", rows, engine)
-        print("PASS recovery engine", engine, flush=True)
+            pins = engines(rtos)
+            execute("main-rust", "BLOCK_RUST", pins["block_conformance"])
+            cpp = cpp_engines(tos)
+            if cpp:
+                execute("main-cpp", "TRANSFER_CLI", cpp["conformance-ref-cli"])
+                print(cpp_receipt("recovery", tos), flush=True)
     print(
         "PASS recovery 366 blocks 47 segments 576 transactions 112 messages 6 cuts per engine"
     )
@@ -371,5 +374,11 @@ def main(d, latest):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--main", action="store_true")
+    tips = None
+    if parser.parse_args().main:
+        tips = [
+            run(ROOT.parent / r, "git", "rev-parse", "origin/main").decode().strip()
+            for r in ("tos", "rtos")
+        ]
     with tempfile.TemporaryDirectory() as tmp:
-        main(Path(tmp), parser.parse_args().main)
+        replay(Path(tmp), tips)
