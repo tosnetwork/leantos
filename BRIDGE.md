@@ -71,12 +71,12 @@ the accepted native executable hashes.
 
 [LLVM translation validation](OPT.md) checks the three numeric threshold implementations on both sides of an O3 pipeline.
 
-## Sixteen protocol decisions
+## Nineteen protocol decisions
 
 Run `python3 check/decision_map.py` with the controlled toolchain. This
 additional check runs in check/verify.sh. It needs the Rattle checkout
 and the TOS source at f076bc6d. It is separate from the hosted Lean
-inventory. The runner pins all seven Rattle source files so a change
+inventory. The runner pins all eight Rattle source files so a change
 to argument order, widths, preconditions or clauses requires review.
 
 | Rattle function | AnTT | Lean target and input relation | Result |
@@ -90,6 +90,9 @@ to argument order, widths, preconditions or clauses requires review.
 | finality.approve | approve | Simplex.Trace.allowed for an honest voter with exact free, parent and certificate facts | authorization bit |
 | handover.admit | admit | finalized and anchored with Handover.accepts on both descriptor fields | admission bit |
 | handover.window | window | eligible, participating quorum and duration bound, with Handover.completes under Good | timing bit |
+| certificates.add | admit | Certificates.valid after adding one ID to a valid prefix with current weight, exact membership and committee lookup | decision and updated or unchanged weight |
+| certificates.enough | enough | Certificates.passes when the ID list is valid | threshold bit |
+| certificates.bounds | safe, q, enough | Certificates.bounds on weight, faults and delayed weight | overlap and availability bits |
 | blocks.chain | chain | Block.linked given an existing predecessor and consistently interned identifiers | link bit |
 | blocks.charge | direct sum | accumulated fee after a successful Block.step, both inputs below 2^120 | u128 sum |
 | blocks.commit | commit twice | Block.publish using zero status as success | root and accumulated fees |
@@ -125,3 +128,13 @@ The release theorem checks the resulting account, including a repeated
 exit on an already paid epoch. The timing result uses u32 bounds on net
 and work, and requires the delay and eligible quorum assumptions of Good
 for the progress conclusion. The timer test alone cannot imply progress.
+
+For certificates, add consumes an in-range committee lookup only when
+the index is valid. Its arbitrary weight argument for an invalid index
+cannot make the ID admissible. The proof sums a fresh member exactly
+once over the duplicate-free list of committee positions. On refusal
+the prefix is unchanged. The accumulator and total weight cap is
+6148914691236517205. The bounds caller must supply faults plus delay
+at most the total. The Lean result encodes the first bit with weight two.
+The numerical gate assumes an admitted committee and supplies no
+signature or session authentication.
