@@ -5,8 +5,8 @@ zero as initialized without debugging. Columns give hexadecimal start,
 exclusive end, minimum version (zero means no wrapper), base instruction
 width, dispatch coverage and body status. All 756 intervals have a dispatch
 rule, including 122 unassigned intervals. Of 634 assigned intervals, two
-have a bounded executable arithmetic model, 39 have stack models and
-593 still need body models.
+have a bounded executable arithmetic model, 50 have stack models and
+582 still need body models.
 An interval can describe many parameterized instructions. No interval is
 excluded on an assumption that its body is unreachable.
 
@@ -65,6 +65,24 @@ excluded on an assumption that its body is unreachable.
   POP at depth 256 is model-only. The rows exercise all assigned one-byte
   immediate values and selected 12-bit combinations, with targeted depth
   and gas boundaries. They do not exhaust register triples at every depth.
+* The 11 dynamic stack intervals 60–65 and 67–6b cover PICK, ROLL,
+  ROLLREV, BLKSWX, REVX, DROPX, XCHGX, DEPTH, CHKDEPTH, ONLYTOPX
+  and ONLYX. At most 255 input slots include the operands. Successful
+  operations in this domain have no variable surcharge. Data slots are
+  tagged with their original positions. DEPTH synthesizes a fresh value
+  equal to the data depth. The Lean model computes output slots directly.
+  It proves the source bound (with the DEPTH exception), the inverse
+  slot relation for ROLL and ROLLREV, and the success criterion.
+  Rattle instead moves the tags. Its contracts check operand classification,
+  the two-term depth check and metering. The driver selects operands and
+  implements the permutations outside these contracts.
+* The 2,694 dynamic cases each run on both engines at both versions.
+  They include empty and partial inputs, type and range precedence,
+  the maximum small operand, stack limits and gas boundaries. Values
+  2147483646 and 2147483647 in the replay protocol encode a null and
+  minus one. The native requests carry these actual values. The model
+  does not cover arbitrary stack types, NaNs or variable surcharges
+  above 255 items.
 * Both engines run both frozen VM corpora through the TOS runner, requiring
   171,253 and 10,290 matches per engine without skips. These suites can
   overlap. The gate checks file digests. The VM source and registry are

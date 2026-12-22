@@ -39,3 +39,10 @@ spend base budget f = cond (ltb budget base) base (base + cond (eqb f 0) 5 50)
 
 abbrev pub code : ℕ → ℕ → ℕ → ℕ
 code base budget f = cond (ltb budget (spend base budget f)) 14 f
+
+-- Operand tags in the bounded dynamic-stack replay.
+abbrev pub operand : ℕ → ℕ
+operand x = cond (eqb x 2147483646) 7 (cond (ltb x 1073741824) 0 5)
+
+abbrev pub enough : ℕ → ℕ → ℕ → ℕ
+enough n x y = cond (ltb n (x + y)) 2 0

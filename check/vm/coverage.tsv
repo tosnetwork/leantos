@@ -36,18 +36,18 @@
 5e0000	5f0000	0	16	dispatch	compound stack projection
 5f0000	5f1000	0	16	dispatch	compound stack projection
 5f1000	600000	0	16	dispatch	compound stack projection
-600000	610000	0	8	dispatch	open
-610000	620000	0	8	dispatch	open
-620000	630000	0	8	dispatch	open
-630000	640000	0	8	dispatch	open
-640000	650000	0	8	dispatch	open
-650000	660000	0	8	dispatch	open
+600000	610000	0	8	dispatch	dynamic stack up to 255 inputs
+610000	620000	0	8	dispatch	dynamic stack up to 255 inputs
+620000	630000	0	8	dispatch	dynamic stack up to 255 inputs
+630000	640000	0	8	dispatch	dynamic stack up to 255 inputs
+640000	650000	0	8	dispatch	dynamic stack up to 255 inputs
+650000	660000	0	8	dispatch	dynamic stack up to 255 inputs
 660000	670000	0	8	dispatch	compound stack projection
-670000	680000	0	8	dispatch	open
-680000	690000	0	8	dispatch	open
-690000	6a0000	0	8	dispatch	open
-6a0000	6b0000	0	8	dispatch	open
-6b0000	6c0000	0	8	dispatch	open
+670000	680000	0	8	dispatch	dynamic stack up to 255 inputs
+680000	690000	0	8	dispatch	dynamic stack up to 255 inputs
+690000	6a0000	0	8	dispatch	dynamic stack up to 255 inputs
+6a0000	6b0000	0	8	dispatch	dynamic stack up to 255 inputs
+6b0000	6c0000	0	8	dispatch	dynamic stack up to 255 inputs
 6c0000	6c1000	0	0	dispatch	unassigned
 6c1000	6d0000	0	16	dispatch	compound stack projection
 6d0000	6e0000	0	8	dispatch	open
