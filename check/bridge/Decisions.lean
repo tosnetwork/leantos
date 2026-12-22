@@ -296,6 +296,151 @@ theorem cellTag (obs tail : List Nat) (n size a b : Nat) :
     Cells.Stored.insertRoot obs ([181,238,156,114,1,1,n,1,0,size,0,a,b] ++ tail) =
       [181,238,156,114,1,1,n,1,0,size+34,0,cell_rootTag a,b] ++ obs ++ tail := by
   rfl
+
+open Transfer
+
+theorem txLeast (x y : Nat) : transfer_least x y = min x y := by
+  unfold transfer_least
+  split <;> omega
+
+def txMode : Inbound A → Nat
+  | .external _ => 0
+  | .internal m => if m.bounce then 1 else 2
+
+def txCost (p : Prices A) : Inbound A → Nat
+  | .external s => p.msg.forward s
+  | .internal _ => 0
+
+theorem txFund (p : Prices A) (b due : Nat) (msg : Inbound A) :
+    let cost := txCost p msg
+    let paid := transfer_rent b msg.credit cost due (transfer_protected (txMode msg))
+    (fund p b due msg).map (fun f => (f.balance,f.rentFee,f.owed)) =
+      (if b < cost then none else some (b + msg.credit - cost - paid,paid,due-paid)) := by
+  cases msg with
+  | external s =>
+    simp [fund,txCost,txMode,Inbound.credit,transfer_rent,transfer_protected,txLeast]
+    split <;> simp
+  | internal m =>
+    cases hb : m.bounce <;>
+      simp [fund,txMode,txCost,Inbound.credit,transfer_rent,transfer_protected,txLeast,hb] <;> omega
+
+theorem txFine (p : MsgPrices) (s : Size) (funds : Nat) :
+    transfer_fine (p.cell / 65536 / 4) s.cells funds = p.fine s funds := by
+  unfold transfer_fine MsgPrices.fine
+  split
+  · rename_i he
+    rw [he,Nat.zero_mul]
+  · rw [txLeast]
+
+theorem txPenalty (p : MsgPrices) (b : Nat) (s : Send A) :
+    transfer_penalty p.cell s.size.cells b s.value s.payFees =
+      p.fine s.size (if s.payFees then b else min b s.value) := by
+  simp [transfer_penalty,txLeast,txFine]
+
+def sendStatus : Action → Nat
+  | .sent => 1
+  | .ignored => 2
+  | .noFunds => 3
+  | .none => 6
+
+def backStatus : Bounce → Nat
+  | .sent => 4
+  | .noFunds => 5
+  | .none => 6
+
+theorem txSend (p : Prices A) (self : A) (b : Nat) (s : Send A) :
+    let q := p.route s.dst
+    let fee := q.forward s.size
+    let debit := transfer_needed s.value fee s.payFees
+    let status := transfer_action b s.value fee s.payFees s.ignoreErrors
+    let fine := transfer_penalty q.cell s.size.cells b s.value s.payFees
+    let mine := q.first fee
+    let r := send p self b s
+    (sendStatus r.2.2.1,r.1,r.2.1,heldBy r.2.2.2) =
+      (status, if status = 1 then (b-debit,mine,debit-fee+(fee-mine)) else (b-fine,fine,0)) := by
+  dsimp only
+  rw [txPenalty]
+  cases pay : s.payFees <;> cases ignore : s.ignoreErrors <;>
+    simp [send,transfer_action,transfer_needed,pay,ignore] <;>
+    split <;> simp_all [sendStatus,heldBy,Msg.held] <;> grind
+
+theorem txBack (p : Prices A) (self : A) (b credit gas : Nat) (m : Msg A) (sz : Size) :
+    let q := p.route m.src
+    let fee := q.forward sz
+    let mine := q.first fee
+    let status := transfer_back credit gas fee
+    let r := sendBack p self (b-gas) credit gas m sz
+    (backStatus r.2.2.1,r.1,r.2.1,heldBy r.2.2.2) =
+      (status, if status = 4 then (b-gas-(credit-gas),mine,credit-gas-fee+(fee-mine)) else (b-gas,0,0)) := by
+  simp [sendBack,transfer_back]
+  split <;> simp [backStatus,heldBy,Msg.held] <;> grind
+
+theorem txBook {p : Prices A} (hp : p.Sane) {self : A} {b : Nat} {m : Inbound A}
+    {o : Observed A} {r : Outcome A} (h : run p self b m o = some r)
+    (pool arrived : Nat) :
+    let fees := transfer_fees r.importFee r.rentFee r.gasFee r.sendFee
+    fees = r.fees ∧ b + m.credit + pool + arrived =
+      r.balance + heldBy r.out + transfer_collected pool arrived fees := by
+  have hc := run_conserves hp h
+  simp only [transfer_fees,transfer_collected,Outcome.fees] at *
+  exact ⟨trivial,by omega⟩
+
+def txStatus : Option (Outcome A) → Nat
+  | none => 0
+  | some r => if r.action = .none then backStatus r.bounce else sendStatus r.action
+
+def txInputs (p : Prices A) (msg : Inbound A) (o : Observed A) :=
+  let backFee := match msg with
+    | .internal m => (p.route m.src).forward o.bounceSize
+    | .external _ => 0
+  match o.compute with
+  | .refused => (0,0,0,0,false,false)
+  | .skipped => (1,0,0,backFee,false,false)
+  | .failed g => (2,p.gas.fee g,0,backFee,false,false)
+  | .done g none => (3,p.gas.fee g,0,0,false,false)
+  | .done g (some s) => (4,p.gas.fee g,s.value,(p.route s.dst).forward s.size,s.payFees,s.ignoreErrors)
+
+def txDecision (p : Prices A) (b : Nat) (msg : Inbound A) (o : Observed A) :=
+  let (k,gas,v,fee,pay,ignore) := txInputs p msg o
+  let mode := txMode msg
+  let cost := txCost p msg
+  let paid := transfer_rent b msg.credit cost o.rent (transfer_protected mode)
+  if transfer_admit k mode b msg.credit cost o.rent gas = 0 then 0 else
+    transfer_effect k mode (b + msg.credit - cost - paid - gas) msg.credit gas v fee pay ignore
+
+theorem txSendStatus (p : Prices A) (self : A) (b : Nat) (s : Send A) :
+    (if (send p self b s).2.2.1 = .none then 6 else sendStatus (send p self b s).2.2.1) =
+    transfer_action b s.value ((p.route s.dst).forward s.size) s.payFees s.ignoreErrors := by
+  have h := congrArg Prod.fst (txSend p self b s)
+  dsimp only at h
+  rw [← h]
+  cases (send p self b s).2.2.1 <;> rfl
+
+theorem txBackStatus (p : Prices A) (self : A) (b credit gas : Nat) (m : Msg A) (sz : Size) :
+    backStatus (sendBack p self b credit gas m sz).2.2.1 =
+    transfer_back credit gas ((p.route m.src).forward sz) := by
+  have h := congrArg Prod.fst (txBack p self (b+gas) credit gas m sz)
+  dsimp only at h
+  rw [Nat.add_sub_cancel] at h
+  exact h
+
+theorem txBalance (b rent credit : Nat) :
+    b - min rent b + credit = b + credit - min rent b := by omega
+
+set_option maxHeartbeats 1000000 in
+theorem txProcess (p : Prices A) (self : A) (b : Nat) (msg : Inbound A) (o : Observed A) :
+    txStatus (run p self b msg o) = txDecision p b msg o := by
+  obtain ⟨rent,comp,sz⟩ := o
+  cases comp <;> try (rename_i opt; guard_hyp opt : Option (Send A); cases opt)
+  all_goals
+    cases msg <;> first
+      | (rename_i m; guard_hyp m : Msg A; cases hb : m.bounce)
+      | (rename_i s; by_cases cost : b < p.msg.forward s)
+  all_goals
+    simp [run,fund,txDecision,txInputs,txMode,txCost,Inbound.credit,
+      transfer_rent,txLeast,transfer_admit,transfer_effect,transfer_protected, txBalance, *] <;>
+      (try split) <;> simp [txStatus,show backStatus .none = 6 from rfl,
+        txSendStatus,txBackStatus, *]
 end DecisionMap
 #print axioms DecisionMap.vote
 #print axioms DecisionMap.mapped
@@ -337,3 +482,14 @@ end DecisionMap
 #print axioms DecisionMap.cellTag
 #print axioms DecisionMap.cellChildren
 #print axioms DecisionMap.cellCursor
+#print axioms DecisionMap.txLeast
+#print axioms DecisionMap.txFund
+#print axioms DecisionMap.txFine
+#print axioms DecisionMap.txPenalty
+#print axioms DecisionMap.txSend
+#print axioms DecisionMap.txBack
+#print axioms DecisionMap.txBook
+#print axioms DecisionMap.txSendStatus
+#print axioms DecisionMap.txBackStatus
+#print axioms DecisionMap.txBalance
+#print axioms DecisionMap.txProcess

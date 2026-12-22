@@ -14,6 +14,7 @@ from round2 import TOS
 
 # Pin the reviewed widths, preconditions and result clauses, including order.
 PINS = {
+    "transfer": "dad3076edfdea69aa6236a540c7a1d92045c4ceeea35303715a9ff89699e8136",
     "cells": "d438dea3c293bea2d9c8643a86c2b710f8d67b5a424a48d75ed7390243f23620",
     "pool": "34d6101c2e7fbf6a55126e5f20eb8041af7a7846bef357f2f9bf888af73ac8c2",
     "certificates": "7c71f489a7bfb6e8901d1c1eb72a9d156c73bee67e92905c43ed6f2ebf6baf43",
@@ -26,6 +27,20 @@ PINS = {
     "recovery": "c906a42a738dd1cbce68ffb3f71d73fadef855a57a41bef57e612c42ffcfde0e",
 }
 FUNCTIONS = {
+    "transfer": [
+        "least",
+        "rent",
+        "fine",
+        "needed",
+        "action",
+        "back",
+        "protected",
+        "admit",
+        "effect",
+        "penalty",
+        "fees",
+        "collected",
+    ],
     "cells": [
         "flags",
         "link",
@@ -127,7 +142,11 @@ def programs(module, mutant=None):
             ("appendByte", "encoded", "result", "high byte"),
         ],
     }
-    if module in direct:
+    direct["transfer"] = [
+        ("fees", "fees", "result.0", "cost paid gas charge"),
+        ("collected", "collected", "result.1", "pool arrived subtotal"),
+    ]
+    if module in direct and module != "transfer":
         specs = specs.replace(
             "from Prim.Native.Nat use ℕ", "from Prim.Native.Nat use ℕ, ◌*◌, ◌/◌"
         )
@@ -137,6 +156,8 @@ def programs(module, mutant=None):
             impl.decode(),
             re.MULTILINE,
         )
+        if name == "collected":
+            rhs = rhs.replace("result.0", "subtotal")
         domain = "ℕ → " * len(args.split()) + "ℕ"
         specs += f"\nabbrev pub {name} : {domain}\n{name} {args} = ({rhs})\n"
     clean = re.sub(r"--[^\n]*", "", specs)
@@ -150,6 +171,11 @@ def programs(module, mutant=None):
             r"pub reconcile :.*?(?=abbrev pub shape )", "", clean, flags=re.DOTALL
         )
         specs = specs.replace("from std.Path use ◌≡◌\n", "")
+    if module == "transfer":
+        clean = re.sub(
+            r"pub (compose|ledger) :.*?(?=abbrev pub )", "", clean, flags=re.DOTALL
+        )
+        specs = specs.replace("from std.Path use ◌≡◌\n", "")
     decls = clean.split("abbrev pub ")[1:]
     previous = {}
     lean = []
@@ -160,7 +186,12 @@ def programs(module, mutant=None):
         lhs, rhs = body.split("=", 1)
         fn, *args = lhs.split()
         dom = types.split(" → ")
-        if fn != name or dom.pop() != "ℕ" or len(dom) != len(args):
+        boolean = module == "transfer" and name == "protected"
+        if (
+            fn != name
+            or dom.pop() != ("Bool" if boolean else "ℕ")
+            or len(dom) != len(args)
+        ):
             raise ValueError(decl)
         tree = term("(" + rhs + ")", args, previous)
         previous[name] = len(args)
@@ -172,7 +203,11 @@ def programs(module, mutant=None):
             tree = term(rhs.replace("done + 1", "done + 2"), args, previous)
         params = " ".join(f"({a} : {t})" for a, t in zip(args, dom, strict=True))
         params_lean = params.replace("ℕ", "Nat")
-        lean.append(f"def common_{name} {params_lean} : Nat := {render(tree, True)}")
+        expr = render(tree, True)
+        if boolean:
+            expr = f"decide {expr}"
+        out = "Bool" if boolean else "Nat"
+        lean.append(f"def common_{name} {params_lean} : {out} := {expr}")
         xs = " ".join(args)
         antt.extend(
             [
@@ -185,6 +220,13 @@ def programs(module, mutant=None):
     if module == "certificates":
         # Handover already exports a distinct admit function.
         lean = [line.replace("common_admit ", "common_admitId ") for line in lean]
+    if module == "transfer":
+        lean = [
+            re.sub(
+                r"\bprotected\b", "«protected»", line.replace("common_", "transfer_")
+            )
+            for line in lean
+        ]
     if module == "cells":
         lean = [
             re.sub(r"\bend\b", "«end»", line.replace("common_", "cell_"))
@@ -195,6 +237,7 @@ def programs(module, mutant=None):
 
 def check(d, mutant):
     defs = [
+        "import Transfer.Conservation",
         "import Cells",
         "import Pool",
         "import Restart",
@@ -230,7 +273,7 @@ def check(d, mutant):
             stderr=subprocess.STDOUT,
             text=True,
         )
-        extra = {"pool": 1, "certificates": 2}.get(module, 0)
+        extra = {"pool": 1, "certificates": 2, "transfer": 2}.get(module, 0)
         if mutant:
             target = {"cells": "link", "pool": "reserve", "recovery": "next"}[mutant]
             if (
@@ -282,6 +325,17 @@ def check(d, mutant):
             "cellComplete",
             "cellAppend",
             "cellCursor",
+            "txLeast",
+            "txFund",
+            "txFine",
+            "txPenalty",
+            "txSend",
+            "txBack",
+            "txBook",
+            "txSendStatus",
+            "txBackStatus",
+            "txBalance",
+            "txProcess",
             "cellIndex",
             "cellCache",
             "cellRoots",
@@ -327,6 +381,8 @@ def check(d, mutant):
 def main(d):
     os.environ["LEAN_PATH"] = str(d)
     for mod in [
+        "Transfer/Rules",
+        "Transfer/Conservation",
         "Cells",
         "Pool",
         "Simplex/Quorum",
@@ -347,7 +403,7 @@ def main(d):
     ]:
         p = d / (mod + ".lean")
         p.parent.mkdir(exist_ok=True)
-        if mod.startswith("Simplex/"):
+        if mod.startswith(("Simplex/", "Transfer/")):
             data = source(ROOT.parent / "tos", TOS, "formal/lean/" + mod + ".lean")
         else:
             rel = {
@@ -372,7 +428,7 @@ def main(d):
     for mutant in [None, "recovery", "pool", "cells", None]:
         check(d, mutant)
     print(
-        "PASS thirty-four decision maps, advance, reserve and link mutants rejected and restored"
+        "PASS forty decision maps, advance, reserve and link mutants rejected and restored"
     )
 
 
