@@ -1,0 +1,61 @@
+# One threshold expression, four checked definitions
+
+For every unsigned 64-bit total, including zero and the maximum, the
+numeric threshold is the least integer q with 3q ≥ 2t. This statement
+does not admit a committee or verify a certificate.
+
+[threshold.expr](check/bridge/threshold.expr) is one fully parenthesized
+term over natural numbers. [The runner](check/bridge.py) validates the
+grammar and substitutes exactly those bytes into both proof templates.
+The two kernels independently check definitional equality against the
+actual declarations, including their rounding constant. No sampled
+input or comparison of pretty-printed results establishes the equality.
+
+* [Lean](check/bridge/Threshold.lean) imports Simplex.Quorum through
+  Contract. It checks equality by reflexivity, identifies the least
+  solution, checks UInt64 representation without truncation and derives
+  the source theorem from the three native postconditions.
+* [AnTT](check/bridge/Threshold.antt) extends the actual quorum spec in
+  a temporary directory. Reflexivity ties the term to the definition
+  referenced by the Rattle postcondition. Natural-number arithmetic
+  proves both inequalities, the bound and uniqueness.
+* [ESBMC and Kani](check/bridge_native.py) insert that same expression
+  into independent harnesses, with a 128-bit operand before any product.
+  Each checks equality and the least-solution conditions on a symbolic
+  u64. ESBMC checks both preprocessor branches of tos/quorum.h using the
+  original proof type shim. Kani loads block/src/quorum.rs via the
+  production proof crate's path attribute. Each implementation is
+  loop-free. The numerator is bounded by 2^65 and the divisor is 3.
+  The quotient fits u64, excluding the C++ overflow throw. Rust panic
+  checks and C++ unsigned overflow checks remain enabled.
+
+## Reproduction
+
+Use the [pinned tools](README.md#reproduce), sibling source repositories,
+ESBMC 8.9.0 and Kani 0.68.0. Fetch both native main refs first.
+
+```bash
+check/toolchain.sh
+python3 check/bridge.py --main
+python3 check/bridge_native.py --main
+```
+
+The suite runs the two kernels by default. Set QUORUM_NATIVE=1 for the
+native proofs. Distinct source revisions are checked once. In temporary
+copies the harnesses replace the rounding constant 2 with 1 in each of
+five definitions in turn. For t = 2 this changes the result from 2 to 1.
+Require a failure of the specific equality check, then restore and prove
+again. The two kernel controls omit dependent theorems to isolate the
+failed equality. The regular builds include them.
+
+## Trust boundary
+
+This is a shared-expression proof for a restricted arithmetic fragment.
+The interface assumes the same natural-number interpretation of decimal
+literals, addition, multiplication and floor division by three in both
+kernels. It trusts their elaborators and kernels, the template loader,
+compiler front ends, verifier models and solvers, the u64 type shim and
+the symbolic input primitives. Neither kernel rechecks the other's proof
+object. Extending the method to effects or arbitrary programs needs
+additional semantic arguments. Source proofs do not establish correctness
+of an optimized release binary, its callers or its configuration.
