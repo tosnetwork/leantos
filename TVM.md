@@ -8,12 +8,25 @@ rule, including 122 unassigned intervals. Of 634 assigned intervals, 18
 have signed arithmetic models, 50 have stack models, 34 have null or tuple
 models, eight have integer literal models, 26 have comparison or NaN
 models, 20 have bit logic or width models, ten have shifts or powers,
-eight have extrema or absolute value models, 18 have slice comparisons
-and 442 still need body models.
+eight have extrema or absolute value models, 18 have slice comparisons,
+nine inspect slice capacity and 433 still need body models.
 An interval can describe many parameterized instructions. No interval is
 excluded on an assumption that its body is unreachable.
 
 ## Evidence
+
+* D741–D743 and D745–D747 check bits, references or both. D749–D74B
+  report the remaining counts in stack order. A standalone reference
+  request can range up to 1,023. The combined check reads references
+  first and caps that argument at four. Quiet checks suppress only the
+  capacity fault. The [capacity oracle](check/vm/Capacity.lean) and
+  Rattle replay use 3,894 cases per version, or 7,788 calls per client.
+  Cases cover missing operands, nulls, negative and excessive requests,
+  exact capacity, gas thresholds and unequal bit and reference counts.
+  Lean proves the range, capacity, shortage and quiet rules, output
+  order and selected fault priorities. AnTT checks the two resource
+  comparisons and fault selection. Operand decoding and residual stack
+  behavior outside the isolated input frames remain outside these proofs.
 
 * C700–C705 and C708–C713 compare the data bits of ordinary cell
   slices, test emptiness and count runs of equal leading or trailing

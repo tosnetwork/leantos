@@ -500,6 +500,52 @@ fn main() {
     while let Some(key) = args.next() {
         let mut next = || args.next().unwrap().parse::<u32>().unwrap();
         let op = next();
+        if op == 2003 {
+            let k = next();
+            let budget = next();
+            let tag = next(); // 0 absent, 1 null, 2 slice
+            let bits = next();
+            let refs = next();
+            let x = next(); // 0 absent, 1 null, 2 negative, n+3 nonnegative
+            let y = next();
+            let mode = k % 4;
+            assert!(k > 0 && k < 12 && mode != 0 && tag <= 2 && bits <= 1023 && refs <= 4);
+            let both = k < 8 && mode == 3;
+            let quiet = k >= 5 && k <= 7;
+            let mut fault = 0u8;
+            let mut fits = false;
+            if tag == 0 || (k < 8 && x == 0) || (both && y == 0) {
+                fault = 2;
+            } else if both && y == 1 {
+                fault = 7;
+            } else if both && (y < 3 || y > 7) {
+                fault = 5;
+            } else if k < 8 && x == 1 {
+                fault = 7;
+            } else if k < 8 && (x < 3 || x > 1026) {
+                fault = 5;
+            } else if tag != 2 {
+                fault = 7;
+            } else if k < 8 {
+                let data = if mode == 2 { 0 } else { x-3 };
+                let links = if both { y-3 } else if mode == 2 { x-3 } else { 0 };
+                fits = tvm::slice_capacity(bits as u16,refs as u16,data as u16,links as u16);
+                fault = tvm::slice_fault(quiet,fits);
+            }
+            let (status,gas) = tvm::meter(26,budget,fault);
+            if status != 0 {
+                println!("{} {} {} {}",key,status,gas,if status == 14 { gas } else { 0 });
+            } else if k == 11 {
+                println!("{} 0 {} {} {}",key,gas,bits,refs);
+            } else if k >= 9 {
+                println!("{} 0 {} {}",key,gas,if k == 9 { bits } else { refs });
+            } else if quiet {
+                println!("{} 0 {} {}",key,gas,if fits { -1 } else { 0 });
+            } else {
+                println!("{} 0 {}",key,gas);
+            }
+            continue;
+        }
         if op == 2002 {
             let k = next();
             let g = next();

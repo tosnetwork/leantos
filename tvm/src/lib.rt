@@ -209,3 +209,17 @@ pub fn empty_slice(op: u8, n: u16, refs: u8) -> bool
 {
     if op == 2 { refs == 0 } else { n == 0 && (op != 0 || refs == 0) }
 }
+
+#[total]
+pub fn slice_capacity(bits: u16, refs: u16, need: u16, links: u16) -> bool
+    ensures capacity { result ≡ specs.sliceCapacity bits refs need links }
+{
+    need <= bits && links <= refs
+}
+
+#[total]
+pub fn slice_fault(quiet: bool, fits: bool) -> u8
+    ensures shortage { result ≡ specs.sliceFault quiet fits }
+{
+    if !quiet && !fits { 9 } else { 0 }
+}
