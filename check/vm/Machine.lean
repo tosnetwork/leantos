@@ -412,3 +412,72 @@ open Machine.Tuples in
 theorem Machine.Tuples.emptyPack :
     meter 26 31 (trial 0 0 0 3) = (0,31,wrap []) := by rfl
 #print axioms Machine.Tuples.emptyPack
+
+namespace Machine.Literal
+
+-- None represents NaN. The signed value is checked at the push boundary.
+def signed (x half : Nat) : Int :=
+  if x < half then x else (x : Int) - 2 * half
+
+def tiny (x : Nat) : Int := if x < 11 then x else (x : Int) - 16
+
+def push (x : Int) : Nat × Option Int :=
+  if -(2^256) ≤ x ∧ x < 2^256 then (0,some x) else (4,none)
+
+def read (op : Nat) (args : List Nat) : Nat × Option Int :=
+  let a := args.headD 0
+  if op < 128 then push (tiny (op-112))
+  else if args.isEmpty then (6,none)
+  else if op = 128 then push (signed a 128)
+  else if op = 129 then
+    if args.length ≠ 2 then (6,none)
+    else push (signed (a*256+args[1]!) 32768)
+  else if op = 130 then
+    let n := a/8+2
+    if n > 32 ∨ args.length ≠ n+1 then (6,none)
+    else push (signed (args.tail.foldl (fun acc b => acc*256+b) (a%8)) (4*256^n))
+  else if op = 131 then if a = 255 then (0,none) else push (2^(a+1))
+  else if op = 132 then push (2^(a+1)-1)
+  else push (-(2^(a+1)))
+
+def base (op : Nat) (args : List Nat) : Nat :=
+  if op < 128 then 18 else if op = 129 then 34 else if op = 130 then
+    if args.headD 0 ≥ 248 then 10 else 23
+  else 26
+
+def run (cost budget : Nat) (result : Nat × Option Int) : Nat × Nat × Option Int :=
+  let total := cost + if result.1 = 0 then 5 else 50
+  if budget < cost then (14,cost,some cost)
+  else if budget < total then (14,total,some total)
+  else if result.1 = 0 then (0,total,result.2) else (result.1,total,some 0)
+
+theorem signedRange (x h : Nat) (ok : x < 2*h) :
+    -(h : Int) ≤ signed x h ∧ signed x h < h := by
+  unfold signed; split <;> omega
+
+theorem inverse (x h : Nat) (ok : x < 2*h) :
+    (if signed x h < 0 then signed x h + 2*h else signed x h) = x := by
+  unfold signed; split <;> split <;> omega
+
+theorem nibble (x : Nat) (ok : x < 16) :
+    tiny x = ((x+5)%16 : Nat) - (5 : Int) := by
+  unfold tiny; split <;> omega
+
+theorem fits (x : Int) : (push x).1 = 0 ↔ -(2^256) ≤ x ∧ x < 2^256 := by
+  unfold push; split <;> simp_all
+
+theorem pushed (c g : Nat) (x : Option Int) (enough : c+5 ≤ g) :
+    run c g (0,x) = (0,c+5,x) := by
+  simp [run,show ¬g < c by omega,show ¬g < c+5 by omega]
+
+theorem fault (c g f : Nat) (x : Option Int) (bad : f ≠ 0) (enough : c+50 ≤ g) :
+    run c g (f,x) = (f,c+50,some 0) := by
+  simp [run,bad,show ¬g < c by omega,show ¬g < c+50 by omega]
+
+end Machine.Literal
+#print axioms Machine.Literal.signedRange
+#print axioms Machine.Literal.inverse
+#print axioms Machine.Literal.nibble
+#print axioms Machine.Literal.fits
+#print axioms Machine.Literal.pushed
+#print axioms Machine.Literal.fault

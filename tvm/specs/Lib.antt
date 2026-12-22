@@ -55,3 +55,12 @@ tupleCost base extra budget fault = cond (ltb budget base) base
 
 abbrev pub tupleWidth : ℕ → ℕ → Bool → ℕ
 tupleWidth n i empty = cond (ltb i n) n (cond empty n (i + 1))
+
+-- Sign-extension byte for the short 0x7 prefix and the two fixed widths.
+abbrev pub padding : Bool → ℕ → ℕ
+padding tiny x = cond (ltb x (cond tiny 11 128)) 0 255
+
+-- The final length class has a 259-bit payload. Only 000 and 111
+-- in the first three bits fit a signed 257-bit VM integer.
+abbrev pub longFault : ℕ → ℕ
+longFault x = cond (ltb x 241) 0 (cond (ltb x 247) 4 (cond (eqb x 247) 0 6))

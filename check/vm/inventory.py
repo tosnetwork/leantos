@@ -16,6 +16,8 @@ for i, (start, assigned, bits, version) in enumerate(rows):
         status = "dynamic stack up to 255 inputs"
     if byte in (0x6D, 0x6E, 0x6F):
         status = "null and tuple tags"
+    if 0x70 <= byte <= 0x85:
+        status = "integer literals"
     if assigned == "0":
         status = "unassigned"
     print(start, end, version, bits, "dispatch", status, sep="\t")

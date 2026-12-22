@@ -240,11 +240,76 @@ fn tuple_row(key: u64, byte: u32, n: u32, arg: u32, shape: u32, budget: u32) {
     for value in out { println!("{} {}",key+j,value); j+=1; }
 }
 
+// Signed output as 33 big-endian two's complement bytes, or no bytes for NaN.
+fn literal(key: u64, code: Vec<u8>, budget: u32) {
+    let op = code[0];
+    let a = if code.len() > 1 { code[1] } else { 0 };
+    let mut data = vec![0u8;33];
+    let mut cost = 26u8;
+    let mut fault = 0u8;
+    if op < 128 {
+        cost = 18;
+        let x = op & 15;
+        let pad = tvm::padding(true,x);
+        data = vec![pad;33];
+        data[32] = (pad & 240) | x;
+    } else if op == 130 {
+        cost = if a >= 248 { 10 } else { 23 };
+        let n = 2 + (a >> 3) as usize;
+        if code.len() != n + 2 { fault = 6; }
+        else {
+            fault = tvm::long_fault(a);
+            if fault == 0 {
+                let pad = if a & 4 != 0 { 255u8 } else { 0 };
+                data = vec![pad;33];
+                data[32-n] = (pad & 248) | (a & 7);
+                for i in 0..n { data[33-n+i] = code[i+2]; }
+            }
+        }
+    } else if op < 130 {
+        let n = if op == 128 { 1usize } else { 2usize };
+        if n == 2 { cost = 34; }
+        if code.len() != n+1 { fault = 6; }
+        else {
+            data = vec![tvm::padding(false,a);33];
+            for i in 0..n { data[33-n+i] = code[1+i]; }
+        }
+    } else if code.len() < 2 { fault = 6; }
+    else if op == 131 && a == 255 { data.clear(); }
+    else {
+        let exponent = a as usize + 1;
+        let at = 32-exponent/8;
+        let unit = 1u16 << (exponent%8);
+        if op == 131 { data[at] = unit as u8; }
+        else if op == 132 {
+            data[at] = (unit-1) as u8;
+            for i in at+1..33 { data[i] = 255; }
+        } else {
+            for i in 0..at { data[i] = 255; }
+            data[at] = (256-unit) as u8;
+        }
+    }
+    let (status,gas) = tvm::meter(cost,budget,fault);
+    if status != 0 { data = vec![if status == 14 { gas } else { 0 }]; }
+    print!("{} {} {}",key,status,gas);
+    for x in data { print!(" {}",x); }
+    println!();
+}
+
 fn main() {
     let mut args = std::env::args().skip(1);
     while let Some(key) = args.next() {
         let mut next = || args.next().unwrap().parse::<u32>().unwrap();
         let op = next();
+        if op == 2000 {
+            let budget = next();
+            let size = next();
+            assert!(size >= 1 && size <= 34);
+            let mut bytes = Vec::new();
+            for _ in 0..size { bytes.push(next() as u8); }
+            literal(key.parse::<u64>().unwrap(),bytes,budget);
+            continue;
+        }
         let a = next();
         let b = next();
         let c = next();

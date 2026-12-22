@@ -86,15 +86,15 @@
 6fa800	6fb000	0	0	dispatch	unassigned
 6fb000	6fc000	0	16	dispatch	null and tuple tags
 6fc000	700000	0	16	dispatch	null and tuple tags
-700000	800000	0	8	dispatch	open
-800000	810000	0	16	dispatch	open
-810000	820000	0	24	dispatch	open
-820000	82f800	0	13	dispatch	open
+700000	800000	0	8	dispatch	integer literals
+800000	810000	0	16	dispatch	integer literals
+810000	820000	0	24	dispatch	integer literals
+820000	82f800	0	13	dispatch	integer literals
 82f800	830000	0	0	dispatch	unassigned
-830000	83ff00	0	16	dispatch	open
-83ff00	840000	0	16	dispatch	open
-840000	850000	0	16	dispatch	open
-850000	860000	0	16	dispatch	open
+830000	83ff00	0	16	dispatch	integer literals
+83ff00	840000	0	16	dispatch	integer literals
+840000	850000	0	16	dispatch	integer literals
+850000	860000	0	16	dispatch	integer literals
 860000	880000	0	0	dispatch	unassigned
 880000	890000	0	8	dispatch	open
 890000	8a0000	0	8	dispatch	open
