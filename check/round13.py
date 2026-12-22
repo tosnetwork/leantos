@@ -9,7 +9,17 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from cells.cases import cached, caches, envelopes, examples, framed, frames, wide, wider
+from cells.cases import (
+    cached,
+    caches,
+    envelopes,
+    examples,
+    framed,
+    frames,
+    legacy_flags,
+    wide,
+    wider,
+)
 from compare import ROOT, controls, run
 from native_scope import reviewed, tree
 from round2 import RTOS, TOS
@@ -25,7 +35,7 @@ def sha(data):
 def roots(raw):
     # Independent projection for these level-zero DAGs.
     if raw[:4] in (bytes.fromhex("68ff65f3"), bytes.fromhex("acc3a728")):
-        w, z = raw[4:6]
+        w, z = raw[4] & 7, raw[5]
         pos = 6 + 3 * w + z
         crc = raw[0] == 172
         raw = (
@@ -101,7 +111,7 @@ def model(d, rows):
     os.environ["LEAN_PATH"] = str(d)
     (d / "Cells.lean").write_bytes((HERE / "Cells.lean").read_bytes())
     audit = run(d, "lean", "-DwarningAsError=true", "-o", "Cells.olean", "Cells.lean")
-    if b"sorryAx" in audit or audit.count(b"'Cells.") != 46:
+    if b"sorryAx" in audit or audit.count(b"'Cells.") != 47:
         raise ValueError(audit)
     print(audit.decode())
     data = "".join(" ".join(map(str, b)) + "\n" for _, b, _ in rows).encode()
@@ -119,6 +129,16 @@ def model(d, rows):
         ):
             raise ValueError((key, line, actual))
     print(f"PASS cells {len(rows)} structural rows", sha(data + results))
+
+
+# These specific historical Rust builds consumed the complete width byte.
+# Pin their observed rejection separately. New builds must agree with C++.
+OLD_WIDTH_READERS = {
+    "4488bde3cf8b2d65a7de322797964468455d969666fec56d7f4c7f6eb56095c0",
+    "219162a32e8afd0dd05092f63fbeef2d47ba84c29a47e12047eae34ff1647993",
+    "7a911117f22b4806141d750e435e6cbd9c69ec16dbb8e76ce1caad8a28ea5a4c",
+    "664bc1423a1fc0bc34a7f551bdc5bb5f3729414a090568d98a766813b7a4cb41",
+}
 
 
 def native(d, rows, refs):
@@ -171,9 +191,25 @@ def native(d, rows, refs):
         effects = [json.loads(line) for line in out.splitlines()]
         if baseline is None:
             baseline = effects
+        differences = 0
         for (key, raw, ok), row, expected in zip(
             trials, effects, baseline, strict=True
         ):
+            if pin in OLD_WIDTH_READERS and key.startswith("legacy-high-"):
+                if (
+                    not ok
+                    or expected["outcome"] != "accepted"
+                    or row
+                    != {
+                        "outcome": "rejected",
+                        "reason": "boc",
+                        "root_hashes": [],
+                        "facts": {},
+                    }
+                ):
+                    raise ValueError(("historical width", key, row))
+                differences += 1
+                continue
             if row != expected or row["outcome"] != ("accepted" if ok else "rejected"):
                 raise ValueError((key, row))
             if ok:
@@ -188,6 +224,9 @@ def native(d, rows, refs):
                     raise ValueError((key, row))
             elif row["reason"] != "boc":
                 raise ValueError(key)
+        if differences != (1984 if pin in OLD_WIDTH_READERS else 0):
+            raise ValueError(("width differences", differences))
+        print("Legacy width differences vs C++", pin, differences)
         result = run(
             d,
             "python3",
@@ -231,11 +270,12 @@ if __name__ == "__main__":
         + list(frames())
         + list(caches())
         + list(envelopes())
+        + list(legacy_flags())
     )
     if (
-        len({k for k, _, _ in rows}) != 493
-        or len({raw for _, raw, _ in rows}) != 493
-        or len(rows) != 493
+        len({k for k, _, _ in rows}) != 3725
+        or len({raw for _, raw, _ in rows}) != 3725
+        or len(rows) != 3725
     ):
         raise ValueError("coverage")
     with tempfile.TemporaryDirectory() as tmp:

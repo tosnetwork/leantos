@@ -257,3 +257,23 @@ def envelopes():
             if crc:
                 raw[-4:] = checksum(raw[:-4])
             yield f"reserved-cache-{mask}-{crc}", bytes(raw), True
+
+
+def legacy_flags():
+    for crc in (0, 1):
+        for w in range(1, 5):
+            for z in range(1, 9):
+                for high in range(1, 32):
+                    raw = bytearray(legacy(w, z, crc))
+                    raw[4] |= high << 3
+                    if crc:
+                        yield f"stale-old-{w}-{z}-{high}", bytes(raw), False
+                        raw[-4:] = checksum(raw[:-4])
+                    yield f"legacy-high-{crc}-{w}-{z}-{high}", bytes(raw), True
+        for low in (0, 5, 6, 7):
+            for high in range(32):
+                raw = bytearray(legacy(1, 1, crc))
+                raw[4] = high * 8 + low
+                if crc:
+                    raw[-4:] = checksum(raw[:-4])
+                yield f"invalid-old-{crc}-{low}-{high}", bytes(raw), False

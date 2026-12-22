@@ -699,15 +699,15 @@ open Wide Frame
 def tag (crc : Bool) : List Nat :=
   if crc then [172,195,167,40] else [104,255,101,243]
 
-def header (crc : Bool) (w z : Nat) (cs : List Record) :=
-  tag crc ++ [w,z] ++ (emit w cs.length ++ (emit w 1 ++
+def header (crc : Bool) (high w z : Nat) (cs : List Record) :=
+  tag crc ++ [high*8+w,z] ++ (emit w cs.length ++ (emit w 1 ++
     (emit w 0 ++ emit z (cs.flatMap (wire w)).length)))
 
 def payload (w z : Nat) (cs : List Record) :=
   offsets w z 0 cs ++ cs.flatMap (wire w)
 
-def frame (crc : Bool) (w z : Nat) (cs : List Record) :=
-  let data := header crc w z cs ++ payload w z cs
+def frame (crc : Bool) (high w z : Nat) (cs : List Record) :=
+  let data := header crc high w z cs ++ payload w z cs
   if crc then data ++ checksum data else data
 
 -- Restore the implicit root at the start of the index for the shared
@@ -716,13 +716,13 @@ def expand (w z : Nat) (raw : List Nat) :=
   let i := 6+3*w+z
   raw.take i ++ (emit w 0 ++ raw.drop i)
 
-def parse (crc : Bool) (w z : Nat) (raw : List Nat) := do
+def parse (crc : Bool) (high w z : Nat) (raw : List Nat) := do
   let (rs,cs) ← candidate true w z (expand w z raw)
-  if rs == [0] && frame crc w z cs == raw then some (rs,cs) else none
+  if rs == [0] && frame crc high w z cs == raw then some (rs,cs) else none
 
-theorem exactFrame (crc : Bool) (w z : Nat) (raw roots : List Nat) (cs : List Record)
-    (ok : parse crc w z raw = some (roots,cs)) :
-    roots = [0] ∧ frame crc w z cs = raw := by
+theorem exactFrame (crc : Bool) (high w z : Nat) (raw roots : List Nat) (cs : List Record)
+    (ok : parse crc high w z raw = some (roots,cs)) :
+    roots = [0] ∧ frame crc high w z cs = raw := by
   unfold parse at ok
   cases h : candidate true w z (expand w z raw) with
   | none => simp [h] at ok
@@ -732,16 +732,16 @@ theorem exactFrame (crc : Bool) (w z : Nat) (raw roots : List Nat) (cs : List Re
     obtain ⟨p,rfl,rfl⟩ := ok
     exact p
 
-theorem insertRoot (crc : Bool) (w z : Nat) (cs : List Record) (tail : List Nat) :
-    expand w z (header crc w z cs ++ tail) =
-      header crc w z cs ++ (emit w 0 ++ tail) := by
-  have h : (header crc w z cs).length = 6+3*w+z := by
+theorem insertRoot (crc : Bool) (high w z : Nat) (cs : List Record) (tail : List Nat) :
+    expand w z (header crc high w z cs ++ tail) =
+      header crc high w z cs ++ (emit w 0 ++ tail) := by
+  have h : (header crc high w z cs).length = 6+3*w+z := by
     cases crc <;> simp [header,tag,emitLength] <;> omega
   simp [expand,← h]
 
-theorem readBody (crc : Bool) (w z : Nat) (cs : List Record)
+theorem readBody (crc : Bool) (high w z : Nat) (cs : List Record)
     (tail : List Nat) (ok : Wide.fits w z [0] cs) :
-    candidate true w z (expand w z (header crc w z cs ++ (payload w z cs ++ tail))) =
+    candidate true w z (expand w z (header crc high w z cs ++ (payload w z cs ++ tail))) =
       some ([0],cs) := by
   rw [insertRoot]
   obtain ⟨p,_,_,_,n,r,size,rf,cf⟩ := ok
@@ -757,14 +757,14 @@ theorem readBody (crc : Bool) (w z : Nat) (cs : List Record)
       ← Frame.indexLength w z 0 cs,drop]
   all_goals intro h; rw [h] at count; simp at count; omega
 
-theorem roundtrip (crc : Bool) (w z : Nat) (cs : List Record)
+theorem roundtrip (crc : Bool) (high w z : Nat) (cs : List Record)
     (ok : Wide.fits w z [0] cs) :
-    parse crc w z (frame crc w z cs) = some ([0],cs) := by
-  have h : candidate true w z (expand w z (frame crc w z cs)) = some ([0],cs) := by
+    parse crc high w z (frame crc high w z cs) = some ([0],cs) := by
+  have h : candidate true w z (expand w z (frame crc high w z cs)) = some ([0],cs) := by
     cases crc
-    · simpa [frame] using readBody false w z cs [] ok
-    · simpa [frame,List.append_assoc] using readBody true w z cs
-        (checksum (header true w z cs ++ payload w z cs)) ok
+    · simpa [frame] using readBody false high w z cs [] ok
+    · simpa [frame,List.append_assoc] using readBody true high w z cs
+        (checksum (header true high w z cs ++ payload w z cs)) ok
   simp [parse,h]
 
 end Cells.Legacy
@@ -776,11 +776,12 @@ end Cells.Legacy
 namespace Cells.Legacy
 open Wide Frame
 
-theorem byteRange (crc : Bool) (w z : Nat) (cs : List Record) (ok : Wide.fits w z [0] cs) :
-    ∀ b ∈ frame crc w z cs, b < 256 := by
+theorem byteRange (crc : Bool) (high w z : Nat) (cs : List Record)
+    (bits : high < 32) (ok : Wide.fits w z [0] cs) :
+    ∀ b ∈ frame crc high w z cs, b < 256 := by
   have hw := ok.2.1
   have hz := ok.2.2.2.1
-  have h : ∀ b ∈ header crc w z cs ++ payload w z cs, b < 256 := by
+  have h : ∀ b ∈ header crc high w z cs ++ payload w z cs, b < 256 := by
     intro b hb
     simp only [header,payload,List.mem_append] at hb
     rcases hb with ((h|h)|h|h|h|h)|(h|h)
@@ -803,19 +804,42 @@ theorem byteRange (crc : Bool) (w z : Nat) (cs : List Record) (ok : Wide.fits w 
     · exact bytes _ _ _ (List.mem_reverse.mp right)
   · exact h _ hb
 
-theorem byteRoundtrip (crc : Bool) (w z : Nat) (cs : List Record)
-    (ok : Wide.fits w z [0] cs) :
-    parse crc w z (((frame crc w z cs).map UInt8.ofNat).map UInt8.toNat) =
+theorem byteRoundtrip (crc : Bool) (high w z : Nat) (cs : List Record)
+    (bits : high < 32) (ok : Wide.fits w z [0] cs) :
+    parse crc high w z (((frame crc high w z cs).map UInt8.ofNat).map UInt8.toNat) =
       some ([0],cs) := by
   rw [List.map_map]
-  have h : (frame crc w z cs).map (UInt8.toNat ∘ UInt8.ofNat) =
-      (frame crc w z cs).map id := by
+  have h : (frame crc high w z cs).map (UInt8.toNat ∘ UInt8.ofNat) =
+      (frame crc high w z cs).map id := by
     apply List.map_congr_left
     intro b hb
-    simp [Nat.mod_eq_of_lt (byteRange crc w z cs ok b hb)]
+    simp [Nat.mod_eq_of_lt (byteRange crc high w z cs bits ok b hb)]
   rw [h,List.map_id]
-  exact roundtrip crc w z cs ok
+  exact roundtrip crc high w z cs ok
 
 end Cells.Legacy
 #print axioms Cells.Legacy.byteRange
 #print axioms Cells.Legacy.byteRoundtrip
+
+namespace Cells.Legacy
+
+def decode (crc : Bool) (raw : List Nat) :=
+  let flag := raw[4]?.getD 0
+  parse crc (flag/8) (flag%8) (raw[5]?.getD 0) raw
+
+theorem decodeFrame (crc : Bool) (high w z : Nat) (cs : List Record)
+    (ok : Wide.fits w z [0] cs) :
+    decode crc (frame crc high w z cs) = some ([0],cs) := by
+  have hw := ok.2.1
+  have flag : (frame crc high w z cs)[4]?.getD 0 = high*8+w := by
+    cases crc <;> simp [frame,header,tag]
+  have offset : (frame crc high w z cs)[5]?.getD 0 = z := by
+    cases crc <;> simp [frame,header,tag]
+  unfold decode
+  rw [flag,offset]
+  dsimp only
+  rw [show (high*8+w)/8 = high by omega,show (high*8+w)%8 = w by omega]
+  exact roundtrip crc high w z cs ok
+
+end Cells.Legacy
+#print axioms Cells.Legacy.decodeFrame

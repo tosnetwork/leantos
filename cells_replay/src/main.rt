@@ -37,7 +37,7 @@ fn decode(bytes: &[u32]) -> Option<Vec<u32>> {
     let crc = if legacy { old_crc } else { bytes[4] & 64 != 0 };
     let cache = !legacy && bytes[4] & 32 != 0;
     if cache && !indexed { return None; }
-    let w = if legacy { bytes[4] } else { bytes[4] % 8 } as usize;
+    let w = (bytes[4] % 8) as usize;
     let body_end = if crc { bytes.len()-4 } else { bytes.len() };
     let z = bytes[5] as usize;
     let header = 6+3*w+z;

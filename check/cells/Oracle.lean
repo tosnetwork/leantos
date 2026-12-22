@@ -32,7 +32,7 @@ def main : IO Unit := do
     let idx := decide (flags ≥ 128)
     let crc := if legacy then oldCrc else decide (flags % 128 ≥ 64)
     let cache := decide (flags % 64 ≥ 32)
-    let w := if legacy then flags else flags%8
+    let w := flags%8
     let z := bytes[5]?.getD 0
     -- The generic reader ignores bits 3 and 4. Check the checksum over
     -- the received bytes, retaining those bits on re-encoding.
@@ -42,7 +42,7 @@ def main : IO Unit := do
         core.set 4 (Frame.flag idx false w + cache.toNat*32)
       else bytes
     let parsed := if 0 < w ∧ w ≤ 4 ∧ 0 < z ∧ z ≤ 8 then
-        if legacy then Legacy.parse crc w z bytes
+        if legacy then Legacy.decode crc bytes
         else if cache then (if idx then Cache.parse (crc && !reserved) w z encoded else none)
         else Frame.parse idx (crc && !reserved) w z encoded
       else none
@@ -50,7 +50,7 @@ def main : IO Unit := do
       | some (roots,cs) =>
         if !roots.isEmpty && roots.all (· < cs.length) &&
             structural cs && bounded cs then
-          if legacy then Legacy.frame crc w z cs
+          if legacy then Legacy.frame crc (flags/8) w z cs
           else
             let core := if cache then Cache.frame (crc && !reserved) w z roots cs
               else Frame.frame idx (crc && !reserved) w z roots cs

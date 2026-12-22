@@ -84,10 +84,10 @@ matching in the replay driver are checked by examples.
 ## Earlier indexed formats and reserved bits
 
 The tags 68ff65f3 and acc3a728 imply an index, with the latter also
-requiring CRC32C. These profiles use a width byte of 1 through 4,
+requiring CRC32C. The low three bits select a width of 1 through 4, with
 exactly one root, and no root list. The implicit root has index zero.
 The Lean parser inserts a zero index only for scanning, then compares
-the full regenerated original frame. Six additional theorems include
+the full regenerated original frame. The seven Legacy theorems include
 the implicit-root property and a round trip through UInt8. The Rattle
 driver skips the list entirely. The pure contract checks the root count.
 
@@ -95,8 +95,16 @@ For generic BOCs, the clients ignore the two reserved bits between
 cache and width. The replay drivers preserve those bits in the original
 envelope and include them when checking CRC32C. The Lean oracle clears
 them for the structural parser and verifies the restored frame. This
-adaptation is tested separately from the framing theorems. Malformed
-legacy width bytes with high bits set are outside the common profile.
+adaptation is tested separately from the framing theorems.
+
+For indexed legacy inputs, all five high bits are preserved under
+CRC32C. Legacy.decodeFrame recovers the width and offset size from
+the envelope for each fixed tag and returns the original records.
+The UInt8 theorem requires high < 32. The tag decision itself remains
+in the runner. Historical Rust readers used the full width byte.
+[RTOS #335](https://github.com/tosnetwork/rtos/pull/335) aligns the
+two legacy tags with the C++ reader. Tree 1667abd3 has its own
+locked executor and codec pins.
 
 ## Native scope
 
@@ -118,7 +126,12 @@ the minimal cache envelope with the same checksum setting.
 Add 64 legacy frames over all width pairs, seven invalid legacy frames,
 18 generic frames with reserved bits and six stale checksums. Native
 output mode zero removes the legacy framing and reserved bits.
-Compare 493 keyed
+Add 1,984 legacy inputs with nonzero high bits, 992 stale checksums
+and 256 invalid low widths. The historical Rust binary hashes listed
+in OLD_WIDTH_READERS must reproduce exactly 1,984 BOC rejections
+on those valid inputs. This is a recorded disagreement. Every other
+case must match C++ and every new Rust build must match all cases.
+Compare 3,725 keyed
 cases across Lean, Rattle and both native clients, including the original
 compact examples. Compare complete native results, ordered root hashes,
 canonical flags and digests of the expected reserialization. For single
