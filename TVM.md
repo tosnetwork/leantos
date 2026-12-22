@@ -17,6 +17,13 @@ excluded on an assumption that its body is unreachable.
   [The Rust checker](check/vm/table.rs) compiles the actual engine lookup
   and generated table, verifies the gap-free partition and tests each of
   16,777,216 prefixes. It compares the complete table with the same registry.
+* At each version, the native runner extracts the actual code bytes
+  from the generated single-cell inputs below 0x70. Their set must
+  equal the registry expansion for all assigned 8- and 16-bit stack
+  instructions plus ten selected encodings in each of the eight
+  24-bit intervals. This gives 7,544 distinct encodings, including
+  232 for null and tuple operations. It does not establish coverage
+  of every operand state or every 24-bit immediate.
 * For each interval the executable checks lengths 1, 8, 16 and 24 at
   versions 16 and 17 and the preceding version of the gate, saturated at
   zero. The starting prefix is truncated to that length, padded on the

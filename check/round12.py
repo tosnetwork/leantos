@@ -4,6 +4,7 @@ import argparse
 import base64
 import bisect
 import hashlib
+import itertools
 import json
 import os
 import subprocess
@@ -245,6 +246,65 @@ def original(d, cli, rust):
             print("PASS corpus", bin.name, count, flush=True)
 
 
+def check_stack_codes(codes):
+    # Expand the independent CP0 registry, including holes, rather than
+    # deriving the expected set from the generators under test.
+    starts = [line.split() for line in (HERE / "ranges.tsv").read_text().splitlines()]
+    expected = set()
+    for (start, assigned, bits, _), following in itertools.pairwise(starts):
+        lo, hi = int(start, 16), int(following[0], 16)
+        if lo >= 0x700000:
+            break
+        if assigned == "0":
+            continue
+        if bits == "24":
+            # The eight 0x54 register triples each sample ten immediates.
+            if not 0x540000 <= lo < hi <= 0x548000 or hi - lo != 4096:
+                raise ValueError(start)
+            for offset in (
+                0,
+                1,
+                0x012,
+                0x123,
+                0x321,
+                0x111,
+                0x10F,
+                0xF00,
+                0x0F0,
+                0xFFF,
+            ):
+                expected.add((lo + offset).to_bytes(3, "big"))
+        elif bits in ("8", "16"):
+            size = int(bits) // 8
+            for word in range(lo, hi, 256 ** (3 - size)):
+                expected.add(word.to_bytes(3, "big")[:size])
+        else:
+            raise ValueError(start)
+    if codes != expected:
+        raise ValueError(
+            (
+                "stack encodings",
+                sorted(expected - codes)[:5],
+                sorted(codes - expected)[:5],
+            )
+        )
+    print("PASS CP0 stack encodings", len(codes))
+
+
+def native_inputs(body, version):
+    codes = set()
+    lines = []
+    for row in body:
+        case = context(row, version)
+        if row[0] >= 256:
+            raw = base64.b64decode(case["code"], validate=True)
+            # The single-cell envelope has thirteen bytes before its code.
+            codes.add(raw[13:])
+        lines.append(json.dumps(case))
+    check_stack_codes(codes)
+    return ("\n".join(lines) + "\n").encode()
+
+
 def native(d, body, expected):
     cli = Path(os.environ["TRANSFER_CLI"])
     rust = Path(os.environ["ELECTOR_VM"])
@@ -259,7 +319,7 @@ def native(d, body, expected):
     if run(d, table) != (HERE / "ranges.tsv").read_bytes():
         raise ValueError("C++ registry")
     for v in (16, 17):
-        data = "".join(json.dumps(context(row, v)) + "\n" for row in body).encode()
+        data = native_inputs(body, v)
 
         def feed(binary, data=data):
             return [
