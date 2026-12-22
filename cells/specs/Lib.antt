@@ -27,3 +27,6 @@ shape tag bits refs = cond (eqb tag 2) (cond (eqb bits 264) (cond (eqb refs 0) 1
 
 abbrev pub agrees : ℕ → ℕ → ℕ → ℕ → ℕ
 agrees stored observed depth expected = cond (eqb stored observed) (cond (eqb depth expected) 1 0) 0
+
+abbrev pub rootTag : ℕ → ℕ
+rootTag tag = tag + 16

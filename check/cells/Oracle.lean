@@ -29,6 +29,13 @@ def main : IO Unit := do
     let table := fields.drop (bytes.length+1)
     if table.any (· > 255) then throw (IO.userError "observation")
     if bytes.length > 65535 || bytes.any (· > 255) then throw (IO.userError "profile")
+    if let some plain := Stored.stripRoot (table.take 34) bytes then
+      let result := match unpack plain with
+        | some cs => if structural table cs && bounded cs then
+            Stored.insertRoot (table.take 34) (pack cs) else [256]
+        | none => [256]
+      IO.println (String.intercalate " " (result.map toString))
+      continue
     let magic := bytes.take 4
     let oldCrc := magic == Legacy.tag true
     let legacy := oldCrc || magic == Legacy.tag false

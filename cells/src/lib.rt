@@ -87,3 +87,12 @@ pub fn child_byte(stored: u8, observed: u8, depth: u16, expected: u16) -> u8
     if stored != observed { return 0; }
     if depth != expected { 0 } else { 1 }
 }
+
+#[total]
+pub fn stored_tag(tag: u8) -> u8
+    requires { tag < 16 }
+    ensures marked { result ≡ specs.rootTag tag }
+    ensures restored { result - 16 ≡ tag }
+{
+    tag + 16
+}

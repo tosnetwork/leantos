@@ -31,12 +31,12 @@ not imply that a client should accept every table that fits.
 
 Rattle checks the descriptor, forward index, available byte predicate
 and big-endian accumulator against AnTT. The byte update also proves
-that division and remainder recover its two arguments. Twelve mutations
+that division and remainder recover its two arguments. Thirteen mutations
 change the exotic flag, allow self-reference, reject an exact fit,
 change the accumulator radix, accept a later index offset or mark a
 single use as cached. The seventh admits the wrong legacy root count. Three more change the
-library and proof lengths and the update reference count. The last two
-weaken byte and depth comparisons. Driver traversal, encoding and depth
+library and proof lengths and the update reference count. Two weaken
+byte and depth comparisons and one changes the stored hash flag. Driver traversal, encoding and depth
 checks are tested. The harness takes at most 65,535 input bytes.
 The Lean oracle checks depths from children to parents. The Rattle
 driver propagates the longest depth from parents to children. Both
@@ -163,7 +163,25 @@ byte and depth comparison. The mapping of offsets in the Rattle loop
 and the Python observer remain trusted and tested. A successful
 Merkle check is conditional on correct external observations.
 
-Compare 4,127 keyed
+## Stored root metadata
+
+Cells.Stored extends the compact profile to a single level-zero root
+at index zero with descriptor bit 4 set. A 32-byte digest and a two-byte
+depth follow the descriptors. Lean proves removal after insertion for a
+valid first record, recovery of the original records and exact reinsertion
+for any successful removal. The length must still fit the one-byte size
+field for a byte encoding. AnTT checks the Rattle flag update and its
+inverse. Both drivers check the metadata against the observation table.
+
+There are 26 valid roots (padded and aligned leaves, shared references
+and a library) and 884 single-byte changes. Model round trips retain the
+metadata. Native mode zero omits it and uses the unmarked descriptor
+when calculating the root. The observer derives expected fields from
+the unmarked graph. Missing, short, long and changed tables add 104
+model refusals to the 16 above. This extension excludes stored metadata
+on non-root records and wide or indexed frames.
+
+Compare 5,037 keyed
 cases across Lean, Rattle and both native clients, including the original
 compact examples. Compare complete native results, ordered root hashes,
 canonical flags and digests of the expected reserialization. For single

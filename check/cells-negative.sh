@@ -34,6 +34,7 @@ mutate 's/bits == 280/bits == 288/' shape
 mutate '/bits == 552/s/refs == 2/refs == 1/' shape
 mutate 's/stored != observed/stored < observed/' agrees
 mutate 's/depth != expected/depth > expected/' agrees
+mutate 's/^    tag + 16$/    tag + 15/' marked
 cp cells/src/lib.rt "$sandbox/cells/src/"
 build
 echo 'PASS: cells mutants rejected, original restored'
