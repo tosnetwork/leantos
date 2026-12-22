@@ -481,3 +481,58 @@ end Machine.Literal
 #print axioms Machine.Literal.fits
 #print axioms Machine.Literal.pushed
 #print axioms Machine.Literal.fault
+
+namespace Machine.Arithmetic
+
+def eval (op a : Nat) (x y : Int) : Int :=
+  let k := Literal.signed a 128
+  match op with
+  | 0 => x + y
+  | 1 => x - y
+  | 2 => y - x
+  | 3 => -y
+  | 4 => y + 1
+  | 5 => y - 1
+  | 6 => y + k
+  | _ => if op = 7 then y*k else x*y
+
+def result (quiet : Bool) (n : Option Int) : Nat × Option Int :=
+  match n with
+  | none => (if quiet then 0 else 4,none)
+  | some x =>
+    let r := Literal.push x
+    if quiet then (0,r.2) else r
+
+def step (op a left top : Nat) (x y : Int) (quiet : Bool) : Nat × Option Int :=
+  let binary := op ≤ 2 ∨ op = 8
+  if top = 0 ∨ (binary ∧ left = 0) then (2,none)
+  else if top = 1 ∨ (binary ∧ left = 1) then (7,none)
+  else result quiet (if top = 2 then none else some (eval op a x y))
+
+theorem normal (x : Int) :
+    (result false (some x)).1 = 0 ↔ -(2^256) ≤ x ∧ x < 2^256 := by
+  exact Literal.fits x
+
+theorem quietValue (x : Int) :
+    (result true (some x)).2 = some x ↔ -(2^256) ≤ x ∧ x < 2^256 := by
+  simp [result,Literal.push]; split <;> simp_all
+
+theorem quietSuccess (x : Option Int) : (result true x).1 = 0 := by
+  cases x <;> rfl
+
+theorem reverse (a : Nat) (x y : Int) : eval 2 a x y = eval 1 a y x := rfl
+
+theorem cancel (a : Nat) (x y : Int) : eval 1 a (eval 0 a x y) y = x := by
+  simp [eval]
+
+theorem underflow (op a tag : Nat) (x y : Int) (q : Bool) (binary : op ≤ 2 ∨ op = 8) :
+    step op a 0 tag x y q = (2,none) := by
+  simp [step,binary]
+
+end Machine.Arithmetic
+#print axioms Machine.Arithmetic.normal
+#print axioms Machine.Arithmetic.quietValue
+#print axioms Machine.Arithmetic.quietSuccess
+#print axioms Machine.Arithmetic.reverse
+#print axioms Machine.Arithmetic.cancel
+#print axioms Machine.Arithmetic.underflow

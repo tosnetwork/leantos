@@ -64,3 +64,9 @@ padding tiny x = cond (ltb x (cond tiny 11 128)) 0 255
 -- in the first three bits fit a signed 257-bit VM integer.
 abbrev pub longFault : ℕ → ℕ
 longFault x = cond (ltb x 241) 0 (cond (ltb x 247) 4 (cond (eqb x 247) 0 6))
+
+abbrev pub limb : ℕ → ℕ → ℕ → ℕ → ℕ
+limb x y z carry = x * y + z + carry
+
+abbrev pub arithmeticFault : Bool → Bool → ℕ
+arithmeticFault quiet fits = cond fits 0 (cond quiet 0 4)

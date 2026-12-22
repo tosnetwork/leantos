@@ -6,7 +6,7 @@ base = Path(__file__).parent
 rows = [s.split() for s in (base / "ranges.tsv").read_text().splitlines()]
 for i, (start, assigned, bits, version) in enumerate(rows):
     end = rows[i + 1][0] if i + 1 < len(rows) else "1000000"
-    status = {"a00000": "ADD u16", "a80000": "MUL u16"}.get(start, "open")
+    status = "open"
     if int(start, 16) >> 16 in (0, 1, 2, 18, 32, 33, 34, 48, 49, 50):
         status = "single-byte shuffle"
     byte = int(start, 16) >> 16
@@ -18,6 +18,8 @@ for i, (start, assigned, bits, version) in enumerate(rows):
         status = "null and tuple tags"
     if 0x70 <= byte <= 0x85:
         status = "integer literals"
+    if 0xA0 <= byte <= 0xA8 or 0xB7A0 <= int(start, 16) >> 8 <= 0xB7A8:
+        status = "signed arithmetic"
     if assigned == "0":
         status = "unassigned"
     print(start, end, version, bits, "dispatch", status, sep="\t")
