@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+check/toolchain.sh
+sandbox=$(mktemp -d ratos_mutant_XXXXXXXX)
+trap 'rm -rf -- "$sandbox"' EXIT
+cp -R cells "$sandbox/"
+build() {
+    bazel build --define checked=off --color=no "//$sandbox/cells:cells"
+}
+mutate() {
+    local file="$sandbox/cells/src/lib.rt"
+    sed "$1" cells/src/lib.rt >"$file"
+    if cmp -s "$file" cells/src/lib.rt || build >"$sandbox/log" 2>&1; then
+        echo "Missing or accepted mutant: $1" >&2
+        exit 1
+    fi
+    grep -E "^[[:space:]]*goal returns[-a-z0-9]*-clause-($2)," "$sandbox/log" || {
+        cat "$sandbox/log" >&2
+        exit 1
+    }
+    echo "Rejected $1"
+}
+build
+mutate 's/refs + 8/refs + 7/' flags
+mutate 's/target <= index/target < index/' forward
+mutate 's/remaining <= total/remaining < total/' bounds
+cp cells/src/lib.rt "$sandbox/cells/src/"
+build
+echo 'PASS: cells mutants rejected, original restored'

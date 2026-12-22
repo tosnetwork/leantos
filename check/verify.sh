@@ -122,3 +122,11 @@ cmp bazel-bin/tvm_replay/tvm_replay.verdict bazel-bin/tvm_replay/tvm_replay
 sha256sum bazel-bin/tvm/tvm.theorem bazel-bin/tvm_replay/tvm_replay
 check/tvm-negative.sh
 python3 check/round12.py "$@"
+check/antt.sh cells
+bazel build --define checked=off //cells //cells_replay
+test -s bazel-bin/cells/cells.theorem
+test -s bazel-bin/cells_replay/cells_replay.verdict
+cmp bazel-bin/cells_replay/cells_replay.verdict bazel-bin/cells_replay/cells_replay
+sha256sum bazel-bin/cells/cells.theorem bazel-bin/cells_replay/cells_replay
+check/cells-negative.sh
+python3 check/round13.py "$@"

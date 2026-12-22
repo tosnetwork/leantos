@@ -1,0 +1,30 @@
+// A level-zero descriptor without stored hashes.
+#[total]
+pub fn descriptor(refs: u8, special: bool, bits: u16) -> (u8, u8)
+    requires { refs ≤ 4 }
+    requires { bits ≤ 1023 }
+    ensures flags { result.0 ≡ specs.flags refs special }
+    ensures length { result.1 ≡ bits / 8 + (bits + 7) / 8 }
+    ensures recovered { (result.1 + 1) / 2 ≡ (bits + 7) / 8 }
+{
+    let tag = if special { refs + 8 } else { refs };
+    let size = 2 * (bits / 8);
+    let odd = if bits % 8 == 0 { 0u16 } else { 1u16 };
+    (tag, (size + odd) as u8)
+}
+
+#[total]
+pub fn link(index: u32, count: u32, target: u32) -> u8
+    ensures forward { result ≡ specs.link index count target }
+    ensures decreases { result ≡ 1 → count - target < count - index }
+{
+    if target <= index || target >= count { 0 } else { 1 }
+}
+
+#[total]
+pub fn complete(at: u32, remaining: u32, total: u32) -> u8
+    ensures bounds { result ≡ specs.complete at remaining total }
+{
+    if at > total { return 0; }
+    if remaining <= total - at { 1 } else { 0 }
+}
