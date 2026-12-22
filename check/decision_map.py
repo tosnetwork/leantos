@@ -281,6 +281,7 @@ def check(d, mutant):
             "cellLink",
             "cellComplete",
             "cellAppend",
+            "cellCursor",
             "cellIndex",
             "cellCache",
             "cellRoots",

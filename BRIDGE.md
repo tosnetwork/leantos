@@ -102,7 +102,7 @@ to argument order, widths, preconditions or clauses requires review.
 | cells.link | link | Cells.forward | strict reference order and valid target |
 | cells.complete | complete | tail from the current position | space for payload and all fixed-width references |
 | cells.append_byte | encoded clause | Cells.Wide.consume after a successful prefix | next value and unread tail |
-| cells.index_ok | indexOk | Cells.Frame.offsets with the record wire length | emitted offset and next base on acceptance |
+| cells.index_ok | indexOk | Cells.Frame.offsets with absolute cursor and cumulative raw offset | exact acceptance condition, emitted entry and next base |
 | cells.cache_entry | cached | Cells.Cache.entry | doubled end with use bit |
 | cells.root_count | rootCount | replay root list policy | one legacy root or nonempty generic list |
 | cells.layout | shape | Cells.shape | special tag, bit count and arity |

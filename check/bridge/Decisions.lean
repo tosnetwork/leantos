@@ -228,12 +228,18 @@ theorem cellAppend (w hi b : Nat) (xs rest : List Nat)
     Cells.Wide.consume (w+1) xs = some (cell_appendByte hi b,rest) := by
   simp [Cells.Wide.consume,consumed,cell_appendByte]
 
-theorem cellIndex (a z w next : Nat) (c : Cells.Record) (cs : List Cells.Record)
-    (ok : cell_indexOk a next (Cells.Wide.wire w c).length = 1) :
-    Cells.Frame.offsets w z a (c::cs) =
-      Cells.Wide.emit z next ++ Cells.Frame.offsets w z next cs := by
-  simp [cell_indexOk] at ok
-  simp [Cells.Frame.offsets,ok]
+-- The cursor is absolute. Each raw entry is relative to the body start,
+-- including all earlier records and the record just read.
+theorem cellCursor (start prior len raw : Nat) :
+    cell_indexOk start (start + prior + len) raw = 1 ↔ raw = prior + len := by
+  simp [cell_indexOk,Nat.add_assoc]
+
+theorem cellIndex (start prior z w raw : Nat) (c : Cells.Record) (cs : List Cells.Record)
+    (ok : cell_indexOk start (start + prior + (Cells.Wide.wire w c).length) raw = 1) :
+    Cells.Frame.offsets w z prior (c::cs) =
+      Cells.Wide.emit z raw ++ Cells.Frame.offsets w z raw cs := by
+  rw [(cellCursor _ _ _ _).mp ok]
+  rfl
 
 theorem cellCache (a n : Nat) : cell_cached a n = Cells.Cache.entry a n := by
   simp [cell_cached,Cells.Cache.entry,Nat.two_mul]
@@ -330,3 +336,4 @@ end DecisionMap
 #print axioms DecisionMap.cellChild
 #print axioms DecisionMap.cellTag
 #print axioms DecisionMap.cellChildren
+#print axioms DecisionMap.cellCursor
