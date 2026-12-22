@@ -1,0 +1,64 @@
+"""Recheck six Lean modules without needing the private native replay corpus."""
+
+import os
+import re
+import tempfile
+from pathlib import Path
+
+from compare import ROOT, run, source
+from round2 import TOS
+
+EXPECTED = {
+    "Contract": 3,
+    "validator/Rules": 6,
+    "Fees": 8,
+    "transfer/Accounting": 6,
+    "pool/Pool": 8,
+    "certificates/Rules": 7,
+}
+
+
+def audit(d, module):
+    out = run(
+        d, "lean", "-DwarningAsError=true", str(ROOT / "check" / (module + ".lean"))
+    ).decode()
+    proofs = re.findall(
+        r"^'([^']+)' (?:depends on axioms: \[propext(?:, Classical.choice)?(?:, Quot.sound)?\]|does not depend on any axioms)$",
+        out,
+        re.MULTILINE,
+    )
+    if len(set(proofs)) != EXPECTED[module] or "sorryAx" in out:
+        raise ValueError(f"{module}: unexpected proof inventory\n{out}")
+    print(module, len(proofs), "PASS", flush=True)
+
+
+def main(d):
+    os.environ["LEAN_PATH"] = str(d)
+    for mod in [
+        "Simplex/Quorum",
+        "Simplex/Vote",
+        "Simplex/Protocol",
+        "Simplex/Journal",
+        "Simplex/Release",
+        "Transfer/Rules",
+        "Transfer/Conservation",
+        "Transfer/Transfers",
+        "Transfer/Witness",
+        "Transfer",
+    ]:
+        p = d / (mod + ".lean")
+        p.parent.mkdir(exist_ok=True)
+        p.write_bytes(source(ROOT.parent / "tos", TOS, "formal/lean/" + mod + ".lean"))
+        log = run(
+            d, "lean", "-DwarningAsError=true", "-o", mod + ".olean", mod + ".lean"
+        )
+        if b"sorryAx" in log:
+            raise ValueError(mod)
+    for module in EXPECTED:
+        audit(d, module)
+    print("Lean summary", len(EXPECTED), "modules", sum(EXPECTED.values()), "theorems")
+
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory() as tmp:
+        main(Path(tmp))

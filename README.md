@@ -81,7 +81,9 @@ four-way cases and 367 model-only fault and availability cases.
 
 ## Reproduce
 
-GitHub Actions runs the pinned Lean, C++ and Rust quorum comparison.
+GitHub Actions checks the six Lean modules, failure controls and the
+pinned Lean, C++ and Rust quorum comparison. [Full verification](CI.md)
+requires the separate `ratos/full` commit status from the trusted coordinator.
 Run the full checks below to include Rattle and the AnTT proofs.
 
 Use x86-64 Linux with AVX2. Build in a trusted, isolated environment with
@@ -136,8 +138,9 @@ types for unrelated admission helpers. The [driver](driver/src/main.rt)
 accepts decimal u64 arguments and emits one input and result per line.
 Parsing and printing are checked by replay, outside the pure function theorem.
 
-The Lean and AnTT statements correspond by inspection. Each system checks
-its own terms. There is no verified translation between them. Sample agreement
+For the threshold, each kernel checks equality to the same restricted
+arithmetic term. The connection assumes common arithmetic semantics.
+There is no verified general translation between the two kernels. Sample agreement
 cannot establish a theorem about the production clients. For the compiler
 and hardware assumptions read the pinned [Rattle threat model](https://github.com/tosnetwork/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/docs/THREAT_MODEL.md).
 
