@@ -48,6 +48,7 @@ GROUPS = {
         "Machine.Shift.lastZero",
         "PASS signed integer operations rows 174466",
         "PASS slice comparisons 35932",
+        "PASS slice capacity 3894",
         "Machine.Literal.fault",
         "PASS literal rows 72431",
         "Cells.byteRoundtrip",
@@ -95,6 +96,7 @@ GROUPS = {
         "PASS VM 192 native arithmetic calls per client",
         "PASS signed integer operations native calls per client 348932",
         "PASS slice comparison calls per client 71864",
+        "PASS slice capacity calls per client 7788",
         "PASS literal native calls per client 144862",
         "PASS corpus conformance-ref-cli 171253",
         "PASS corpus conformance 171253",
@@ -162,7 +164,7 @@ def validate(group, text):
     for marker in GROUPS[group]:
         if marker not in text:
             raise ValueError(marker)
-    if group == "controls" and len(re.findall("^Rejected ", text, re.MULTILINE)) != 84:
+    if group == "controls" and len(re.findall("^Rejected ", text, re.MULTILINE)) != 85:
         raise ValueError("mutation count")
     if group == "proofs":
         for name in TARGETS:

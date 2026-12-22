@@ -104,17 +104,72 @@ def model_line(i, row):
     )
 
 
+def capacities():
+    # Only the combined check caps its reference argument at four.
+    for k in (1, 2, 3, 5, 6, 7, 9, 10, 11):
+        count = 0 if k >= 9 else 2 if k % 4 == 3 else 1
+        for b, r in itertools.product((0, 1, 8, 1023), range(5)):
+            for x in (1, 2, 3, 4, 7, 8, 11, 1026, 1027) if count else (0,):
+                for y in (1, 2, 3, 4, 7, 8) if count == 2 else (0,):
+                    yield k, 1000, 2, b, r, x, y
+        for budget in (25, 26, 30, 31, 75, 76):
+            for tag in (0, 1, 2):
+                for x in (0, 1, 4, 1027) if count else (0,):
+                    for y in (0, 1, 4, 8) if count == 2 else (0,):
+                        yield k, budget, tag, int(tag == 2), 0, x, y
+            if count:
+                yield k, budget, 2, 0, 0, 3, 3 if count == 2 else 0
+
+
+def size_wire(row, v):
+    k, budget, tag, bits, refs, x, y = row
+    stack = []
+    if tag:
+        stack.append(item(("1" * bits, refs) if tag == 2 else False))
+    for t in (x, y):
+        if t:
+            stack.append(
+                {"type": "null"} if t == 1 else {"type": "int", "value": str(t - 3)}
+            )
+    return (
+        json.dumps(
+            {
+                "code": base64.b64encode(bag([bytes([0, 4, 0xD7, 0x40 + k])])).decode(),
+                "gas": {"limit": budget, "max": budget},
+                "global_version": v,
+                "stack": stack,
+            }
+        )
+        + "\n"
+    )
+
+
 def slices(d, binary, native):
     rows = list(cases())
     if len(rows) != 35932 or len(set(rows)) != len(rows):
         raise ValueError("slice inventory")
     lines = [model_line(i, r) for i, r in enumerate(rows)]
+    compare_cases(d, binary, native, rows, lines, "Slices", wire)
+    print("PASS slice comparisons", len(rows))
+    if native:
+        print("PASS slice comparison calls per client", len(rows) * 2)
+    rows = list(capacities())
+    if len(rows) != 3894 or len(set(rows)) != len(rows):
+        raise ValueError("capacity inventory")
+    lines = [" ".join(map(str, [i, 2003, *r])) + "\n" for i, r in enumerate(rows)]
+    compare_cases(d, binary, native, rows, lines, "Capacity", size_wire)
+    print("PASS slice capacity", len(rows))
+    if native:
+        print("PASS slice capacity calls per client", len(rows) * 2)
+
+
+def compare_cases(d, binary, native, rows, lines, oracle, encode):
     lean = subprocess.check_output(
         [
             "lean",
             "-DwarningAsError=true",
             "--run",
-            Path(__file__).parent / "vm/Slices.lean",
+            Path(__file__).parent / f"vm/{oracle}.lean",
         ],
         input="".join(lines).encode(),
         cwd=d,
@@ -130,15 +185,20 @@ def slices(d, binary, native):
         for i, (model, actual) in enumerate(
             zip(lean[start : start + 64], output, strict=True), start
         ):
-            key, status, gas, n = map(int, model.split())
+            key, status, gas, *values = map(int, model.split())
             if key != i or model != actual:
                 raise ValueError((i, rows[i], model, actual))
             expected.append(
-                (-14 if status == 14 else status, gas, status == 0, [str(n)])
+                (
+                    -14 if status == 14 else status,
+                    gas,
+                    status == 0,
+                    list(map(str, values)),
+                )
             )
         if native:
             for version in (16, 17):
-                data = "".join(wire(r, version) for r in chunk).encode()
+                data = "".join(encode(r, version) for r in chunk).encode()
                 cpp, rust = (
                     [
                         json.loads(x)
@@ -155,6 +215,3 @@ def slices(d, binary, native):
                         != obs
                     ):
                         raise ValueError((version, start + j, c, r, obs))
-    print("PASS slice comparisons", len(rows))
-    if native:
-        print("PASS slice comparison calls per client", len(rows) * 2)

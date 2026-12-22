@@ -834,3 +834,69 @@ end Machine.Slices
 #print axioms Machine.Slices.reversePrefix
 #print axioms Machine.Slices.reverseSuffix
 #print axioms Machine.Slices.underflow
+
+namespace Machine.Capacity
+
+-- The fixture tags encode missing, null, negative and then n + 3 for n ≥ 0.
+def arg (tag limit : Nat) : Nat :=
+  if tag = 1 then 7 else if tag < 3 ∨ tag > limit + 3 then 5 else 0
+
+def check (quiet : Bool) (bits refs data links : Nat) : Nat × List Int :=
+  if data ≤ bits ∧ links ≤ refs then (0, if quiet then [-1] else [])
+  else if quiet then (0, [0]) else (9, [])
+
+def step (k tag bits refs x y : Nat) : Nat × List Int :=
+  let mode := k % 4
+  let pair := k < 8 ∧ mode = 3
+  if tag = 0 ∨ (k < 8 ∧ x = 0) ∨ (pair ∧ y = 0) then (2, [])
+  else if pair ∧ arg y 4 ≠ 0 then (arg y 4, [])
+  else if k < 8 ∧ arg x 1023 ≠ 0 then (arg x 1023, [])
+  else if tag ≠ 2 then (7, [])
+  else if k ≥ 9 then
+    (0, (if mode = 2 then [] else [Int.ofNat bits]) ++
+        (if mode = 1 then [] else [Int.ofNat refs]))
+  else check (decide (k > 4)) bits refs (if mode = 2 then 0 else x - 3)
+         (if mode = 1 then 0 else if mode = 2 then x - 3 else y - 3)
+
+def run (budget : Nat) (out : Nat × List Int) : Nat × Nat × List Int :=
+  let (code,gas,_) := Literal.run 26 budget (out.1, none)
+  (code,gas,if code = 0 then out.2 else if code = 14 then [Int.ofNat gas] else [0])
+
+theorem range (v limit : Nat) : arg (v+3) limit = 0 ↔ v ≤ limit := by
+  unfold arg
+  split <;> try omega
+  split <;> omega
+
+theorem sufficient (b r x y : Nat) :
+    check false b r x y = (0,[]) ↔ x ≤ b ∧ y ≤ r := by
+  simp [check]
+
+theorem quiet (b r x y : Nat) :
+    check true b r x y = (0, [if x ≤ b ∧ y ≤ r then -1 else 0]) := by
+  unfold check
+  split <;> simp_all
+
+theorem shortage (b r x y : Nat) (h : b < x ∨ r < y) :
+    check false b r x y = (9,[]) := by
+  simp [check, show ¬ (x ≤ b ∧ y ≤ r) by omega]
+
+theorem order (b r : Nat) : step 11 2 b r 0 0 = (0, [Int.ofNat b, Int.ofNat r]) := by rfl
+
+theorem topFirst (b r : Nat) : step 7 1 b r 1 8 = (5, []) := by rfl
+
+theorem underflow (b r x : Nat) : step 3 2 b r x 0 = (2, []) := by
+  simp [step]
+
+theorem exhausted (out : Nat × List Int) (budget : Nat) (h : budget < 26) :
+    run budget out = (14,26,[26]) := by
+  simp [run, Literal.run, h]
+
+end Machine.Capacity
+#print axioms Machine.Capacity.range
+#print axioms Machine.Capacity.sufficient
+#print axioms Machine.Capacity.quiet
+#print axioms Machine.Capacity.shortage
+#print axioms Machine.Capacity.order
+#print axioms Machine.Capacity.topFirst
+#print axioms Machine.Capacity.underflow
+#print axioms Machine.Capacity.exhausted

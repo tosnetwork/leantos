@@ -107,3 +107,10 @@ sliceEdge proper a b same = cond proper (cond (ltb a b) same false)
 abbrev pub sliceEmpty : ℕ → ℕ → ℕ → Bool
 sliceEmpty op n refs = cond (eqb op 2) (eqb refs 0)
     (cond (eqb n 0) (cond (eqb op 0) (eqb refs 0) true) false)
+
+abbrev pub sliceCapacity : ℕ → ℕ → ℕ → ℕ → Bool
+sliceCapacity bits refs need links =
+  cond (ltb bits need) false (cond (ltb refs links) false true)
+
+abbrev pub sliceFault : Bool → Bool → ℕ
+sliceFault quiet fits = cond fits 0 (cond quiet 0 9)

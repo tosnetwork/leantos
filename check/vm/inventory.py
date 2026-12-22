@@ -36,6 +36,18 @@ for i, (start, assigned, bits, version) in enumerate(rows):
         status = "extrema and absolute value"
     if 0xC700 <= prefix <= 0xC705 or 0xC708 <= prefix <= 0xC713:
         status = "slice comparisons"
+    if prefix in (
+        0xD741,
+        0xD742,
+        0xD743,
+        0xD745,
+        0xD746,
+        0xD747,
+        0xD749,
+        0xD74A,
+        0xD74B,
+    ):
+        status = "slice capacity"
     if assigned == "0":
         status = "unassigned"
     print(start, end, version, bits, "dispatch", status, sep="\t")

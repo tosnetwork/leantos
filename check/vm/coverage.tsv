@@ -331,17 +331,17 @@ d73900	d73a00	0	16	dispatch	open
 d73a00	d73b00	0	16	dispatch	open
 d73b00	d73c00	0	16	dispatch	open
 d73c00	d74100	0	0	dispatch	unassigned
-d74100	d74200	0	16	dispatch	open
-d74200	d74300	0	16	dispatch	open
-d74300	d74400	0	16	dispatch	open
+d74100	d74200	0	16	dispatch	slice capacity
+d74200	d74300	0	16	dispatch	slice capacity
+d74300	d74400	0	16	dispatch	slice capacity
 d74400	d74500	0	0	dispatch	unassigned
-d74500	d74600	0	16	dispatch	open
-d74600	d74700	0	16	dispatch	open
-d74700	d74800	0	16	dispatch	open
+d74500	d74600	0	16	dispatch	slice capacity
+d74600	d74700	0	16	dispatch	slice capacity
+d74700	d74800	0	16	dispatch	slice capacity
 d74800	d74900	0	16	dispatch	open
-d74900	d74a00	0	16	dispatch	open
-d74a00	d74b00	0	16	dispatch	open
-d74b00	d74c00	0	16	dispatch	open
+d74900	d74a00	0	16	dispatch	slice capacity
+d74a00	d74b00	0	16	dispatch	slice capacity
+d74b00	d74c00	0	16	dispatch	slice capacity
 d74c00	d75000	0	16	dispatch	open
 d75000	d76000	0	16	dispatch	open
 d76000	d76100	0	16	dispatch	open
