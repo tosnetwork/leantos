@@ -1,6 +1,6 @@
 # Verification on pull requests and main
 
-GitHub Actions checks the six Lean modules, comparator failure controls
+GitHub Actions checks the seven Lean modules, comparator failure controls
 and native quorum on both events. This public job needs only the pinned
 sources and Lean distribution. It has read-only permissions.
 
@@ -35,9 +35,9 @@ scripts. To post aggregate statuses with the authenticated GitHub CLI,
 pass `--publish` as the third argument. This option requires commit status
 write permission. No logs, local paths or native material are posted.
 
-The runner requires the six Lean modules, all six theorem artifacts,
+The runner requires the seven Lean modules, all seven theorem artifacts,
 the shared-expression and symbolic checks, native executions, comparator
-failures, the 32 mutation failures and restoration. It checks
+failures, the 33 mutation failures and restoration. It checks
 the receipt counts and records their digests. See `manifest`, `revision`,
 `suite.log`, `controls.log` and `lean.log` in the output directory. Keep
 them on controlled storage. A changed pin or input requires a new run.

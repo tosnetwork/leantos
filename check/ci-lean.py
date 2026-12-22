@@ -1,4 +1,4 @@
-"""Recheck six Lean modules without needing the private native replay corpus."""
+"""Recheck seven Lean modules without needing the private native replay corpus."""
 
 import os
 import re
@@ -15,6 +15,7 @@ EXPECTED = {
     "transfer/Accounting": 6,
     "pool/Pool": 15,
     "certificates/Rules": 7,
+    "finality/Finality": 6,
 }
 
 
@@ -38,6 +39,8 @@ def main(d):
         "Simplex/Quorum",
         "Simplex/Vote",
         "Simplex/Protocol",
+        "Simplex/Trace",
+        "Simplex/Witness",
         "Simplex/Journal",
         "Simplex/Release",
         "Transfer/Rules",
@@ -54,6 +57,8 @@ def main(d):
         )
         if b"sorryAx" in log:
             raise ValueError(mod)
+    (d / "Cert.lean").write_bytes((ROOT / "check/certificates/Rules.lean").read_bytes())
+    run(d, "lean", "-DwarningAsError=true", "-o", "Cert.olean", "Cert.lean")
     for module in EXPECTED:
         audit(d, module)
     print("Lean summary", len(EXPECTED), "modules", sum(EXPECTED.values()), "theorems")

@@ -1,0 +1,12 @@
+// Honest signing guard. The caller supplies certificate and conflict facts.
+#[total]
+pub fn approve(k: u8, free: bool, parent: bool, notarized: bool) -> u8
+    requires { k ≤ 2 }
+    ensures guard { result ≡ specs.approve k free parent notarized }
+    ensures lock { result ≡ 1 → free ≡ true }
+{
+    if !free { return 0; }
+    if k == 0 && !parent { return 0; }
+    if k == 1 && !notarized { return 0; }
+    1
+}
