@@ -50,42 +50,42 @@
 6b0000	6c0000	0	8	dispatch	dynamic stack up to 255 inputs
 6c0000	6c1000	0	0	dispatch	unassigned
 6c1000	6d0000	0	16	dispatch	compound stack projection
-6d0000	6e0000	0	8	dispatch	open
-6e0000	6f0000	0	8	dispatch	open
-6f0000	6f1000	0	16	dispatch	open
-6f1000	6f2000	0	16	dispatch	open
-6f2000	6f3000	0	16	dispatch	open
-6f3000	6f4000	0	16	dispatch	open
-6f4000	6f5000	0	16	dispatch	open
-6f5000	6f6000	0	16	dispatch	open
-6f6000	6f7000	0	16	dispatch	open
-6f7000	6f8000	0	16	dispatch	open
-6f8000	6f8100	0	16	dispatch	open
-6f8100	6f8200	0	16	dispatch	open
-6f8200	6f8300	0	16	dispatch	open
-6f8300	6f8400	0	16	dispatch	open
-6f8400	6f8500	0	16	dispatch	open
-6f8500	6f8600	0	16	dispatch	open
-6f8600	6f8700	0	16	dispatch	open
-6f8700	6f8800	0	16	dispatch	open
-6f8800	6f8900	0	16	dispatch	open
-6f8900	6f8a00	0	16	dispatch	open
-6f8a00	6f8b00	0	16	dispatch	open
-6f8b00	6f8c00	0	16	dispatch	open
-6f8c00	6f8d00	0	16	dispatch	open
-6f8d00	6f8e00	0	16	dispatch	open
+6d0000	6e0000	0	8	dispatch	null and tuple tags
+6e0000	6f0000	0	8	dispatch	null and tuple tags
+6f0000	6f1000	0	16	dispatch	null and tuple tags
+6f1000	6f2000	0	16	dispatch	null and tuple tags
+6f2000	6f3000	0	16	dispatch	null and tuple tags
+6f3000	6f4000	0	16	dispatch	null and tuple tags
+6f4000	6f5000	0	16	dispatch	null and tuple tags
+6f5000	6f6000	0	16	dispatch	null and tuple tags
+6f6000	6f7000	0	16	dispatch	null and tuple tags
+6f7000	6f8000	0	16	dispatch	null and tuple tags
+6f8000	6f8100	0	16	dispatch	null and tuple tags
+6f8100	6f8200	0	16	dispatch	null and tuple tags
+6f8200	6f8300	0	16	dispatch	null and tuple tags
+6f8300	6f8400	0	16	dispatch	null and tuple tags
+6f8400	6f8500	0	16	dispatch	null and tuple tags
+6f8500	6f8600	0	16	dispatch	null and tuple tags
+6f8600	6f8700	0	16	dispatch	null and tuple tags
+6f8700	6f8800	0	16	dispatch	null and tuple tags
+6f8800	6f8900	0	16	dispatch	null and tuple tags
+6f8900	6f8a00	0	16	dispatch	null and tuple tags
+6f8a00	6f8b00	0	16	dispatch	null and tuple tags
+6f8b00	6f8c00	0	16	dispatch	null and tuple tags
+6f8c00	6f8d00	0	16	dispatch	null and tuple tags
+6f8d00	6f8e00	0	16	dispatch	null and tuple tags
 6f8e00	6fa000	0	0	dispatch	unassigned
-6fa000	6fa100	0	16	dispatch	open
-6fa100	6fa200	0	16	dispatch	open
-6fa200	6fa300	0	16	dispatch	open
-6fa300	6fa400	0	16	dispatch	open
-6fa400	6fa500	0	16	dispatch	open
-6fa500	6fa600	0	16	dispatch	open
-6fa600	6fa700	0	16	dispatch	open
-6fa700	6fa800	0	16	dispatch	open
+6fa000	6fa100	0	16	dispatch	null and tuple tags
+6fa100	6fa200	0	16	dispatch	null and tuple tags
+6fa200	6fa300	0	16	dispatch	null and tuple tags
+6fa300	6fa400	0	16	dispatch	null and tuple tags
+6fa400	6fa500	0	16	dispatch	null and tuple tags
+6fa500	6fa600	0	16	dispatch	null and tuple tags
+6fa600	6fa700	0	16	dispatch	null and tuple tags
+6fa700	6fa800	0	16	dispatch	null and tuple tags
 6fa800	6fb000	0	0	dispatch	unassigned
-6fb000	6fc000	0	16	dispatch	open
-6fc000	700000	0	16	dispatch	open
+6fb000	6fc000	0	16	dispatch	null and tuple tags
+6fc000	700000	0	16	dispatch	null and tuple tags
 700000	800000	0	8	dispatch	open
 800000	810000	0	16	dispatch	open
 810000	820000	0	24	dispatch	open

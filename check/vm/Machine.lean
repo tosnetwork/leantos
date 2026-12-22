@@ -312,3 +312,103 @@ end Machine.Dynamic
 #print axioms Machine.Dynamic.within
 #print axioms Machine.Dynamic.rollInverse
 #print axioms Machine.Dynamic.success
+
+namespace Machine.Tuples
+
+-- Bottom-first observations, with explicit tuple delimiters.
+def wrap (xs : List Nat) := 1002 :: xs ++ [1003]
+def nil := 1000
+def truth := 1001
+
+def update (xs : List Nat) (i v : Nat) :=
+  if i ≥ xs.length ∧ v = nil then xs
+  else (xs ++ List.replicate (i+1-xs.length) nil).set i v
+
+theorem updateLength (xs : List Nat) (i v : Nat) :
+    (update xs i v).length = if v = nil then xs.length else max xs.length (i+1) := by
+  unfold update
+  by_cases hv : v = nil <;> by_cases hi : i ≥ xs.length <;> simp [hv,hi] <;> omega
+
+theorem quietNull (xs : List Nat) (i : Nat) (h : xs.length ≤ i) :
+    update xs i nil = xs := by simp [update,h]
+
+theorem packSplit (xs : List Nat) (n : Nat) :
+    xs.take (xs.length-n) ++ xs.drop (xs.length-n) = xs := List.take_append_drop _ _
+
+abbrev Trial := Nat × Nat × List Nat
+
+def typed (k n i shape : Nat) : Trial :=
+  let xs := List.range n
+  let absent := shape = 1 ∨ shape = 5
+  let invalid := absent ∨ shape = 2
+  let v := if shape ≥ 4 then nil else 777
+  if i > 255 ∨ (i = 255 ∧ (k = 1 ∨ 5 ≤ k ∧ k ≤ 7)) then (5,0,[])
+  else if k = 9 then (0,0,[if invalid then truth else n])
+  else if k = 10 then (0,0,[if invalid then 0 else truth])
+  else if shape = 2 ∨ (absent ∧ k ≠ 6 ∧ k ≠ 7) then (7,0,[])
+  else match k with
+  | 0 => if i ≤ n then (0,i,xs.take (n-i) ++ wrap (xs.drop (n-i))) else (2,0,[])
+  | 1 => if i < n then (0,0,[i]) else (5,0,[])
+  | 2 => if n = i then (0,n,xs) else (7,0,[])
+  | 3 => if n ≥ i then (0,i,xs.take i) else (7,0,[])
+  | 4 => if n ≤ i then (0,n,xs ++ [n]) else (7,0,[])
+  | 5 => if i < n then (0,n,wrap (xs.set i v)) else (5,0,[])
+  | 6 => (0,0,[xs[i]?.getD nil])
+  | 7 =>
+    if n ≤ i ∧ v = nil then (0,0,if absent then [nil] else wrap xs)
+    else let ys := update xs i v; (0,ys.length,wrap ys)
+  | 8 => (0,0,[n])
+  | 11 => if n > 0 then (0,0,[n-1]) else (7,0,[])
+  | 12 => if n < 255 then (0,n+1,wrap (xs ++ [v])) else (7,0,[])
+  | _ => if n > 0 then (0,n-1,wrap xs.dropLast ++ [n-1]) else (7,0,[])
+
+def trial (op n arg shape : Nat) : Trial :=
+  if op = 256 then (0,0,[nil])
+  else if op = 0 ∧ shape = 3 then typed 0 0 0 0
+  else if shape = 3 then (2,0,[])
+  else if op = 257 then (0,0,[if shape = 1 then truth else 0])
+  else if op ≥ 176 then
+    let digits := if op < 192 then [op%16/4,op%4] else [op%64/16,op%16/4,op%4]
+    if shape ≠ 0 then (7,0,[])
+    else if digits.all (· < n) then (0,0,[digits.foldl (fun a x => 4*a+x) 0])
+    else (5,0,[])
+  else if op ≥ 160 then
+    let rotate := op%4 ≥ 2
+    if n = 0 ∨ (rotate ∧ n < 2) then (2,0,[])
+    else if shape = 1 then (7,0,[])
+    else
+      let zeros := if (arg = 0) ↔ (op%2 = 1) then List.replicate (if op ≥ 164 then 2 else 1) nil else []
+      let rest := if n = 2 then [777] else []
+      (0,0,(if rotate then zeros ++ rest else rest ++ zeros) ++ [arg])
+  else if op ≥ 128 then typed (op-128) n arg shape
+  else typed (op/16) n (op%16) shape
+
+def meter (base g : Nat) (t : Trial) : Trial :=
+  let (f,extra,values) := t
+  let cost := base + extra
+  let total := if f = 0 then cost+5 else base+50
+  if g < base then (14,base,[base])
+  else if g < cost then (14,cost,[cost])
+  else if g < total then (14,total,[total])
+  else if f ≠ 0 then (f,total,[0]) else (0,total,values)
+
+theorem completes (base g extra : Nat) (xs : List Nat) :
+    (meter base g (0,extra,xs)).1 = 0 ↔ base + extra + 5 ≤ g := by
+  simp [meter]
+  repeat' first | omega | split
+
+theorem exception (base g f : Nat) (xs : List Nat) (h : f ≠ 0) (ok : base + 50 ≤ g) :
+    meter base g (f,0,xs) = (f,base+50,[0]) := by
+  simp [meter,h,show ¬g < base by omega,show ¬g < base+50 by omega]
+
+end Machine.Tuples
+#print axioms Machine.Tuples.updateLength
+#print axioms Machine.Tuples.quietNull
+#print axioms Machine.Tuples.packSplit
+#print axioms Machine.Tuples.completes
+#print axioms Machine.Tuples.exception
+
+open Machine.Tuples in
+theorem Machine.Tuples.emptyPack :
+    meter 26 31 (trial 0 0 0 3) = (0,31,wrap []) := by rfl
+#print axioms Machine.Tuples.emptyPack

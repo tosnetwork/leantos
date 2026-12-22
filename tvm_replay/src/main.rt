@@ -132,6 +132,114 @@ fn dynamic(key: u64, op: u32, n: u32, x: u32, y: u32, missing: u32, budget: u32)
     for x in s { println!("{} {}",key+j,x); j += 1; }
 }
 
+// Tuple rows use bottom-first output tokens (1000=null, 1001=-1,
+// 1002/1003 delimit a flat tuple). The Python harness builds the inputs.
+fn tuple_result(byte: u32, n: u32, arg: u32, shape: u32) -> (u8,u8,Vec<u32>) {
+    if byte == 256 { return (0,0,vec![1000]); }
+    if byte == 0 && shape == 3 { return (0,0,vec![1002,1003]); }
+    if shape == 3 { return (2,0,vec![]); }
+    let nil = shape == 1 || shape == 5;
+    let wrong = shape == 2;
+    let value = if shape >= 4 { 1000 } else { 777 };
+    if byte == 257 { return (0,0,vec![if nil { 1001 } else { 0 }]); }
+    if byte >= 176 {
+        if wrong || nil { return (7,0,vec![]); }
+        let path = if byte < 192 { byte-176 } else { byte-192 };
+        if path%4 >= n || path/4%4 >= n || (byte >= 192 && path/16 >= n) {
+            return (5,0,vec![]);
+        }
+        return (0,0,vec![path]);
+    }
+    if byte >= 160 {
+        if n < 1+byte/2%2 { return (2,0,vec![]); }
+        if nil { return (7,0,vec![]); }
+        let mut out = Vec::new();
+        if n == 2 { out.push(777); }
+        if (arg == 0) == (byte%2 == 1) {
+            let at = out.len() - (byte/2%2) as usize;
+            out.insert(at,1000);
+            if byte >= 164 { out.insert(at,1000); }
+        }
+        out.push(arg);
+        return (0,0,out);
+    }
+    let k = if byte < 128 { byte/16 } else { byte-128 };
+    let i = if byte < 128 { byte%16 } else { arg };
+    if i > 255 || (i == 255 && (k == 1 || k == 5 || k == 6 || k == 7)) {
+        return (5,0,vec![]);
+    }
+    if k == 9 { return (0,0,vec![if wrong || nil { 1001 } else { n }]); }
+    if k == 10 { return (0,0,vec![if wrong || nil { 0 } else { 1001 }]); }
+    if wrong || (nil && k != 6 && k != 7) { return (7,0,vec![]); }
+    let mut items = Vec::new();
+    for j in 0..n { items.push(j); }
+    let mut out = Vec::new();
+    let mut cost = 0u8;
+    match k {
+        0 => {
+            if i > n { return (2,0,vec![]); }
+            for j in 0..n-i { out.push(j); }
+            out.push(1002);
+            for j in n-i..n { out.push(j); }
+            out.push(1003);
+            cost = i as u8;
+        }
+        1 | 6 => {
+            if i >= n && k == 1 { return (5,0,vec![]); }
+            out.push(if i < n { i } else { 1000 });
+        }
+        2 | 3 | 4 => {
+            if (k == 2 && n != i) || (k == 3 && n < i) || (k == 4 && n > i) {
+                return (7,0,vec![]);
+            }
+            let len = if k == 4 { n } else { i };
+            for j in 0..len { out.push(j); }
+            if k == 4 { out.push(n); }
+            cost = len as u8;
+        }
+        8 => { out.push(n); }
+        11 => {
+            if n == 0 { return (7,0,vec![]); }
+            out.push(n-1);
+        }
+        5 | 7 | 12 | 13 => {
+            if k == 13 {
+                if n == 0 { return (7,0,vec![]); }
+                items.pop();
+            } else if k == 12 {
+                if n == 255 { return (7,0,vec![]); }
+                items.push(value);
+            } else {
+                if i >= n && k == 5 { return (5,0,vec![]); }
+                if i >= n && value == 1000 {
+                    if nil { return (0,0,vec![1000]); }
+                } else {
+                    let len = tvm::tuple_width(n as u8,i as u8,value==1000);
+                    while items.len() < len as usize { items.push(1000); }
+                    items[i as usize] = value;
+                }
+            }
+            if k != 7 || i < n || value != 1000 { cost = items.len() as u8; }
+            out.push(1002);
+            for v in items { out.push(v); }
+            out.push(1003);
+            if k == 13 { out.push(n-1); }
+        }
+        _ => panic!("unknown tuple opcode"),
+    }
+    (0,cost,out)
+}
+
+fn tuple_row(key: u64, byte: u32, n: u32, arg: u32, shape: u32, budget: u32) {
+    assert!(byte <= 257 && n <= 255 && arg <= 256 && shape <= 5);
+    let (fault,extra,mut out) = tuple_result(byte,n,arg,shape);
+    let (code,gas) = tvm::tuple_meter(if byte >= 256 { 18 } else { 26 },extra,budget,fault);
+    if code != 0 { out = vec![if code == 14 { gas as u32 } else { 0 }]; }
+    println!("{} {}",key,out.len()*1000000+gas as usize*100+code as usize);
+    let mut j = 1u64;
+    for value in out { println!("{} {}",key+j,value); j+=1; }
+}
+
 fn main() {
     let mut args = std::env::args().skip(1);
     while let Some(key) = args.next() {
@@ -146,6 +254,8 @@ fn main() {
             assert!(a <= 1 && b <= 255 && c <= 255 && d <= 24 && e <= 24);
             let (cost, ok) = tvm::decode(a == 1, b as u8, c as u8, d as u8, e as u8);
             println!("{} {}", key, 2 * cost + ok as u16);
+        } else if op >= 1024 {
+            tuple_row(key.parse::<u64>().unwrap()*1000,op-1024,a,b,c,e);
         } else if op >= 768 {
             dynamic(key.parse::<u64>().unwrap()*1000,op-768,a,b,c,d,e);
         } else if op >= 512 {

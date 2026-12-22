@@ -14,6 +14,8 @@ for i, (start, assigned, bits, version) in enumerate(rows):
         status = "compound stack projection"
     if 0x60 <= byte <= 0x6B and byte != 0x66:
         status = "dynamic stack up to 255 inputs"
+    if byte in (0x6D, 0x6E, 0x6F):
+        status = "null and tuple tags"
     if assigned == "0":
         status = "unassigned"
     print(start, end, version, bits, "dispatch", status, sep="\t")
