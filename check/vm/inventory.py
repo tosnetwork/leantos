@@ -1,4 +1,5 @@
 """Render the exact CP0 intervals with the current body-proof status."""
+
 from pathlib import Path
 
 base = Path(__file__).parent
