@@ -28,7 +28,7 @@ fn checksum(bytes: &[u32]) -> u32 {
     !crc
 }
 
-fn decode(bytes: &[u32]) -> Option<Vec<u32>> {
+fn decode(bytes: &[u32], observations: &[u32]) -> Option<Vec<u32>> {
     if bytes.len() < 11 || bytes.len() > 65535 { return None; }
     let old_crc = bytes[0..4] == [172,195,167,40];
     let legacy = old_crc || bytes[0..4] == [104,255,101,243];
@@ -43,6 +43,7 @@ fn decode(bytes: &[u32]) -> Option<Vec<u32>> {
     let header = 6+3*w+z;
     if w == 0 || w > 4 || z == 0 || z > 8 || header > bytes.len() { return None; }
     let count = word(bytes,6,w) as u32;
+    if !observations.is_empty() && observations.len() != count as usize * 34 { return None; }
     let roots = word(bytes,6+w,w) as usize;
     if count == 0 || cells::root_count(legacy,roots as u32) == 0 || word(bytes,6+2*w,w) != 0 { return None; }
     let size = word(bytes,6+3*w,z);
@@ -91,13 +92,26 @@ fn decode(bytes: &[u32]) -> Option<Vec<u32>> {
         let (tag, size) = cells::descriptor(m as u8, a >= 8, bits as u16);
         out.push(tag as u32);
         out.push(size as u32);
+        let payload = at;
         for _ in 0..n {
             out.push(bytes[at]);
             at += 1;
         }
-        for _ in 0..m {
+        for j in 0..m as usize {
             let target = word(bytes,at,w);
             if cells::link(i, count, target as u32) == 0 { return None; }
+            if a >= 8 {
+                // A well-shaped library has no references. Each Merkle record
+                // stores all child hashes first, then the two-byte depths.
+                if observations.is_empty() { return None; }
+                let child = target as usize * 34;
+                let dep = word(bytes, payload+1+32*m as usize+2*j, 2) as u16;
+                let expected = word(observations,child+32,2) as u16;
+                for k in 0..32 {
+                    let stored = bytes[payload+1+32*j+k] as u8;
+                    if cells::child_byte(stored, observations[child+k] as u8, dep, expected) == 0 { return None; }
+                }
+            }
             uses[target as usize] += 1;
             let depth = heights[i as usize]+1;
             if depth > 1024 { return None; }
@@ -128,12 +142,18 @@ fn decode(bytes: &[u32]) -> Option<Vec<u32>> {
 }
 fn main() {
     let mut bytes = Vec::new();
+    let mut observations = Vec::new();
+    let mut table = false;
     for arg in std::env::args().skip(1) {
         let x = arg.parse::<u32>().unwrap();
-        assert!(x <= 255);
-        bytes.push(x);
+        if x == 257 && !table {
+            table = true;
+        } else {
+            assert!(x <= 255);
+            if table { observations.push(x); } else { bytes.push(x); }
+        }
     }
-    match decode(&bytes) {
+    match decode(&bytes, &observations) {
         Some(out) => { for v in out { println!("{}",v); } }
         None => println!("256"),
     }

@@ -31,11 +31,12 @@ not imply that a client should accept every table that fits.
 
 Rattle checks the descriptor, forward index, available byte predicate
 and big-endian accumulator against AnTT. The byte update also proves
-that division and remainder recover its two arguments. Ten mutations
+that division and remainder recover its two arguments. Twelve mutations
 change the exotic flag, allow self-reference, reject an exact fit,
 change the accumulator radix, accept a later index offset or mark a
 single use as cached. The seventh admits the wrong legacy root count. Three more change the
-library and proof lengths and the update reference count. Driver traversal, encoding and depth
+library and proof lengths and the update reference count. The last two
+weaken byte and depth comparisons. Driver traversal, encoding and depth
 checks are tested. The harness takes at most 65,535 input bytes.
 The Lean oracle checks depths from children to parents. The Rattle
 driver propagates the longest depth from parents to children. Both
@@ -130,8 +131,9 @@ output mode zero removes the legacy framing and reserved bits.
 Add 1,984 legacy inputs with nonzero high bits, 992 stale checksums
 and 256 invalid low widths. The historical Rust binary hashes listed
 in OLD_WIDTH_READERS must reproduce exactly 1,984 BOC rejections
-on those valid inputs. This is a recorded disagreement. Every other
-case must match C++ and every new Rust build must match all cases.
+on those valid inputs. This is a recorded disagreement. The separate
+Merkle disagreement below also has an exact historical inventory.
+Every new Rust binary must match C++ on all cases.
 Add 296 level-zero special records. Both drivers reject an empty tag,
 unknown tags, pruned branches requiring a nonzero mask, partial bytes,
 and wrong lengths or reference counts. For library, Merkle proof and
@@ -140,10 +142,28 @@ and (552, 2) respectively. Lean proves the byte and bit criteria agree
 on special records and compact round trips preserve the layout verdict.
 The checked Rattle function receives the decoded tag, bit and reference
 counts. The valid update fixture uses two references to the same leaf.
-This check alone accepts well-shaped records with incorrect embedded
-child hashes or depths. Native clients also validate those fields.
 
-Compare 4,021 keyed
+The Merkle check adds 106 raw inputs. It covers a nested proof and
+an update with distinct child depths, one change at every byte of
+each embedded hash and depth, and swapped hash or depth groups.
+C++ rejects all 104 inconsistent records. The exact old Rust binaries
+in OLD_MERKLE_READERS accept them. Check the complete historical
+outcome including the reserialized digest and root, separately from
+the 1,984 legacy width disagreements.
+
+For these Merkle records, the Python observer computes one 32-byte
+digest and two big-endian depth bytes per record in table order.
+The harness appends them after a non-byte separator (257) only to
+the model arguments. Native tools receive the original BOC. Lean and
+Rattle follow each forward link to look up the child, checking hashes
+before the grouped depths in the payload. Missing, short, long and
+altered observations give 16 additional model refusals. Lean proves
+field agreement and both reference positions. AnTT checks the Rattle
+byte and depth comparison. The mapping of offsets in the Rattle loop
+and the Python observer remain trusted and tested. A successful
+Merkle check is conditional on correct external observations.
+
+Compare 4,127 keyed
 cases across Lean, Rattle and both native clients, including the original
 compact examples. Compare complete native results, ordered root hashes,
 canonical flags and digests of the expected reserialization. For single

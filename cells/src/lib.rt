@@ -78,3 +78,12 @@ pub fn layout(tag: u8, bits: u16, refs: u8) -> u8
     if tag == 4 && bits == 552 && refs == 2 { return 1; }
     0
 }
+
+// Applied to all 32 positions of each child commitment.
+#[total]
+pub fn child_byte(stored: u8, observed: u8, depth: u16, expected: u16) -> u8
+    ensures agrees { result ≡ specs.agrees stored observed depth expected }
+{
+    if stored != observed { return 0; }
+    if depth != expected { 0 } else { 1 }
+}
