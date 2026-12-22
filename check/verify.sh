@@ -14,6 +14,7 @@ sha256sum bazel-bin/quorum/quorum.theorem bazel-bin/driver/driver
 check/negative.sh
 python3 check/compare.py "$@"
 python3 check/bridge.py "$@"
+python3 check/decision_map.py
 if [[ "${QUORUM_NATIVE:-0}" == 1 ]]; then
     python3 check/bridge_native.py "$@"
 else
