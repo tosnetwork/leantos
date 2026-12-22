@@ -17,6 +17,8 @@ from cells.cases import (
     framed,
     frames,
     legacy_flags,
+    marked_frames,
+    marked_plain,
     merkle_children,
     special_layouts,
     stored_roots,
@@ -87,6 +89,8 @@ def roots(raw, *, observations=False):
 
 
 def canonical(key, raw):
+    if key.startswith("marked-"):
+        return marked_plain()
     if key.startswith("stored-"):
         return raw[:9] + bytes([raw[9] - 34, 0, raw[11] - 16, raw[12]]) + raw[47:]
     if key.startswith("reserved-cache-"):
@@ -117,7 +121,7 @@ def canonical(key, raw):
 
 
 def model_input(key, raw):
-    if key.startswith("stored-"):
+    if key.startswith(("stored-", "marked-")):
         return [*raw, 257, *roots(canonical(key, raw), observations=True)]
     if key.startswith("merkle-") or key in ("special-3-1", "special-4-2"):
         return [*raw, 257, *roots(raw, observations=True)]
@@ -128,7 +132,7 @@ def model(d, rows):
     os.environ["LEAN_PATH"] = str(d)
     (d / "Cells.lean").write_bytes((HERE / "Cells.lean").read_bytes())
     audit = run(d, "lean", "-DwarningAsError=true", "-o", "Cells.olean", "Cells.lean")
-    if b"sorryAx" in audit or audit.count(b"'Cells.") != 56:
+    if b"sorryAx" in audit or audit.count(b"'Cells.") != 70:
         raise ValueError(audit)
     print(audit.decode())
     inputs = [model_input(k, b) for k, b, _ in rows]
@@ -137,9 +141,11 @@ def model(d, rows):
         if good and 257 in args:
             changed = args.copy()
             target = 0 if key.startswith("stored-") else 1
+            if key.startswith("marked-") and key.endswith("-1"):
+                target = 0
             changed[len(raw) + 1 + 34 * target] ^= 1
             controls.extend([list(raw), args[:-1], args + [0], changed])
-    if len(controls) != 120:
+    if len(controls) != 1656:
         raise ValueError("cell observation controls")
     inputs.extend(controls)
     rows = rows + [("observation-control", b"", False)] * len(controls)
@@ -265,7 +271,9 @@ def native(d, rows, refs):
                 raise ValueError((key, row))
             if ok:
                 normalized = canonical(key, raw)
-                hashes = roots(normalized if key.startswith("stored-") else raw)
+                hashes = roots(
+                    normalized if key.startswith(("stored-", "marked-")) else raw
+                )
                 if (
                     row["facts"]
                     != {"canonical": normalized == raw, "roots": len(hashes)}
@@ -328,11 +336,12 @@ if __name__ == "__main__":
         + list(special_layouts())
         + list(merkle_children())
         + list(stored_roots())
+        + list(marked_frames())
     )
     if (
-        len({k for k, _, _ in rows}) != 5037
-        or len({raw for _, raw, _ in rows}) != 5037
-        or len(rows) != 5037
+        len({k for k, _, _ in rows}) != 7853
+        or len({raw for _, raw, _ in rows}) != 7853
+        or len(rows) != 7853
     ):
         raise ValueError("coverage")
     with tempfile.TemporaryDirectory() as tmp:

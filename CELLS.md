@@ -178,10 +178,32 @@ and a library) and 884 single-byte changes. Model round trips retain the
 metadata. Native mode zero omits it and uses the unmarked descriptor
 when calculating the root. The observer derives expected fields from
 the unmarked graph. Missing, short, long and changed tables add 104
-model refusals to the 16 above. This extension excludes stored metadata
-on non-root records and wide or indexed frames.
+model refusals to the 16 above.
 
-Compare 5,037 keyed
+## Metadata on generic level-zero records
+
+Cells.Marked pairs each record with either no metadata or 34 bytes.
+The generic reader retains both the flag and bytes on every marked
+record. Index offsets and CRC32C include them. Lean proves the inverse
+for one record and a sequence, bounds the encoded bytes, and proves
+a byte round trip under the width, metadata and observation premises.
+A successful checked parse reconstructs the original encoding and
+matches every marked entry to its own slot in the observation table.
+The graph, roots and height are checked separately by the replay.
+The compact reader falls through to this reader for a marked child.
+
+The added graph references one child twice. For all four index widths,
+eight size widths and four combinations of index and CRC, mark the root,
+the child or both. These 384 valid cases have 2,048 changes to the first
+or last digest byte or either depth byte, 192 wrong offsets and 192
+corrupt checksums. Recompute CRC after changing a field or offset.
+Another 1,536 model refusals check absent, short, long or altered tables.
+The Rattle loop uses the proved tag and byte checks at each position.
+Its indexing and the observer supplying the table still require review.
+Stored metadata with cache flags, reserved flags or legacy framing and
+nonzero level masks remains outside this extension.
+
+Compare 7,853 keyed
 cases across Lean, Rattle and both native clients, including the original
 compact examples. Compare complete native results, ordered root hashes,
 canonical flags and digests of the expected reserialization. For single

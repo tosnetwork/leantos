@@ -976,3 +976,302 @@ end Cells.Stored
 #print axioms Cells.Stored.strip_insert
 #print axioms Cells.Stored.unpack_insert
 #print axioms Cells.Stored.exact
+
+namespace Cells.Marked
+open Wide
+
+-- Level-zero metadata travels with a record, before its payload.
+abbrev Item := Record × List Nat
+
+def valid (w : Nat) (x : Item) :=
+  Wide.valid w x.1 ∧ (x.2 = [] ∨ x.2.length = 34) ∧ (∀ b ∈ x.2, b < 256)
+
+def wire (w : Nat) (x : Item) :=
+  let c := x.1
+  let tag := c.special.toNat*8 + c.refs.length
+  (if x.2.isEmpty then tag else tag + 16) :: (2*c.payload.length-c.odd.toNat) ::
+    (x.2 ++ (c.payload ++ many w c.refs))
+
+def read (w : Nat) : List Nat → Option (Item × List Nat)
+  | a::b::tail => do
+    if a < 16 then
+      let (c,rest) ← Wide.read w (a::b::tail)
+      pure ((c,[]),rest)
+    else
+      let (c,rest) ← Wide.read w ((a-16)::b::tail.drop 34)
+      pure ((c,tail.take 34),rest)
+  | _ => none
+
+theorem record (w : Nat) (x : Item) (tail : List Nat) (ok : valid w x) :
+    read w (wire w x ++ tail) = some (x,tail) := by
+  obtain ⟨c,obs⟩ := x
+  obtain ⟨h,hs,_⟩ := ok
+  have bound : c.special.toNat*8 + c.refs.length < 16 := by
+    have a : c.refs.length ≤ 4 := h.1.1
+    cases c.special <;> simp <;> omega
+  have raw := Wide.record w c tail h
+  simp only [Wide.wire,List.cons_append] at raw
+  rcases hs with empty | len
+  · change obs = [] at empty
+    simp only [wire,empty,List.isEmpty_nil,ite_true,List.nil_append,List.cons_append,read,
+      bound,raw]
+    rfl
+  · change obs.length = 34 at len
+    have ne : obs.isEmpty = false := by simp; intro h; simp [h] at len
+    have take (rest : List Nat) : (obs ++ rest).take 34 = obs := by rw [← len,List.take_left]
+    have drop (rest : List Nat) : (obs ++ rest).drop 34 = rest := by rw [← len,List.drop_left]
+    have large : ¬ c.special.toNat*8+c.refs.length+16 < 16 := by omega
+    simp only [wire,ne,Bool.false_eq_true,ite_false,List.cons_append,List.append_assoc,read,
+      large,Nat.add_sub_cancel,take,drop]
+    simp only [List.append_assoc] at raw
+    rw [raw]
+    rfl
+
+def scan (w : Nat) : Nat → List Nat → Option (List Item × List Nat)
+  | 0, bs => some ([],bs)
+  | n+1, bs => do
+    let (c,rest) ← read w bs
+    let (cs,tail) ← scan w n rest
+    pure (c::cs,tail)
+
+theorem records (w : Nat) (cs : List Item) (tail : List Nat) (ok : ∀ c ∈ cs, valid w c) :
+    scan w cs.length (cs.flatMap (wire w) ++ tail) = some (cs,tail) := by
+  induction cs with
+  | nil => rfl
+  | cons c cs ih =>
+    simp only [List.forall_mem_cons] at ok
+    simp only [List.length_cons,List.flatMap_cons,List.append_assoc,scan]
+    rw [record w c _ ok.1]
+    simp [ih ok.2]
+
+def fits (w z : Nat) (roots : List Nat) (cs : List Item) : Prop :=
+  0 < w ∧ w ≤ 4 ∧ 0 < z ∧ z ≤ 8 ∧ cs.length < 256^w ∧ roots.length < 256^w ∧
+  (cs.flatMap (wire w)).length < 256^z ∧ (∀ x ∈ roots, x < 256^w) ∧
+  (∀ c ∈ cs, valid w c)
+
+theorem minSize (w : Nat) (cs : List Item) :
+    2*cs.length ≤ (cs.flatMap (wire w)).length := by
+  induction cs with
+  | nil => simp
+  | cons c cs ih =>
+    simp only [List.length_cons,List.flatMap_cons,List.length_append]
+    have : 2 ≤ (wire w c).length := by simp [wire]
+    omega
+
+def offsets (w z atByte : Nat) : List Item → List Nat
+  | [] => []
+  | c::cs =>
+    let next := atByte + (wire w c).length
+    emit z next ++ offsets w z next cs
+
+theorem indexLength (w z base : Nat) (cs : List Item) :
+    (offsets w z base cs).length = cs.length*z := by
+  induction cs generalizing base with
+  | nil => simp [offsets]
+  | cons c cs ih => simp [offsets,Frame.emitLength,ih,Nat.add_mul,Nat.add_comm]
+
+def frame (idx crc : Bool) (w z : Nat) (roots : List Nat) (cs : List Item) :=
+  let body := cs.flatMap (wire w)
+  let index := if idx then offsets w z 0 cs else []
+  let raw := [181,238,156,114,Frame.flag idx crc w,z] ++ (emit w cs.length ++
+    (emit w roots.length ++ (emit w 0 ++ (emit z body.length ++
+      (many w roots ++ (index ++ body))))))
+  if crc then raw ++ Frame.checksum raw else raw
+
+-- Decode counts and body, then compare the regenerated envelope including
+-- every index entry and checksum byte. Check sizes before traversing lists.
+def candidate (idx : Bool) (w z : Nat) (raw : List Nat) : Option (List Nat × List Item) := do
+  let (n,b) ← consume w (raw.drop 6)
+  let (r,b) ← consume w b
+  let (_,b) ← consume w b
+  let (size,b) ← consume z b
+  if r > b.length then none else
+    let (roots,b) ← takeMany w r b
+    let data := b.drop (if idx then n*z else 0)
+    if n > data.length/2 then none else
+      let (cs,rest) ← scan w n data
+      if data.length = size + rest.length then some (roots,cs) else none
+
+def parse (idx crc : Bool) (w z : Nat) (raw : List Nat) :=
+  match candidate idx w z raw with
+  | some (roots,cs) => if frame idx crc w z roots cs = raw then some (roots,cs) else none
+  | none => none
+
+theorem exactFrame (idx crc : Bool) (w z : Nat) (raw roots : List Nat) (cs : List Item)
+    (ok : parse idx crc w z raw = some (roots,cs)) :
+    frame idx crc w z roots cs = raw := by
+  unfold parse at ok
+  split at ok
+  · split at ok
+    · simp at ok; obtain ⟨rfl,rfl⟩ := ok; assumption
+    · contradiction
+  · contradiction
+
+theorem readBody (idx : Bool) (w z : Nat) (roots : List Nat) (cs : List Item)
+    (flags : Nat) (tail : List Nat) (ok : fits w z roots cs) :
+    let body := cs.flatMap (wire w)
+    let table := if idx then offsets w z 0 cs else []
+    let raw := [181,238,156,114,flags,z] ++ (emit w cs.length ++ (emit w roots.length ++
+      (emit w 0 ++ (emit z body.length ++ (many w roots ++ (table ++ (body ++ tail)))))))
+    candidate idx w z raw = some (roots,cs) := by
+  obtain ⟨p,_,_,_,n,r,size,rf,cf⟩ := ok
+  have zero : 0 < 256^w := by omega
+  have a := manySize w roots p
+  have b := minSize w cs
+  have h2 : ¬ cs.length > ((cs.flatMap (wire w)).length + tail.length) / 2 := by omega
+  have drop : ∀ t xs : List Nat, List.drop t.length (t ++ xs) = xs := by simp
+  cases idx <;> simp [-List.length_flatMap,-List.append_assoc,candidate,word _ _ n,
+    word _ _ r,word _ _ zero,word _ _ size,sequence w roots _ rf,
+    records w cs tail cf,h2,← indexLength w z 0 cs,drop]
+  all_goals omega
+
+theorem roundtrip (idx crc : Bool) (w z : Nat) (roots : List Nat) (cs : List Item)
+    (ok : fits w z roots cs) :
+    parse idx crc w z (frame idx crc w z roots cs) = some (roots,cs) := by
+  have h : candidate idx w z (frame idx crc w z roots cs) = some (roots,cs) := by
+    let body := cs.flatMap (wire w)
+    let index := if idx then offsets w z 0 cs else []
+    let tagged := [181,238,156,114,Frame.flag idx true w,z] ++ (emit w cs.length ++
+      (emit w roots.length ++ (emit w 0 ++ (emit z body.length ++
+        (many w roots ++ (index ++ body))))))
+    cases crc
+    · simpa only [frame,Bool.false_eq_true,ite_false,List.append_nil] using
+        readBody idx w z roots cs (Frame.flag idx false w) [] ok
+    · simpa only [frame,ite_true,List.append_assoc] using
+        readBody idx w z roots cs (Frame.flag idx true w) (Frame.checksum tagged) ok
+  simp [parse,h]
+
+
+def metadataOk (table : List Nat) (x : Item) (i : Nat) : Bool :=
+  x.2.isEmpty || (decide (x.2.length = 34) && x.2 == (table.drop (34*i)).take 34)
+
+theorem matched (table : List Nat) (x : Item) (i : Nat) (h : metadataOk table x i = true)
+    (stored : x.2 ≠ []) :
+    x.2.length = 34 ∧ x.2 = (table.drop (34*i)).take 34 := by
+  simpa [metadataOk,stored] using h
+
+theorem offsetBytes (w z base : Nat) (cs : List Item) :
+    ∀ b ∈ offsets w z base cs, b < 256 := by
+  induction cs generalizing base with
+  | nil => simp [offsets]
+  | cons c cs ih =>
+    intro b hb
+    simp only [offsets,List.mem_append] at hb
+    rcases hb with h|h
+    · exact bytes _ _ _ h
+    · exact ih _ b h
+
+theorem envelopeBytes (crc : Bool) (w z : Nat) (roots : List Nat) (cs : List Item)
+    (ok : fits w z roots cs) (flags : Nat) (index : List Nat)
+    (flagOk : flags < 256) (indexOk : ∀ x ∈ index, x < 256) :
+    let body := cs.flatMap (wire w)
+    let raw := [181,238,156,114,flags,z] ++ (emit w cs.length ++
+      (emit w roots.length ++ (emit w 0 ++ (emit z body.length ++
+        (many w roots ++ (index ++ body))))))
+    ∀ b ∈ (if crc then raw ++ Frame.checksum raw else raw), b < 256 := by
+  have hz := ok.2.2.2.1
+  intro body raw
+  have core : ∀ b ∈ raw, b < 256 := by
+    intro b hb
+    simp only [raw,List.mem_append] at hb
+    rcases hb with h|h|h|h|h|h|h|h
+    · simp at h; omega
+    · exact bytes _ _ _ h
+    · exact bytes _ _ _ h
+    · exact bytes _ _ _ h
+    · exact bytes _ _ _ h
+    · exact manyBytes _ _ _ h
+    · exact indexOk _ h
+    · obtain ⟨x,hx,hin⟩ := List.mem_flatMap.mp h
+      obtain ⟨⟨⟨n,_,k,p⟩,_⟩,_,metadata⟩ := ok.2.2.2.2.2.2.2.2 x hx
+      simp only [wire,List.mem_cons,List.mem_append] at hin
+      rcases hin with t|t|t|t|t
+      · split at t <;> cases he : x.1.special <;> simp [he] at t <;> omega
+      · omega
+      · exact metadata b t
+      · exact p b t
+      · exact manyBytes _ _ _ t
+  intro b hb
+  change b ∈ (if crc then raw ++ Frame.checksum raw else raw) at hb
+  split at hb
+  · rcases List.mem_append.mp hb with h|h
+    · exact core b h
+    · exact bytes _ _ _ (List.mem_reverse.mp h)
+  · exact core b hb
+
+theorem byteRange (idx crc : Bool) (w z : Nat) (roots : List Nat) (cs : List Item)
+    (ok : fits w z roots cs) : ∀ b ∈ frame idx crc w z roots cs, b < 256 := by
+  have hw := ok.2.1
+  have flagOk : Frame.flag idx crc w < 256 := by cases idx <;> cases crc <;> simp [Frame.flag] <;> omega
+  have indexOk : ∀ x ∈ (if idx then offsets w z 0 cs else []), x < 256 := by
+    split
+    · exact offsetBytes _ _ _ _
+    · simp
+  exact envelopeBytes crc w z roots cs ok _ _ flagOk indexOk
+
+theorem byteRoundtrip (idx crc : Bool) (w z : Nat) (roots : List Nat) (cs : List Item)
+    (ok : fits w z roots cs) :
+    parse idx crc w z (((frame idx crc w z roots cs).map UInt8.ofNat).map UInt8.toNat) =
+      some (roots,cs) := by
+  rw [List.map_map]
+  have h : (frame idx crc w z roots cs).map (UInt8.toNat ∘ UInt8.ofNat) =
+      (frame idx crc w z roots cs).map id := by
+    apply List.map_congr_left
+    intro b hb
+    simp [Nat.mod_eq_of_lt (byteRange idx crc w z roots cs ok b hb)]
+  rw [h,List.map_id]
+  exact roundtrip idx crc w z roots cs ok
+
+end Cells.Marked
+#print axioms Cells.Marked.record
+#print axioms Cells.Marked.records
+#print axioms Cells.Marked.minSize
+#print axioms Cells.Marked.indexLength
+#print axioms Cells.Marked.exactFrame
+#print axioms Cells.Marked.readBody
+#print axioms Cells.Marked.roundtrip
+#print axioms Cells.Marked.matched
+#print axioms Cells.Marked.offsetBytes
+#print axioms Cells.Marked.envelopeBytes
+#print axioms Cells.Marked.byteRange
+#print axioms Cells.Marked.byteRoundtrip
+
+namespace Cells.Marked
+
+def checked (idx crc : Bool) (w z : Nat) (table raw : List Nat) :=
+  match parse idx crc w z raw with
+  | some (roots,cs) =>
+      if table.length = 34*cs.length ∧ cs.zipIdx.all (fun (x,i) => metadataOk table x i) then
+        some (roots,cs) else none
+  | none => none
+
+theorem checkedRoundtrip (idx crc : Bool) (w z : Nat) (roots table : List Nat) (cs : List Item)
+    (ok : fits w z roots cs) (length : table.length = 34*cs.length)
+    (agree : cs.zipIdx.all (fun (x,i) => metadataOk table x i) = true) :
+    checked idx crc w z table (((frame idx crc w z roots cs).map UInt8.ofNat).map UInt8.toNat) =
+      some (roots,cs) := by
+  unfold checked
+  rw [byteRoundtrip idx crc w z roots cs ok]
+  exact ite_eq_left ⟨length,agree⟩
+
+theorem accepted (idx crc : Bool) (w z : Nat) (roots table raw : List Nat) (cs : List Item)
+    (h : checked idx crc w z table raw = some (roots,cs)) :
+    frame idx crc w z roots cs = raw ∧ table.length = 34*cs.length ∧
+      ∀ x i, (x,i) ∈ cs.zipIdx → x.2 ≠ [] →
+        x.2.length = 34 ∧ x.2 = (table.drop (34*i)).take 34 := by
+  unfold checked at h
+  split at h
+  · rename_i r xs parsed
+    split at h
+    · rename_i good
+      simp only [Option.some.injEq,Prod.mk.injEq] at h
+      obtain ⟨rfl,rfl⟩ := h
+      refine ⟨exactFrame idx crc w z raw r xs parsed,good.1,?_⟩
+      intro x i mem
+      exact matched table x i (List.all_eq_true.mp good.2 _ mem)
+    · contradiction
+  · contradiction
+
+end Cells.Marked
+#print axioms Cells.Marked.checkedRoundtrip
+#print axioms Cells.Marked.accepted
