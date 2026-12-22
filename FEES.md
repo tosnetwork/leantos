@@ -97,3 +97,35 @@ environment to repeat those checks. The native builds always use the
 pins. The optional main pass repeats the Lean/Rattle comparison and
 table checks at fetched tips. At initial acceptance the tips matched the
 pins. Count the cases once. [CI](CI.md) runs Lean on hosted runners and the full native and Rattle checks on the trusted coordinator.
+
+## Correspondence of the seven functions
+
+After compiling the selected Transfer.Rules, `python3 check/round3.py --main`
+runs [fee_map.py](check/fee_map.py) once per revision. It generates seven
+equalities in each kernel from shared natural-number terms. Lean checks
+the actual definitions below or their indicated arithmetic subterms.
+AnTT checks the actual fee module extended in a temporary directory.
+The checker matches the argument order and exact result clauses in the
+Rattle library. The normal library proof still checks implementation
+against contract. Both kernels must reject a forward rounding constant
+of 65534 and then accept the restored 65535.
+
+| Rattle | Lean target | AnTT right-hand side | Domain and output |
+|---|---|---|---|
+| ceil | shiftUp | up | u128 to rounded u128 |
+| weighted | sum inside MsgPrices.forward | inline products and sum | u64 prices and u32 sizes to u128 |
+| first | MsgPrices.first | inline product and quotient | fee below 2^112 and u16 fraction to retained u128 |
+| narrow | min amount (2^64) from FeeCheck.overflow | cap | u128 to u128 with 2^64 as overflow sentinel |
+| forward | MsgPrices.forward | forward | u64 prices and u32 sizes to u128 |
+| gas | GasPrices.fee | gas | four u64 inputs to u128 |
+| rent | RentPrices.due | due | prices below 2^63, u32 sizes and time, u64 debt to u128 |
+
+These functions are pure. There is no state transition or exception
+result. Violating a precondition is outside the claim. The weighted
+sum has no separate Lean declaration. The full forward and rent checks
+bind the expression at its use sites. The overflow check uses a
+mathematical minimum, separate from native error reporting. Trust the
+term generator, field assignments, the connection between the two
+interpretations of natural arithmetic and the translation of strict
+comparison to AnTT ltb. These checks do not establish the native callers'
+preconditions or the correctness of a complete transaction.
