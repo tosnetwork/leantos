@@ -1,6 +1,6 @@
 # Verification on pull requests and main
 
-GitHub Actions checks the fourteen Lean modules, comparator failure controls
+GitHub Actions checks the fifteen Lean modules, comparator failure controls
 and native quorum on both events. This public job needs only the pinned
 sources and Lean distribution. It has read-only permissions.
 
@@ -8,6 +8,42 @@ For the complete result look for **ratos/full on the exact commit**.
 The other statuses report Lean, Rattle/AnTT proofs, C++/Rust comparisons
 and negative controls. Missing, pending or failed full status means
 verification is incomplete, even when the hosted job passed.
+
+## Settlement expressions
+
+The [printer audit](check/printed.py) imports Transfer.Settle and
+Transfer.Printed from TOS f7340282d42d2501d664015b536f65c92042161b.
+Fetch that commit into the sibling tos checkout before running
+`python3 check/ci-lean.py`. It requires the same Transfer.Rules bytes as
+the transfer checks. Regenerate settlement.h and settlement.rs in memory
+and compare them byte for byte with formal/rules in that commit.
+
+[Expressions.fileRule](check/printer/Expressions.lean) proves that every one
+of the ten rule bodies occurs as an emitted line and has a derivation with its mathematical
+value in the target expression grammar for both languages. Parameter
+names must be distinct and indices in range, checked for the entire
+inventory. The environment binds names to the supplied positional
+arguments. Inputs and evaluated arithmetic must fit unsigned 128 bits,
+subtraction must be nonnegative and division needs a nonzero divisor.
+Only the selected branch is evaluated. For example, callers must guard
+the share rule when the per-cell cost is zero. Ten input lemmas establish
+these conditions for individual rule calls under the ranges listed in
+Expressions.lean, including the guard on the divisor and the ordering
+for subtraction. Proving that callers always supply these ranges
+remains a separate production obligation.
+
+The grammar uses the literal and conditional spellings of each language,
+with Lean decimal rendering. The theorem gives a derivation. It assumes
+the real parser and type checker assign that derivation's meaning.
+Uniqueness of parsing, the surrounding function declarations, compiler
+output and the deployed node remain outside this proof. File comparison
+checks the declarations only for this pinned snapshot.
+
+Three additional controls in the Lean job compile changed printers in
+a temporary directory. Reversing C++ branches, negating the Rust
+condition and changing addition to subtraction must break the matching
+proof. The original module is rebuilt before the final axiom audit.
+These checks run separately from the 84 verification script mutations.
 
 ## Controlled run
 
@@ -35,7 +71,7 @@ scripts. To post aggregate statuses with the authenticated GitHub CLI,
 pass `--publish` as the third argument. This option requires commit status
 write permission. No logs, local paths or native material are posted.
 
-The runner requires the fourteen Lean modules, all fourteen theorem artifacts,
+The runner requires the fifteen Lean modules, all fourteen theorem artifacts,
 the shared-expression and symbolic checks, native executions, comparator
 failures, the 84 mutation failures and restoration. It checks
 the receipt counts and records their digests. See `manifest`, `revision`,

@@ -1,4 +1,4 @@
-"""Recheck fourteen Lean modules without needing the private native replay corpus."""
+"""Recheck fifteen Lean modules without needing the private native replay corpus."""
 
 import os
 import re
@@ -6,6 +6,7 @@ import tempfile
 from pathlib import Path
 
 from compare import ROOT, run, source
+from printed import check_printed
 from round2 import TOS
 
 EXPECTED = {
@@ -23,6 +24,7 @@ EXPECTED = {
     "vm/Machine": 73,
     "cells/Cells": 53,
     "recovery/Recovery": 8,
+    "printer/Expressions": 20,
 }
 
 
@@ -72,6 +74,7 @@ def main(d):
     run(d, "lean", "-DwarningAsError=true", "-o", "Finality.olean", "Finality.lean")
     (d / "Guard.lean").write_bytes((ROOT / "check/validator/Rules.lean").read_bytes())
     run(d, "lean", "-DwarningAsError=true", "-o", "Guard.olean", "Guard.lean")
+    check_printed(d)
     for module in EXPECTED:
         audit(d, module)
     print("Lean summary", len(EXPECTED), "modules", sum(EXPECTED.values()), "theorems")
