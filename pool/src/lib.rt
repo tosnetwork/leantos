@@ -1,0 +1,99 @@
+// Opaque spend IDs. The caller provides membership in the committed set.
+#[total]
+pub fn fresh(a: u64, b: u64, left: bool, right: bool) -> u8
+    ensures unique { result ≡ specs.fresh a b left right }
+{
+    if left || right || a == b { 0 } else { 1 }
+}
+
+// One payout instance. 3 denotes a denied edge, never a committed phase.
+#[total]
+pub fn route(phase: u8, op: u8) -> u8
+    requires { phase ≤ 2 }
+    requires { 1 ≤ op }
+    requires { op ≤ 6 }
+    ensures edge { result ≡ specs.route phase op }
+{
+    if op < 3 { return phase; }
+    if op == 3 && phase == 0 { return 1; }
+    if op == 4 && phase == 2 { return 0; }
+    if phase == 1 {
+        if op == 5 { return 0; }
+        if op == 6 { return 2; }
+    }
+    3
+}
+
+// Account balance after a posted transaction, including an aborted VM
+// transaction that paid fees and produced a refund.
+#[total]
+pub fn cash(old: u128, credit: u128, paid: u128, out: u128, carry: u128) -> u128
+    requires { old < 1329227995784915872903807060280344576 }
+    requires { credit < 1329227995784915872903807060280344576 }
+    requires { paid + out + carry ≤ old + credit }
+    ensures flow { result + paid + out + carry ≡ old + credit }
+{
+    old + credit - paid - out - carry
+}
+
+// op: deposit, transfer, withdrawal, recovery, delivery, return.
+// Return (accepted, liability, commitment index, spend index, reservations, phase).
+#[total]
+pub fn apply(op: u8, l: u128, n: u64, u: u64, r: u64, phase: u8, amount: u128,
+             fee: u128, backing: u128, eligible: bool) -> (u8, u128, u64, u64, u64, u8)
+    requires { 1 ≤ op }
+    requires { op ≤ 6 }
+    requires { phase ≤ 2 }
+    requires { l < 1329227995784915872903807060280344576 }
+    requires { amount < 1329227995784915872903807060280344576 }
+    requires { fee < 1329227995784915872903807060280344576 }
+    requires { n + r ≤ 4294967296 }
+    requires { u ≤ 4294967296 }
+    ensures decision { result.0 ≡ specs.allowed op l n u r phase amount fee backing eligible }
+    ensures liability { result.0 ≡ 1 → result.1 ≡ specs.delta op l amount fee }
+    ensures append { result.0 ≡ 1 → result.2 ≡ n + specs.leaves op amount fee }
+    ensures spent { result.0 ≡ 1 → result.3 ≡ u + specs.spend op }
+    ensures reserved { result.0 ≡ 1 → result.4 ≡ specs.reserve op r }
+    ensures phase_step { result.0 ≡ 1 → result.5 ≡ specs.route phase op }
+    ensures backed { result.0 ≡ 1 → result.1 ≤ backing }
+    ensures capacity { result.2 + result.4 ≤ 4294967296 }
+    ensures spend_room { result.3 ≤ 4294967296 }
+    ensures stable_l { result.0 ≡ 0 → result.1 ≡ l }
+    ensures stable_n { result.0 ≡ 0 → result.2 ≡ n }
+    ensures stable_u { result.0 ≡ 0 → result.3 ≡ u }
+    ensures stable_r { result.0 ≡ 0 → result.4 ≡ r }
+    ensures stable_phase { result.0 ≡ 0 → result.5 ≡ phase }
+    ensures eligible_only { result.0 ≡ 1 → eligible ≡ true }
+    ensures debit { result.0 ≡ 1 → op ≡ 3 → result.1 + amount + fee ≡ l }
+{
+    let denied = (0u8, l, n, u, r, phase);
+    let next = route(phase, op);
+    if !eligible || next == 3 { return denied; }
+    let mut debt = l;
+    let mut slots = n;
+    let mut ids = u;
+    let mut held = r;
+    if op == 1 {
+        if amount == 0 { return denied; }
+        debt += amount;
+        slots += 1;
+    } else if op == 2 || op == 3 {
+        slots += 3;
+        ids += 2;
+        if op == 3 {
+            if amount == 0 || fee == 0 || debt < amount + fee { return denied; }
+            debt -= amount + fee;
+            held += 1;
+        } else if amount != 0 || fee != 0 { return denied; }
+    } else if op == 4 {
+        if held == 0 { return denied; }
+        held -= 1;
+        if amount > fee {
+            slots += 1;
+            debt += amount - fee;
+        }
+    }
+    if debt >= 1329227995784915872903807060280344576 || debt > backing ||
+       slots + held > 4294967296 || ids > 4294967296 { return denied; }
+    (1, debt, slots, ids, held, next)
+}

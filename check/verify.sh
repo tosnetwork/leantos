@@ -13,6 +13,14 @@ cmp bazel-bin/driver/driver.verdict bazel-bin/driver/driver
 sha256sum bazel-bin/quorum/quorum.theorem bazel-bin/driver/driver
 check/negative.sh
 python3 check/compare.py "$@"
+check/antt.sh pool
+bazel build --define checked=off //pool //pool_replay
+test -s bazel-bin/pool/pool.theorem
+test -s bazel-bin/pool_replay/pool_replay.verdict
+cmp bazel-bin/pool_replay/pool_replay.verdict bazel-bin/pool_replay/pool_replay
+sha256sum bazel-bin/pool/pool.theorem bazel-bin/pool_replay/pool_replay
+check/pool-negative.sh
+python3 check/round5.py "$@"
 check/antt.sh validator
 bazel build --define checked=off //validator //replay
 test -s bazel-bin/validator/validator.theorem
