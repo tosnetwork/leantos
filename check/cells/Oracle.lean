@@ -25,11 +25,18 @@ def main : IO Unit := do
     let some bytes := (line.trimAscii.toString.splitOn " ").mapM String.toNat?
       | throw (IO.userError "input")
     if bytes.length > 65535 || bytes.any (· > 255) then throw (IO.userError "profile")
-    let out := match Wide.unpack bytes with
+    let flags := bytes[4]?.getD 0
+    let idx := decide (flags ≥ 128)
+    let crc := decide (flags % 128 ≥ 64)
+    let w := flags%64
+    let z := bytes[5]?.getD 0
+    let parsed := if 0 < w ∧ w ≤ 4 ∧ 0 < z ∧ z ≤ 8 then
+        Frame.parse idx crc w z bytes else none
+    let out := match parsed with
       | some (roots,cs) =>
         if !roots.isEmpty && roots.all (· < cs.length) &&
             structural cs && bounded cs then
-          Wide.pack bytes[4]! bytes[5]! roots cs
+          Frame.frame idx crc w z roots cs
         else [256]
       | none => [256]
     if let some cs := unpack bytes then

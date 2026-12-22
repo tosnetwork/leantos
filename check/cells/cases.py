@@ -111,3 +111,47 @@ def wider():
     yield "invalid-root", wide(2, 2, [1], [(b"*", [])]), False
     yield "invalid-target", wide(2, 2, [0], [(b"", [256])]), False
     yield "invalid-size", raw[:18] + bytes([255]) * 8 + raw[26:], False
+
+
+def checksum(data):
+    crc = 0xFFFFFFFF
+    for byte in data:
+        crc ^= byte
+        for _ in range(8):
+            crc = (crc >> 1) ^ (0x82F63B78 if crc & 1 else 0)
+    return (crc ^ 0xFFFFFFFF).to_bytes(4, "little")
+
+
+def framed(w, z, mode):
+    data = wide(w, z, [0], [(b"", [1]), (b"+", [])])
+    header = 6 + 4 * w + z
+    index = (
+        ((2 + w).to_bytes(z, "big") + (5 + w).to_bytes(z, "big")) if mode & 1 else b""
+    )
+    raw = (
+        data[:4]
+        + bytes([w + (128 if mode & 1 else 0) + (64 if mode & 2 else 0)])
+        + data[5:header]
+        + index
+        + data[header:]
+    )
+    return raw + (checksum(raw) if mode & 2 else b"")
+
+
+def frames():
+    if checksum(b"123456789") != bytes.fromhex("839206e3"):
+        raise ValueError("CRC32C check")
+    for w in range(1, 5):
+        for z in range(1, 9):
+            for m in range(4):
+                yield f"frame-{w}-{z}-{m}", framed(w, z, m), True
+    for m in [2, 3]:
+        raw = framed(1, 1, m)
+        for i in range(4):
+            b = bytearray(raw)
+            b[-1 - i] ^= 1
+            yield f"crc-{m}-{i}", bytes(b), False
+    for i in [11, 12]:
+        raw = bytearray(framed(1, 1, 1))
+        raw[i] -= 1
+        yield f"index-{i}", bytes(raw), False
