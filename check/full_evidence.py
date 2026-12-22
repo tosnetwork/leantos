@@ -38,7 +38,7 @@ GROUPS = {
         "Cells.Frame.byteRoundtrip",
         "Cells.Frame.exactFrame",
         "Cells.semantic",
-        "PASS cells 259 structural rows",
+        "PASS cells 260 structural rows",
         "PASS recovery transition rows 2324",
         "PASS CP0 756 ranges 9072 dispatches 96 arithmetic 8928 shuffle rows",
         "Elector.conservation",
@@ -72,7 +72,7 @@ GROUPS = {
         "PASS corpus conformance 171253",
         "PASS corpus conformance-ref-cli 10290",
         "PASS corpus conformance 10290",
-        "PASS cells native 259 cases and 5040 fixtures per engine",
+        "PASS cells native 260 cases and 5040 fixtures per engine",
         "PASS recovery 366 blocks 47 segments 576 transactions 112 messages 5 cuts per engine",
     ],
     "controls": [

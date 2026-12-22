@@ -429,13 +429,13 @@ def candidate (idx : Bool) (w z : Nat) (raw : List Nat) : Option (List Nat × Li
   let (n,b) ← consume w (raw.drop 6)
   let (r,b) ← consume w b
   let (_,b) ← consume w b
-  let (_,b) ← consume z b
+  let (size,b) ← consume z b
   if r > b.length then none else
     let (roots,b) ← takeMany w r b
     let data := b.drop (if idx then n*z else 0)
     if n > data.length/2 then none else
-      let (cs,_) ← Wide.scan w n data
-      some (roots,cs)
+      let (cs,rest) ← Wide.scan w n data
+      if data.length = size + rest.length then some (roots,cs) else none
 
 def parse (idx crc : Bool) (w z : Nat) (raw : List Nat) :=
   match candidate idx w z raw with

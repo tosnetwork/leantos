@@ -155,3 +155,12 @@ def frames():
         raw = bytearray(framed(1, 1, 1))
         raw[i] -= 1
         yield f"index-{i}", bytes(raw), False
+    # Actual body length 259 cannot be represented by this one-byte size.
+    yield (
+        "wrapped-size",
+        bytes([181, 238, 156, 114, 1, 1, 2, 1, 0, 3, 0, 1, 254])
+        + bytes([42]) * 127
+        + bytes([1, 0, 254])
+        + bytes([43]) * 127,
+        False,
+    )

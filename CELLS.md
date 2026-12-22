@@ -68,10 +68,10 @@ The 49 compact examples include ordinary records up to 1,023 bits, a
 library reference, shared children, malformed links and truncations.
 The 72 extra examples cover all 32 width pairs, root order and repetition,
 deep chains (255, 256, 1,023, 1,024 and 1,025), bad indices, an oversized
-body length and truncated wide headers and records. A further 138 examples include
+body length and truncated wide headers and records. A further 139 examples include
 all four framing modes at every width pair with a nonzero child link,
-eight altered CRC bytes and two wrong offsets. In these cases request
-the same framing flags for native reserialization. Compare 259 keyed
+eight altered CRC bytes and two wrong offsets plus a wrapped body size. In these cases request
+the same framing flags for native reserialization. Compare 260 keyed
 cases across Lean, Rattle and both native clients, including the original
 compact examples. Compare complete native results, ordered root hashes,
 canonical flags and digests of the expected reserialization. For single

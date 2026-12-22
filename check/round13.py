@@ -97,7 +97,7 @@ def model(d, rows):
             map(int, actual.split())
         ):
             raise ValueError((key, line, actual))
-    print("PASS cells 259 structural rows", sha(data + results))
+    print("PASS cells 260 structural rows", sha(data + results))
 
 
 def native(d, rows, refs):
@@ -169,7 +169,7 @@ def native(d, rows, refs):
         ):
             raise ValueError(result[:160])
         print("PASS codec", binary, pin)
-    print("PASS cells native 259 cases and 5040 fixtures per engine", len(binaries))
+    print("PASS cells native 260 cases and 5040 fixtures per engine", len(binaries))
 
 
 if __name__ == "__main__":
@@ -187,9 +187,9 @@ if __name__ == "__main__":
         refs.append(tips[1])
     rows = list(examples()) + list(wider()) + list(frames())
     if (
-        len({k for k, _, _ in rows}) != 259
-        or len({raw for _, raw, _ in rows}) != 259
-        or len(rows) != 259
+        len({k for k, _, _ in rows}) != 260
+        or len({raw for _, raw, _ in rows}) != 260
+        or len(rows) != 260
     ):
         raise ValueError("coverage")
     with tempfile.TemporaryDirectory() as tmp:
