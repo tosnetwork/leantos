@@ -30,32 +30,35 @@ fn checksum(bytes: &[u32]) -> u32 {
 
 fn decode(bytes: &[u32]) -> Option<Vec<u32>> {
     if bytes.len() < 11 || bytes.len() > 65535 { return None; }
-    if bytes[0..4] != [181,238,156,114] { return None; }
-    let indexed = bytes[4] & 128 != 0;
-    let crc = bytes[4] & 64 != 0;
-    let cache = bytes[4] & 32 != 0;
+    let old_crc = bytes[0..4] == [172,195,167,40];
+    let legacy = old_crc || bytes[0..4] == [104,255,101,243];
+    if !legacy && bytes[0..4] != [181,238,156,114] { return None; }
+    let indexed = legacy || bytes[4] & 128 != 0;
+    let crc = if legacy { old_crc } else { bytes[4] & 64 != 0 };
+    let cache = !legacy && bytes[4] & 32 != 0;
     if cache && !indexed { return None; }
-    let w = (bytes[4] & 31) as usize;
+    let w = if legacy { bytes[4] } else { bytes[4] % 8 } as usize;
     let body_end = if crc { bytes.len()-4 } else { bytes.len() };
     let z = bytes[5] as usize;
     let header = 6+3*w+z;
     if w == 0 || w > 4 || z == 0 || z > 8 || header > bytes.len() { return None; }
     let count = word(bytes,6,w) as u32;
     let roots = word(bytes,6+w,w) as usize;
-    if count == 0 || roots == 0 || word(bytes,6+2*w,w) != 0 { return None; }
+    if count == 0 || cells::root_count(legacy,roots as u32) == 0 || word(bytes,6+2*w,w) != 0 { return None; }
     let size = word(bytes,6+3*w,z);
-    let mut at = header+roots*w;
+    let explicit = if legacy { 0 } else { roots };
+    let mut at = header+explicit*w;
     let index_start = at;
     if indexed { at += count as usize*z; }
     let start = at;
     if at > body_end || size != (body_end-at) as u64 || count as u64 > size/2 { return None; }
-    let mut out = vec![181,238,156,114,bytes[4],z as u32];
+    let mut out = vec![bytes[0],bytes[1],bytes[2],bytes[3],bytes[4],z as u32];
     emit(&mut out,count as u64,w);
     emit(&mut out,roots as u64,w);
     emit(&mut out,0,w);
     emit(&mut out,size,z);
     let mut uses = vec![0u32; count as usize];
-    for r in 0..roots {
+    for r in 0..explicit {
         let root = word(bytes,header+r*w,w);
         if root >= count as u64 { return None; }
         uses[root as usize] += 1;

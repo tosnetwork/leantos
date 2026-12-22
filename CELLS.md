@@ -31,10 +31,10 @@ not imply that a client should accept every table that fits.
 
 Rattle checks the descriptor, forward index, available byte predicate
 and big-endian accumulator against AnTT. The byte update also proves
-that division and remainder recover its two arguments. Six mutations
+that division and remainder recover its two arguments. Seven mutations
 change the exotic flag, allow self-reference, reject an exact fit,
 change the accumulator radix, accept a later index offset or mark a
-single use as cached. Driver traversal, encoding and depth
+single use as cached. The last mutation admits the wrong legacy root count. Driver traversal, encoding and depth
 checks are tested. The harness takes at most 65,535 input bytes.
 The Lean oracle checks depths from children to parents. The Rattle
 driver propagates the longest depth from parents to children. Both
@@ -81,6 +81,23 @@ bounds the number of references and the doubled offsets. The pure
 contract proves the entry formula and offset recovery. Counting and
 matching in the replay driver are checked by examples.
 
+## Earlier indexed formats and reserved bits
+
+The tags 68ff65f3 and acc3a728 imply an index, with the latter also
+requiring CRC32C. These profiles use a width byte of 1 through 4,
+exactly one root, and no root list. The implicit root has index zero.
+The Lean parser inserts a zero index only for scanning, then compares
+the full regenerated original frame. Six additional theorems include
+the implicit-root property and a round trip through UInt8. The Rattle
+driver skips the list entirely. The pure contract checks the root count.
+
+For generic BOCs, the clients ignore the two reserved bits between
+cache and width. The replay drivers preserve those bits in the original
+envelope and include them when checking CRC32C. The Lean oracle clears
+them for the structural parser and verifies the restored frame. This
+adaptation is tested separately from the framing theorems. Malformed
+legacy width bytes with high bits set are outside the common profile.
+
 ## Native scope
 
 The 49 compact examples include ordinary records up to 1,023 bits, a
@@ -98,7 +115,10 @@ that does not fit. For cache inputs request plain mode on output and
 check the minimal two-record encoding, including root multiplicity.
 For all 128 valid cache inputs also request mode 17 or 19 and compare
 the minimal cache envelope with the same checksum setting.
-Compare 398 keyed
+Add 64 legacy frames over all width pairs, seven invalid legacy frames,
+18 generic frames with reserved bits and six stale checksums. Native
+output mode zero removes the legacy framing and reserved bits.
+Compare 493 keyed
 cases across Lean, Rattle and both native clients, including the original
 compact examples. Compare complete native results, ordered root hashes,
 canonical flags and digests of the expected reserialization. For single
@@ -110,7 +130,7 @@ the SHA-256 library. Depth 1,025 must be rejected by every participant.
 Both frozen engines and the reviewed Rust main also run 5,040 frozen
 codec fixtures, including typed TL-B data.
 
-General canonical graph ordering, legacy header forms, higher-level
+General canonical graph ordering, higher-level
 masks, full exotic payload checks, resource proofs for the traversals
 and native root computation remain open.
 

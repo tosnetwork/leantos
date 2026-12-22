@@ -28,6 +28,7 @@ mutate 's/remaining <= total/remaining < total/' bounds
 mutate 's/^    high [*] 256 + byte/    high * 255 + byte/' encoded
 mutate 's/as u64 == offset/as u64 <= offset/' matches
 mutate 's/uses > 1/uses > 0/' entry
+mutate 's/if n == 1 { 1 } else { 0 }/if n == 2 { 1 } else { 0 }/' admitted
 cp cells/src/lib.rt "$sandbox/cells/src/"
 build
 echo 'PASS: cells mutants rejected, original restored'

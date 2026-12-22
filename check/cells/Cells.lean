@@ -691,3 +691,131 @@ end Cells.Cache
 #print axioms Cells.Frame.envelopeBytes
 #print axioms Cells.Cache.byteRange
 #print axioms Cells.Cache.byteRoundtrip
+
+namespace Cells.Legacy
+open Wide Frame
+
+-- These two indexed headers have one implicit root (zero).
+def tag (crc : Bool) : List Nat :=
+  if crc then [172,195,167,40] else [104,255,101,243]
+
+def header (crc : Bool) (w z : Nat) (cs : List Record) :=
+  tag crc ++ [w,z] ++ (emit w cs.length ++ (emit w 1 ++
+    (emit w 0 ++ emit z (cs.flatMap (wire w)).length)))
+
+def payload (w z : Nat) (cs : List Record) :=
+  offsets w z 0 cs ++ cs.flatMap (wire w)
+
+def frame (crc : Bool) (w z : Nat) (cs : List Record) :=
+  let data := header crc w z cs ++ payload w z cs
+  if crc then data ++ checksum data else data
+
+-- Restore the implicit root at the start of the index for the shared
+-- candidate scanner. The final comparison includes the original magic.
+def expand (w z : Nat) (raw : List Nat) :=
+  let i := 6+3*w+z
+  raw.take i ++ (emit w 0 ++ raw.drop i)
+
+def parse (crc : Bool) (w z : Nat) (raw : List Nat) := do
+  let (rs,cs) ← candidate true w z (expand w z raw)
+  if rs == [0] && frame crc w z cs == raw then some (rs,cs) else none
+
+theorem exactFrame (crc : Bool) (w z : Nat) (raw roots : List Nat) (cs : List Record)
+    (ok : parse crc w z raw = some (roots,cs)) :
+    roots = [0] ∧ frame crc w z cs = raw := by
+  unfold parse at ok
+  cases h : candidate true w z (expand w z raw) with
+  | none => simp [h] at ok
+  | some pair =>
+    obtain ⟨rs,ds⟩ := pair
+    simp [h] at ok
+    obtain ⟨p,rfl,rfl⟩ := ok
+    exact p
+
+theorem insertRoot (crc : Bool) (w z : Nat) (cs : List Record) (tail : List Nat) :
+    expand w z (header crc w z cs ++ tail) =
+      header crc w z cs ++ (emit w 0 ++ tail) := by
+  have h : (header crc w z cs).length = 6+3*w+z := by
+    cases crc <;> simp [header,tag,emitLength] <;> omega
+  simp [expand,← h]
+
+theorem readBody (crc : Bool) (w z : Nat) (cs : List Record)
+    (tail : List Nat) (ok : Wide.fits w z [0] cs) :
+    candidate true w z (expand w z (header crc w z cs ++ (payload w z cs ++ tail))) =
+      some ([0],cs) := by
+  rw [insertRoot]
+  obtain ⟨p,_,_,_,n,r,size,rf,cf⟩ := ok
+  have one : 1 < 256^w := r
+  have zero : 0 < 256^w := by omega
+  have b := minSize w cs
+  have h2 : ¬ cs.length > ((cs.flatMap (wire w)).length + tail.length) / 2 := by omega
+  have drop : ∀ t xs : List Nat, List.drop t.length (t ++ xs) = xs := by simp
+  have count := emitLength w 0
+  cases crc <;> simp [-List.length_flatMap,header,tag,payload,List.append_assoc] <;>
+    simp [-List.length_flatMap,-List.append_assoc,candidate,word _ _ n,
+      word _ _ one,word _ _ zero,word _ _ size,takeMany,Wide.records w cs tail cf,h2,
+      ← Frame.indexLength w z 0 cs,drop]
+  all_goals intro h; rw [h] at count; simp at count; omega
+
+theorem roundtrip (crc : Bool) (w z : Nat) (cs : List Record)
+    (ok : Wide.fits w z [0] cs) :
+    parse crc w z (frame crc w z cs) = some ([0],cs) := by
+  have h : candidate true w z (expand w z (frame crc w z cs)) = some ([0],cs) := by
+    cases crc
+    · simpa [frame] using readBody false w z cs [] ok
+    · simpa [frame,List.append_assoc] using readBody true w z cs
+        (checksum (header true w z cs ++ payload w z cs)) ok
+  simp [parse,h]
+
+end Cells.Legacy
+#print axioms Cells.Legacy.exactFrame
+#print axioms Cells.Legacy.insertRoot
+#print axioms Cells.Legacy.readBody
+#print axioms Cells.Legacy.roundtrip
+
+namespace Cells.Legacy
+open Wide Frame
+
+theorem byteRange (crc : Bool) (w z : Nat) (cs : List Record) (ok : Wide.fits w z [0] cs) :
+    ∀ b ∈ frame crc w z cs, b < 256 := by
+  have hw := ok.2.1
+  have hz := ok.2.2.2.1
+  have h : ∀ b ∈ header crc w z cs ++ payload w z cs, b < 256 := by
+    intro b hb
+    simp only [header,payload,List.mem_append] at hb
+    rcases hb with ((h|h)|h|h|h|h)|(h|h)
+    · cases crc <;> simp [tag] at h <;> omega
+    · simp at h; omega
+    · exact bytes _ _ _ h
+    · exact bytes _ _ _ h
+    · exact bytes _ _ _ h
+    · exact bytes _ _ _ h
+    · exact offsetBytes _ _ _ _ _ h
+    · apply Wide.byteRange _ _ _ _ ok
+      simp only [Wide.pack,List.mem_append]
+      exact .inr (.inr (.inr (.inr (.inr (.inr h)))))
+  intro b hb
+  unfold frame at hb
+  dsimp only at hb
+  split at hb
+  · rcases List.mem_append.mp hb with left|right
+    · exact h _ left
+    · exact bytes _ _ _ (List.mem_reverse.mp right)
+  · exact h _ hb
+
+theorem byteRoundtrip (crc : Bool) (w z : Nat) (cs : List Record)
+    (ok : Wide.fits w z [0] cs) :
+    parse crc w z (((frame crc w z cs).map UInt8.ofNat).map UInt8.toNat) =
+      some ([0],cs) := by
+  rw [List.map_map]
+  have h : (frame crc w z cs).map (UInt8.toNat ∘ UInt8.ofNat) =
+      (frame crc w z cs).map id := by
+    apply List.map_congr_left
+    intro b hb
+    simp [Nat.mod_eq_of_lt (byteRange crc w z cs ok b hb)]
+  rw [h,List.map_id]
+  exact roundtrip crc w z cs ok
+
+end Cells.Legacy
+#print axioms Cells.Legacy.byteRange
+#print axioms Cells.Legacy.byteRoundtrip

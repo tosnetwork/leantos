@@ -16,3 +16,6 @@ indexOk start end offset = cond (eqb (start + offset) end) 1 0
 
 abbrev pub cached : ℕ → ℕ → ℕ
 cached end uses = end + end + cond (ltb 1 uses) 1 0
+
+abbrev pub rootCount : Bool → ℕ → ℕ
+rootCount legacy count = cond legacy (cond (eqb count 1) 1 0) (cond (eqb count 0) 0 1)
