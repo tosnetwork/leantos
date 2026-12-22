@@ -507,7 +507,7 @@ def step (op a left top : Nat) (x y : Int) (quiet : Bool) : Nat × Option Int :=
   let binary := op ≤ 2 ∨ op = 8
   if top = 0 ∨ (binary ∧ left = 0) then (2,none)
   else if top = 1 ∨ (binary ∧ left = 1) then (7,none)
-  else result quiet (if top = 2 then none else some (eval op a x y))
+  else result quiet (if top = 2 ∨ (binary ∧ left = 2) then none else some (eval op a x y))
 
 theorem normal (x : Int) :
     (result false (some x)).1 = 0 ↔ -(2^256) ≤ x ∧ x < 2^256 := by
@@ -536,3 +536,70 @@ end Machine.Arithmetic
 #print axioms Machine.Arithmetic.reverse
 #print axioms Machine.Arithmetic.cancel
 #print axioms Machine.Arithmetic.underflow
+
+namespace Machine.Comparison
+
+def sign (x y : Int) : Int := if x < y then -1 else if y < x then 1 else 0
+def flag (p : Prop) [Decidable p] : Int := if p then -1 else 0
+
+def eval (op a : Nat) (x y : Int) : Int :=
+  let k := Literal.signed a 128
+  match op with
+  | 24 => sign y 0
+  | 25 => flag (x < y)
+  | 26 => flag (x = y)
+  | 27 => flag (x ≤ y)
+  | 28 => flag (x > y)
+  | 29 => flag (x ≠ y)
+  | 30 => flag (x ≥ y)
+  | 31 => sign x y
+  | 32 => flag (y = k)
+  | 33 => flag (y < k)
+  | 34 => flag (y > k)
+  | 35 => flag (y ≠ k)
+  | 36 => 0
+  | _ => y
+
+def step (op a left top : Nat) (x y : Int) (quiet : Bool) : Nat × Option Int :=
+  let binary := 25 ≤ op ∧ op ≤ 31
+  if top = 0 ∨ (binary ∧ left = 0) then (2,none)
+  else if top = 1 ∨ (binary ∧ left = 1) then (7,none)
+  else if op = 36 then (0,some (flag (top = 2)))
+  else if top = 2 ∨ (binary ∧ left = 2) then (if quiet then 0 else 4,none)
+  else (0,some (eval op a x y))
+
+theorem opposite (x y : Int) : sign x y = -sign y x := by
+  unfold sign
+  repeat' split
+  all_goals omega
+
+theorem zero (x y : Int) : sign x y = 0 ↔ x = y := by
+  unfold sign
+  repeat' split
+  all_goals omega
+
+theorem less (x y : Int) : sign x y = -1 ↔ x < y := by
+  unfold sign
+  repeat' split
+  all_goals omega
+
+theorem complements (x y : Int) : eval 27 0 x y + eval 28 0 x y = -1 := by
+  simp only [eval,flag]
+  repeat' split
+  all_goals omega
+
+theorem immediate (a : Nat) (x : Int) :
+    eval 33 a 0 x = eval 25 0 x (Literal.signed a 128) := rfl
+
+theorem detect : step 36 0 0 2 0 0 false = (0,some (-1)) := rfl
+
+theorem check (x : Int) : step 37 0 0 3 0 x false = (0,some x) := rfl
+
+end Machine.Comparison
+#print axioms Machine.Comparison.opposite
+#print axioms Machine.Comparison.zero
+#print axioms Machine.Comparison.less
+#print axioms Machine.Comparison.complements
+#print axioms Machine.Comparison.immediate
+#print axioms Machine.Comparison.detect
+#print axioms Machine.Comparison.check

@@ -6,7 +6,8 @@ exclusive end, minimum version (zero means no wrapper), base instruction
 width, dispatch coverage and body status. All 756 intervals have a dispatch
 rule, including 122 unassigned intervals. Of 634 assigned intervals, 18
 have signed arithmetic models, 50 have stack models, 34 have null or tuple
-models, eight have integer literal models and 524 still need body models.
+models, eight have integer literal models, 26 have comparison or NaN
+models and 498 still need body models.
 An interval can describe many parameterized instructions. No interval is
 excluded on an assumption that its body is unreachable.
 
@@ -140,12 +141,25 @@ excluded on an assumption that its body is unreachable.
   MULINT and MUL with normal and quiet behavior. The
   [arithmetic runner](check/arithmetic_cases.py) uses exact arity on
   successful inputs. It checks missing operands, nulls, all 256 signed
-  immediate encodings and a top NaN produced by PUSHNAN with 26 extra
-  gas at budget 1,000. Quiet overflow produces NaN. The normal form
+  immediate encodings and NaN on either or both inputs. At budget 1,000
+  PUSHNAN costs 26, PUSHNAN followed by SWAP costs 44, and pushing two
+  NaNs costs 52. Quiet overflow produces NaN. The normal form
   raises code 4. Quiet forms still report underflow and type errors.
-  Each engine runs 14,048 rows per version with signed extrema, carries,
-  128-bit products, and gas boundaries. NaN on the lower input and
-  arbitrary surrounding stack frames are outside this matrix.
+  Each engine runs 14,080 arithmetic rows per version with signed extrema,
+  carries, 128-bit products and gas boundaries. Arbitrary surrounding
+  stack frames are outside this matrix.
+* B8–C5 and B7B8–B7C3 add 33,374 comparison rows per version. SGN
+  compares against zero. CMP returns the sign of the difference. The
+  six predicates use −1 for true and 0 for false. All signed byte
+  immediates are checked below, at and above equality. ISNAN consumes
+  the operand and CHKNAN preserves every valid integer. Null and missing
+  operands still raise errors for quiet instructions. The combined
+  runner requires 47,454 rows and 94,908 native calls per client.
+* Lean proves sign reversal, equality and order, complementary predicates,
+  immediate correspondence, NaN detection and valid CHKNAN identity.
+  Rattle scans low bytes first, then compares the sign bytes in reverse
+  order. AnTT checks the per-byte decision and predicate selector.
+  The loop and the mapping from opcodes to predicates rely on replay.
 * Lean evaluates mathematical integers and proves the range decision,
   quiet output, reversed subtraction, cancellation before checking the
   result and binary underflow precedence. Rattle uses 65 little-endian
