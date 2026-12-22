@@ -1,0 +1,32 @@
+// Return the base charge and permission to enter the instruction body.
+#[total]
+pub fn decode(assigned: bool, minver: u8, version: u8, needed: u8, bits: u8) -> (u16, u8)
+    ensures charge { result.0 ≡ specs.charge assigned minver version needed }
+    ensures gate { result.1 ≡ specs.gate assigned minver version needed bits }
+{
+    if !assigned || version < minver { return (10, 0); }
+    let gas = 10u16 + needed as u16;
+    if bits < needed { (gas, 0) } else { (gas, 1) }
+}
+
+// Single 8-bit instruction followed by implicit return, or an uncaught
+// exception. Internal 14 denotes the external -14 out-of-gas result.
+#[total]
+pub fn finish(budget: u32, fault: u8) -> (u8, u8)
+    requires { fault ≤ 7 }
+    ensures metered { result.1 ≡ specs.used budget fault }
+    ensures outcome { result.0 ≡ specs.status budget fault }
+    ensures funded { result.0 ≡ 0 → 23 ≤ budget }
+{
+    if budget < 18 { return (14, 18); }
+    let spent = if fault == 0 { 23u8 } else { 68u8 };
+    if budget < spent as u32 { return (14, spent); }
+    (fault, spent)
+}
+
+#[total]
+pub fn calc(op: u8, x: u16, y: u16) -> u32
+    ensures arithmetic { result ≡ specs.calc op x y }
+{
+    if op == 160 { x as u32 + y as u32 } else { x as u32 * y as u32 }
+}

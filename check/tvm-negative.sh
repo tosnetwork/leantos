@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+check/toolchain.sh
+sandbox=$(mktemp -d ratos_mutant_XXXXXXXX)
+trap 'rm -rf -- "$sandbox"' EXIT
+cp -R tvm "$sandbox/"
+build() {
+    bazel build --define checked=off --color=no "//$sandbox/tvm:tvm"
+}
+mutate() {
+    local file="$sandbox/tvm/src/lib.rt"
+    sed "$1" tvm/src/lib.rt >"$file"
+    if cmp -s "$file" tvm/src/lib.rt || build >"$sandbox/log" 2>&1; then
+        echo "Missing or accepted mutant: $1" >&2
+        exit 1
+    fi
+    grep -E "^[[:space:]]*goal returns[-a-z0-9]*-clause-($2)," "$sandbox/log" || {
+        cat "$sandbox/log" >&2
+        exit 1
+    }
+    echo "Rejected $1"
+}
+build
+mutate 's/version < minver/version <= minver/' gate
+mutate 's/bits < needed/bits <= needed/' gate
+mutate 's/budget < spent/budget <= spent/' outcome
+mutate 's/160/161/' arithmetic
+cp tvm/src/lib.rt "$sandbox/tvm/src/"
+build
+echo 'PASS: tvm mutants rejected, original restored'

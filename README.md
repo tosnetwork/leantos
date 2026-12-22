@@ -85,6 +85,7 @@ certificates and compares 13 signing traces. See [round 7](BLOCKS.md) for block 
 [Round 9](HANDOVER.md) covers committee transitions and conditional progress.
 [Round 10](RESTART.md) checks durable signing decisions across process restarts.
 [Round 11](ELECTOR.md) compares stake selection and refunds on both TVMs.
+[Round 12](TVM.md) audits codepage zero dispatch and a first arithmetic subset.
 
 
 ## Weighted certificates
@@ -97,7 +98,7 @@ four-way cases and 367 model-only fault and availability cases.
 
 ## Reproduce
 
-GitHub Actions checks the eleven Lean modules, failure controls and the
+GitHub Actions checks the twelve Lean modules, failure controls and the
 pinned Lean, C++ and Rust quorum comparison. [Full verification](CI.md)
 requires the separate `ratos/full` commit status from the trusted coordinator.
 Run the full checks below to include Rattle and the AnTT proofs.
@@ -162,7 +163,7 @@ and hardware assumptions read the pinned [Rattle threat model](https://github.co
 
 ## Reading the results
 
-During a successful `check/verify.sh` run 42 temporary mutants must fail their
+During a successful `check/verify.sh` run 46 temporary mutants must fail their
 functional postconditions. [The mutation test](check/negative.sh) changes a temporary copy to
 return `t / 3`. It requires a failed functional postcondition, then restores
 the code and builds again. [Validator mutations](check/validator-negative.sh)
