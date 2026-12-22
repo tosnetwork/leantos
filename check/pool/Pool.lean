@@ -158,6 +158,27 @@ theorem recover (s : State) (e : Event) (op : e.op = 4) (h : (step s e).1 = true
 theorem cash (b v fees out carry : Nat) (h : fees + out + carry ≤ b + v) :
     b + v - (fees + out + carry) + fees + out + carry = b + v := by omega
 
+
+-- Only positive, bound decisions authorize an accounting step.
+inductive Verdict where
+  | accepted | refused | error
+  deriving DecidableEq
+
+def gate (s : State) (e : Event) (result : Verdict) (bound : Bool) :=
+  step s {e with valid := e.valid && bound && decide (result = .accepted)}
+
+theorem unauthorized (s : State) (e : Event) (v : Verdict) (bound : Bool)
+    (h : v ≠ .accepted ∨ bound = false ∨ e.valid = false) :
+    gate s e v bound = (false, s) := by
+  unfold gate step
+  split
+  · rfl
+  · rcases h with h | h | h <;> simp [admitted, h]
+
+theorem authorized (s : State) (e : Event) :
+    gate s e .accepted true = step s e := by simp [gate]
+
+example : (gate ⟨0,0,1,0,0,[]⟩ ⟨2,0,0,0,true,1,2⟩ .accepted true).1 = true := by decide
 end Pool
 #print axioms Pool.atomic
 #print axioms Pool.backed
@@ -167,3 +188,5 @@ end Pool
 #print axioms Pool.cash
 #print axioms Pool.deposit
 #print axioms Pool.transfer
+#print axioms Pool.unauthorized
+#print axioms Pool.authorized

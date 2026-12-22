@@ -85,7 +85,7 @@ def event(op, a=0, f=0, back=MAX, valid=1, x=1, y=2):
     return [op, a, f, back, valid, x, y, MAX, MAX, MAX, 1, 2]
 
 
-def cases(data):
+def native_cases(data):
     for name, path in data.items():
         yield (
             name,
@@ -93,6 +93,10 @@ def cases(data):
             [p[0] for p in path],
             [[i, *p[1]] for i, p in enumerate(path)],
         )
+
+
+def cases(data):
+    yield from native_cases(data)
     for phase in range(3):
         for op, a, f in [
             (1, 1, 0),
@@ -161,6 +165,55 @@ def controls():
     compare("restore", good, good)
 
 
+def admission(temp):
+    # Run only against the native checkout and fixtures verified by native().
+    tos = Path(os.environ["FEE_TOS"])
+    sub = "tools/shielded-pool-circuit"
+    archive = run(
+        tos,
+        "git",
+        "archive",
+        TOS,
+        *(sub + "/" + p for p in ("src", "Cargo.toml", "Cargo.lock", "build.rs")),
+        "crypto/poseidon2/manifest.bin",
+        "tosctl/src/block/src/poseidon2_kat.rs",
+    )
+    subprocess.run(["tar", "-xf", "-"], input=archive, cwd=temp, check=True)
+    crate = temp / sub
+    (crate / "src/bin").mkdir(exist_ok=True)
+    shutil.copy(HERE / "paths.rs", crate / "src/bin")
+    run(
+        crate,
+        "cargo",
+        "build",
+        "--release",
+        "--locked",
+        "--bin",
+        "paths",
+        "--target-dir",
+        temp / "target",
+    )
+    output = temp / "admission.json"
+    log = Path(os.environ.get("ADMISSION_LOG", temp / "admission.jsonl")).resolve()
+    subprocess.run(
+        ["uv", "run", "--frozen", "python", HERE / "admission.py", output, log],
+        cwd=tos,
+        env=dict(os.environ, POOL_PATHS=str(temp / "target/release/paths")),
+        check=True,
+    )
+    data = output.read_bytes()
+    paths = json.loads(data)
+    if (
+        hashlib.sha256(data).hexdigest()
+        != "26615f2c23f3ac46a03854f625cc077e27752cd9a632b7d022162f12897fff0b"
+        or len(paths) != 52
+        or len(log.read_text().splitlines()) != 136
+    ):
+        raise ValueError("admission evidence drift")
+    print("PASS pool admission 68 transactions per engine, 24 ID and 28 input cases")
+    return list(native_cases(paths))
+
+
 def check(temp, main):
     paths = list(cases(native(temp, main)))
     for name in ["Pool.lean", "Oracle.lean"]:
@@ -168,8 +221,16 @@ def check(temp, main):
     lean = ["lean", "-DwarningAsError=true"]
     audit = run(temp, *lean, "-o", "Pool.olean", "Pool.lean").decode()
     print(audit)
-    if audit.count("depends on axioms: [propext, Classical.choice, Quot.sound]") != 8:
+    if audit.count("depends on axioms: [propext, Classical.choice, Quot.sound]") != 10:
         raise ValueError("unexpected Lean assumptions")
+    replay(paths, temp, lean, "pool")
+    if "POOL_SOURCE" in os.environ:
+        replay(admission(temp), temp, lean, "admission")
+    elif "ADMISSION_LOG" in os.environ:
+        raise ValueError("missing native admission inputs")
+
+
+def replay(paths, temp, lean, label):
     commands = [
         " ".join(map(str, [*s, len(rows), *(v for row in rows for v in row)]))
         for _, s, rows, _ in paths
@@ -199,7 +260,7 @@ def check(temp, main):
         accepted += sum(r[1] for r in model)
     compare("extra row", None, next(lines, None))
     print(
-        f"PASS pool {len(paths)} paths, {total} rows ({accepted} accepted), 12 controls, sha256 {digest.hexdigest()}"
+        f"PASS {label} {len(paths)} paths, {total} rows ({accepted} accepted), 12 controls, sha256 {digest.hexdigest()}"
     )
 
 

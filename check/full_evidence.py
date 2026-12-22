@@ -14,6 +14,7 @@ GROUPS = {
         "certificate 6536 PASS",
         "bounds 367 PASS",
         "PASS pool 47 paths, 127 rows",
+        "PASS admission 52 paths, 172 rows",
         "Lean/RATOS 43 paths",
         "Lean/RATOS 10 paths",
         "Bridge.transport",
@@ -27,6 +28,7 @@ GROUPS = {
         "rust 5615 PASS",
         "PASS: native fee table",
         "PASS pool fresh 28 transactions per engine",
+        "PASS pool admission 68 transactions per engine, 24 ID and 28 input cases",
         "transfer replay: 43 cases, 73 transactions and 6 refusals; agree: rules, cpp, rust",
         "four-way 4902 invalid 1048 below 586 sufficient",
     ],
@@ -46,6 +48,7 @@ GROUPS = {
 }
 COUNTS = {
     "pool.jsonl": 56,
+    "admission.jsonl": 136,
     "transfer/cpp.jsonl": 158,
     "transfer/rust.jsonl": 158,
     "transfer/ratos.jsonl": 106,
@@ -54,7 +57,8 @@ TARGETS = ["quorum", "validator", "fees", "transfer", "pool", "certificates"]
 
 
 def validate(group, text):
-    if "SKIPPED" in text or "sorryAx" in text or "Exit status: 0" not in text:
+    statuses = [line.strip() for line in text.splitlines() if "Exit status:" in line]
+    if "SKIPPED" in text or "sorryAx" in text or statuses != ["Exit status: 0"]:
         raise ValueError("missing or skipped suite")
     for marker in GROUPS[group]:
         if marker not in text:
@@ -80,14 +84,29 @@ def count_rows(path, n):
             raise ValueError(f"{path}: empty record")
 
 
+def check_controls(controls):
+    expected = {
+        "changed": "1",
+        "missing": "1",
+        "duplicate": "1",
+        "extra": "1",
+        "restored": "0",
+    }
+    rows = [line.split(maxsplit=2) for line in controls.splitlines()]
+    if len(rows) != len(expected) or any(len(row) < 2 for row in rows):
+        raise ValueError("control records")
+    if {row[0]: row[1] for row in rows} != {
+        key: "exit=" + val for key, val in expected.items()
+    }:
+        raise ValueError("control exits")
+
+
 def audit(d):
     log = (d / "suite.log").read_text()
     for group in GROUPS:
         validate(group, log)
     controls = (d / "controls.log").read_text()
-    for case in ("changed", "missing", "duplicate", "extra", "restored"):
-        if f"{case} exit={int(case != 'restored')}" not in controls:
-            raise ValueError(case)
+    check_controls(controls)
     for name, n in COUNTS.items():
         count_rows(d / name, n)
     for name in ("suite.log", "controls.log", *COUNTS):

@@ -3,7 +3,7 @@
 import tempfile
 from pathlib import Path
 
-from full_evidence import GROUPS, TARGETS, count_rows, validate
+from full_evidence import GROUPS, TARGETS, check_controls, count_rows, validate
 
 
 def fails(fn, *args):
@@ -28,8 +28,17 @@ for group, markers in GROUPS.items():
     for bad in (
         data.replace(markers[0], "WRONG"),
         data + "SKIPPED",
+        data + "Exit status: 1",
+        data + "Exit status: 0",
+        data.replace("Exit status: 0", "Exit status: 01"),
         data.replace("Exit status: 0", "Exit status: 1"),
     ):
         fails(validate, group, bad)
     validate(group, data)
+records = (
+    "changed exit=1\nmissing exit=1\nduplicate exit=1\nextra exit=1\nrestored exit=0"
+)
+fails(check_controls, records + "\nchanged exit=0")
+fails(check_controls, records.replace("exit=1", "exit=10"))
+check_controls(records)
 print("PASS evidence checks restored")
