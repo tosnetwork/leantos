@@ -35,6 +35,11 @@ theorem advance (d i n : Nat) (linked durable : Bool) :
   unfold common_next Recovery.advance
   grind
 
+theorem emitted (d i n : Nat) (linked durable : Bool) :
+    common_emit d i n linked durable = Recovery.emit n d ⟨i,linked,durable⟩ := by
+  unfold common_emit Recovery.emit
+  grind
+
 open Simplex.Trace
 
 theorem approval {H : Type} [DecidableEq H] {X : Setting H} (L : Votes X)
@@ -448,6 +453,7 @@ end DecisionMap
 #print axioms DecisionMap.step
 #print axioms DecisionMap.restart
 #print axioms DecisionMap.advance
+#print axioms DecisionMap.emitted
 #print axioms DecisionMap.approval
 #print axioms DecisionMap.handoff
 #print axioms DecisionMap.timing

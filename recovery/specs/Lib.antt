@@ -8,3 +8,11 @@ next done pos size linked durable =
     (cond (ltb pos done) done
       (cond (ltb done pos) done
         (cond linked (cond durable (done + 1) done) done))) done
+
+-- The end cursor is outside the set of valid block indices.
+abbrev pub emit : ℕ → ℕ → ℕ → Bool → Bool → ℕ
+emit done pos size linked durable =
+  cond (ltb done size)
+    (cond (ltb pos done) size
+      (cond (ltb done pos) size
+        (cond linked (cond durable pos size) size))) size

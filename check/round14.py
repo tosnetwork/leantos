@@ -68,7 +68,33 @@ def corpus(log):
         sum(r[5][-1][4] for r in rows),
     ) != (366, 47, 146, 576, 112):
         raise ValueError("fixture inventory")
+    ids = [tx["transaction_hash"] for r in rows for tx in r[4]["transactions"]]
+    if len(set(ids)) != 576 or sum(r[5][-1][2] for r in rows) != 635046055:
+        raise ValueError("transaction identity or fee inventory")
     return rows, chains
+
+
+def compare_trace(d, args, cursors):
+    size = int(args[0])
+    expected = []
+    previous = 0
+    for current in cursors:
+        if not previous <= current <= min(size, previous + 1):
+            raise ValueError("invalid cursor")
+        expected.append((current, size if current == previous else previous))
+        previous = current
+    for tool in [
+        ["lean", "--run", HERE / "Oracle.lean"],
+        [ROOT / "bazel-bin/recovery_replay/recovery_replay"],
+    ]:
+        got = [
+            tuple(map(int, line.split())) for line in run(d, *tool, *args).splitlines()
+        ]
+        if got != expected:
+            raise ValueError(("recovery trace", tool, size))
+        emitted = [slot for _, slot in got if slot != size]
+        if emitted != list(range(previous)):
+            raise ValueError("reordered or duplicated effects")
 
 
 def model(d, sizes):
@@ -98,15 +124,16 @@ def model(d, sizes):
             ]:
                 args.extend([str(target), str(flags)])
                 expected.append(min(size, pos + int(len(expected) % 7 >= 4)))
-        for tool in [
-            ["lean", "--run", HERE / "Oracle.lean"],
-            [ROOT / "bazel-bin/recovery_replay/recovery_replay"],
-        ]:
-            got = list(map(int, run(d, *tool, *args).splitlines()))
-            if got != expected:
-                raise ValueError((tool, size))
+        compare_trace(d, args, expected)
         count += len(expected)
-    print("PASS recovery transition rows", count, flush=True)
+    # Exercise the no-effect sentinel at the largest representable length.
+    high = str(2**32 - 1)
+    compare_trace(
+        d,
+        [high, high, "3", "0", "3", "0", "3", "1", "1", "1", "3", high, "3"],
+        [0, 1, 1, 1, 2, 2],
+    )
+    print("PASS recovery transition rows", count + 6, flush=True)
 
 
 def connection(db):
@@ -123,6 +150,8 @@ def journal(db, rows):
     CREATE TABLE progress (n INTEGER PRIMARY KEY CHECK(n=0), done INTEGER, root INTEGER);
     CREATE TABLE pending (pos INTEGER PRIMARY KEY, block TEXT UNIQUE);
     CREATE TABLE applied (pos INTEGER PRIMARY KEY, block TEXT UNIQUE, effect TEXT);
+    CREATE TABLE transactions (pos INTEGER NOT NULL, ordinal INTEGER NOT NULL,
+        tx TEXT NOT NULL UNIQUE, account TEXT NOT NULL, PRIMARY KEY(pos, ordinal));
     INSERT INTO progress VALUES(0,0,NULL);
     """)
     c.executemany(
@@ -150,6 +179,14 @@ def snapshot(c, rows, done):
     ]
     if actual != wanted:
         raise ValueError("ordered receipts")
+    persisted = c.execute("SELECT * FROM transactions ORDER BY pos, ordinal").fetchall()
+    prefix = [
+        (pos, ordinal, tx["transaction_hash"], tx["account_hash"])
+        for pos, row in enumerate(rows[:done])
+        for ordinal, tx in enumerate(row[4]["transactions"])
+    ]
+    if persisted != prefix:
+        raise ValueError("transaction prefix")
 
 
 def publish(c, rows, pos, result, cut):
@@ -177,6 +214,13 @@ def publish(c, rows, pos, result, cut):
     )
     if cut == "effect":
         os._exit(72)
+    for ordinal, tx in enumerate(result["transactions"]):
+        c.execute(
+            "INSERT INTO transactions VALUES(?,?,?,?)",
+            (pos, ordinal, tx["transaction_hash"], tx["account_hash"]),
+        )
+        if cut == "transaction" and ordinal == 0:
+            os._exit(76)
     c.execute("UPDATE progress SET done=?,root=?", (pos + 1, new))
     if cut == "before":
         os._exit(73)
@@ -226,8 +270,19 @@ def recover(db, rows, engine):
             args.extend([str(pos), "3" if pos < done else "1"])
             observed.append(min(pos + 1, done))
 
-    for j, cut in enumerate(["dequeue", "effect", "before", "after", "checkpoint"]):
-        stop = cuts[3 * j]
+    # Every cut uses a distinct nonempty block. Crash between two tx inserts.
+    plan = [
+        (0, "dequeue", 71, False),
+        (2, "effect", 72, False),
+        (4, "transaction", 76, False),
+        (6, "before", 73, False),
+        (9, "after", 74, True),
+        (12, "checkpoint", 75, True),
+    ]
+    for index, cut, status, committed in plan:
+        stop = cuts[index]
+        if cut == "transaction" and len(rows[stop - 1][4]["transactions"]) < 2:
+            raise ValueError("partial transaction cut requires a second receipt")
         pid = os.fork()
         if not pid:
             try:
@@ -237,11 +292,11 @@ def recover(db, rows, engine):
 
                 traceback.print_exc()
             os._exit(1)
-        if os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1]) != 71 + j:
+        if os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1]) != status:
             raise ValueError(cut)
         c = connection(db)
         done = c.execute("SELECT done FROM progress").fetchone()[0]
-        snapshot(c, rows, stop - int(j < 3))
+        snapshot(c, rows, stop - int(not committed))
         trace(stop, done)
         start = done
         c.close()
@@ -253,14 +308,24 @@ def recover(db, rows, engine):
     snapshot(c, rows, len(rows))
     args.extend([str(len(rows) - 1), "3"])
     observed.append(len(rows))
-    for tool in [
-        ["lean", "--run", HERE / "Oracle.lean"],
-        [ROOT / "bazel-bin/recovery_replay/recovery_replay"],
-    ]:
-        if list(map(int, run(db.parent, *tool, *args).splitlines())) != observed:
-            raise ValueError(("recovery trace", tool))
+    compare_trace(db.parent, args, observed)
+    # A second index with a distinct position must still reject the same tx.
+    prior = c.execute("SELECT tx, account FROM transactions LIMIT 1").fetchone()
+    try:
+        c.execute("INSERT INTO transactions VALUES(?,?,?,?)", (len(rows), 0, *prior))
+    except sqlite3.IntegrityError as exc:
+        if exc.sqlite_errorname != "SQLITE_CONSTRAINT_UNIQUE":
+            raise
+    else:
+        raise ValueError("duplicate transaction accepted")
+    c.rollback()
     for sql, problem in [
         ("UPDATE progress SET done=done-1", "checkpoint"),
+        ("DELETE FROM transactions WHERE ordinal=0", "transaction prefix"),
+        (
+            "UPDATE transactions SET account='changed' WHERE ordinal=0",
+            "transaction prefix",
+        ),
         ("INSERT INTO pending VALUES(0,'duplicate')", "pending"),
         ("UPDATE applied SET effect='[]' WHERE pos=0", "ordered receipts"),
     ]:
@@ -299,7 +364,7 @@ def main(d, latest):
         recover(d / f"journal-{i}", rows, engine)
         print("PASS recovery engine", engine, flush=True)
     print(
-        "PASS recovery 366 blocks 47 segments 576 transactions 112 messages 5 cuts per engine"
+        "PASS recovery 366 blocks 47 segments 576 transactions 112 messages 6 cuts per engine"
     )
 
 

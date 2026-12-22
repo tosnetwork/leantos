@@ -24,7 +24,7 @@ PINS = {
     "blocks": "90c8947e136655cc9b4e53ec559229c71e9f60a748f523501ac5f3dc6b368f2e",
     "validator": "3cf1a8822db94fb6124a0d3855195e14a0a4f729ff20229d91b7b488cf8ebead",
     "restart": "8d831cddb419c4f4250cf2a0936e3648090801232d249f9f514910941a15fcf8",
-    "recovery": "c906a42a738dd1cbce68ffb3f71d73fadef855a57a41bef57e612c42ffcfde0e",
+    "recovery": "27fb0bcc2011bcf4ecc8c406fcfe158a014dc675fed3bdc81e8c831a166ea40c",
 }
 FUNCTIONS = {
     "transfer": [
@@ -72,7 +72,7 @@ FUNCTIONS = {
     "blocks": ["chain", "commit", "charge"],
     "validator": ["pair", "parent", "recover", "normal", "step"],
     "restart": ["action"],
-    "recovery": ["next"],
+    "recovery": ["next", "emit"],
 }
 
 
@@ -354,6 +354,7 @@ def check(d, mutant):
             "step",
             "restart",
             "advance",
+            "emitted",
             "approval",
             "insertWeight",
             "newWeight",
@@ -428,7 +429,7 @@ def main(d):
     for mutant in [None, "recovery", "pool", "cells", None]:
         check(d, mutant)
     print(
-        "PASS forty decision maps, advance, reserve and link mutants rejected and restored"
+        "PASS forty-one decision maps, advance, reserve and link mutants rejected and restored"
     )
 
 
