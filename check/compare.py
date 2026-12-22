@@ -79,8 +79,8 @@ def controls():
 PRINTED = "e3a6f3bc5bdcd11e0109119c9cb01012344a7dc6"
 ATTEMPT_TREES = (
     "b8a550831dd65ba5530a8a27cbc93077630fefe8",  # isolated attempt
-    "e5f1c01ba3e1738d52cc03507b83fb73c47f0f7b",  # adapter
-    "ac92c87d36d226a116ca338e518f8cf732546e0c",  # dispatch fixture
+    "91c6c4d8146a1bd887962fb8881625f8808f09e3",  # adapter
+    "2d5e6586b4373a160bbb3b58f4219fb7b51dab2e",  # dispatch fixture
 )
 
 
