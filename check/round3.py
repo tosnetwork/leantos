@@ -9,6 +9,7 @@ import tempfile
 from collections import Counter
 from pathlib import Path
 
+import fee_map
 from compare import ROOT, run, source
 from native_scope import SETTLEMENT
 from round2 import RTOS, TOS
@@ -75,6 +76,7 @@ def prepare(d, tos, rtos):
             raise ValueError("unproved declaration")
         if report:
             print(report.decode(), end="")
+    fee_map.check(d)
     table = run(d, "lean", "--run", "Vectors.lean", "fees")
     if hashlib.sha256(table).hexdigest() != DIGEST:
         raise ValueError("review changed fee table before updating pin")
