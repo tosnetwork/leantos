@@ -126,11 +126,11 @@ a9b000	a9c000	0	24	dispatch	open
 a9c000	a9d000	0	16	dispatch	open
 a9d000	a9e000	0	24	dispatch	open
 a9e000	aa0000	0	0	dispatch	unassigned
-aa0000	ab0000	0	16	dispatch	open
-ab0000	ac0000	0	16	dispatch	open
-ac0000	ad0000	0	8	dispatch	open
-ad0000	ae0000	0	8	dispatch	open
-ae0000	af0000	0	8	dispatch	open
+aa0000	ab0000	0	16	dispatch	shifts and powers
+ab0000	ac0000	0	16	dispatch	shifts and powers
+ac0000	ad0000	0	8	dispatch	shifts and powers
+ad0000	ae0000	0	8	dispatch	shifts and powers
+ae0000	af0000	0	8	dispatch	shifts and powers
 af0000	b00000	0	0	dispatch	unassigned
 b00000	b10000	0	8	dispatch	bit logic and width
 b10000	b20000	0	8	dispatch	bit logic and width
@@ -167,11 +167,11 @@ b7a9a0	b7a9b0	0	24	dispatch	open
 b7a9b0	b7a9c0	0	0	dispatch	unassigned
 b7a9c0	b7a9d0	0	24	dispatch	open
 b7a9d0	b7aa00	0	0	dispatch	unassigned
-b7aa00	b7ab00	0	24	dispatch	open
-b7ab00	b7ac00	0	24	dispatch	open
-b7ac00	b7ad00	0	16	dispatch	open
-b7ad00	b7ae00	0	16	dispatch	open
-b7ae00	b7af00	0	16	dispatch	open
+b7aa00	b7ab00	0	24	dispatch	shifts and powers
+b7ab00	b7ac00	0	24	dispatch	shifts and powers
+b7ac00	b7ad00	0	16	dispatch	shifts and powers
+b7ad00	b7ae00	0	16	dispatch	shifts and powers
+b7ae00	b7af00	0	16	dispatch	shifts and powers
 b7af00	b7b000	0	0	dispatch	unassigned
 b7b000	b7b100	0	16	dispatch	bit logic and width
 b7b100	b7b200	0	16	dispatch	bit logic and width

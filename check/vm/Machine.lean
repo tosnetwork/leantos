@@ -667,3 +667,55 @@ end Machine.Bits
 #print axioms Machine.Bits.unsignedZero
 #print axioms Machine.Bits.rejectNegative
 #print axioms Machine.Bits.limit
+
+namespace Machine.Shift
+
+def value (op n : Nat) (v : Int) : Int :=
+  if op = 11 ∨ op = 13 then v / 2^n else v * 2^n
+
+def step (op a left top : Nat) (x y : Int) (quiet : Bool) : Nat × Option Int :=
+  let binary := op = 12 ∨ op = 13
+  let bad := op ≥ 12 ∧ (top = 2 ∨ y < 0 ∨ y > 1023)
+  if top = 0 ∨ (binary ∧ left = 0) then (2,none)
+  else if top = 1 then (7,none)
+  else if bad ∧ ¬quiet then (5,none)
+  else if binary ∧ left = 1 then (7,none)
+  else if bad ∨ top = 2 ∨ (binary ∧ left = 2) then Arithmetic.result quiet none
+  else
+    let n := if op ≥ 12 then y.toNat else a+1
+    let v := if op = 14 then 1 else if binary then x else y
+    -- Versions 16 and 17 reject even zero once the five native words
+    -- cannot hold the shift. Keep value as the mathematical operation.
+    if op = 12 ∧ v = 0 ∧ n ≥ 260 then Arithmetic.result quiet none
+    else Arithmetic.result quiet (some (value op n v))
+
+theorem cancel (n : Nat) (x : Int) : value 13 n (value 12 n x) = x := by
+  simp [value, Int.mul_ediv_cancel, show (2:Int)^n ≠ 0 from Int.ne_of_gt (Int.pow_pos (by decide))]
+
+theorem right (n : Nat) (x : Int) : value 11 n x = value 13 n x := by simp [value]
+theorem left (n : Nat) (x : Int) : value 10 n x = value 12 n x := by simp [value]
+theorem floorNegative : value 13 1 (-3) = -2 := by decide
+theorem zero (n : Nat) : value 12 n 0 = 0 := by simp [value]
+theorem rangeBeforeNull (x y : Int) (h : y > 1023) :
+    step 12 0 1 3 x y false = (5,none) := by simp [step,h]
+theorem quietNull (x y : Int) : step 12 0 1 3 x y true = (7,none) := by simp [step]
+
+theorem storedZero (n : Nat) (lo : 260 ≤ n) (hi : n ≤ 1023) (q : Bool) :
+    step 12 0 3 3 0 n q = (if q then 0 else 4,none) := by
+  have h : ¬ (n : Int) > 1023 := by omega
+  have nonnegative : ¬ (n : Int) < 0 := by omega
+  simp [step, h, nonnegative, lo, Arithmetic.result]
+
+set_option exponentiation.threshold 260 in
+theorem lastZero : step 12 0 3 3 0 259 false = (0,some 0) := by decide
+
+end Machine.Shift
+#print axioms Machine.Shift.cancel
+#print axioms Machine.Shift.right
+#print axioms Machine.Shift.left
+#print axioms Machine.Shift.floorNegative
+#print axioms Machine.Shift.zero
+#print axioms Machine.Shift.rangeBeforeNull
+#print axioms Machine.Shift.quietNull
+#print axioms Machine.Shift.storedZero
+#print axioms Machine.Shift.lastZero

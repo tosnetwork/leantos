@@ -90,3 +90,9 @@ fitsWidth signed negative width limit =
 
 abbrev pub sizeFault : Bool → Bool → ℕ
 sizeFault quiet invalid = cond invalid (cond quiet 0 5) 0
+
+abbrev pub shiftFits : ℕ → ℕ → Bool
+shiftFits width distance = cond (eqb width 0) (ltb distance 260) (ltb (width + distance) 258)
+
+abbrev pub distanceFault : Bool → Bool → ℕ
+distanceFault quiet bad = cond quiet 0 (cond bad 5 0)

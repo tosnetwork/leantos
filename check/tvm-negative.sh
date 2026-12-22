@@ -42,6 +42,9 @@ mutate 's/else if y < x { 2 }/else if y < x { 1 }/' comparison_digit
 mutate 's/k == 5 { c != 1 }/k == 5 { c == 1 }/' comparison_predicate
 mutate 's/width <= limit/width < limit/' required_bits
 mutate '/if invalid /s/!quiet/quiet/' invalid_size
+mutate 's/n as u32 <= 257/n as u32 <= 256/' shifted_width
+mutate 's/n < 260/n <= 260/' shifted_width
+mutate '/if !quiet .* bad /s/!quiet/quiet/' shift_range
 cp tvm/src/lib.rt "$sandbox/tvm/src/"
 build
 echo 'PASS: tvm mutants rejected, original restored'

@@ -174,3 +174,17 @@ pub fn size_fault(quiet: bool, invalid: bool) -> u8
 {
     if invalid && !quiet { 5 } else { 0 }
 }
+
+#[total]
+pub fn shift_fits(width: u16, n: u16) -> bool
+    ensures shifted_width { result ≡ specs.shiftFits width n }
+{
+    if width == 0 { n < 260 } else { width as u32 + n as u32 <= 257 }
+}
+
+#[total]
+pub fn distance_fault(quiet: bool, bad: bool) -> u8
+    ensures shift_range { result ≡ specs.distanceFault quiet bad }
+{
+    if !quiet && bad { 5 } else { 0 }
+}
