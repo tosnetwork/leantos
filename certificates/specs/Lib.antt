@@ -1,0 +1,26 @@
+from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌≤◌
+from native.Bool use ltb, eqb
+from std.Bool use Bool, cond
+
+abbrev pub admit : ℕ → ℕ → Bool → ℕ → ℕ → ℕ
+admit i count seen acc w =
+  cond (ltb i count)
+    (cond seen 0 (cond (eqb w 0) 0 (cond (ltb 6148914691236517205 (acc + w)) 0 1))) 0
+
+abbrev pub enough : ℕ → ℕ → ℕ
+enough signed total = cond (ltb (3 * signed) (2 * total)) 0 1
+
+abbrev pub q : ℕ → ℕ
+q t = (2 * t + 2) / 3
+
+abbrev pub safe : ℕ → ℕ → ℕ
+safe t faulty = cond (ltb (faulty + t) (2 * q t)) 1 0
+
+-- Inclusion-exclusion supplies the first premise.
+pub intersection : (a b t both f : ℕ) →
+  a + b ≤ t + both → q t ≤ a → q t ≤ b → f + t < 2 * q t → f < both
+intersection a b t both f bound left right faults = omega
+
+pub progress : (t f delayed : ℕ) →
+  3 * (f + delayed) ≤ t → q t ≤ t - (f + delayed)
+progress t f delayed budget = omega

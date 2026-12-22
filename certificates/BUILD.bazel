@@ -1,0 +1,6 @@
+load("@rattle//bazel:rules.bzl", "rattle_library")
+
+rattle_library(
+    name = "certificates",
+    visibility = ["//certificates_replay:__pkg__"],
+)

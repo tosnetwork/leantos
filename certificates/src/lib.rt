@@ -1,0 +1,36 @@
+// Index and membership are checked before committing any voting weight.
+#[total]
+pub fn add(i: u64, count: u64, seen: bool, acc: u64, weight: u64) -> (u8, u64)
+    requires { acc ≤ 6148914691236517205 }
+    ensures decision { result.0 ≡ specs.admit i count seen acc weight }
+    ensures accepted { result.0 ≡ 1 → result.1 ≡ acc + weight }
+    ensures unchanged { result.0 ≡ 0 → result.1 ≡ acc }
+    ensures capped { result.1 ≤ 6148914691236517205 }
+{
+    if i >= count || seen || weight == 0 { return (0, acc); }
+    if weight > 6148914691236517205 - acc { return (0, acc); }
+    (1, acc + weight)
+}
+
+// Numeric gate only. The caller supplies an admitted, nonempty committee.
+#[total]
+pub fn enough(signed: u64, total: u64) -> u8
+    ensures threshold { result ≡ specs.enough signed total }
+{
+    if signed >= total - total / 3 { 1 } else { 0 }
+}
+
+// Independent questions: honest intersection, then availability of a
+// quorum if all timely correct validators vote for the same candidate.
+#[total]
+pub fn bounds(total: u64, faulty: u64, delayed: u64) -> (u8, u8)
+    requires { total ≤ 6148914691236517205 }
+    requires { faulty + delayed ≤ total }
+    ensures overlap { result.0 ≡ specs.safe total faulty }
+    ensures timely { result.1 ≡ specs.enough (total - (faulty + delayed)) total }
+{
+    let slack = total / 3;
+    let safe = if faulty < total - slack - slack { 1u8 } else { 0u8 };
+    let ready = if faulty + delayed <= slack { 1u8 } else { 0u8 };
+    (safe, ready)
+}
