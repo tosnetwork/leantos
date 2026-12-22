@@ -107,7 +107,8 @@ projection, or model concurrent requests, signature identity or storage IO.
 
 The native fixtures run the write/sign portion of C++ cast_our_vote and
 Rust authorize_outcome. They replace storage, signer, network and codec
-dependencies with deterministic doubles. The Rust excerpt omits post-sign
+dependencies with deterministic doubles. The Rust excerpt omits the after_sign checkpoint,
+the following liveness check (both fixture no-ops), signature
 verification and serialization. A C++ write error and a Rust pending write
 are compared only for their visible effects during that call. The two bits
 record a signing attempt and release (broadcast in C++, successful return in

@@ -57,8 +57,9 @@ def rust(d, repo, rev):
             source(repo, rev, f"rtos/simplex/src/{name}.rs")
         )
     text = source(repo, rev, "rtos/simplex/src/signing_coordinator.rs").decode()
-    # Preserve both pending branches and the original ordering. Substitute only
-    # signature verification / wire encoding with the fixture's opaque bytes.
+    # Preserve both pending branches and the original ordering. Skip the
+    # after_sign checkpoint and live check (both no-ops here), then use
+    # opaque bytes in place of verification and wire encoding.
     body = section(text, 'self.checkpoint("before_intent")?', "\n        })();")
     codec = section(
         body, 'self.checkpoint("after_sign")?', "record.signed = Some(bytes.clone());"
