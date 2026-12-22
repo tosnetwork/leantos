@@ -82,6 +82,14 @@ Check the same hashes for all three tools and retain the 1,984 historical
 width differences only for the old reader. Neither change authorizes a
 different node implementation.
 
+The RTOS BOC reader at 3de95d49 requires rebuilt executors and codec.
+Its tree 4d487516 and the combined tree fc684c2c with 9caeffea share
+the three binaries only after comparing the six formal-only files above.
+Build codec_conformance alongside the executor examples. Both reviewed
+codec entries must yield zero differences across all 4,127 inputs,
+including the legacy width and Merkle child cases. The pinned historical
+disagreements are described in [CELLS.md](CELLS.md).
+
 ## Production executor changes after 44ef2486
 
 The RTOS external message limit change touches account and transaction
