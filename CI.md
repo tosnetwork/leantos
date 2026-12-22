@@ -61,3 +61,28 @@ Pool execution still uses the pinned binaries and fixtures. This is
 source review plus reuse of unchanged executors, not a second native
 binary build. Reject any other revision pair pending a new review. The
 clean native checkouts and the sibling repositories must agree on main.
+
+## Production executor changes after 44ef2486
+
+The RTOS external message limit change touches account and transaction
+execution. A proof-only exception is insufficient. Keep all frozen checks
+and rerun transfers, pool admission, overlapping payments, restarts and
+block replay with the reviewed main executors. The runner checks both
+main refs before and after the suite. It rejects unlisted trees, binary
+drift and missing second-run receipts. Native replay at a newer tree
+requires RATOS_MAIN_TOOLS with a directory named by its full Git tree.
+The approved hashes are in check/executor-builds.json. Build each tree
+in a clean checkout with
+
+```sh
+cargo build --release --locked -p rtos_executor --example txn_execute --example block_conformance
+```
+
+Retain the resulting two binaries under that tree. Candidates prepared
+from 3aa2e689, 9975a6c2, 4e02f75f and 37b7eb5a are only selected when
+their exact tree is on the fetched main branch. The latter adds a
+settlement proof module. Include its dependencies when compiling the
+Kani quorum harness. No settlement harness result is inferred from it.
+The standalone fee, quorum and signing logic is unchanged by these
+account and executor revisions. Native tests of the journal exercise
+the pinned storage interfaces, without executing transactions.

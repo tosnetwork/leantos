@@ -43,12 +43,19 @@ done
 git archive "$sha" | tar -xf - -C "$out/ratos"
 git rev-parse "$sha" "$sha^{tree}" >"$out/revision"
 export BLOCK_LOG="$out/block" PAYMENTS_LOG="$out/payments.jsonl" ADMISSION_LOG="$out/admission.jsonl" POOL_LOG="$out/pool.jsonl" TRANSFER_LOG="$out/transfer" QUORUM_NATIVE=1
+for repo in tos rtos; do
+    git -C "$out/$repo" rev-parse origin/main >>"$out/revision"
+done
 stage=lean
 (cd "$out/ratos" && python3 check/ci-lean.py) >"$out/lean.log" 2>&1
 grep -Fx 'Lean summary 11 modules 86 theorems' "$out/lean.log"
 status success lean '86 Lean theorems across eleven rounds'
 stage=suite
 (cd "$out/ratos" && /usr/bin/time -v ./check/verify.sh --main) >"$out/suite.log" 2>&1
+for repo in tos rtos; do
+    git -C "$out/$repo" rev-parse origin/main
+done >"$out/tips"
+tail -n2 "$out/revision" | cmp - "$out/tips"
 stage=controls
 (cd "$out/ratos" && python3 check/pool-controls.py) >"$out/controls.log" 2>&1
 stage=evidence

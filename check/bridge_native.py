@@ -112,12 +112,20 @@ def verify(d, tos, rtos):
         ],
     )
     crate = d / "formal/kani"
+    flags = []
+    if "mod settlement;" in (crate / "src/lib.rs").read_text():
+        copy(
+            "rtos",
+            rtos,
+            ["executor/src/settlement.rs", "formal/kani/src/settlement_proofs.rs"],
+        )
+        flags = ["-Z", "stubbing"]
     module = crate / "src/quorum_proofs.rs"
     with module.open("a") as f:
         f.write("\n" + (HERE / "native.rs").read_text().replace("BRIDGE_EXPR", expr))
     out = red_green(
         crate,
-        ["cargo", "kani", "--harness", "shared_threshold"],
+        ["cargo", "kani", *flags, "--harness", "shared_threshold"],
         d / "block/src/quorum.rs",
         "(2 * total as u128 + 2)",
         "(2 * total as u128 + 1)",

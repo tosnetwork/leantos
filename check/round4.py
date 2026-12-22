@@ -8,7 +8,7 @@ import tempfile
 from pathlib import Path
 
 from compare import ROOT, run, source
-from native_scope import reviewed
+from native_scope import engines, reviewed
 from round2 import RTOS, TOS
 
 FILES = {
@@ -28,6 +28,9 @@ def verify(d, tos, rtos):
         raise ValueError(
             "new main tips: review native artifacts and update transfer pins"
         )
+    if rtos != RTOS:
+        engines(rtos)
+        print("Main transfer executor selected", rtos)
     print("transfer revisions", tos, rtos, flush=True)
     archive = run(
         ROOT.parent / "tos",
@@ -107,6 +110,8 @@ if __name__ == "__main__":
             os.environ["TRANSFER_LOG"] += "-main"
             print(
                 "Reviewed proof-only change. Reuse pinned executors with the main oracle."
+                if pair[1] == RTOS
+                else "Rebuild transfer oracle for reviewed main execution"
             )
         with tempfile.TemporaryDirectory() as tmp:
             verify(Path(tmp), *pair)
