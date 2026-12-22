@@ -12,6 +12,7 @@ import tempfile
 from pathlib import Path
 
 from compare import ROOT, compare, controls, parse, run, source
+from literal_cases import literals
 from native_scope import reviewed
 from round2 import RTOS, TOS
 from round5 import BINARIES
@@ -374,7 +375,7 @@ def main(d):
     os.environ["LEAN_PATH"] = str(d)
     (d / "Machine.lean").write_bytes((HERE / "Machine.lean").read_bytes())
     log = run(d, "lean", "-DwarningAsError=true", "-o", "Machine.olean", "Machine.lean")
-    if b"sorryAx" in log or log.count(b"'Machine.") != 23:
+    if b"sorryAx" in log or log.count(b"'Machine.") != 29:
         raise ValueError(log)
     print(log.decode())
     inputs = list(rows())
@@ -421,6 +422,7 @@ def main(d):
         native(d, inputs[9072:43757], expected)
     else:
         print("SKIPPED native VM")
+    literals(d, binary, "ELECTOR_VM" in os.environ)
 
 
 if __name__ == "__main__":

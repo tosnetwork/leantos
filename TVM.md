@@ -5,8 +5,8 @@ zero as initialized without debugging. Columns give hexadecimal start,
 exclusive end, minimum version (zero means no wrapper), base instruction
 width, dispatch coverage and body status. All 756 intervals have a dispatch
 rule, including 122 unassigned intervals. Of 634 assigned intervals, two
-have a bounded executable arithmetic model, 50 have stack models, 34 have null or tuple models and
-548 still need body models.
+have a bounded executable arithmetic model, 50 have stack models, 34 have null or tuple models,
+eight have integer literal models and 540 still need body models.
 An interval can describe many parameterized instructions. No interval is
 excluded on an assumption that its body is unreachable.
 
@@ -116,6 +116,26 @@ excluded on an assumption that its body is unreachable.
   including the case where charging the tuple already exhausts gas.
   No claim covers arbitrary nesting, aliasing, reference counts or all
   combinations of tuple elements.
+* Integer literals cover 70–7f, 80, 81, 82, 83, 83ff, 84 and 85.
+  The [literal runner](check/literal_cases.py) exercises every short,
+  signed byte, signed two-byte and power immediate, including NaN.
+  For 82, it covers every valid length and three-bit prefix with
+  all-zero, all-one and counting tails, plus a one-byte truncation.
+  The last length class can overflow the signed 257-bit range (code 4).
+  Truncation and the unassigned 82f8–82ff prefixes produce code 6.
+  Short gas budgets exercise charging for the instruction, implicit
+  return and exception. The 13-bit prefix costs 23 before the implicit
+  return, independently of its payload length.
+* Each native engine executes 72,431 literal inputs at each of versions
+  16 and 17. The initial stack has one sentinel. Successful execution
+  preserves it and adds one value. Lean uses mathematical integers,
+  Rattle emits 33 signed big-endian bytes or an empty sequence for NaN.
+  The runner compares the entire native responses and checks stack,
+  exit, gas and commit against the models. Lean proves the signed range
+  and inverse for the half-modulus rule, the short nibble formula,
+  the push bound and two metering results. AnTT checks the padding byte,
+  the long-prefix fault classifier and metering. Byte assembly, the
+  power constructors and their correspondence remain differential tests.
 * Both engines run both frozen VM corpora through the TOS runner, requiring
   171,253 and 10,290 matches per engine without skips. These suites can
   overlap. The gate checks file digests. The VM source and registry are

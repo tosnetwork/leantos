@@ -33,6 +33,9 @@ GROUPS = {
         "Machine.shuffleSuccess",
         "Machine.allWithin",
         "Machine.successOrigin",
+        "Machine.Literal.inverse",
+        "Machine.Literal.fault",
+        "PASS literal rows 72431",
         "Cells.byteRoundtrip",
         "Cells.Wide.byteRoundtrip",
         "Cells.Wide.semantic",
@@ -75,6 +78,7 @@ GROUPS = {
         "PASS VM 5388 native dynamic calls per client",
         "PASS VM 38166 native compound calls per client, 3 model-only rows",
         "PASS VM 192 native arithmetic calls per client",
+        "PASS literal native calls per client 144862",
         "PASS corpus conformance-ref-cli 171253",
         "PASS corpus conformance 171253",
         "PASS corpus conformance-ref-cli 10290",
@@ -141,7 +145,7 @@ def validate(group, text):
     for marker in GROUPS[group]:
         if marker not in text:
             raise ValueError(marker)
-    if group == "controls" and len(re.findall("^Rejected ", text, re.MULTILINE)) != 63:
+    if group == "controls" and len(re.findall("^Rejected ", text, re.MULTILINE)) != 65:
         raise ValueError("mutation count")
     if group == "proofs":
         for name in TARGETS:

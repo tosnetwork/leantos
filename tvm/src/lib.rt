@@ -114,3 +114,19 @@ pub fn tuple_width(n: u8, i: u8, empty: bool) -> u8
 {
     if i < n || empty { n } else { i + 1 }
 }
+
+#[total]
+pub fn padding(tiny: bool, x: u8) -> u8
+    ensures extension_byte { result ≡ specs.padding tiny x }
+{
+    if tiny {
+        if x <= 10 { 0 } else { 255 }
+    } else if x <= 127 { 0 } else { 255 }
+}
+
+#[total]
+pub fn long_fault(x: u8) -> u8
+    ensures signed_width { result ≡ specs.longFault x }
+{
+    if x >= 248 { 6 } else if x > 240 && x != 247 { 4 } else { 0 }
+}
