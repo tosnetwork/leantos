@@ -68,3 +68,5 @@ field projections only when the selected revision imports them. All
 inputs come from the same RTOS commit. Missing imported sources fail
 the run. This staging neither runs the settlement proofs nor expands
 the accepted native executable hashes.
+
+[LLVM translation validation](OPT.md) checks the three numeric threshold implementations on both sides of an O3 pipeline.
