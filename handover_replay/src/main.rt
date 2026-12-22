@@ -1,0 +1,32 @@
+#![dialect(Rust)]
+
+// Old and new validator indices refer to distinct local rosters.
+// Each prefix contains unique voters, with all new messages sharing one tag.
+fn main() {
+    let mut args = std::env::args().skip(1);
+    let mut next = || args.next().unwrap().parse::<u32>().unwrap();
+    let key = next();
+    let prior = next();
+    let anchor = next();
+    let session = next();
+    let version = next();
+    let online = next();
+    let proposal = next();
+    let net = next();
+    let work = next();
+    let timeout = next();
+    assert!(prior <= 3 && online <= 3 && anchor <= 1 && proposal <= 1);
+    let mut old = 0u64;
+    let mut live = 0u64;
+    for i in 0..prior {
+        old += if i == 0 { 3 } else { 1 };
+    }
+    for i in 0..online {
+        live += if i == 0 { 1 } else { 2 };
+    }
+    let boundary = certificates::enough(old, 5);
+    let accepted = handover::admit(boundary == 1, anchor == 1, 9, 4, session, version);
+    let ready = certificates::enough(live, 5);
+    let done = handover::window(accepted == 1 && proposal == 1, ready == 1, net as u64, work as u64, timeout as u64);
+    println!("{} {} {} {} {}", key, boundary, accepted, ready, done);
+}

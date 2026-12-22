@@ -1,0 +1,13 @@
+from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌
+from native.Bool use ltb, eqb
+from std.Bool use Bool, cond
+
+abbrev pub admit : Bool → Bool → ℕ → ℕ → ℕ → ℕ → ℕ
+admit finalized anchored s v incoming weights =
+  cond (eqb s incoming) (cond (eqb v weights)
+    (cond anchored (cond finalized 1 0) 0) 0) 0
+
+abbrev pub window : Bool → Bool → ℕ → ℕ → ℕ → ℕ
+window eligible quorum net work timeout =
+  cond (ltb timeout (3 * net + 2 * work)) 0
+    (cond eligible (cond quorum 1 0) 0)
