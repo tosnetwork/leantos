@@ -30,6 +30,8 @@ for i, (start, assigned, bits, version) in enumerate(rows):
         or 0xB7B600 <= int(start, 16) <= 0xB7B603
     ):
         status = "bit logic and width"
+    if 0xAA <= byte <= 0xAE or 0xB7AA <= prefix <= 0xB7AE:
+        status = "shifts and powers"
     if assigned == "0":
         status = "unassigned"
     print(start, end, version, bits, "dispatch", status, sep="\t")

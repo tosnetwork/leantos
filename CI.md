@@ -37,7 +37,7 @@ write permission. No logs, local paths or native material are posted.
 
 The runner requires the fourteen Lean modules, all fourteen theorem artifacts,
 the shared-expression and symbolic checks, native executions, comparator
-failures, the 72 mutation failures and restoration. It checks
+failures, the 75 mutation failures and restoration. It checks
 the receipt counts and records their digests. See `manifest`, `revision`,
 `suite.log`, `controls.log` and `lean.log` in the output directory. Keep
 them on controlled storage. A changed pin or input requires a new run.

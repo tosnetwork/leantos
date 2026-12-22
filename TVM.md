@@ -7,7 +7,8 @@ width, dispatch coverage and body status. All 756 intervals have a dispatch
 rule, including 122 unassigned intervals. Of 634 assigned intervals, 18
 have signed arithmetic models, 50 have stack models, 34 have null or tuple
 models, eight have integer literal models, 26 have comparison or NaN
-models, 20 have bit logic or width models and 478 still need body models.
+models, 20 have bit logic or width models, ten have shifts or powers
+and 468 still need body models.
 An interval can describe many parameterized instructions. No interval is
 excluded on an assumption that its body is unreachable.
 
@@ -162,8 +163,25 @@ excluded on an assumption that its body is unreachable.
   before reading the lower operand. A valid width that is too small
   produces code 4 or a quiet NaN. Zero fits zero bits. BITSIZE and
   UBITSIZE return zero for zero. UBITSIZE rejects negative integers with
-  code 5 or quiet NaN. The combined runner requires 113,002 rows per
-  version and 226,004 native calls per client.
+  code 5 or quiet NaN. The size and shift cases also check that a null
+  operand wins over its ignored numeric payload.
+* AA–AE and B7AA–B7AE add left and right shifts and POW2. Immediate
+  distances cover 1 through 256. Stack operands cover all distances
+  from 0 through 1,023, out-of-range inputs and NaN. Non-quiet invalid
+  distances take precedence over a null lower operand. Quiet shifts
+  still check the lower type. Right shifts use floor division.
+* There is a counterexample to unbounded multiplication in versions
+  16 and 17. At distance 259 zero still shifts to zero. For each
+  distance from 260 through 1,023 both clients return exit 4 for
+  LSHIFT and NaN for QLSHIFT on zero. The native storage check counts
+  one word plus one per 52 shift bits against a five-word limit.
+  The test keeps all 1,528 exceptional rows per version. Lean proves
+  the zero result for the mathematical operation separately from the
+  observed rule, and cancellation before checking bounds. AnTT checks
+  the width and range decisions. Bit assembly remains differential.
+  The combined runner requires 173,064 rows per version and 346,128
+  calls per client. Some null rows differ only in the model payload
+  and produce identical native requests.
 * Lean checks four bit-vector identities, both zero-width tests, rejection
   of negative unsigned inputs and dynamic width error precedence. AnTT
   checks width acceptance and the invalid size status. The bit scan and

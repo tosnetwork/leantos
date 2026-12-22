@@ -27,12 +27,13 @@ VALUES = (
 
 def cases():
     for quiet, op in itertools.product(
-        (0, 1), [*range(9), *range(16, 22), *range(24, 38), *range(40, 44)]
+        (0, 1),
+        [*range(9), *range(10, 15), *range(16, 22), *range(24, 38), *range(40, 44)],
     ):
         if quiet and op in (36, 37):
             continue
-        binary = op in (0, 1, 2, 8, 16, 17, 18, 40, 41) or 25 <= op <= 31
-        immediate = op in (6, 7, 20, 21) or 32 <= op <= 35
+        binary = op in (0, 1, 2, 8, 12, 13, 16, 17, 18, 40, 41) or 25 <= op <= 31
+        immediate = op in (6, 7, 10, 11, 20, 21) or 32 <= op <= 35
         for imm in range(256 if immediate else 1):
             cost = 18 + 8 * (quiet + (immediate or op >= 40))
             inputs = [
@@ -47,11 +48,16 @@ def cases():
                     for n in (-bound - 1, -bound, bound - 1, bound)
                     if -LIMIT <= n < LIMIT and n not in VALUES
                 )
-            if op in (40, 41):
+            if op in (12, 13, 40, 41):
                 inputs.extend(
                     (3, 3, x, n) for x in VALUES for n in range(1024) if n not in VALUES
                 )
                 inputs.extend([(3, 3, 1, 1024), (1, 3, 0, 1024), (1, 3, 0, -1)])
+            if op in (12, 13, 14, 40, 41):
+                # A null tag must override any unused integer payload.
+                inputs.append((3 if binary else 0, 1, 0, -LIMIT))
+            if op == 14:
+                inputs.extend((0, 3, 0, n) for n in range(1025) if n not in VALUES)
             if op in (42, 43):
                 inputs.extend(
                     (0, 3, 0, n)
@@ -104,7 +110,7 @@ def wire(row, version):
         + (b"\xb7" if q else b"")
         + (bytes([182, op - 40]) if op >= 40 else bytes([160 + op]))
     )
-    if op in (6, 7, 20, 21) or 32 <= op <= 35:
+    if op in (6, 7, 10, 11, 20, 21) or 32 <= op <= 35:
         raw += bytes([imm])
     if left == 2:
         raw = bytes.fromhex("83ff" if top == 2 else "83ff01") + raw
@@ -133,8 +139,8 @@ def wire(row, version):
 
 def arithmetic(d, binary, native):
     rows = list(cases())
-    if len(rows) != 113002 or len(set(rows)) != 113002:
-        raise ValueError("signed arithmetic, comparisons and bit operations coverage")
+    if len(rows) != 173064 or len(set(rows)) != 173064:
+        raise ValueError("signed integer operations coverage")
     data = "".join(" ".join(map(str, [i, *row])) + "\n" for i, row in enumerate(rows))
     lean = (
         subprocess.check_output(
@@ -203,9 +209,9 @@ def arithmetic(d, binary, native):
                         raise ValueError((v, subset[j], c, r, obs))
     if len(lean) != len(rows):
         raise ValueError("extra arithmetic output")
-    print("PASS signed arithmetic, comparisons and bit operations rows", len(rows))
+    print("PASS signed integer operations rows", len(rows))
     if native:
         print(
-            "PASS signed arithmetic, comparisons and bit operations native calls per client",
+            "PASS signed integer operations native calls per client",
             len(rows) * 2,
         )

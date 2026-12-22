@@ -325,15 +325,19 @@ fn bit_width(a: &Vec<u8>, signed: bool) -> u16 {
 fn arithmetic(key: u64, op: u32, quiet: bool, imm: u8, budget: u32,
               left: u32, top: u32, mut x: Vec<u8>, mut y: Vec<u8>) {
     let dynamic = op == 40 || op == 41;
-    let binary = op <= 2 || op == 8 || (op >= 25 && op <= 31) || dynamic || (op >= 16 && op <= 18);
+    let distance = op >= 12 && op <= 14;
+    let binary = op <= 2 || op == 8 || op == 12 || op == 13 || (op >= 25 && op <= 31) || dynamic || (op >= 16 && op <= 18);
     let mut invalid = top == 2 || y[1] > 3;
-    if dynamic { for i in 2..33 { if y[i] != 0 { invalid = true; } } }
-    let cost = 18u8 + if quiet { 8 } else { 0 } + if op == 6 || op == 7 || op == 20 || op == 21 || op >= 40 || (op >= 32 && op <= 35) { 8 } else { 0 };
+    if dynamic || distance { for i in 2..33 { if y[i] != 0 { invalid = true; } } }
+    let cost = 18u8 + if quiet { 8 } else { 0 } + if op == 6 || op == 7 || op == 10 || op == 11 || op == 20 || op == 21 || op >= 40 || (op >= 32 && op <= 35) { 8 } else { 0 };
     let mut out = vec![0u8;65];
     let mut fault = 0u8;
     if top == 0 || (binary && left == 0) { fault = 2; }
+    else if top == 1 { fault = 7; }
+    else if distance && tvm::distance_fault(quiet,invalid) != 0 { fault = 5; }
     else if dynamic && invalid { fault = 5; }
-    else if top == 1 || (binary && left == 1) { fault = 7; }
+    else if binary && left == 1 { fault = 7; }
+    else if distance && invalid { out.clear(); }
     else if op == 42 || op == 43 {
         let bad = top == 2 || (op == 43 && y[32] != 0);
         fault = tvm::size_fault(quiet,bad);
@@ -346,6 +350,24 @@ fn arithmetic(key: u64, op: u32, quiet: bool, imm: u8, budget: u32,
     }
     else if op == 36 { if top == 2 { out = vec![255u8;65]; } }
     else if top == 2 || left == 2 { fault = tvm::arithmetic_fault(quiet,false); out.clear(); }
+    else if op >= 10 && op <= 14 {
+        let n = if distance { y[0] as u16 + (y[1] as u16)*256 } else { imm as u16 + 1 };
+        if !distance { x = y; }
+        if op == 14 { x = vec![0u8;65]; x[0] = 1; }
+        let right = op == 11 || op == 13;
+        if !right && !tvm::shift_fits(bit_width(&x,true),n) {
+            fault = tvm::arithmetic_fault(quiet,false);
+            out.clear();
+        } else {
+            // Read each output bit from the original sign-extended word.
+            for i in 0..520 {
+                if !right && i < n as usize { continue; }
+                let j = if right { i+n as usize } else { i-n as usize };
+                let byte = if j >= 520 { x[32] } else { x[j/8] };
+                if (byte >> (j%8)) & 1 != 0 { out[i/8] = out[i/8] | (1u8 << (i%8)); }
+            }
+        }
+    }
     else if op >= 16 && op <= 19 {
         for i in 0..65 {
             out[i] = if op == 16 { x[i] & y[i] } else if op == 17 { x[i] | y[i] }
@@ -434,7 +456,7 @@ fn main() {
             let budget = next();
             let left = next();
             let top = next();
-            assert!((k <= 8 || (k >= 16 && k <= 21) || (k >= 24 && k <= 37) || (k >= 40 && k <= 43)) && left <= 3 && top <= 3);
+            assert!((k <= 8 || (k >= 10 && k <= 14) || (k >= 16 && k <= 21) || (k >= 24 && k <= 37) || (k >= 40 && k <= 43)) && left <= 3 && top <= 3);
             assert!((left != 2 && top != 2) || budget == 1000);
             let mut input = || {
                 let mut data = Vec::new();
