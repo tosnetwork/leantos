@@ -10,6 +10,7 @@ import tempfile
 from pathlib import Path
 
 from compare import ROOT, run
+from native_scope import reviewed
 from round2 import RTOS, TOS
 
 import payments
@@ -37,19 +38,31 @@ def native(temp, main):
             "SKIPPED fresh pool execution (set POOL_SOURCE per POOL.md). Checking frozen projection."
         )
         return json.loads(data)
+    tips = []
     for name, pin in [("tos", TOS), ("rtos", RTOS)]:
         repo = Path(os.environ["FEE_" + name.upper()])
         if run(repo, "git", "rev-parse", "HEAD").decode().strip() != pin or run(
             repo, "git", "status", "--porcelain", "-uno"
         ):
             raise ValueError(f"expected clean {name} at {pin}")
-        if (
-            main
-            and run(repo, "git", "rev-parse", "origin/main").decode().strip() != pin
-        ):
-            raise ValueError(
-                f"{name} main moved, review and repin before claiming parity"
+        if main:
+            tip = run(repo, "git", "rev-parse", "origin/main").decode().strip()
+            sibling = (
+                run(ROOT.parent / name, "git", "rev-parse", "origin/main")
+                .decode()
+                .strip()
             )
+            if tip != sibling:
+                raise ValueError(f"main refs disagree for {name}")
+            tips.append(tip)
+    if main and tuple(tips) != (TOS, RTOS):
+        if not reviewed(*tips):
+            raise ValueError(
+                f"native main moved, review and repin before claiming parity: {tips}"
+            )
+        print(
+            "Pool code unchanged at reviewed main pair. Reuse frozen executors.", *tips
+        )
     print(
         run(
             os.environ["POOL_SOURCE"],
@@ -229,9 +242,9 @@ def check(temp, main):
     if "POOL_SOURCE" in os.environ:
         replay(admission(temp), temp, lean, "admission")
         replay(list(payments.cases(temp, HERE)), temp, lean, "payments")
-        replay(list(payments.controls()), temp, lean, "notifications")
     elif "ADMISSION_LOG" in os.environ or "PAYMENTS_LOG" in os.environ:
         raise ValueError("missing native admission inputs")
+    replay(list(payments.controls()), temp, lean, "notifications")
 
 
 def replay(paths, temp, lean, label):

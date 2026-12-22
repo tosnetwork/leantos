@@ -46,3 +46,18 @@ For the evidence controls run `python3 check/ci-controls.py`. Missing
 files, empty batches, missing outcomes, skipped work and a failed command
 must be rejected. These are tests of the evidence checker. They cannot
 supply evidence of actual proof execution.
+
+## Reviewed native revisions
+
+The original execution artifacts remain pinned. The additional TOS tree
+73a5562b33e28f5251b13fcdd25ba332fc3c85ff with RTOS 44ef2486 is explicitly
+allowlisted in check/native_scope.py. Compared with f076bc6d, the new C++
+settlement header is used only by tests and formal harnesses. The CMake
+change adds a separate test. No emulator, transaction, pool, fee or
+consensus execution path changed. The new Lean vector printer imports
+Transfer.Settle. Build that dependency and rerun the transfer oracle from
+both trees, retaining the second set of receipts under transfer-main.
+Pool execution still uses the pinned binaries and fixtures. This is
+source review plus reuse of unchanged executors, not a second native
+binary build. Reject any other revision pair pending a new review. The
+clean native checkouts and the sibling repositories must agree on main.

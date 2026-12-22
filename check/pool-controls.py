@@ -12,6 +12,8 @@ with tempfile.TemporaryDirectory() as d:
     directory = Path(d)
     driver = directory / "bazel-bin/pool_replay/pool_replay"
     driver.parent.mkdir(parents=True)
+    payments = directory / "bazel-bin/payments"
+    payments.symlink_to(ROOT / "bazel-bin/payments", target_is_directory=True)
     binary = ROOT / "bazel-bin/pool_replay/pool_replay"
     for kind, edit in [
         ("changed", "1s/ 1 / 0 /"),

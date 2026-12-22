@@ -80,7 +80,10 @@ def replay(d, args, tos, rtos, pinned):
     (d / "Vectors.lean").write_bytes(source(args.tos, tos, "formal/lean/Vectors.lean"))
     modules = ["Simplex/Quorum", "Simplex/Vote"]
     # TOS #667 extended the generator to include fees.
-    if "import Transfer.Rules" in (d / "Vectors.lean").read_text().splitlines():
+    imports = (d / "Vectors.lean").read_text().splitlines()
+    if "import Transfer.Settle" in imports:
+        modules.extend(["Transfer/Rules", "Transfer/Settle"])
+    elif "import Transfer.Rules" in imports:
         modules.append("Transfer/Rules")
     for mod in modules:
         file = mod + ".lean"

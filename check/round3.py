@@ -10,6 +10,7 @@ from collections import Counter
 from pathlib import Path
 
 from compare import ROOT, run, source
+from native_scope import SETTLEMENT
 from round2 import RTOS, TOS
 
 DIGEST = "fdd5cd5c6d95acaf0314aed49c8038604e00e8e72d5d39365ca881b3e9fa02fe"
@@ -54,6 +55,7 @@ def prepare(d, tos, rtos):
         "Simplex/Quorum",
         "Simplex/Vote",
         "Transfer/Rules",
+        *(["Transfer/Settle"] if tos == SETTLEMENT else []),
         "Vectors",
         "Fees",
         "FeeOracle",

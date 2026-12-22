@@ -112,7 +112,7 @@ check/verify.sh --main
 The log path must be new. A missing archive setting prints a skip for
 fresh execution. The numeric projection remains runnable independently.
 With fresh execution, changed binary or input hashes fail closed. If a
-native main has moved, repeat at the pins without `--main` and review the
+native main has moved outside the reviewed pairs, repeat at the pins without `--main` and review the
 new revisions separately before claiming current parity.
 
 ## Admission replay
@@ -197,3 +197,7 @@ The pool contract stores an aggregate reservation count. At-most-once
 physical delivery is an assumption on the authenticated queue. The map
 belongs to the reference observer and the proof does not imply native
 deduplication of arbitrary external notifications.
+
+The four pure notification controls also run without native material.
+For an explicitly reviewed main revision with unchanged pool and engine
+sources, see [the native revision review](CI.md#reviewed-native-revisions).

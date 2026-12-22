@@ -111,9 +111,20 @@ def audit(d):
         validate(group, log)
     controls = (d / "controls.log").read_text()
     check_controls(controls)
-    for name, n in COUNTS.items():
+    counts = dict(COUNTS)
+    if "Pool code unchanged at reviewed main pair" in log:
+        if "Reviewed proof-only change" not in log:
+            raise ValueError("missing main transfer run")
+        counts.update(
+            {
+                name.replace("transfer/", "transfer-main/"): n
+                for name, n in COUNTS.items()
+                if name.startswith("transfer/")
+            }
+        )
+    for name, n in counts.items():
         count_rows(d / name, n)
-    for name in ("suite.log", "controls.log", *COUNTS):
+    for name in ("suite.log", "controls.log", *counts):
         path = d / name
         print(hashlib.sha256(path.read_bytes()).hexdigest(), path.stat().st_size, name)
 
