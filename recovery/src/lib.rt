@@ -1,0 +1,11 @@
+// pos is the zero-based position in one authenticated, immutable chain.
+#[total]
+pub fn advance(done: u32, pos: u32, size: u32, linked: bool, durable: bool) -> u32
+    requires { done ≤ size }
+    ensures transition { result ≡ specs.next done pos size linked durable }
+    ensures bound { result ≤ size }
+    ensures monotone { done ≤ result }
+{
+    if done == size || pos != done { return done; }
+    if linked && durable { done + 1 } else { done }
+}

@@ -1,0 +1,14 @@
+#![dialect(Rust)]
+fn main() {
+    let mut args = std::env::args().skip(1);
+    let size = args.next().unwrap().parse::<u32>().unwrap();
+    let mut done = 0;
+    while let Some(arg) = args.next() {
+        let pos = arg.parse::<u32>().unwrap();
+        let flags = args.next().unwrap().parse::<u32>().unwrap();
+        assert!(flags < 4);
+        assert!(done <= size);
+        done = recovery::advance(done, pos, size, flags & 1 != 0, flags & 2 != 0);
+        println!("{}",done);
+    }
+}
