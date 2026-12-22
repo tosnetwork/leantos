@@ -9,3 +9,16 @@ pub fn advance(done: u32, pos: u32, size: u32, linked: bool, durable: bool) -> u
     if done == size || pos != done { return done; }
     if linked && durable { done + 1 } else { done }
 }
+
+// Emit the immutable block position exactly when committing it.
+// The sentinel size cannot alias any valid position, even at u32::MAX.
+#[total]
+pub fn transition(done: u32, pos: u32, size: u32, linked: bool, durable: bool) -> (u32, u32)
+    requires { done ≤ size }
+    ensures cursor { result.0 ≡ specs.next done pos size linked durable }
+    ensures emission { result.1 ≡ specs.emit done pos size linked durable }
+    ensures ordered { result.1 < size → result.1 ≡ done }
+{
+    let after = advance(done, pos, size, linked, durable);
+    (after, if after == done { size } else { done })
+}

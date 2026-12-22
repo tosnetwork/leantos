@@ -9,21 +9,27 @@ from just the previous receipt.
 
 ## What is proved
 
-The Lean model in check/recovery/Recovery.lean gives a logical cursor
-over the ordered effects. Only the next position can be committed, only
-when linked and durable. A committed position is stale forever, even
-after any finite sequence of interruptions and retries. Splitting at a
-checkpoint preserves the result. Once complete, observing the committed
-prefix is exactly folding the entire chain, for any deterministic observer.
-This assumes unique transaction placement in the fixed input, atomic
-publication of a prefix, and a common association of effects with positions.
-It gives neither storage atomicity nor progress under perpetual crashes.
+[Recovery.lean](check/recovery/Recovery.lean) advances a cursor only for
+the next linked, durable block. At each step it emits the block position
+or the chain length as a sentinel. The replay function looks up each
+emission in the immutable chain. Induction proves that resuming at
+any cursor reconstructs exactly the committed prefix. Concatenating
+that prefix and the pending queue gives the original chain.
 
-Rattle proves its cursor transition against the AnTT definition, including
-monotonicity and the size bound for 32-bit indices. The Lean and AnTT
-definitions are related by inspection and executable comparisons. They
-have no mechanized translation theorem here. Three mutations admit stale
-positions, forget durability or ignore linkage.
+For any list of transaction IDs or ordered outputs per block, the same
+partition holds after flattening. If transaction IDs are unique across
+the input, no replayed ID is applied twice or remains in the pending
+queue. Fees on both sides sum to the unbroken total. Folding a
+deterministic state update over the emitted suffix gives the state at
+the resumed cursor. These theorems require atomic publication of each
+block. They assume neither eventual delivery nor progress after an
+unbounded number of interruptions.
+
+Rattle proves the cursor and emitted position against AnTT, including
+the sentinel at the maximum u32 length. The [decision
+maps](BRIDGE.md) connect both expressions to Lean. The recovery
+controls change the stale check, durability, linkage and emission
+condition. All four mutations must fail the intended proof.
 
 ## What runs
 
@@ -39,16 +45,21 @@ IDs are the round 7 projection keyed by those authenticated results.
 They are not new fields returned by the native executors.
 
 The harness persists the pending queue, cursor, root and ordered receipts
-in a separate SQLite WAL database for each engine. It kills the writer
-with an immediate process exit after dequeue, after receipt insertion,
-before commit, after commit and after a truncating WAL checkpoint. Cuts
+and a transaction index in a separate SQLite WAL database per engine.
+All 576 transaction hashes in the fixed input must be distinct. A
+unique constraint also rejects reinsertion at a new block position.
+The writer exits immediately after dequeue, after receipt insertion,
+after the first of four transaction rows, before commit, after commit
+and after a truncating WAL checkpoint. Cuts
 use fee-bearing blocks with outputs in segment 39. Each reopen checks
-the exact durable prefix and remaining queue. Duplicate deliveries and
+the exact durable prefix, transaction and account hashes in order,
+and the remaining queue. Duplicate deliveries and
 gaps leave both unchanged. Checkpoint observations determine the trace
 replayed by Lean and RATOS, with intermediate positions inferred from
-the verified prefix. Three additional database edits must be detected
-and rolled back. The model also runs 2,324 transition cases covering
-all distinct segment lengths and the empty input.
+the verified prefix. Five additional database edits must be detected
+and rolled back, including missing transaction rows and a changed
+account hash. The model also runs 2,330 transition cases covering
+all distinct segment lengths, the empty input and the u32 sentinel.
 
 This is process failure in an offline journal around native executors.
 SQLite, filesystem behavior and the pinned corpus are trusted. This

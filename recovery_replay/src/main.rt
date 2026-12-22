@@ -8,7 +8,8 @@ fn main() {
         let flags = args.next().unwrap().parse::<u32>().unwrap();
         assert!(flags < 4);
         assert!(done <= size);
-        done = recovery::advance(done, pos, size, flags & 1 != 0, flags & 2 != 0);
-        println!("{}",done);
+        let (next,slot) = recovery::transition(done, pos, size, flags & 1 != 0, flags & 2 != 0);
+        done = next;
+        println!("{} {}",done,slot);
     }
 }

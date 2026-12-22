@@ -65,3 +65,89 @@ end Recovery
 #print axioms Recovery.interrupted
 #print axioms Recovery.complete
 #print axioms Recovery.reachable
+
+namespace Recovery
+
+-- size is the no-effect sentinel, outside the immutable chain.
+def emit (size done : Nat) (e : Event) : Nat :=
+  if done < size ∧ e.pos = done ∧ e.linked ∧ e.durable then e.pos else size
+
+theorem emission (n d : Nat) (e : Event) :
+    emit n d e = if advance n d e = d then n else d := by
+  unfold emit advance
+  split <;> simp_all
+
+-- Read only the emitted position at each step. In particular an interrupted
+-- event contributes no effects, even if its tentative receipt was computed.
+def replay {α : Type} (chain : List α) (d : Nat) : List Event → List α
+  | [] => []
+  | e :: es => chain[emit chain.length d e]?.toList ++
+      replay chain (advance chain.length d e) es
+
+theorem stepPrefix {α : Type} (chain : List α) (d : Nat) (e : Event) :
+    chain.take d ++ chain[emit chain.length d e]?.toList =
+      chain.take (advance chain.length d e) := by
+  rw [emission]
+  by_cases h : advance chain.length d e = d
+  · simp [h]
+  · have inc := ((single chain.length d e).resolve_left h).1
+    simp [inc, List.take_add_one]
+
+theorem resumed {α : Type} (chain : List α) (d : Nat) (es : List Event) :
+    chain.take d ++ replay chain d es = chain.take (run chain.length d es) := by
+  induction es generalizing d with
+  | nil => simp [replay, run]
+  | cons e es ih =>
+    rw [replay, ← List.append_assoc, stepPrefix, ih]
+    rfl
+
+theorem emittedPrefix {α : Type} (chain : List α) (es : List Event) :
+    replay chain 0 es = chain.take (run chain.length 0 es) := by
+  simpa using resumed chain 0 es
+
+theorem queue {α : Type} (chain : List α) (es : List Event) :
+    replay chain 0 es ++ chain.drop (run chain.length 0 es) = chain := by
+  rw [emittedPrefix, List.take_append_drop]
+
+theorem orderedEffects {α β : Type} (chain : List α) (effect : α → List β)
+    (es : List Event) :
+    (replay chain 0 es).flatMap effect ++
+      (chain.drop (run chain.length 0 es)).flatMap effect = chain.flatMap effect := by
+  rw [← List.flatMap_append, queue]
+
+theorem noDoubleApply {α β : Type} (chain : List α) (txs : α → List β)
+    (es : List Event) (unique : (chain.flatMap txs).Nodup) :
+    ((replay chain 0 es).flatMap txs).Nodup ∧
+    ∀ t ∈ (replay chain 0 es).flatMap txs,
+      t ∉ (chain.drop (run chain.length 0 es)).flatMap txs := by
+  rw [← orderedEffects chain txs es, List.nodup_append] at unique
+  exact ⟨unique.1, fun t ht hp => unique.2.2 t ht t hp rfl⟩
+
+theorem fees {α : Type} (chain : List α) (charge : α → Nat) (es : List Event) :
+    ((replay chain 0 es).map charge).sum +
+      ((chain.drop (run chain.length 0 es)).map charge).sum = (chain.map charge).sum := by
+  rw [← List.sum_append, ← List.map_append, queue]
+
+theorem resumedState {α β : Type} (chain : List α) (apply : β → α → β)
+    (initial : β) (d : Nat) (es : List Event) :
+    (replay chain d es).foldl apply (observe chain apply initial d) =
+      observe chain apply initial (run chain.length d es) := by
+  unfold observe
+  rw [← List.foldl_append, resumed]
+
+theorem replayWitness :
+    replay [10,20,30] 1 [⟨1,true,false⟩,⟨2,true,true⟩,⟨1,true,true⟩,
+      ⟨1,true,true⟩,⟨2,false,true⟩,⟨2,true,true⟩] = [20,30] := by
+  decide
+
+end Recovery
+#print axioms Recovery.emission
+#print axioms Recovery.stepPrefix
+#print axioms Recovery.resumed
+#print axioms Recovery.emittedPrefix
+#print axioms Recovery.queue
+#print axioms Recovery.orderedEffects
+#print axioms Recovery.noDoubleApply
+#print axioms Recovery.fees
+#print axioms Recovery.resumedState
+#print axioms Recovery.replayWitness
