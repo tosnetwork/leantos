@@ -62,6 +62,11 @@ checks transaction accounting and refusal behavior. The harness compares
 are configured, both clients. Ten more paths exercise arithmetic boundaries
 in Lean and Rattle.
 
+The [settlement printer check](check/printer/Expressions.lean) proves
+a conditional evaluation derivation for the C++ and Rust expressions
+of all ten settlement rules. [CI](CI.md#settlement-expressions) also
+compares both regenerated files with the pinned source.
+
 ## Shielded pool
 
 The [fifth round](POOL.md) covers deposits, transfers inside the pool,
@@ -100,7 +105,7 @@ four-way cases and 367 model-only fault and availability cases.
 
 ## Reproduce
 
-GitHub Actions checks the fourteen Lean modules, failure controls and the
+GitHub Actions checks the fifteen Lean modules, failure controls and the
 pinned Lean, C++ and Rust quorum comparison. [Full verification](CI.md)
 requires the separate `ratos/full` commit status from the trusted coordinator.
 Run the full checks below to include Rattle and the AnTT proofs.
