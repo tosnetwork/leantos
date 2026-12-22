@@ -1,6 +1,6 @@
 # Verification on pull requests and main
 
-GitHub Actions checks the sixteen Lean modules, comparator failure controls
+GitHub Actions checks the seventeen Lean modules, comparator failure controls
 and native quorum on both events. This public job needs only the pinned
 sources and Lean distribution. It has read-only permissions.
 
@@ -61,6 +61,39 @@ are unsigned 64-bit values. Sums must fit in 128 bits. The answer flag
 is at most one. These are conditional per-call results on a pinned
 candidate. They do not certify production call sites or deployment.
 
+## Division and settlement
+
+[Division.lean](check/printer/Division.lean) checks eleven results against
+the expanded printed rules. The C++ harness chooses zero when the price
+is zero. The guarded result proves that choice preserves the allowance.
+
+The Rust checks split the division from its caller. The mathematical
+interface follows `formal/kani/src/settlement_proofs.rs` at cd19d577.
+The correspondence to those Rust harnesses is reviewed manually.
+`ShareCheck` states the quotient harness conclusion on generated inputs.
+`Trace` records the caller's result and the sensitivity check over every
+alternative u128 share. Its last field assumes a nonzero recorded divisor
+comes from an actual call returning the recorded answer. This links the
+stand-in to the pure division function. A failed division mapped to the
+u64 maximum could not satisfy the quotient bound on a required call.
+
+For a cell price below 2^48 and a limit at most 8192, funds short of
+the price of the limit have a unique quotient in the generated range.
+The proof bounds the products, reconstructs the dividend and uses the
+actual quotient as the alternative share. If changing the answer matters,
+both recorded arguments must match. Free cells and sufficient funds
+need no quotient. A natural division witness and a concrete upper edge
+exercise the premises. Replacing the allowance in the printed trial
+then gives the same settlement, including refusals. With message cells
+within the limit, its observable outcome equals `Transfer.send`.
+
+Run `python3 check/ci-lean.py` as above. Four controls must invalidate
+the intended proofs when the limit is increased, a remainder equal to
+the divisor is allowed, either recorded argument alone suffices, or
+the fee split uses the message value. The clean file is checked last.
+The Lean job does not execute Kani or ESBMC, verify the Rust or C++
+compilers, or show that every caller satisfies the machine bounds.
+
 ## Controlled run
 
 The coordinator runs a reviewed SHA on a trusted machine. Public pull
@@ -87,7 +120,7 @@ scripts. To post aggregate statuses with the authenticated GitHub CLI,
 pass `--publish` as the third argument. This option requires commit status
 write permission. No logs, local paths or native material are posted.
 
-The runner requires the sixteen Lean modules, all fourteen theorem artifacts,
+The runner requires the seventeen Lean modules, all fourteen theorem artifacts,
 the shared-expression and symbolic checks, native executions, comparator
 failures, the 85 mutation failures and restoration. It checks
 the receipt counts and records their digests. See `manifest`, `revision`,

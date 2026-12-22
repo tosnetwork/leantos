@@ -105,3 +105,41 @@ def check_printed(d, revision=REVISION):
             raise ValueError((before, trial.stdout[:500], trial.stderr[:500]))
         print("PASS rejected printer mutation", goal.decode(), flush=True)
     compile_module("Printed", original)
+
+
+def division_controls(d):
+    """Each change must invalidate the named theorem, not just fail to parse."""
+    original = (ROOT / "check/printer/Division.lean").read_text()
+    path = d / "ChangedDivision.lean"
+    for before, after, theorem in [
+        (
+            "(hl : l ≤ 2^13) (short : f < l * e) :\n    0 < e",
+            "(hl : l ≤ 8193) (short : f < l * e) :\n    0 < e",
+            "generator",
+        ),
+        ("f - got * e < e", "f - got * e ≤ e", "exactShare"),
+        ("dividend = f ∧ divisor = e", "dividend = f ∨ divisor = e", "substitute"),
+        ("[p.firstFrac, fee]", "[p.firstFrac, value]", "trial"),
+    ]:
+        if original.count(before) != 1:
+            raise ValueError(before)
+        path.write_text(original.replace(before, after))
+        trial = subprocess.run(
+            ["lean", "-DwarningAsError=true", path],
+            cwd=d,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if (
+            trial.returncode != 1
+            or "ChangedDivision.lean:" not in trial.stdout
+            or "error:" not in trial.stdout
+            or not any(
+                line.startswith(f"'Division.{theorem}' depends on axioms: [")
+                and "sorryAx" in line
+                for line in trial.stdout.splitlines()
+            )
+        ):
+            raise ValueError((before, trial.stdout[:500], trial.stderr[:500]))
+        print("PASS rejected division mutation", theorem, flush=True)
