@@ -43,10 +43,7 @@ def native(temp, main):
             raise ValueError(f"expected clean {name} at {pin}")
         if (
             main
-            and run(ROOT.parent / name, "git", "rev-parse", "origin/main")
-            .decode()
-            .strip()
-            != pin
+            and run(repo, "git", "rev-parse", "origin/main").decode().strip() != pin
         ):
             raise ValueError(
                 f"{name} main moved, review and repin before claiming parity"

@@ -94,7 +94,9 @@ The CI quorum job does not run the pool proof.
 For fresh offline replay use Python 3.11+, uv and the pinned TOS Python
 environment. Obtain the archived inputs listed in [input.sha256](check/pool/input.sha256)
 and exact evidence binaries pinned by [round5.py](check/round5.py).
-Set absolute paths as below and fetch both sibling origin/main refs first.
+Set absolute paths as below. Fetch origin/main in both configured native
+checkouts before running the pool check. The earlier rounds also use the
+sibling checkouts described in README.md.
 
 ```bash
 export FEE_TOS=/tos/fv/clean/tos FEE_RTOS=/tos/fv/clean/rtos
