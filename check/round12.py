@@ -15,6 +15,7 @@ from native_scope import reviewed
 from round2 import RTOS, TOS
 from round5 import BINARIES
 from round11 import VM
+from tuple_cases import tuple_context, tuple_rows, tuple_text
 
 HERE = ROOT / "check/vm"
 
@@ -24,6 +25,8 @@ def digest(data):
 
 
 def context(row, version):
+    if row[0] >= 1024:
+        return tuple_context(row, version)
     op, x, y, n, null, budget = row
     opcode = bytes([op % 256])
     if 512 <= op < 768:
@@ -105,6 +108,10 @@ def rows():
                 yield 256 + op, n, 0, 0, 0, g
 
     yield from dynamic_rows()
+    tuples = list(tuple_rows())
+    if len({json.dumps(tuple_context(row, 17)) for row in tuples}) != 3884:
+        raise ValueError("tuple coverage")
+    yield from tuples
     yield from compound_rows()
 
 
@@ -262,15 +269,18 @@ def native(d, body, expected):
                 ).splitlines()
             ]
 
-        for key, c, r in zip(range(9072, 39873), feed(cli), feed(rust), strict=True):
+        for key, c, r in zip(range(9072, 43757), feed(cli), feed(rust), strict=True):
             shuffle = key >= 9168
             base = key * 1000 if shuffle else key
-            val, rest = divmod(expected[base], 10000)
+            tuple_row = body[key - 9072][0] >= 1024
+            val, rest = divmod(expected[base], 1000000 if tuple_row else 10000)
             stack = (
                 [str(expected[base + j]) for j in range(val, 0, -1)]
                 if shuffle
                 else [str(val)]
             )
+            if tuple_row:
+                stack = tuple_text([expected[base + j] for j in range(1, val + 1)])
             gas, code = divmod(rest, 100)
             if c != r or (
                 c["exit_code"],
@@ -281,6 +291,7 @@ def native(d, body, expected):
                 raise ValueError((key, body[key - 9072], c, r, expected[base], stack))
     print("PASS VM 192 native arithmetic calls per client")
     print("PASS VM 17856 native shuffle calls per client")
+    print("PASS VM 7768 native tuple calls per client")
     print("PASS VM 5388 native dynamic calls per client")
     print("PASS VM 38166 native compound calls per client, 3 model-only rows")
     original(d, cli, rust)
@@ -303,7 +314,7 @@ def main(d):
     os.environ["LEAN_PATH"] = str(d)
     (d / "Machine.lean").write_bytes((HERE / "Machine.lean").read_bytes())
     log = run(d, "lean", "-DwarningAsError=true", "-o", "Machine.olean", "Machine.lean")
-    if b"sorryAx" in log or log.count(b"'Machine.") != 17:
+    if b"sorryAx" in log or log.count(b"'Machine.") != 23:
         raise ValueError(log)
     print(log.decode())
     inputs = list(rows())
@@ -324,12 +335,13 @@ def main(d):
     )
     expected = parse("Lean", raw)
     keys = set(range(9168))
-    for i in range(9168, 39876):
-        size = expected[i * 1000] // 10000
-        if size > 257:
+    for i in range(9168, 43760):
+        tuple_row = inputs[i][0] >= 1024
+        size = expected[i * 1000] // (1000000 if tuple_row else 10000)
+        if size > 258:
             raise ValueError("stack width")
         keys.update(range(i * 1000, i * 1000 + size + 1))
-    if len(inputs) != 39876 or set(expected) != keys:
+    if len(inputs) != 43760 or set(expected) != keys:
         raise ValueError("coverage")
     binary = ROOT / "bazel-bin/tvm_replay/tvm_replay"
     out = b"".join(
@@ -341,12 +353,12 @@ def main(d):
         if registry(d, pair[1]) != [expected[i] for i in range(9072)]:
             raise ValueError(pair)
         print(
-            "PASS CP0 756 ranges 9072 dispatches 96 arithmetic 8928 shuffle 19086 compound 2694 dynamic rows",
+            "PASS CP0 756 ranges 9072 dispatches 96 arithmetic 8928 shuffle 19086 compound 2694 dynamic 3884 tuple rows",
             *pair,
             digest(data + raw),
         )
     if "ELECTOR_VM" in os.environ:
-        native(d, inputs[9072:39873], expected)
+        native(d, inputs[9072:43757], expected)
     else:
         print("SKIPPED native VM")
 

@@ -5,8 +5,8 @@ zero as initialized without debugging. Columns give hexadecimal start,
 exclusive end, minimum version (zero means no wrapper), base instruction
 width, dispatch coverage and body status. All 756 intervals have a dispatch
 rule, including 122 unassigned intervals. Of 634 assigned intervals, two
-have a bounded executable arithmetic model, 50 have stack models and
-582 still need body models.
+have a bounded executable arithmetic model, 50 have stack models, 34 have null or tuple models and
+548 still need body models.
 An interval can describe many parameterized instructions. No interval is
 excluded on an assumption that its body is unreachable.
 
@@ -83,6 +83,32 @@ excluded on an assumption that its body is unreachable.
   minus one. The native requests carry these actual values. The model
   does not cover arbitrary stack types, NaNs or variable surcharges
   above 255 items.
+* PUSHNULL, ISNULL and the assigned 6f intervals add 34 body models.
+  The [fixture generator](check/tuple_cases.py) supplies 3,884 distinct
+  native requests per version. Cases include every immediate encoding,
+  selected variable lengths through 255 and the invalid 256, quiet null
+  updates, wrong operand types, empty input and selected gas boundaries.
+  TUPLE 0 succeeds on empty input and returns an empty tuple. The two
+  native clients each execute 7,768 requests. Compare exit, gas, commit
+  and the bottom-first stack including tuple boundaries. Native clients
+  must also agree on all remaining reported effects.
+* Tuples use index tags, 777 for a replacement, and regular trees of
+  arity two or four for nested reads. The replay protocol represents
+  null, minus one, open and close with 1000 through 1003. These cannot
+  occur as ordinary integer results in this profile. The two single-byte
+  opcodes use tags 256 and 257, other operations use the second byte.
+  Shape codes 0 through 5 denote the ordinary case, null, an integer
+  instead of a tuple, no input, null replacement and null on null.
+  The variable argument follows the tuple and any replacement.
+* Lean checks the update length, unchanged quiet null extension,
+  preservation of the split stack, successful gas threshold,
+  exception result and empty packing regression. AnTT checks the
+  extension width and metering with an extra per-element charge.
+  The drivers determine which operation applies, how much extra gas it
+  requests and what values it returns. These selections are tested,
+  including the case where charging the tuple already exhausts gas.
+  No claim covers arbitrary nesting, aliasing, reference counts or all
+  combinations of tuple elements.
 * Both engines run both frozen VM corpora through the TOS runner, requiring
   171,253 and 10,290 matches per engine without skips. These suites can
   overlap. The gate checks file digests. The VM source and registry are

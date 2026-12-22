@@ -89,3 +89,28 @@ pub fn room(n: u32, x: u32, y: u32) -> u8
 {
     if x + y > n { 2 } else { 0 }
 }
+
+#[total]
+pub fn tuple_meter(base: u8, extra: u8, budget: u32, fault: u8) -> (u8, u16)
+    ensures charged { result.1 ≡ specs.tupleCost base extra budget fault }
+    ensures exhausted { budget < result.1 → result.0 ≡ 14 }
+    ensures regular { result.1 ≤ budget → result.0 ≡ fault }
+{
+    let mut used = base as u16;
+    if budget < used as u32 { return (14,used); }
+    if fault == 0 {
+        used += extra as u16;
+        if budget < used as u32 { return (14,used); }
+        used += 5;
+    } else { used += 50; }
+    if budget < used as u32 { (14,used) } else { (fault,used) }
+}
+
+#[total]
+pub fn tuple_width(n: u8, i: u8, empty: bool) -> u8
+    requires { i ≤ 254 }
+    ensures extension { result ≡ specs.tupleWidth n i empty }
+    ensures monotone { n ≤ result }
+{
+    if i < n || empty { n } else { i + 1 }
+}

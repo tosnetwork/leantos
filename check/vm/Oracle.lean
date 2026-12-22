@@ -11,6 +11,12 @@ def main : IO Unit := do
     if op = 0 then
       let (cost,ok) := decode (a == 1) b c d e
       IO.println s!"{k} {cost*2+ok.toNat}"
+    else if op ≥ 1024 then
+      let byte := op - 1024
+      let (status,gas,stack) := Tuples.meter (if byte ≥ 256 then 18 else 26) e (Tuples.trial byte a b c)
+      IO.println s!"{k*1000} {stack.length*1000000 + gas*100 + status}"
+      for (x,j) in stack.zipIdx do
+        IO.println s!"{k*1000+1+j} {x}"
     else if op ≥ 256 then
       let (status,gas,stack) := if op ≥ 768 then Dynamic.run (op-768) a b c d e
         else if op ≥ 512 then compound (op-512) b a e
