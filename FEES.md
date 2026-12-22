@@ -1,0 +1,99 @@
+# Round 3 · Fee arithmetic
+
+[Pure functions](fees/src/lib.rt) · [AnTT](fees/specs/Lib.antt) ·
+[Proof tactic](fees/proofs/Lib.antt) · [Lean theorems](check/Fees.lean) ·
+[Oracle](check/FeeOracle.lean) · [Rattle driver](fee_replay/src/main.rt)
+
+## Contract review
+
+Prices and charges use integer units. Let `D = 65536` and
+`w = bit_price × bits + cell_price × cells`. The reference is
+[Transfer.Rules](https://github.com/tosnetwork/tos/blob/f076bc6d556836f1dab542f93fa8ddccad82867c/formal/lean/Transfer/Rules.lean).
+The caller supplies the chargeable size and the applicable price schedule.
+
+| Rule | Result | Lean check |
+|---|---|---|
+| Upward rounding | Least q with x ≤ qD | ceiling, alternate |
+| Forward | lump + ceil(w / D) | forward |
+| First share | floor(fee × fraction / D) | first, split_fee |
+| Gas | flat + ceil(price × max(used − limit, 0) / D) | gas |
+| Single-period rent | ceil(w × seconds / D) + owed | rent |
+| Checked u64 view | min(result, 2^64) encoded in u128 | overflow |
+
+AnTT uses natural numbers for the specification and proves both inequalities
+for each rounding direction. Rattle handles zero separately and computes
+`1 + (x − 1) / D` for positive x. This works even at u128 maximum, where
+adding 65535 first would overflow. The gas branch subtracts only above
+the flat limit. Rent multiplies by duration before rounding. Lean proves
+the first share plus the remainder equals the charge for fractions below D.
+
+The compiler checks the seven total functions against the contracts over
+these domains, including machine arithmetic and preconditions at calls.
+
+- Prices, lump, flat charge, limit, usage and debt are u64. Counts and
+  duration are u32. Each weighted sum is below 2^97. Each forward result
+  is below 2^112, sufficient for multiplication by a u16 fraction.
+- Rent restricts each price to less than 2^63. The weighted rate is then
+  below 2^96, so the duration product fits u128. Gas uses one u64 product.
+- The driver prints a row ID, the wide amount, first share (zero outside
+  forwarding) and the checked view. Only the last field reserves 2^64 for
+  overflow. This diagnostic is specific to RATOS. It does not prescribe
+  client behavior or change the protocol's coin range.
+
+The Lean and AnTT correspondence above is a manual review. The driver,
+input conversion, production clients and machine-code semantics have no
+independent end-to-end equivalence proof here. This work excludes routing,
+multi-period rent, failed-action fines, settlement and balance changes.
+
+## Coverage
+
+[Replay](check/round3.py) regenerates the table using Lean, pins its SHA-256
+and compares every byte with both repositories. The native tests independently
+compare each row to the same table. The [C++ test](https://github.com/tosnetwork/tos/blob/f076bc6d556836f1dab542f93fa8ddccad82867c/crypto/block/test-fee-table.cpp)
+checks both forwarding widths. The [Rust test](https://github.com/tosnetwork/rtos/blob/44ef248666a7de7a61e2ea2ca6c1f11cdd6ebcfc/block/src/tests/test_fee_table.rs)
+uses the block crate. Both exercise base and masterchain rent prices.
+
+| Cases | Lean and Rattle | C++ and Rust |
+|---|---:|---:|
+| Forward and first share | 702 | 702 |
+| Gas | 105 | 105 |
+| Rent, no prior debt | 175 | 175 |
+| Extra forwarding boundaries | 24 | — |
+| Extra gas boundaries | 16 | — |
+| Extra rent including debt | 14 | — |
+| Raw upward rounding | 13 | — |
+
+Of 1,049 distinct inputs, 41 produce amounts exceeding u64. These belong
+to the supplementary corpus. The clients may use different signed scalar
+conversions or representability limits outside the fixed table. No native
+agreement is claimed for the extra cases.
+
+[Mutation checks](check/fee-negative.sh) change one operation at a time
+and require a failed return clause. The original must build again.
+Comparator controls corrupt each output field and introduce missing,
+duplicate and extra IDs before the real run.
+
+## Reproduce
+
+Follow the [toolchain instructions](README.md#reproduce). From RATOS, the
+following runs the complete suite. The native checks require clean client
+checkouts at the pins below, initialized TOS submodules, Clang, CMake,
+Ninja, the client build dependencies and the Rust toolchain pinned by RTOS.
+Use dedicated clean copies if your sibling repositories have local work.
+The sibling Git repositories must still contain the referenced commits.
+
+```bash
+export FEE_TOS=/path/to/clean/tos       # f076bc6d556836f1dab542f93fa8ddccad82867c
+export FEE_RTOS=/path/to/clean/rtos     # 44ef248666a7de7a61e2ea2ca6c1f11cdd6ebcfc
+export FEE_BUILD="$(mktemp -d)"
+git -C ../tos fetch origin main
+git -C ../rtos fetch origin main
+./check/verify.sh --main
+```
+
+With no FEE_BUILD the suite prints a skip for the two native fee builds.
+Run [check/fee-native.sh](check/fee-native.sh) separately with the same
+environment to repeat those checks. The native builds always use the
+pins. The optional main pass repeats the Lean/Rattle comparison and
+table checks at fetched tips. At initial acceptance the tips matched the
+pins. Count the cases once. The GitHub Actions quorum job covers round 1 only.
