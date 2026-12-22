@@ -45,17 +45,17 @@ jobs:
       - name: Compare C++ and Rust with Lean
         run: python3 check/compare.py --native-only --tos "$RUNNER_TEMP/tos" --rtos "$RUNNER_TEMP/rtos"
 
-      - name: Fetch the Lean source for rounds 2-6 and 8
+      - name: Fetch the Lean source for rounds 2-8
         run: |
           rev=$(PYTHONPATH=check python3 -c 'from round2 import TOS; print(TOS)')
           [[ "$rev" =~ ^[0-9a-f]{40}$ ]]
           git -C "$RUNNER_TEMP/tos" fetch --depth=1 --no-tags --filter=blob:none origin "$rev"
-      - name: Check 51 Lean theorems across rounds 1-6 and 8
+      - name: Check 56 Lean theorems across eight rounds
         run: |
           mkdir "$RUNNER_TEMP/ratos"
           cp -R check "$RUNNER_TEMP/ratos/"
           python3 "$RUNNER_TEMP/ratos/check/ci-lean.py"
       - name: Report hosted scope
         run: |
-          echo 'Hosted checks cover all seven Lean modules, native quorum and evidence controls.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Hosted checks cover all eight Lean modules, native quorum and evidence controls.' >> "$GITHUB_STEP_SUMMARY"
           echo 'Full verification requires the separate ratos/full status on this SHA.' >> "$GITHUB_STEP_SUMMARY"

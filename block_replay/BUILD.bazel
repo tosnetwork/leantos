@@ -1,0 +1,6 @@
+load("@rattle//bazel:rules.bzl", "rattle_binary")
+
+rattle_binary(
+    name = "block_replay",
+    deps = ["//blocks", "@rattle//library/std"],
+)

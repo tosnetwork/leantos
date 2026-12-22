@@ -73,10 +73,15 @@ and the archived v16 and v17 inputs. It adds 24 duplicate-ID cases and 28
 [external admission checks](POOL.md#admission-replay). [Payment traces](POOL.md#overlapping-payments)
 cover two simultaneous payouts and restarts of isolated executors.
 
+## Block execution
+
+[Round 7](BLOCKS.md) compares both clients on 366 accepted blocks and 26
+refusals, then checks ordered receipt accounting and atomic publication.
+
 ## Fixed-session finality
 
 [Round 8](FINALITY.md) proves prefix agreement from authenticated weighted
-certificates and compares 13 signing traces. It is independent of round 7.
+certificates and compares 13 signing traces. See [round 7](BLOCKS.md) for block execution.
 
 ## Weighted certificates
 
@@ -88,7 +93,7 @@ four-way cases and 367 model-only fault and availability cases.
 
 ## Reproduce
 
-GitHub Actions checks the seven Lean modules, failure controls and the
+GitHub Actions checks the eight Lean modules, failure controls and the
 pinned Lean, C++ and Rust quorum comparison. [Full verification](CI.md)
 requires the separate `ratos/full` commit status from the trusted coordinator.
 Run the full checks below to include Rattle and the AnTT proofs.
@@ -153,7 +158,7 @@ and hardware assumptions read the pinned [Rattle threat model](https://github.co
 
 ## Reading the results
 
-During a successful `check/verify.sh` run 33 temporary mutants must fail their
+During a successful `check/verify.sh` run 36 temporary mutants must fail their
 functional postconditions. [The mutation test](check/negative.sh) changes a temporary copy to
 return `t / 3`. It requires a failed functional postcondition, then restores
 the code and builds again. [Validator mutations](check/validator-negative.sh)
