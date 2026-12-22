@@ -203,6 +203,37 @@ the previous test expression. The fixture has no production callers.
 A different merge order or changed source yielding a different tree
 requires a fresh comparison before native execution.
 
+### RTOS send series on the tick-tock revision
+
+The revised control archive in 0b518fd3 (f35d31a1) changes the shell
+script, formal README and workflow relative to cd19d577. Its three
+binaries are identical copies from a0ac36af. For the combined previews
+start with 5529ed26, then merge the following commits in order. The
+first merge includes d5215f22 from 0b518fd3. The table identifies the
+resulting source trees, regardless of eventual merge commit IDs.
+
+| Input | Tree prefix | Build |
+|---|---|---|
+| 0b518fd3 | 5459531e | rebuild with storage, debt and tick-tock changes |
+| b1af7844 | a80d47c8 | rebuild with the adapter |
+| 84d0fdba | 0b19a41d | rebuild with the dispatch test paths |
+| 967f5001 | 81824d2f | rebuild with production sends |
+| 148d15d9 | 27aa7b25 | same native sources as 81824d2f |
+| 5f79d012 | 3a04e68b | same native sources as 81824d2f |
+
+For each row check the full tree using `git merge-tree --write-tree`
+with the preceding merge as first parent. Check every digest in both
+manifests. A different resolution or unrelated change requires another
+review. The four fresh release builds used separate target directories,
+Rust 1.94.1, Clang 21 and all three locked examples. The last two merges
+add only formal files and change the formal workflow. Verify this
+before copying the 81824d2f tools under their full tree IDs. The
+standalone 0b518fd3 tools cannot serve as the combined 5459531e build.
+
+The hosted evidence controls require a matching codec entry for each
+pair of transaction and block executors. The sole codec-only entry is
+the frozen 44ef2486 tree. The controlled run checks the actual binaries.
+
 ## Integrated C++ sends
 
 Three TOS trees require a second C++ execution. The send call site in

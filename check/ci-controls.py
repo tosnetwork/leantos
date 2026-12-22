@@ -3,6 +3,7 @@
 import hashlib
 import json
 import os
+import re
 import tempfile
 from pathlib import Path
 from unittest.mock import patch
@@ -175,3 +176,33 @@ with tempfile.TemporaryDirectory() as d:
         fails(compare_transfers, frozen, current)
     current.write_text(json.dumps(row).replace("0.1", "0.2"))
     compare_transfers(frozen, current)
+
+
+# Every reviewed Rust execution tree must have a complete set of tools.
+# The frozen 44ef2486 executor uses separate pins in rounds five and seven.
+def check_tools(builds, codecs):
+    if not builds or set(codecs) != set(builds) | {
+        "ff2a0e5fb3601835d8689fcebecc9915351703ed"
+    }:
+        raise ValueError("unpaired Rust and codec trees")
+    for key, codec in codecs.items():
+        if not re.fullmatch("[0-9a-f]{40}", key):
+            raise ValueError("invalid tree")
+        digests = [codec]
+        if key in builds:
+            if set(builds[key]) != {"txn_execute", "block_conformance"}:
+                raise ValueError("incomplete executor pair")
+            digests.extend(builds[key].values())
+        if any(not re.fullmatch("[0-9a-f]{64}", value) for value in digests):
+            raise ValueError("invalid tool digest")
+
+
+codecs = json.loads((compare.ROOT / "check/cells/tools.json").read_text())
+builds = native_scope.BUILDS
+key = next(iter(builds))
+fails(check_tools, builds, {k: v for k, v in codecs.items() if k != key})
+fails(check_tools, builds | {key: {}}, codecs)
+fails(check_tools, builds, codecs | {key: "0" * 63})
+fails(check_tools, builds | {key: builds[key] | {"txn_execute": "?" * 64}}, codecs)
+check_tools(builds, codecs)
+print("PASS paired native tool manifests", len(builds))
