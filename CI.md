@@ -142,6 +142,28 @@ codec entries must yield zero differences across all 4,127 inputs,
 including the legacy width and Merkle child cases. The pinned historical
 disagreements are described in [CELLS.md](CELLS.md).
 
+For the RTOS series based on d5215f22, verify each candidate with
+`git merge-tree --write-tree d5215f22 <commit>`. The keys in both
+manifests are full trees. The first two rows add only a manager test
+and the formal files above. Build the other three rows separately with
+`cargo build --release --locked -p rtos_executor --example txn_execute
+--example block_conformance --example codec_conformance` using Clang
+and a fresh target directory for each tree.
+
+| Commit | Tree prefix | Executor inputs |
+|---|---|---|
+| 4965c5f0 | 6047f73b | unchanged from d5215f22 |
+| 77bdb248 | 315e3b6f | unchanged from d5215f22 |
+| 9bbc9e0e | 88ecc5b9 | account storage accounting |
+| 6ede2f5d | f0ddf323 | deleted account debt |
+| 5529ed26 | d8334996 | ordinary and tick-tock processing |
+
+For the C++ dispatch fixture use the tree obtained by combining
+8498c70b with a4b4b3bd (ac92c87d). Its checked total action fee replaces
+the previous test expression. The fixture has no production callers.
+A different merge order or changed source yielding a different tree
+requires a fresh comparison before native execution.
+
 ## Production executor changes after 44ef2486
 
 The RTOS external message limit change touches account and transaction
