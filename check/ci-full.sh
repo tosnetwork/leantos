@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+# Run only on a trusted coordinator for an independently approved commit.
+# The default is local. Publish only aggregate commit statuses on explicit request.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+if [[ $# -lt 2 || $# -gt 3 || ! $1 =~ ^[0-9a-f]{40}$ || ( $# == 3 && $3 != --publish ) ]]; then
+    echo 'usage: check/ci-full.sh APPROVED_SHA NEW_EVIDENCE_DIRECTORY [--publish]' >&2
+    exit 2
+fi
+sha=$1
+out=$(realpath -m "$2")
+publish=${3:-}
+[[ "$(git rev-parse HEAD)" == "$sha" ]]
+git diff --quiet HEAD --
+mkdir "$out"
+status() {
+    local state=$1 context=$2 description=$3
+    echo "$state $context $description"
+    if [[ "$publish" == --publish ]]; then
+        gh api "repos/tosnetwork/ratos/statuses/$sha" --method POST --silent \
+          -f "context=ratos/$context" -f "state=$state" -f "description=$description"
+    fi
+}
+fail() {
+    local rc=$?
+    trap - EXIT
+    if (( rc != 0 )); then
+        status failure full "Incomplete verification at $stage"
+    fi
+    exit "$rc"
+}
+stage=setup
+trap fail EXIT
+status pending full 'Six-round checks in progress'
+for key in FEE_BUILD FEE_TOS FEE_RTOS POOL_SOURCE TRANSFER_EMULATOR TRANSFER_CLI TRANSFER_EXECUTOR; do
+    [[ -n ${!key:-} ]] || { echo "Missing $key" >&2; exit 1; }
+done
+for cmd in lean bazel esbmc cargo-kani uv; do command -v "$cmd"; done
+mkdir "$out/ratos"
+for repo in tos rtos rattle; do
+    ln -s "$(realpath "../$repo")" "$out/$repo"
+done
+git archive "$sha" | tar -xf - -C "$out/ratos"
+git rev-parse "$sha" "$sha^{tree}" >"$out/revision"
+export POOL_LOG="$out/pool.jsonl" TRANSFER_LOG="$out/transfer" QUORUM_NATIVE=1
+stage=lean
+(cd "$out/ratos" && python3 check/ci-lean.py) >"$out/lean.log" 2>&1
+grep -Fx 'Lean summary 6 modules 38 theorems' "$out/lean.log"
+status success lean '38 Lean theorems across six rounds'
+stage=suite
+(cd "$out/ratos" && /usr/bin/time -v ./check/verify.sh --main) >"$out/suite.log" 2>&1
+stage=controls
+(cd "$out/ratos" && python3 check/pool-controls.py) >"$out/controls.log" 2>&1
+stage=evidence
+python3 check/full_evidence.py "$out" | tee "$out/manifest"
+sha256sum "$out/revision" "$out/lean.log" >>"$out/manifest"
+digest=$(sha256sum "$out/manifest" | cut -c1-16)
+status success proofs "Rattle, AnTT and symbolic threshold checks passed ($digest)"
+status success native "C++ and Rust including fresh native execution passed ($digest)"
+status success controls "Mutations and comparator controls passed ($digest)"
+status success full "Six rounds verified on approved tree ($digest)"
