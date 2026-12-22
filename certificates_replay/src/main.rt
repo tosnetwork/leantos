@@ -1,0 +1,52 @@
+#![dialect(Rust)]
+
+// A zero count selects a separate model-only fault/availability query.
+fn main() {
+    let mut args = std::env::args().skip(1);
+    while let Some(key) = args.next() {
+        let mut next = || args.next().unwrap().parse::<u64>().unwrap();
+        let n = next();
+        let total = next();
+        assert!(total > 0 && total <= 6148914691236517205);
+        if n == 0 {
+            let f = next();
+            let d = next();
+            assert!(f <= total && d <= total - f);
+            let (safe, ready) = certificates::bounds(total, f, d);
+            println!("{} {}", key, 2 * safe + ready);
+        } else {
+            let mut weights = Vec::new();
+            for _ in 0..n { weights.push(next()); }
+            let mut prior = Vec::new();
+            let mut valid = true;
+            let mut sum = 0u64;
+            let count = next();
+            for _ in 0..count {
+                let index = next();
+                if valid {
+                    let mut seen = false;
+                    for &id in &prior {
+                        if index == id { seen = true; }
+                    }
+                    let mut weight = 0;
+                    let mut j = 0;
+                    for &w in &weights {
+                        if index == j { weight = w; }
+                        j += 1;
+                    }
+                    if sum > 6148914691236517205 { panic!("cap"); }
+                    let (ok, updated) = certificates::add(index, n, seen, sum, weight);
+                    valid = ok == 1;
+                    if valid {
+                        prior.push(index);
+                        sum = updated;
+                    }
+                }
+            }
+            let result = if valid {
+                1 + 2 * sum + certificates::enough(sum, total) as u64
+            } else { 0 };
+            println!("{} {}", key, result);
+        }
+    }
+}
