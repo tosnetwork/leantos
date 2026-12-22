@@ -1,0 +1,17 @@
+-- Exact default claim of the argument/printing driver. The formula
+-- belongs to quorum's own checked library proof, not to this IO contract.
+from RattleGenerated.Prelude use ⊤
+from RattleGuarantees.Guarantee use Claim, AnyIo, apart_from_reports
+from RattleLinuxInputs.Inputs use Inputs
+from std.Bool use true
+from std.Option use none
+
+abbrev pub claim : Inputs → Claim {0, 0}
+claim _ = apart_from_reports record {
+  always = AnyIo;
+  ensures = λ _ _. ⊤;
+  may_panic = true;
+  total = none;
+  detaches = true;
+  limit = none;
+}
