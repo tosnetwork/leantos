@@ -32,7 +32,7 @@ fail() {
 stage=setup
 trap fail EXIT
 status pending full 'Proof and replay checks in progress'
-for key in FEE_BUILD FEE_TOS FEE_RTOS POOL_SOURCE TRANSFER_EMULATOR TRANSFER_CLI TRANSFER_EXECUTOR BLOCK_EXPORT BLOCK_RUST RESTART_TOOLS ELECTOR_VM; do
+for key in FEE_BUILD FEE_TOS FEE_RTOS POOL_SOURCE TRANSFER_EMULATOR TRANSFER_CLI TRANSFER_EXECUTOR BLOCK_EXPORT BLOCK_RUST RESTART_TOOLS ELECTOR_VM CODEC_TOOLS; do
     [[ -n ${!key:-} ]] || { echo "Missing $key" >&2; exit 1; }
 done
 for cmd in lean bazel esbmc cargo-kani uv; do command -v "$cmd"; done
@@ -48,8 +48,8 @@ for repo in tos rtos; do
 done
 stage=lean
 (cd "$out/ratos" && python3 check/ci-lean.py) >"$out/lean.log" 2>&1
-grep -Fx 'Lean summary 12 modules 92 theorems' "$out/lean.log"
-status success lean '92 Lean theorems across twelve rounds'
+grep -Fx 'Lean summary 13 modules 102 theorems' "$out/lean.log"
+status success lean '102 Lean theorems across thirteen rounds'
 stage=suite
 (cd "$out/ratos" && /usr/bin/time -v ./check/verify.sh --main) >"$out/suite.log" 2>&1
 for repo in tos rtos; do
@@ -65,4 +65,4 @@ digest=$(sha256sum "$out/manifest" | cut -c1-16)
 status success proofs "Rattle, AnTT and symbolic threshold checks passed ($digest)"
 status success native "C++ and Rust including fresh native execution passed ($digest)"
 status success controls "Mutations and comparator controls passed ($digest)"
-status success full "Twelve rounds verified on approved tree ($digest)"
+status success full "Thirteen rounds verified on approved tree ($digest)"

@@ -1,0 +1,57 @@
+#![dialect(Rust)]
+// Validate the single-root envelope and rebuild descriptors from bit lengths.
+fn decode(bytes: &[u32]) -> Option<Vec<u32>> {
+    if bytes.len() < 11 || bytes.len() > 266 { return None; }
+    if bytes[0..6] != [181,238,156,114,1,1] || bytes[7] != 1 || bytes[8] != 0 || bytes[10] != 0 { return None; }
+    let count = bytes[6];
+    if count == 0 || bytes[9] as usize + 11 != bytes.len() { return None; }
+    let mut out = vec![181,238,156,114,1,1,count,1,0,0,0];
+    let mut at = 11usize;
+    for i in 0..count {
+        if at + 2 > bytes.len() { return None; }
+        let a = bytes[at];
+        let b = bytes[at+1];
+        at += 2;
+        let m = a % 8;
+        let n = (b + 1) / 2;
+        if m > 4 || a >= 16 || cells::complete(at as u32, n + m, bytes.len() as u32) == 0 { return None; }
+        let mut bits = n * 8;
+        if b % 2 != 0 {
+            let mut last = bytes[at+n as usize-1];
+            if last == 0 || last == 128 { return None; }
+            bits -= 1;
+            while last % 2 == 0 {
+                last /= 2;
+                bits -= 1;
+            }
+        }
+        if bits > 1023 { return None; }
+        let (tag, size) = cells::descriptor(m as u8, a >= 8, bits as u16);
+        out.push(tag as u32);
+        out.push(size as u32);
+        for _ in 0..n {
+            out.push(bytes[at]);
+            at += 1;
+        }
+        for _ in 0..m {
+            if cells::link(i, count, bytes[at]) == 0 { return None; }
+            out.push(bytes[at]);
+            at += 1;
+        }
+    }
+    if at != bytes.len() { return None; }
+    out[9] = out.len() as u32 - 11;
+    Some(out)
+}
+fn main() {
+    let mut bytes = Vec::new();
+    for arg in std::env::args().skip(1) {
+        let x = arg.parse::<u32>().unwrap();
+        assert!(x <= 255);
+        bytes.push(x);
+    }
+    match decode(&bytes) {
+        Some(out) => { for v in out { println!("{}",v); } }
+        None => println!("256"),
+    }
+}

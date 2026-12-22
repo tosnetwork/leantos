@@ -1,0 +1,12 @@
+from Prim.Native.Nat use ℕ, ◌+◌
+from native.Bool use ltb
+from std.Bool use Bool, cond
+
+abbrev pub flags : ℕ → Bool → ℕ
+flags n special = cond special (n + 8) n
+
+abbrev pub link : ℕ → ℕ → ℕ → ℕ
+link i n j = cond (ltb i j) (cond (ltb j n) 1 0) 0
+
+abbrev pub complete : ℕ → ℕ → ℕ → ℕ
+complete i k n = cond (ltb n (i + k)) 0 1
