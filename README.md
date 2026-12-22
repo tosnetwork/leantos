@@ -1,7 +1,7 @@
 # RATOS
 
 An independent Rattle reference implementation of selected TOS protocol rules.
-The first rule is the numerical quorum threshold. RATOS does not join a network,
+It covers quorum weight and selected Simplex validator decisions. RATOS does not join a network,
 hold validator keys, or link into the [TOS](https://github.com/tosnetwork/tos)
 or [RTOS](https://github.com/tosnetwork/rtos) clients.
 
@@ -26,6 +26,15 @@ upper bound `3q < 2t + 3` gives minimality without subtracting from zero.
 Only the specification multiplies large numbers. The implementation divides
 by a nonzero constant and subtracts a value no larger than the original.
 
+## Validator decisions
+
+The [second round](VALIDATOR.md) covers same-slot vote conflicts, parent
+readiness and signing after durable storage. The [pure functions](validator/src/lib.rt)
+have [AnTT contracts](validator/specs/Lib.antt). The [Lean checks](check/validator/Rules.lean)
+connect their mathematical counterparts to Simplex. The harness runs C++
+and Rust source excerpts for the shared observations. Crash and delayed-write
+transitions are tested separately against the Lean model.
+
 ## Reproduce
 
 Use x86-64 Linux with AVX2. Build in a trusted, isolated environment with
@@ -44,7 +53,7 @@ If you already have the checkouts, keep your local changes. The harness
 reads committed TOS and RTOS files by object ID without switching branches.
 For the toolchain use a clean checkout at the exact revision above.
 
-Install Lean 4.37.1, Python 3.10+, GCC with C++17, Rust with rustup, and
+Install Lean 4.37.1, Python 3.10+, GCC with C++20 coroutines, Rust with rustup, and
 Bazel 9.3.1 (or Bazelisk as `bazel`). Follow the pinned
 [Rattle build requirements](https://github.com/tosnetwork/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/README.md#building-from-source).
 The bootstrap can take hours. Run it once in a fresh toolchain checkout.
@@ -69,7 +78,7 @@ For diagnostics, `./check/antt.sh` checks the natural-number lemmas only.
 `python3 check/compare.py --native-only` needs no Rattle and deliberately
 skips RATOS. Neither command alone verifies the Rattle implementation.
 
-## What the comparison covers
+## Quorum comparison
 
 The pinned TOS tree is `9eb45461ccb653cf0ed8997ee13f62ec049ab392` and the
 RTOS tree is `aff10f52f35306bf772e2b2f951c2d7116a9a74d`. The harness uses
@@ -86,10 +95,11 @@ and hardware assumptions read the pinned [Rattle threat model](https://github.co
 
 ## Reading the results
 
-During a successful `check/verify.sh` run you will see one **expected build
-failure**. [The mutation test](check/negative.sh) changes a temporary copy to
+During a successful `check/verify.sh` run four temporary mutants must fail their
+functional postconditions. [The mutation test](check/negative.sh) changes a temporary copy to
 return `t / 3`. It requires a failed functional postcondition, then restores
-the code and builds again. The comparison harness also rejects changed,
+the code and builds again. [Validator mutations](check/validator-negative.sh)
+exercise conflicts, missing skip certificates and early release. The comparison harness also rejects changed,
 missing, duplicate and extra rows before replaying real inputs.
 
 See the [pilot report](PILOT.md) for measured build times, the statement

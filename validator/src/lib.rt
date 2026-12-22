@@ -1,0 +1,69 @@
+// Decisions within one slot. The hash comparison is supplied by the caller.
+// 0 notarize, 1 finalize, 2 skip. Skip has no hash.
+#[total]
+pub fn vote(a: u8, b: u8, same: bool) -> u8
+    requires { a ≤ 2 }
+    requires { b ≤ 2 }
+    ensures verdict { result ≡ specs.pair a b same }
+    ensures symmetric { result ≡ specs.pair b a same }
+{
+    if a == 2 || b == 2 {
+        if a == b { return 1; }
+        if a == 1 || b == 1 { return 2; }
+        return 0;
+    }
+    if !same { return 2; }
+    if a == b { 1 } else { 0 }
+}
+
+// after = parent slot + 1, or 0 at genesis. through is the first uncovered
+// slot starting at after, capped at slot. No addition at the u32 boundary.
+#[total]
+pub fn parent(slot: u32, after: u32, first: u32, occupied: bool, evidence: u8, through: u32) -> u8
+    requires { evidence ≤ 2 }
+    ensures verdict { result ≡ specs.parent slot after first occupied evidence through }
+{
+    if slot < first || after > slot || after < first || occupied { return 2; }
+    if after != 0 && evidence != 1 {
+        if evidence == 2 || after == first { return 2; }
+        return 1;
+    }
+    if through < slot { 1 } else { 0 }
+}
+
+#[total]
+pub fn recover(phase: u8) -> u8
+    requires { phase ≤ 8 }
+    ensures restart { result ≡ specs.recover phase }
+    ensures stable { specs.recover result ≡ result }
+{
+    if phase == 5 || phase == 6 { return 6; }
+    if phase < 2 || phase == 7 { return 0; }
+    3
+}
+
+// Phase and event numbers are defined in VALIDATOR.md. A denied request
+// returns 9, which the caller must never persist as a phase.
+#[total]
+pub fn step(phase: u8, event: u8) -> u8
+    requires { phase ≤ 8 }
+    requires { event ≤ 10 }
+    ensures transition { result ≡ specs.step phase event }
+    ensures sign { event ≡ 3 → result < 9 → phase ≡ 3 }
+    ensures release { event ≡ 6 → result < 9 → phase ≡ 6 }
+{
+    if event == 9 { return recover(phase); }
+    if event == 10 { return phase; }
+    if event == 7 {
+        if phase == 1 { return 7; }
+        if phase == 2 { return 8; }
+        return 9;
+    }
+    if event == 8 && (phase == 1 || phase == 2) { return 0; }
+    if phase == 7 && event == 1 { return 8; }
+    if phase == event && phase <= 6 {
+        if phase == 6 { return 6; }
+        return phase + 1;
+    }
+    9
+}

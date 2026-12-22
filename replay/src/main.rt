@@ -1,0 +1,71 @@
+#![dialect(Rust)]
+
+// Rows are fixed-width groups of decimal arguments. Test IO is outside
+// the pure contracts in //validator. Each row starts with its case index.
+fn votes(mut trace: u32) -> u32 {
+    let mut seen = Vec::new();
+    let mut out = 1;
+    while trace != 0 {
+        let x = (trace % 10) as u8 - 1;
+        assert!(x <= 6);
+        trace /= 10;
+        let mut verdict = 0;
+        for &old in &seen {
+            let prior: u8 = old;
+            if prior > 6 || x > 6 { panic!("invalid vote"); }
+            let v = validator::vote(prior / 3, x / 3, prior % 3 == x % 3);
+            if v > verdict { verdict = v; }
+        }
+        if verdict == 0 { seen.push(x); }
+        out = out * 3 + verdict as u32;
+    }
+    out
+}
+
+fn main() {
+    let mut args = std::env::args().skip(1);
+    while let Some(key) = args.next() {
+        let mut next = || args.next().unwrap().parse::<u32>().unwrap();
+        let result = match next() {
+            0 => votes(next()),
+            1 => {
+                let slot = next();
+                let after = next();
+                let first = next();
+                let occupied = next();
+                let evidence = next();
+                let mut mask = next();
+                assert!(occupied <= 1 && evidence <= 2);
+                let mut through = after;
+                while through < slot && mask % 2 == 1 {
+                    through += 1;
+                    mask /= 2;
+                }
+                validator::parent(slot, after, first, occupied == 1, evidence as u8, through) as u32
+            }
+            2 => {
+                let phase = next();
+                let event = next();
+                assert!(phase <= 8 && event <= 10);
+                validator::step(phase as u8, event as u8) as u32
+            }
+            3 => {
+                // Observe signing attempt and public release independently.
+                let fault = next();
+                let mut phase = 0;
+                let mut flags = 0;
+                for event in 0..7u8 {
+                    if (event == 1 && fault == 1) || (event == 4 && (fault == 2 || fault == 3)) { break; }
+                    if phase > 8 || event > 10 { panic!("invalid transition"); }
+                    phase = validator::step(phase, event);
+                    assert!(phase < 9);
+                    if event == 3 { flags = 1; }
+                    if event == 6 { flags = 3; }
+                }
+                flags
+            }
+            _ => panic!("bad mode"),
+        };
+        println!("{} {}", key, result);
+    }
+}
