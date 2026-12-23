@@ -93,6 +93,9 @@ SEND_GAS = (
     "3611ceb80ee3911438c7083275d054d09894b79e",  # layout
     "22dd8f3edee82857dae970fbe34f942a633e4270",  # builder
     "9ee780fede9bba4c040b0465e2815ea07031fc0a",  # bit writer
+    "025c8ad4c9f778f3069d13a69f0e5c802a89738a",  # bit copy
+    "c8f6d47efd18b12db3c969b1058b53a193876ff2",  # slice view
+    "e4ce74cd4d457bffd1f723849679a063f7141ec4",  # data cell
 )
 # Repeated BOC roots can require wider count and reference fields.
 SEND_WIDTH = (
@@ -102,6 +105,9 @@ SEND_WIDTH = (
     "9ca381cc00faaec1c6329747703394ea398cb92c",  # layout
     "ab50c29b88edf5ab5c1307e075e23da57a1e1657",  # builder
     "1a9ef15ca91ca13d03af5999e3d8c5a56d6f3ef3",  # bit writer
+    "c90c5c1c013491e4ce5e794059b64437fb9c621a",  # bit copy
+    "83e603f1f43a57f5422a1fa509edc394eb283f15",  # slice view
+    "ab327cbf9c6478889d577bb21e98fe814e69e34e",  # data cell
 )
 SEND_GROUPS = (SEND_BASE, SEND_GAS, SEND_WIDTH)
 SEND_TREES = tuple(key for group in SEND_GROUPS for key in group)
