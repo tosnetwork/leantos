@@ -221,6 +221,23 @@ GROUPS = {
         "'Machine.ThrowFlow.zeroArgument'",
         "'Machine.ThrowFlow.maxDynamic'",
         "'Machine.ThrowFlow.implicitReturn'",
+        "'Machine.LoopFlow.cycleSum'",
+        "'Machine.LoopFlow.repeatBound'",
+        "'Machine.LoopFlow.divergent'",
+        "'Machine.LoopFlow.whileTest'",
+        "'Machine.LoopFlow.untilCost'",
+        "'Machine.LoopFlow.againCost'",
+        "'Machine.LoopFlow.repeatCost'",
+        "'Machine.LoopFlow.ordinaryCount'",
+        "'Machine.LoopFlow.negativeSkip'",
+        "'Machine.LoopFlow.endZero'",
+        "'Machine.LoopFlow.whileZero'",
+        "'Machine.LoopFlow.earlyExit'",
+        "'Machine.LoopFlow.resume'",
+        "'Machine.LoopFlow.rollback'",
+        "'Machine.LoopFlow.exhausted'",
+        "'Machine.LoopFlow.rangeCheck'",
+        "PASS slice loop flow rows 50364",
         "PASS slice throw flow rows 24940",
         "PASS slice ENDXC rows 6896",
         "PASS slice ENDXC difference model rows 42",
@@ -330,6 +347,11 @@ GROUPS = {
         ),
         (
             "PASS slice argument flow calls per client 54182 "
+            "ebf3863464e4dc1a63bab9ef06ea2c3bae2c5df9 "
+            "2a8bc571a73739d7c1d5fb78eaa70f5faf1d2cb161847721b645464a828f6991"
+        ),
+        (
+            "PASS slice loop flow calls per client 100728 "
             "ebf3863464e4dc1a63bab9ef06ea2c3bae2c5df9 "
             "2a8bc571a73739d7c1d5fb78eaa70f5faf1d2cb161847721b645464a828f6991"
         ),
@@ -490,7 +512,7 @@ def validate(group, text):
     for marker in GROUPS[group]:
         if marker not in text:
             raise ValueError(marker)
-    if group == "controls" and len(re.findall("^Rejected ", text, re.MULTILINE)) != 161:
+    if group == "controls" and len(re.findall("^Rejected ", text, re.MULTILINE)) != 168:
         raise ValueError("mutation count")
     if group == "proofs":
         for name in TARGETS:

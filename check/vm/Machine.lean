@@ -2816,3 +2816,112 @@ end Machine.ThrowFlow
 #print axioms Machine.ThrowFlow.zeroArgument
 #print axioms Machine.ThrowFlow.maxDynamic
 #print axioms Machine.ThrowFlow.implicitReturn
+
+namespace Machine.LoopFlow
+
+-- k is in opcode order, first the eight ordinary loops, then their BRK forms.
+def setup (k : Nat) : List Nat :=
+  (if k%8/2 = 2 then [18] else []) ++ (if k%2 = 0 then [18] else []) ++
+  [if k < 8 then 18 else 26]
+
+-- Maximum positive count and divergent countdowns need only a gas-bounded prefix.
+def count (n : Nat) : Nat :=
+  if n < 33 then n else if n = 35 then 2147483647 else 0
+
+def fault (n : Nat) : Nat :=
+  if n = 39 then 2 else if n = 38 then 7 else if n = 36 ∨ n = 37 then 5 else 0
+
+def cycles (n : Nat) (xs : List Nat) : List Nat :=
+  (List.replicate n xs).flatten
+
+def work (g f n : Nat) : List Nat :=
+  if f = 0 then cycles (min (count n) (g/23+1)) [18,5]
+  else if f = 2 then cycles n [18,5,18,5] ++ [18,5]
+  else if n = 0 then cycles (g/67+1) [18,18,26,5]
+  else cycles (n-1) [18,18,26,5] ++ (if f = 1 then [18,18,26,5] else [18,18,26])
+
+def plan (g k m n p : Nat) : Nat × List Nat × List Nat :=
+  let f := k%8/2
+  let pre := setup k
+  let err := if f = 0 then fault n else 0
+  let skip := (f = 0 ∧ count n = 0) ∨ (f = 2 ∧ n = 0)
+  let early := m ≠ 0 ∧ ¬skip
+  let entry := pre ++ (if f = 2 then [18,5] else [])
+  let val := if f = 0 then 42 else n
+  let saved := List.replicate p 100
+  if err ≠ 0 then (err,pre ++ [50],[0])
+  else if early ∧ m = 2 then (11,entry ++ [26,50],[0])
+  else
+    let alt := k < 8 ∧ (early ∨ f = 3)
+    let after := k%2 = 0 ∧ ¬alt
+    let charges := if early then entry ++ [26] else pre ++ work g f n
+    let final := if early then val else if f = 0 then 42 + count n else 0
+    (if alt then 1 else 0, charges ++ (if after then [18,5] else []),
+      saved ++ [final] ++ (if after then [9] else []))
+
+def run (g k m n p : Nat) : Nat × Nat × List Nat :=
+  let (code,charges,values) := plan g k m n p
+  let used := Builder.spend g 0 charges
+  if g < used then (14,used,[used]) else (code,used,values)
+
+theorem cycleSum (n : Nat) (xs : List Nat) :
+    (cycles n xs).sum = n * xs.sum := by
+  induction n with
+  | zero => simp [cycles]
+  | succ n ih =>
+    simp only [cycles,List.replicate_succ,List.flatten_cons,List.sum_append] at *
+    rw [ih,Nat.succ_mul,Nat.add_comm]
+
+theorem repeatBound (g : Nat) : g < (cycles (g/23+1) [18,5]).sum := by
+  rw [cycleSum]
+  simp
+  omega
+
+theorem divergent (g : Nat) : g < (cycles (g/67+1) [18,18,26,5]).sum := by
+  rw [cycleSum]
+  simp
+  omega
+
+theorem whileTest (g n : Nat) : (work g 2 n).sum = n*46 + 23 := by
+  simp [work,cycleSum]
+
+theorem untilCost (g n : Nat) : (work g 1 (n+1)).sum = n*67 + 67 := by
+  simp [work,cycleSum]
+
+theorem againCost (g n : Nat) : (work g 3 (n+1)).sum = n*67 + 62 := by
+  simp [work,cycleSum]
+
+theorem repeatCost (g n : Nat) (h : n ≤ 32) (hg : n*23 ≤ g) :
+    (work g 0 n).sum = n*23 := by
+  simp [work,cycleSum,count,show n < 33 by omega,show n ≤ g/23 + 1 by omega]
+
+theorem ordinaryCount (n : Nat) (h : n ≤ 35) : fault n = 0 := by
+  unfold fault
+  repeat first | split | omega
+
+theorem negativeSkip (g : Nat) : work g 0 34 = [] := by simp [work,count,cycles]
+theorem endZero : run 18 1 2 0 0 = (0,18,[42]) := by rfl
+theorem whileZero : run 100 4 2 0 0 = (0,100,[0,9]) := by rfl
+theorem earlyExit : run 62 2 1 2 1 = (1,62,[100,2]) := by rfl
+theorem resume : run 93 10 1 2 1 = (0,93,[100,2,9]) := by rfl
+theorem rollback : run 112 0 2 1 1 = (11,112,[0]) := by rfl
+theorem exhausted : run 111 0 2 1 1 = (14,112,[112]) := by rfl
+theorem rangeCheck : run 86 0 0 36 1 = (5,86,[0]) := by rfl
+
+end Machine.LoopFlow
+#print axioms Machine.LoopFlow.cycleSum
+#print axioms Machine.LoopFlow.repeatBound
+#print axioms Machine.LoopFlow.divergent
+#print axioms Machine.LoopFlow.whileTest
+#print axioms Machine.LoopFlow.untilCost
+#print axioms Machine.LoopFlow.againCost
+#print axioms Machine.LoopFlow.repeatCost
+#print axioms Machine.LoopFlow.ordinaryCount
+#print axioms Machine.LoopFlow.negativeSkip
+#print axioms Machine.LoopFlow.endZero
+#print axioms Machine.LoopFlow.whileZero
+#print axioms Machine.LoopFlow.earlyExit
+#print axioms Machine.LoopFlow.resume
+#print axioms Machine.LoopFlow.rollback
+#print axioms Machine.LoopFlow.exhausted
+#print axioms Machine.LoopFlow.rangeCheck

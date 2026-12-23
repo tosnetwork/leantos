@@ -119,6 +119,8 @@ for i, (start, assigned, bits, version) in enumerate(rows):
         status = "argument flow (short targets and captured callers)"
     if 0xF200 <= prefix <= 0xF2F0:
         status = "throw flow (initial exception continuation)"
+    if 0xE4 <= byte <= 0xEB or 0xE314 <= prefix <= 0xE31B:
+        status = "loop flow (countdown, alternate return and exception)"
     if assigned == "0":
         status = "unassigned"
     print(start, end, version, bits, "dispatch", status, sep="\t")

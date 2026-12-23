@@ -403,25 +403,25 @@ e30d00	e30e00	0	16	dispatch	reference flow (cold children and residual code)
 e30e00	e30f00	0	16	dispatch	reference flow (cold children and residual code)
 e30f00	e31000	0	16	dispatch	reference flow (cold children and residual code)
 e31000	e31400	0	0	dispatch	unassigned
-e31400	e31500	0	16	dispatch	open
-e31500	e31600	0	16	dispatch	open
-e31600	e31700	0	16	dispatch	open
-e31700	e31800	0	16	dispatch	open
-e31800	e31900	0	16	dispatch	open
-e31900	e31a00	0	16	dispatch	open
-e31a00	e31b00	0	16	dispatch	open
-e31b00	e31c00	0	16	dispatch	open
+e31400	e31500	0	16	dispatch	loop flow (countdown, alternate return and exception)
+e31500	e31600	0	16	dispatch	loop flow (countdown, alternate return and exception)
+e31600	e31700	0	16	dispatch	loop flow (countdown, alternate return and exception)
+e31700	e31800	0	16	dispatch	loop flow (countdown, alternate return and exception)
+e31800	e31900	0	16	dispatch	loop flow (countdown, alternate return and exception)
+e31900	e31a00	0	16	dispatch	loop flow (countdown, alternate return and exception)
+e31a00	e31b00	0	16	dispatch	loop flow (countdown, alternate return and exception)
+e31b00	e31c00	0	16	dispatch	loop flow (countdown, alternate return and exception)
 e31c00	e38000	0	0	dispatch	unassigned
 e38000	e3c000	0	16	dispatch	reference flow (cold children and residual code)
 e3c000	e40000	0	16	dispatch	reference flow (cold children and residual code)
-e40000	e50000	0	8	dispatch	open
-e50000	e60000	0	8	dispatch	open
-e60000	e70000	0	8	dispatch	open
-e70000	e80000	0	8	dispatch	open
-e80000	e90000	0	8	dispatch	open
-e90000	ea0000	0	8	dispatch	open
-ea0000	eb0000	0	8	dispatch	open
-eb0000	ec0000	0	8	dispatch	open
+e40000	e50000	0	8	dispatch	loop flow (countdown, alternate return and exception)
+e50000	e60000	0	8	dispatch	loop flow (countdown, alternate return and exception)
+e60000	e70000	0	8	dispatch	loop flow (countdown, alternate return and exception)
+e70000	e80000	0	8	dispatch	loop flow (countdown, alternate return and exception)
+e80000	e90000	0	8	dispatch	loop flow (countdown, alternate return and exception)
+e90000	ea0000	0	8	dispatch	loop flow (countdown, alternate return and exception)
+ea0000	eb0000	0	8	dispatch	loop flow (countdown, alternate return and exception)
+eb0000	ec0000	0	8	dispatch	loop flow (countdown, alternate return and exception)
 ec0000	ed0000	0	16	dispatch	open
 ed0000	ed1000	0	16	dispatch	open
 ed1000	ed1100	0	16	dispatch	open
