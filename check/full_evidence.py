@@ -454,13 +454,16 @@ def check_main(log, revisions):
 
 
 def check_cpp(log, tos):
-    if tos_tree(ROOT.parent / "tos", tos) in SEND_TREES:
-        for stage in ("transfer", "pool-block", "recovery"):
-            marker = cpp_receipt(stage, tos)
-            if log.splitlines().count(marker) != 1:
-                raise ValueError(marker)
-        return True
-    return False
+    integrated = tos_tree(ROOT.parent / "tos", tos) in SEND_TREES
+    receipts = [line for line in log.splitlines() if line.startswith("PASS main C++ ")]
+    expected = (
+        [cpp_receipt(stage, tos) for stage in ("transfer", "pool-block", "recovery")]
+        if integrated
+        else []
+    )
+    if sorted(receipts) != sorted(expected):
+        raise ValueError("missing, unexpected or mismatched C++ receipt")
+    return integrated
 
 
 def compare_transfers(frozen, current):

@@ -77,11 +77,19 @@ def controls():
 
 # Merge commits may have a new identity. Only these exact trees add printed rules.
 PRINTED = "e3a6f3bc5bdcd11e0109119c9cb01012344a7dc6"
-SEND_TREES = (
+SEND_BASE = (
     "4f3de5f22944951002d7ed47c5b0878ff4d79bc9",  # production integration
     "9f9ce0315f35acc3fe6055141f1b1ea78f14ff1d",  # publication proof
     "0871288cfe47788da3ead6ecd29582e322573c28",  # entry proof
+    "0197d2db06bbbacab359c4b2a60fe6d672c3aec1",  # trial and retry proofs
 )
+# New gas-price readers require a separate build, including on proof branches.
+SEND_GAS = (
+    "a1e2acdb4474326448e66e673a0425509f8066aa",  # publication + gas
+    "8a527622f09693403303befdb1b68325634ad10c",  # entry + gas
+    "d764eeefebae597e0fb91ea112b4181933865e63",  # trial + gas
+)
+SEND_TREES = (*SEND_BASE, *SEND_GAS)
 ATTEMPT_TREES = (
     *SEND_TREES,
     "b8a550831dd65ba5530a8a27cbc93077630fefe8",  # isolated attempt
