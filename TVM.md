@@ -401,8 +401,14 @@ remaining proof, build and tool provenance records.
   the builder length, children and digest on write, and the exit code,
   Gas and commitment flag. Each pair of native receipts must agree.
 * [Lean](check/vm/Machine.lean) selects the first representable length.
-  Its 16 theorems include minimality, bit positions in both fields,
+  Its 31 theorems include minimality, bit positions in both fields,
   rejection before capacity checking and the first unpaid step.
+  The byte count equals the rounded mathematical width. The modeled
+  writes use at most 15 or 31 bytes and read back with any trailing bits.
+  A complete binary field can have redundant bytes. Re-encoding never
+  lengthens it and reproduces its exact bits iff its length was minimal.
+  Both reads yield the same 33 value bytes and advance by their respective
+  lengths. A one-byte zero normalizes to an empty body.
   [Rattle](tvm_replay/src/main.rt) computes the bit width and rounds up
   to bytes. [AnTT contracts](tvm/specs/Lib.antt) cover prefix size,
   byte rounding, field extent, range limit and read and write errors.
@@ -656,7 +662,12 @@ remaining proof, build and tool provenance records.
 * Lean proves bit positions are in range and recover the original bits
   of the width-limited residue in either byte order. It checks the
   zero-width range, fault order, quiet operand restoration and selected
-  gas boundaries. AnTT checks both index functions, the capacity-first
+  gas boundaries. For fitting values and sufficient capacity, a strict
+  ordinary write followed by a consuming read of the appended field
+  recovers the encoded value, cursor and reference count with an arbitrary
+  suffix. Conversely, reading and rewriting any binary field reproduces
+  its bits at the same width. Little-endian widths must be byte aligned.
+  AnTT checks both index functions, the capacity-first
   rule and the quiet exception mask. Operand decoding, SHA-256 builder
   digests and the driver that combines these functions are tested.
 * Across v16 and v17, 73,168 results agree per client. The replay also
@@ -754,11 +765,12 @@ remaining proof, build and tool provenance records.
   above the integer. The little-endian forms reverse the byte order
   and retain the order of bits within each byte.
   Lean checks the big-endian bound, signed conversion range, padding,
-  zero width, shortage responses and selected decoding cases. The
-  two-byte lemma describes the mathematical byte order. Actual 32-
-  and 64-bit little-endian calls are compared by replay. AnTT checks
+  zero width and shortage responses. For fitting signed or unsigned
+  values up to 257 bits, decoding the modeled 33-byte load response
+  yields the original value in either order with the alignment above.
+  PLDUZ agrees with explicit right padding. AnTT checks
   dynamic limits, zero-fill width and the little-endian source index.
-  Loop execution, encoding to 33 signed bytes, argument projection and
+  Compiled loop execution, response packing, argument projection and
   native stack order remain replay checks using whole ordinary slices.
 
 * D6 loads a slice with a fixed length. D718–D71B read the length from

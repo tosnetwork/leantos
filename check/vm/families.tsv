@@ -17,12 +17,12 @@ Windows	slice windows	12	window,window_fits	window_cases	window	fixed slice wind
 Begins	slice prefixes	3	prefix_width,prefix_cut	begins_cases	prefix	selected prefix patterns	all literal payloads
 Reads	slice reads	6	ref_fault,run_step	read_cases	read	reference and run witnesses	arbitrary child graphs
 Loads	slice loads	3	load_width,load_slices	load_cases	load	selected slice lengths	all source contents
-Numbers	integer loads	6	integer_limit,padded_width,little_source	integer_load_cases	integer load	fixed bit patterns and widths	arbitrary payloads
+Numbers	integer loads	6	integer_limit,padded_width,little_source	integer_load_cases	integer load	fixed bit patterns and widths	compiled reads and exotic cells
 Metadata	cell metadata	8	cell_level,depth_step,slot_step	metadata_cases	metadata	fixed cell levels and indices	general cell graphs
 OpenCell	cell loads	6	cold_cost,end_fault,quiet_items	open_cases	open	cold load fixtures	general warm cache histories
 Builder	builder capacity	19	builder_fits,builder_fault,builder_free,builder_charge	builder_cases	builder	builder boundary witnesses	all builder states
 Store	builder stores	18	store_bits,store_refs,store_alloc,restore_index,store_failure	store_cases	store	fixed source and destination shapes	all source and destination pairs
-IntegerStore	integer stores	5	write_fault,write_index,little_index	integer_store_cases	integer store	width and sign boundaries	all value and builder pairs
+IntegerStore	integer stores	5	write_fault,write_index,little_index	integer_store_cases	integer store	width and sign boundaries	compiled writes and arbitrary builder layouts
 BitStore	inline stores,repeated bits	5	inline_width,mark_step,repeat_fault,repeat_bit,inline_fault	bit_store_cases	bit store	constant and repeated bit cases	all inline payloads
 SpecialEnd	ENDXC	1	end_operand,pruned_width,merkle_width,depth_ok,special_fault	special_end_cases	ENDXC	ordinary leaves and selected special cells	arbitrary levels and depths
 DataPush	data pushes	8	data_header,data_refs,data_octets,data_fault,data_cold	push_cases	data push	ordinary leaves and short CALLX probes	arbitrary continuations
@@ -33,7 +33,7 @@ ThrowFlow	throw flow	10	throw_form,throw_fault,throw_taken,throw_finish	throw_fl
 LoopFlow	loop flow	16	loop_count,loop_price,loop_skip,loop_return,loop_step	loop_flow_cases	loop flow	countdown and finite control paths	arbitrary loop bodies
 Register	control registers	32	register_valid,register_saved,register_fault,register_marker,register_destination,register_literal	register_cases	control register	single saved slot and mask reader	arbitrary saved environments
 ExitFlow	exit flow	16	exit_slot,exit_saved,exit_hook,exit_then,exit_same,exit_resume,exit_price,exit_fault	exit_cases	exit flow	saved returns and dictionary dispatch	arbitrary exit chains
-VarInteger	variable integer loads and stores	8	var_prefix,var_bytes,var_span,var_limit,var_read,var_write	var_cases	variable integer	selected payload lengths	all payload encodings
+VarInteger	variable integer loads and stores	8	var_prefix,var_bytes,var_span,var_limit,var_read,var_write	var_cases	variable integer	selected payload lengths	compiled variable encoding and arbitrary builders
 Page	debug and code page selection	5	page_index,page_debug,page_body,page_select,page_stack,page_finish	page_cases	code page	CP0 tracing disabled	debug execution
 CatchFlow	catch flow	2	catch_inputs,catch_count,catch_setup,catch_entry,catch_saved,catch_reason,catch_exit	catch_cases	catch flow	short handlers and protected calls	nested exception histories
 ClosureFlow	closure flow	8	closure_literal,closure_operand,closure_pair,closure_bind,closure_need,closure_spill,closure_jump,closure_return	closure_cases	closure flow	fixed bindings and return depths	unbounded capture chains
