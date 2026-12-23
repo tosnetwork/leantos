@@ -260,6 +260,12 @@ for group, markers in GROUPS.items():
     ):
         fails(validate, group, bad)
     validate(group, data)
+    if group == "proofs":
+        store = [m for m in markers if m.startswith("'Machine.Store.")]
+        if len(set(store)) != 13:
+            raise ValueError("missing store theorem names")
+        for name in store:
+            fails(validate, group, data.replace(name, name[:-1] + "Changed'"))
     if group == "controls":
         fails(validate, group, data.replace("Rejected edit\n", "", 1))
         fails(validate, group, data + "Rejected edit\n")
