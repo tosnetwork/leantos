@@ -254,15 +254,21 @@ resulting source trees, regardless of eventual merge commit IDs.
 | 148d15d9 | 27aa7b25 | same native sources as 81824d2f |
 | 5f79d012 | 3a04e68b | same native sources as 81824d2f |
 | d127bbd3 | b110b5aa | same native sources as 81824d2f |
+| 82bae422 | b1ef5031 | same native sources as 81824d2f |
+| a953cb5e | 8d0780ec | same native sources as 81824d2f |
+| 8db0f1bb | f74ccf47 | rebuild after the SDCUTLAST correction |
 
 For each row check the full tree using `git merge-tree --write-tree`
 with the preceding merge as first parent. Check every digest in both
 manifests. A different resolution or unrelated change requires another
-review. The four fresh release builds used separate target directories,
-Rust 1.94.1, Clang 21 and all three locked examples. The last three merges
-add only formal files and change the formal workflow. Verify this
-before copying the 81824d2f tools under their full tree IDs. The
-standalone 0b518fd3 tools cannot serve as the combined 5459531e build.
+review. The five fresh release builds used separate target directories,
+Rust 1.94.1, Clang 21 and all three locked examples. The five merges
+from 148d15d9 through a953cb5e change only formal files and the
+formal workflow. Verify this against 81824d2f before copying its
+tools under those full tree IDs. Rebuild all three examples for
+f74ccf47 and replay the transfer, pool, block, recovery and codec
+checks. The standalone 0b518fd3 tools cannot serve as the combined
+5459531e build.
 
 The hosted evidence controls require a matching codec entry for each
 pair of transaction and block executors. The sole codec-only entry is
