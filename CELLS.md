@@ -318,9 +318,46 @@ and 1,188 yield five. Include all 1,140 distinct outputs for a total of
 4,011 distinct inputs. Check stable normalization and unchanged root hashes.
 The models also reject 16 out-of-profile requests for this selector.
 
+## Two chains crossing the weight threshold
+
+Selector 260 normalizes one ordinary root R pointing to two disjoint
+unary chains. Every payload is one byte. The first chain contains 2–95
+A records and the second contains 2–32 B records. All records must be
+reachable. Use one-byte indices and minimal size width in a generic
+mode-zero BOC.
+
+The root distributes 63 weight units. B always fits its share, leaving
+at most 63 minus its length for A. Unary edges cap child weight at 63.
+The upward pass sets a record's weight to zero if its final subtree
+weight exceeds that limit. Such a record's descendants are allocated
+early. This weight condition is independent of exotic cell flags.
+
+Both heads come immediately after the root. For A length a and B length
+b, the number of A descendants serialized before B's descendants is
+
+* a minus one when a + b is below 64,
+* zero when a + b reaches 64 but a alone is below 64, and
+* a minus 64 when a reaches 64.
+
+The AnTT contract checks this split. Lean connects it to unary weight
+recalculation and the root budget. The graph proofs cover forward,
+disjoint chain slots, lookup of both chains, and serialization given
+Wide.fits and a successful profile read. For every successful read,
+rootPreserved proves equality of the level-zero root digests for any
+deterministic digest function. The model uses descriptors, byte payloads,
+two-byte child depths in order, then child digests in order. It assumes
+the digest implementation and its correspondence to the native clients.
+The native allocation procedure is checked by replay.
+
+The Python observer simulates the downward limits, upward recalculation
+and reverse allocation. Test all 94 A lengths against B lengths 2, 3,
+8, 15, 31 and 32. For each pair, test both contiguous chain layouts
+and the stable canonical result. The 1,692 inputs include both size
+widths. The models separately reject 17 out-of-profile requests.
+
 ## Verification scope
 
-Compare 22,413 keyed
+Compare 24,105 keyed
 cases across Lean, Rattle and both native clients, including the original
 compact examples. Lean and Rattle additionally reject 3,408 invalid
 observation tables. Compare complete native results, ordered root hashes,

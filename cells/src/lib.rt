@@ -140,3 +140,17 @@ pub fn branch_key(label: u8, first: u8, tail: u8) -> u8
 {
     label * 6 + first * 3 + tail
 }
+
+// Number of A-tail records emitted before B's tail for the two-chain profile.
+#[total]
+pub fn chain_cut(a: u8, b: u8) -> u8
+    requires { 2 ≤ a }
+    requires { a ≤ 95 }
+    requires { 2 ≤ b }
+    requires { b ≤ 32 }
+    ensures cut { result ≡ specs.chainCut a b }
+    ensures shorter { result < a }
+{
+    if a >= 64 { return a - 64; }
+    if a + b > 63 { 0 } else { a - 1 }
+}

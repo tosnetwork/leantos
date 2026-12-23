@@ -15,7 +15,7 @@ GROUPS = {
         "RATOS 94 PASS",
         "RATOS 5714 PASS",
         "PASS seven fee terms, both rounding mutants rejected and restored",
-        "PASS forty-six decision maps, advance, reserve, link and cache mutants rejected and restored",
+        "PASS forty-seven decision maps, advance, reserve, link and cache mutants rejected and restored",
         "PASS 70 VM decision maps, seven shared mutants rejected and restored",
         "Refuted shared VM decode edit in AnTT and Lean",
         "Refuted shared VM operand edit in AnTT and Lean",
@@ -611,9 +611,27 @@ GROUPS = {
         "'Cells.Sharing.childOrder'",
         "'Cells.Sharing.merged'",
         "'Cells.Sharing.serialized'",
+        "'Cells.Chains.unaryWeight'",
+        "'Cells.Chains.topBudget'",
+        "'Cells.Chains.cutBound'",
+        "'Cells.Chains.cutWeight'",
+        "'Cells.Chains.lookup'",
+        "'Cells.Chains.first'",
+        "'Cells.Chains.ascendA'",
+        "'Cells.Chains.ascendB'",
+        "'Cells.Chains.apart'",
+        "'Cells.Chains.left'",
+        "'Cells.Chains.right'",
+        "'Cells.Chains.serialized'",
+        "'Cells.Chains.chainResult'",
+        "'Cells.Chains.traced'",
+        "'Cells.Chains.outputRoot'",
+        "'Cells.Chains.inputRoot'",
+        "'Cells.Chains.rootPreserved'",
+        "PASS weighted chains 1692 domain refusals 17",
         "PASS shared content 4011 domain refusals 16",
         "PASS shared graph order 6332 domain refusals 15",
-        "PASS cells 22413 structural rows",
+        "PASS cells 24105 structural rows",
         "PASS cell observation controls 3408",
         "PASS recovery transition rows 2330",
         "PASS recovery outbox edge trace 8",
@@ -858,7 +876,7 @@ GROUPS = {
         "PASS corpus conformance-ref-cli 10290",
         "PASS corpus conformance 10290",
         "PASS cache reserialization 128 per engine",
-        "PASS cells native 22413 cases and 5040 fixtures per engine",
+        "PASS cells native 24105 cases and 5040 fixtures per engine",
         storage_marker("TRANSFER_CLI"),
         storage_marker("BLOCK_RUST"),
         "PASS recovery 366 blocks 47 segments 576 transactions 112 messages 6 cuts per engine",
@@ -921,7 +939,7 @@ def validate(group, text):
     for marker in GROUPS[group]:
         if marker not in text:
             raise ValueError(marker)
-    if group == "controls" and len(re.findall("^Rejected ", text, re.MULTILINE)) != 285:
+    if group == "controls" and len(re.findall("^Rejected ", text, re.MULTILINE)) != 288:
         raise ValueError("mutation count")
     if group == "proofs":
         for name in TARGETS:

@@ -15,7 +15,7 @@ from round2 import TOS
 # Pin the reviewed widths, preconditions and result clauses, including order.
 PINS = {
     "transfer": "dad3076edfdea69aa6236a540c7a1d92045c4ceeea35303715a9ff89699e8136",
-    "cells": "2d4ffd48792cf601b430f58372f41636f66396b5b8a2977617ea3d8d9f63ba27",
+    "cells": "8277535bd5d245425432693c7695765aaf87ac52b6381ec1207b98e87a739153",
     "pool": "34d6101c2e7fbf6a55126e5f20eb8041af7a7846bef357f2f9bf888af73ac8c2",
     "certificates": "7c71f489a7bfb6e8901d1c1eb72a9d156c73bee67e92905c43ed6f2ebf6baf43",
     "finality": "efcc6bce058e4175391e6fdaab1664e44670ab5943417169540eb160b830c63e",
@@ -53,6 +53,7 @@ FUNCTIONS = {
         "agrees",
         "rootTag",
         "reverseSlot",
+        "chainCut",
         "lengthByte",
         "appendByte",
         "metadataSlot",
@@ -370,6 +371,7 @@ def check(d, mutant):
             "cellMarkedEntry",
             "cellMetadataSlot",
             "cellBranchKey",
+            "cellChainCut",
             "cellReverseSlot",
             "cellRoots",
             "cellShape",
@@ -463,7 +465,7 @@ def main(d):
     for mutant in [None, "recovery", "pool", "cells", "cache", None]:
         check(d, mutant)
     print(
-        "PASS forty-six decision maps, advance, reserve, link and cache mutants rejected and restored"
+        "PASS forty-seven decision maps, advance, reserve, link and cache mutants rejected and restored"
     )
 
 

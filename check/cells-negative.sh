@@ -42,6 +42,9 @@ mutate 's/if value == first { last } else { 0 }/if value == first { 1 } else { 0
 mutate 's/^    label [*] 6 + first [*] 3 + tail$/    first * 3 + tail/' packed
 mutate 's/^    label [*] 6 + first [*] 3 + tail$/    label * 6 + tail * 2 + first/' packed
 mutate 's/^    label [*] 6 + first [*] 3 + tail$/    label * 6 + first * 3/' packed
+mutate '/pub fn chain_cut/,/^}/s/a >= 64/a >= 66/' cut
+mutate '/pub fn chain_cut/,/^}/s/a + b > 63/a + b > 62/' cut
+mutate '/pub fn chain_cut/,/^}/s/a - 64/a - 63/' cut
 cp cells/src/lib.rt "$sandbox/cells/src/"
 build
 echo 'PASS: cells mutants rejected, original restored'
