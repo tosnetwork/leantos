@@ -356,6 +356,41 @@ def footprints (stdin : IO.FS.Stream) (n : Nat) : IO Unit := do
     IO.println s!"{(Footprint.keys tree).length} {(rows.filter (·.2.1.isNone)).length}"
   unless (← stdin.getLine).isEmpty do throw (IO.userError "trailing footprints")
 
+def stateRoots (stdin : IO.FS.Stream) (n : Nat) : IO Unit := do
+  let mut table : StateRoots.Table := #[]
+  for _ in [:n] do
+    let h::depth::kind::odd::count::body ← parse (← stdin.getLine)
+      | throw (IO.userError "state record")
+    let c : Cells.Record := ⟨kind == 1,odd == 1,body.take count,body.drop count⟩
+    let r : RootUpdate.Root := ⟨h,depth⟩
+    if kind > 1 || odd > 1 || count > body.length || 2*count-odd > 255 || c.refs.length > 4 ||
+        !c.payload.all (· < 256) || !Cells.Graph.complete c || !StateRoots.valid table c r then
+      throw (IO.userError "state observation")
+    let bad := if c.special then {c with payload := 0::c.payload.tail}
+               else {c with refs := table.size::c.refs}
+    if StateRoots.valid table c {r with depth := depth+1} || StateRoots.valid table bad r then
+      throw (IO.userError "changed state record")
+    -- The caller checks the exact preimage and runs SHA-256 on each ordinary row.
+    if c.special then IO.println "1"
+    else IO.println (String.intercalate " " ((Cells.Admit.inputAt table c).2.map toString))
+    table := table.push (StateRoots.observed r)
+  let [count] ← parse (← stdin.getLine) | throw (IO.userError "update count")
+  let mut cases := []
+  for _ in [:count] do
+    let a::b::c::fields ← parse (← stdin.getLine) | throw (IO.userError "state slots")
+    let slots : StateRoots.Slots := ⟨a,b,c⟩
+    cases := (slots,← witness fields) :: cases
+  unless (← stdin.getLine).isEmpty do throw (IO.userError "trailing state rows")
+  let rows := cases.reverse
+  let chain := rows.map (·.2.1)
+  let mut s := initial 0
+  for ((slots,b,e),i) in rows.zipIdx do
+    for bad in [{slots with previous := n},{slots with old := n},{slots with post := n}] do
+      if StateRoots.linked table bad e || decide (StateRoots.submit table bad chain s i b e true ≠ s) then
+        throw (IO.userError "changed state slots")
+    s := StateRoots.submit table slots chain s i b e true
+    IO.println s!"{s.q.done} {s.ledger.root}"
+
 def main (args : List String) : IO Unit := do
   let stdin ← IO.getStdin
   let [n] ← parse (← stdin.getLine) | throw (IO.userError "size")
@@ -364,6 +399,7 @@ def main (args : List String) : IO Unit := do
   if args == ["accounts"] then return ← accounts stdin n
   if args == ["settlements"] then return ← settlements stdin n
   if args == ["footprints"] then return ← footprints stdin n
+  if args == ["state-roots"] then return ← stateRoots stdin n
   if args == ["flows"] then return ← flows stdin n
   if args == ["roots"] then return ← roots stdin n
   unless args.isEmpty do throw (IO.userError "mode")

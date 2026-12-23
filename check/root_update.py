@@ -12,6 +12,7 @@ import causal
 import footprint
 import refund
 import settlement
+import state_roots
 import value_flow
 from compare import ROOT, run
 from native_scope import RUST_BASE, tree
@@ -95,7 +96,7 @@ def project(d, rows, commands, labels):
         if list(map(int, line.split())) != want:
             raise ValueError(("decoded root update", i))
     print("PASS 366 root updates 319 state links 2196 rejected edits", flush=True)
-    return requests
+    return requests, inputs[1:]
 
 
 def codec(label, digest, rtos):
@@ -114,6 +115,7 @@ def check(
     accounts,
     dictionaries,
     subtrees,
+    anchors,
     binary,
     label,
     digest,
@@ -168,6 +170,7 @@ def check(
     account_path.check(d, accounts, binary, label, digest, pin)
     settlement.check(d, dictionaries, binary, label, digest, pin)
     footprint.check(d, subtrees, binary, label, digest, pin)
+    state_roots.check(d, anchors, binary, label, digest, pin)
 
 
 def marker(label, digest, pin):

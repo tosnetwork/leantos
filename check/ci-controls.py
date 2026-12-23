@@ -67,6 +67,7 @@ import settlement
 import signature_cases
 import slice_replay
 import special_end_cases
+import state_roots
 import store_cases
 import successor
 import throw_flow_cases
@@ -458,6 +459,19 @@ def check_recovery_snapshots():
             ):
                 fails(footprint.validate, "\n".join(bad), paired)
             footprint.validate("\n".join(subtrees), paired)
+            anchors = [state_roots.marker(*entry) for entry in paired]
+            for bad in (
+                anchors[:-1],
+                anchors + [anchors[-1]],
+                anchors[::-1],
+                [
+                    anchors[0].replace("2698 pruned anchors", "2697 pruned anchors"),
+                    *anchors[1:],
+                ],
+                [*anchors[:-1], anchors[-1] + "0"],
+            ):
+                fails(state_roots.validate, "\n".join(bad), paired)
+            state_roots.validate("\n".join(anchors), paired)
     fails(receipts.publish, "frozen-cpp", frozen[0][1], ["wrong", *checkpoints[1:]])
     print("PASS recovery snapshot manifest controls restored")
 
@@ -1708,6 +1722,7 @@ for group, markers in GROUPS.items():
             ("AccountPath", 13),
             ("Settlement", 14),
             ("Footprint", 14),
+            ("StateRoots", 15),
         ]:
             prefix = (
                 f"'{namespace}"
