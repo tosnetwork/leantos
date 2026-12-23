@@ -606,6 +606,8 @@ The [refund transcript](RECOVERY.md#failed-transfers-and-terminal-refunds)
 adds 30 typed cells, 12 account proof wrappers and 18 price cells per codec.
 The [account path transcript](RECOVERY.md#account-paths-and-balances)
 adds 994 old and new account observations per codec.
+The [settlement transcript](RECOVERY.md#settlement-of-closed-blocks)
+adds 732 account dictionary root observations per codec.
 Round 14 reuses CODEC_TOOLS and the frozen
 FEE_TOS Python environment prepared by round 7.
 VM instruction and codec tests retain their own pins. This replay does

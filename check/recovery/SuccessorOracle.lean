@@ -234,12 +234,68 @@ def accounts (stdin : IO.FS.Stream) (n : Nat) : IO Unit := do
     IO.println s!"{funds'} {AccountPath.inputs es} {AccountPath.outputs es} {final.fees} {lt'}"
   unless (← stdin.getLine).isEmpty do throw (IO.userError "trailing accounts")
 
+def wires (xs : List Nat) : IO (List Settlement.Wire × List Nat) := do
+  let n::body := xs | throw (IO.userError "message count")
+  let mut fields := body
+  let mut messages := []
+  for _ in [:n] do
+    let id::value::fee::tail := fields | throw (IO.userError "message amounts")
+    messages := (⟨id,value,fee⟩ : Settlement.Wire) :: messages
+    fields := tail
+  return (messages.reverse,fields)
+
+def settlementRecord (xs : List Nat) : IO Settlement.BlockCase := do
+  let width::body := xs | throw (IO.userError "missing flow")
+  let flow ← flowRecord (body.take width)
+  if (evaluate flow.block).code != 0 then throw (IO.userError "invalid block")
+  let (special,rest) ← wires (body.drop width)
+  let n::tail := rest | throw (IO.userError "batch count")
+  let mut fields := tail
+  let mut batches := []
+  for _ in [:n] do
+    let key::h::p::lt::a::h'::p'::lt'::a'::more := fields | throw (IO.userError "endpoints")
+    fields := more
+    let mut postings := []
+    for tx in flow.block.txs.filter (·.account == key) do
+      let time::remaining := fields | throw (IO.userError "prior time")
+      let (incoming,r) ← wires remaining
+      let (outgoing,s) ← wires r
+      postings := (⟨tx,time,incoming,outgoing⟩ : Settlement.Item) :: postings
+      fields := s
+    batches := (⟨key,⟨h,p,lt,a⟩,⟨h',p',lt',a'⟩,postings.reverse⟩ : Settlement.Batch) :: batches
+  unless fields.isEmpty do throw (IO.userError "trailing batches")
+  return ⟨flow,batches.reverse,special⟩
+
+def settlements (stdin : IO.FS.Stream) (n : Nat) : IO Unit := do
+  for _ in [:n] do
+    let b ← settlementRecord (← parse (← stdin.getLine))
+    let gs := b.accounts
+    unless Settlement.accepted b && Settlement.accepted {b with accounts := gs.reverse} do
+      throw (IO.userError "invalid settlement")
+    for bad in [
+      {b with flow := {b.flow with forwarded := b.flow.forwarded+1}},
+      {b with flow := {b.flow with old := {b.flow.old with accounts := b.flow.old.accounts+1}}},
+      {b with flow := {b.flow with imported := 1}},
+      {b with special := ⟨0,1,0⟩ :: b.special}
+    ] do
+      if Settlement.accepted bad then throw (IO.userError "changed settlement")
+    if let g::rest := gs then
+      if Settlement.accepted {b with accounts := rest} ||
+          Settlement.accepted {b with accounts := g::gs} then
+        throw (IO.userError "incomplete or duplicate account group")
+    let left := b.flow.old.accounts - Settlement.before gs
+    let right := b.flow.post.accounts - Settlement.after gs
+    if left != right then throw (IO.userError "changed residual balance")
+    IO.println s!"{left} {Settlement.before gs} {Settlement.after gs} {Settlement.paid (Settlement.items gs)}"
+  unless (← stdin.getLine).isEmpty do throw (IO.userError "trailing settlements")
+
 def main (args : List String) : IO Unit := do
   let stdin ← IO.getStdin
   let [n] ← parse (← stdin.getLine) | throw (IO.userError "size")
   if args == ["causal"] then return ← causal stdin n
   if args == ["refunds"] then return ← refunds stdin n
   if args == ["accounts"] then return ← accounts stdin n
+  if args == ["settlements"] then return ← settlements stdin n
   if args == ["flows"] then return ← flows stdin n
   if args == ["roots"] then return ← roots stdin n
   unless args.isEmpty do throw (IO.userError "mode")

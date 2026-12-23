@@ -10,6 +10,7 @@ from pathlib import Path
 import account_path
 import causal
 import refund
+import settlement
 import value_flow
 from compare import ROOT, run
 from native_scope import RUST_BASE, tree
@@ -103,7 +104,19 @@ def codec(label, digest, rtos):
     return json.loads((HERE / "cells/tools.json").read_text())[key]
 
 
-def check(d, requests, typed, balances, refunds, accounts, binary, label, digest, rtos):
+def check(
+    d,
+    requests,
+    typed,
+    balances,
+    refunds,
+    accounts,
+    dictionaries,
+    binary,
+    label,
+    digest,
+    rtos,
+):
     pin = codec(label, digest, rtos)
     if label.endswith("-rust"):
         key = tree(RUST_BASE if label == "frozen-rust" else rtos)
@@ -151,6 +164,7 @@ def check(d, requests, typed, balances, refunds, accounts, binary, label, digest
     value_flow.check(d, balances, binary, label, digest, pin)
     refund.check(d, refunds, binary, label, digest, pin)
     account_path.check(d, accounts, binary, label, digest, pin)
+    settlement.check(d, dictionaries, binary, label, digest, pin)
 
 
 def marker(label, digest, pin):

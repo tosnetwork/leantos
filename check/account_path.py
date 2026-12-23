@@ -100,9 +100,8 @@ def project(d, rows, commands, labels):
     )
     if hashlib.sha256(raw).hexdigest() != FIELDS:
         raise ValueError("account fields")
-    data, expected, requests = prepare(
-        rows, commands, labels, map(json.loads, raw.splitlines())
-    )
+    observations = list(map(json.loads, raw.splitlines()))
+    data, expected, requests = prepare(rows, commands, labels, observations)
     out = subprocess.check_output(
         [
             "lean",
@@ -117,7 +116,7 @@ def project(d, rows, commands, labels):
     if [list(map(int, line.split())) for line in out.splitlines()] != expected:
         raise ValueError("account replay")
     print("PASS 497 account paths 6 absent 576 postings 3976 edits", flush=True)
-    return requests
+    return requests, observations
 
 
 def marker(label, digest, pin):

@@ -62,6 +62,7 @@ import register_cases
 import repeat_cases
 import root_update
 import runvm_cases
+import settlement
 import signature_cases
 import slice_replay
 import special_end_cases
@@ -428,6 +429,21 @@ def check_recovery_snapshots():
             ):
                 fails(account_path.validate, "\n".join(bad), paired)
             account_path.validate("\n".join(accounts), paired)
+            dictionaries = [settlement.marker(*entry) for entry in paired]
+            for bad in (
+                dictionaries[:-1],
+                dictionaries + [dictionaries[-1]],
+                dictionaries[::-1],
+                [
+                    dictionaries[0].replace(
+                        "732 account dictionaries", "731 account dictionaries"
+                    ),
+                    *dictionaries[1:],
+                ],
+                [*dictionaries[:-1], dictionaries[-1] + "0"],
+            ):
+                fails(settlement.validate, "\n".join(bad), paired)
+            settlement.validate("\n".join(dictionaries), paired)
     fails(receipts.publish, "frozen-cpp", frozen[0][1], ["wrong", *checkpoints[1:]])
     print("PASS recovery snapshot manifest controls restored")
 
@@ -1670,6 +1686,7 @@ for group, markers in GROUPS.items():
             ("BalanceFlow", 12),
             ("Refund", 11),
             ("AccountPath", 13),
+            ("Settlement", 14),
         ]:
             prefix = (
                 f"'{namespace}"
