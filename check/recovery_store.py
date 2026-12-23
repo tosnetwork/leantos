@@ -7,6 +7,7 @@ import subprocess
 from pathlib import Path
 
 import recovery_receipts
+import stored_tree
 import successor
 from compare import ROOT, run
 
@@ -122,8 +123,13 @@ def verify(actual, expected):
         raise ValueError(key)
 
 
-def blocks(rows, engine, start, stop, cut):
-    data = "".join(r[3] + "\n" for r in rows[start:stop]).encode()
+def blocks(rows, engine, start, stop, cut, trees, disk):
+    payload = [r[3] for r in rows[start:stop]]
+    if start:
+        if start != len(disk) or rows[start][0] != rows[start - 1][0]:
+            raise ValueError("unexpected tree restart")
+        payload[0] = stored_tree.resume(payload[0], disk[-1])
+    data = ("\n".join(payload) + "\n").encode()
     native = subprocess.check_output([engine, "block"], input=data).splitlines()
     fees = sum(r[5][-1][2] for r in rows[:start])
     ready = sum(r[5][-1][4] for r in rows[:start])
@@ -143,12 +149,15 @@ def blocks(rows, engine, start, stop, cut):
             if rows[i - 1][2] != old:
                 raise ValueError("link")
             guards["root"] = rows[i - 1][4]["new_state_hash"]
+            guards[f"tree.{i - 1}"] = trees[i - 1]
+        guards[f"tree.{i}"] = ""
         fees += effects[-1][2]
         puts = {
             "done": i + 1,
             "fees": fees,
             "root": result["new_state_hash"],
             f"effect.{i}": receipt(result, effects),
+            f"tree.{i}": trees[i],
         }
         for j, tx in enumerate(result["transactions"]):
             tx_key = "tx." + tx["transaction_hash"]
@@ -275,7 +284,46 @@ def mutations(path, tool, expected):
     verify(read(path, tool), expected)
 
 
-def replay(d, rows, engine, name, commands, labels):
+def damaged(path, tool, trees, state, retry):
+    # The next committed block needs this exact predecessor. Try it against
+    # each damaged store and verify that neither the batch nor the reader
+    # can advance. Repair with the original bytes between independent edits.
+    index = int(state["done"]) - 1
+    key = f"tree.{index}"
+    frame = trees[index]
+    if index < 1 or len(trees[index - 1]) != len(frame):
+        raise ValueError("wrong proof must have equal size")
+    for replacement, problem in [
+        (None, "missing tree"),
+        (frame[:-4], "tree size"),
+        (trees[index - 1], "tree bytes"),
+    ]:
+        if replacement == frame:
+            raise ValueError("identical edit")
+        change = (
+            batch({key: frame}, {}, [key])
+            if replacement is None
+            else batch({key: frame}, {key: replacement})
+        )
+        write(path, tool, [(change, "applied")])
+        write(path, tool, [(retry, "skip")])
+        current = read(path, tool)
+        try:
+            stored_tree.checkpoint(current, trees)
+        except ValueError as e:
+            if e.args != ((problem, index),):
+                raise
+        else:
+            raise ValueError("changed tree accepted")
+        write(path, tool, [(batch({key: replacement or ""}, {key: frame}), "applied")])
+        repaired, _ = stored_tree.checkpoint(read(path, tool), trees)
+        verify(repaired, state)
+
+
+def replay(d, rows, engine, name, commands, labels, proofs):
+    trees = [r[2] for r in proofs]
+    if len(trees) != len(rows):
+        raise ValueError("stored proof count")
     check_sources()
     filename, digest = TOOLS[name]
     tool = Path(os.environ["RECOVERY_TOOLS"]).resolve() / filename
@@ -297,18 +345,18 @@ def replay(d, rows, engine, name, commands, labels):
         tool,
         [
             (initial, "applied"),
-            *blocks(rows, engine, 0, len(rows), "commit"),
+            *blocks(rows, engine, 0, len(rows), "commit", trees, []),
             *((ack(i, msg, "commit"), "applied") for i, msg in enumerate(ids)),
         ],
     )
-    reference = read(continuous, tool)
+    reference, _ = stored_tree.checkpoint(read(continuous, tool), trees)
     verify(reference, final)
     snapshots = [recovery_receipts.snapshot("continuous", reference)]
 
     path = d / "interrupted"
     path.mkdir()
     write(path, tool, [(initial, "applied")])
-    state = read(path, tool)
+    state, disk = stored_tree.checkpoint(read(path, tool), trees)
     verify(state, snapshot(rows, 0, 0))
     snapshots.append(recovery_receipts.snapshot("initial", state))
     duplicate = None
@@ -323,7 +371,7 @@ def replay(d, rows, engine, name, commands, labels):
     ]:
         start = int(state["done"])
         sent = int(state["sent"])
-        requests = list(blocks(rows, engine, start, stop, cut))
+        requests = list(blocks(rows, engine, start, stop, cut, trees, disk))
         if duplicate:
             requests.insert(0, (duplicate, "skip"))
             trace.append(("block", start - 1, 0, 1, start))
@@ -332,8 +380,11 @@ def replay(d, rows, engine, name, commands, labels):
             "end " + cut + "\n", "end commit\n"
         )
         write(path, tool, requests, cut)
-        state = read(path, tool)
+        state, disk = stored_tree.checkpoint(read(path, tool), trees)
         verify(state, snapshot(rows, stop - int(cut == "before"), sent))
+        if cut == "before":
+            retry = requests[-1][0].replace("end before\n", "end commit\n")
+            damaged(path, tool, trees, state, retry)
         snapshots.append(recovery_receipts.snapshot(cut + "-block", state))
         done = int(state["done"])
         for p in range(start, stop):
@@ -351,7 +402,7 @@ def replay(d, rows, engine, name, commands, labels):
             at = cut if p + 1 == target else "commit"
             requests.append((ack(p, ids[p], at), "applied"))
         write(path, tool, requests, cut)
-        state = read(path, tool)
+        state, disk = stored_tree.checkpoint(read(path, tool), trees)
         verify(state, snapshot(rows, done, target - int(cut == "before")))
         snapshots.append(recovery_receipts.snapshot(cut + "-claim", state))
         observed = int(state["sent"])
@@ -363,13 +414,14 @@ def replay(d, rows, engine, name, commands, labels):
             # Rejected inputs have no write request. Reopen the partially
             # drained store after the native batch to check all keys.
             refused = successor.refusals(engine, commands)
-            verify(read(path, tool), state)
+            verify(stored_tree.checkpoint(read(path, tool), trees)[0], state)
     verify(state, reference)
     # Try the same ID outside the queue and a repeated final delivery.
     end = len(ids)
     write(path, tool, [(ack(p, ids[-1], "commit"), "skip") for p in (end, end - 1)])
     trace.extend([("ack", p, ids[-1], 1, end) for p in (end, end - 1)])
-    stale = read(path, tool)
+    stale, disk = stored_tree.checkpoint(read(path, tool), trees)
+    stored = stored_tree.replay(d, rows, disk, engine, trees)
     verify(stale, reference)
     snapshots.append(recovery_receipts.snapshot("stale", stale))
     joint_model(d, rows, ids, trace)
@@ -377,6 +429,6 @@ def replay(d, rows, engine, name, commands, labels):
     actions, history = successor.replay(
         d, rows, commands, labels, trace, reopens, refused
     )
-    mutations(path, tool, final)
+    mutations(path, tool, {**final, **{f"tree.{i}": v for i, v in enumerate(trees)}})
     print(marker(name), flush=True)
-    return snapshots, actions, history, refused
+    return snapshots, actions, history, refused, stored

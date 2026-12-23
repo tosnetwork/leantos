@@ -1,4 +1,4 @@
-"""Bind each REL02 database reopen to its executor and full ordered dump."""
+"""Bind each REL02 database reopen to its executor and ordered snapshot projection."""
 
 import hashlib
 
@@ -9,7 +9,7 @@ from round7 import PINS
 PREFIX = "Recovery snapshot"
 FROZEN = (("frozen-cpp", PINS["TRANSFER_CLI"]), ("frozen-rust", PINS["BLOCK_RUST"]))
 
-# Stage, row count, block cursor, fees, ready, sent and the ordered dump digest.
+# Stage, row count, block cursor, fees, ready, sent and the ordered snapshot digest.
 # These snapshots were derived from the pinned corpus and expected receipts.
 CHECKPOINTS = (
     "continuous 1059 366 635046055 112 112 b2797bbed7e5865e82c9df613eab9582d7fe498e0c79c49557602e425d280677",
@@ -29,6 +29,7 @@ CHECKPOINTS = (
 def snapshot(stage, rows):
     # Both reader adapters use UTF-8 key, tab, value, LF in iteration order.
     # read() already checked key uniqueness and order.
+    # stored_tree.checkpoint already checked and separated proof rows.
     digest = hashlib.sha256()
     for key, value in rows.items():
         digest.update(f"{key}\t{value}\n".encode())

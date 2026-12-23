@@ -25,7 +25,7 @@ EXPECTED = {
     "vm/Machine": 1860,
     "cells/Cells": 940,
     "recovery/Recovery": 92,
-    "recovery/Successor": 338,
+    "recovery/Successor": 359,
     "printer/Expressions": 20,
     "printer/Attempt": 8,
     "printer/Division": 11,
