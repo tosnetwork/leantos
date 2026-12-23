@@ -18,7 +18,7 @@ Begins	slice prefixes	3	prefix_width,prefix_cut	begins_cases	prefix	selected pre
 Reads	slice reads	6	ref_fault,run_step	read_cases	read	reference and run witnesses	native child resolution and arbitrary graphs
 Loads	slice loads	3	load_width,load_slices	load_cases	load	selected slice lengths	compiled data movement and nonzero native offsets
 Numbers	integer loads	6	integer_limit,padded_width,little_source	integer_load_cases	integer load	fixed bit patterns and widths	compiled reads and exotic cells
-Metadata	cell metadata	8	cell_level,depth_step,slot_step	metadata_cases	metadata	fixed cell levels and indices	general cell graphs
+Metadata	cell metadata	8	cell_level,depth_step,slot_step	metadata_cases	metadata	fixed cell levels and indices	native graph construction and depth tables
 OpenCell	cell loads	6	cold_cost,end_fault,quiet_items	open_cases	open	cold load fixtures	general warm cache histories
 Builder	builder capacity	19	builder_fits,builder_fault,builder_free,builder_charge	builder_cases	builder	builder boundary witnesses	compiled builder representation and depth
 Store	builder stores	18	store_bits,store_refs,store_alloc,restore_index,store_failure	store_cases	store	fixed source and destination shapes	native layout and arbitrary source trees
@@ -37,7 +37,7 @@ VarInteger	variable integer loads and stores	8	var_prefix,var_bytes,var_span,var
 Page	debug and code page selection	5	page_index,page_debug,page_body,page_select,page_stack,page_finish	page_cases	code page	CP0 tracing disabled	debug execution
 CatchFlow	catch flow	2	catch_inputs,catch_count,catch_setup,catch_entry,catch_saved,catch_reason,catch_exit	catch_cases	catch flow	short handlers and protected calls	nested exception histories
 ClosureFlow	closure flow	8	closure_literal,closure_operand,closure_pair,closure_bind,closure_need,closure_spill,closure_jump,closure_return	closure_cases	closure flow	fixed bindings and return depths	unbounded capture chains
-DataSize	data size	4	size_type,size_entry,size_branches,size_cells,size_bits,size_links,size_refs,size_visits	data_size_cases	data size	ordinary cell graphs and slice roots	arbitrary graph traversal
+DataSize	data size	4	size_type,size_entry,size_branches,size_cells,size_bits,size_links,size_refs,size_visits	data_size_cases	data size	ordinary cell graphs and slice roots	native graph traversal and representation identity
 GasFlow	gas flow	4	gas_prefix,gas_operand,gas_bound,gas_budget,gas_early_commit,gas_suffix,gas_finish,gas_fault	gas_cases	gas flow	zero credit and default registers	general credit and register states
 ParamRead	parameter read	30	param_slot,param_cost,param_outer,param_error,param_value,param_charge,param_status,param_width	param_cases	parameter read	scalar c7 examples	arbitrary transaction contexts
 GlobalReg	global tuple access	4	global_fault,global_fee,global_size,global_read,global_value,global_suffix,global_cost,global_status	global_cases	global register	global slot readback probes	native c7 histories and arbitrary types

@@ -379,9 +379,19 @@ remaining proof, build and tool provenance records.
   precedence, missing operands, NaN, negative and wide bounds, quiet
   failure, overflow and gas at individual cell loads. Each version
   contributes 32,960 distinct requests for 65,920 calls per client.
-  [Lean](check/vm/Machine.lean) checks 20 properties. The eight AnTT
-  contracts describe the projected graph family. Neither proof covers
-  arbitrary graphs, exotic cells or partially consumed slices.
+  [Lean](check/vm/Machine.lean) connects the projected formulas to
+  a work list that visits a representation only at first occurrence.
+  It proves the exact reachable set for graphs with a supplied finite
+  cover and at most four outgoing edges per reachable vertex. A bound
+  on list operations is the number of initial references plus four
+  times the cover length. This bound counts popped entries, excluding
+  the cost of membership tests. Reordering or repeating roots preserves
+  the three totals. Reducing the cap takes a prefix of the visit order.
+  For the witness family, the scan agrees with chain, branch, root and
+  slice counts. Exhaustion stops at the first unpaid charge.
+  The eight AnTT contracts describe the projected graph family.
+  Representation identifiers are inputs. Native traversal, identity
+  computation, exotic cells and partially consumed slices remain open.
 * [Closure programs](check/closure_cases.py) exercise SETCONTARGS,
   SETCONTVARARGS, SETNUMVARARGS, BLESS, BLESSARGS, BLESSVARARGS,
   RETURNARGS and RETURNVARARGS. Every immediate is represented.
@@ -783,8 +793,11 @@ remaining proof, build and tool provenance records.
   described by the stack effect in TOS doc/tvm.tex at d9fb7f3d:1779.
   The model follows the C++ observation for comparison. Both outcomes
   are checked separately, including the retained digest and gas.
-* Lean checks the empty-slice criterion, reference order, selected
-  exceptional results and gas bounds. AnTT checks the cold charge,
+* Lean checks the empty-slice criterion, the removed first reference
+  and preservation of the remaining order and bit cursor. The metering
+  proof identifies each cold load, the success threshold and the final
+  charge on return or exception. The quiet result models the C++ stack
+  and leaves the recorded Rust divergence open. AnTT checks the cold charge,
   end fault and quiet output count. Inputs include pruned branches and
   a missing library. The child in the reference fixture is an ordinary
   eight-bit leaf. Repeated loads, library resolution with a populated
@@ -800,8 +813,13 @@ remaining proof, build and tool provenance records.
   version are recorded separately. Any change to their pinned outcomes
   requires rechecking the discrepancy. The equality comparator remains
   strict for every other input.
-* Lean bounds the level and the rank below a selected level, proves depth
-  bounds for arbitrary child lists and equates immediate and stack indices.
+* Lean proves that any height assignment satisfying the local depth
+  equation is unique and equals the longest path length. This includes
+  an explicit assignment for nonempty witness chains. For supplied
+  slots containing one depth token and 32 digest tokens, Lean proves
+  each legal immediate and stack index selects exactly the corresponding
+  slot. The bit width and rank at index three differ exactly for the
+  four listed masks in the three-bit domain.
   Rattle checks the level, depth update and rank increment contracts.
   The replay supplies compact depth and digest tables for ordinary shared
   chains and pruned cells. Python uses hashlib for representation digests.
