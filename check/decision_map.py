@@ -180,6 +180,11 @@ def programs(module, mutant=None):
             r"pub (compose|ledger) :.*?(?=abbrev pub )", "", clean, flags=re.DOTALL
         )
         specs = specs.replace("from std.Path use ◌≡◌\n", "")
+    return render_maps(module, specs, clean, FUNCTIONS[module], mutant)
+
+
+def render_maps(module, specs, clean, expected, mutant=None):
+    """Render each parsed body for Lean and pair it with its original AnTT body."""
     decls = clean.split("abbrev pub ")[1:]
     previous = {}
     lean = []
@@ -190,14 +195,20 @@ def programs(module, mutant=None):
         lhs, rhs = body.split("=", 1)
         fn, *args = lhs.split()
         dom = types.split(" → ")
-        boolean = module == "transfer" and name == "protected"
+        boolean = (module == "transfer" and name == "protected") or (
+            module == "tvm" and dom[-1] == "Bool"
+        )
         if (
             fn != name
             or dom.pop() != ("Bool" if boolean else "ℕ")
             or len(dom) != len(args)
         ):
             raise ValueError(decl)
-        tree = term("(" + rhs + ")", args, previous)
+        tree = term(
+            "(" + rhs + ")",
+            [*args, "true", "false"] if module == "tvm" else args,
+            previous,
+        )
         previous[name] = len(args)
         if mutant == "cache" and name == "cacheMatches":
             tree = term(rhs.replace("eqb (cached", "ltb (cached"), args, previous)
@@ -210,7 +221,7 @@ def programs(module, mutant=None):
         params = " ".join(f"({a} : {t})" for a, t in zip(args, dom, strict=True))
         params_lean = params.replace("ℕ", "Nat")
         expr = render(tree, True)
-        if boolean:
+        if boolean and module != "tvm":
             expr = f"decide {expr}"
         out = "Bool" if boolean else "Nat"
         lean.append(f"def common_{name} {params_lean} : {out} := {expr}")
@@ -221,7 +232,7 @@ def programs(module, mutant=None):
                 f"pub map_{name} : {params} → {name} {xs} ≡ shared_{name} {xs}\nmap_{name} {xs} = refl",
             ]
         )
-    if list(previous) != FUNCTIONS[module]:
+    if list(previous) != expected:
         raise ValueError(module)
     if module == "certificates":
         # Handover already exports a distinct admit function.
