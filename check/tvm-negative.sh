@@ -73,6 +73,10 @@ mutate '/n as u32 + x as u32 <= 1023/s/<= 4/<= 3/' builder_space
 mutate '/if !fits .* { 8 }/s/!quiet/quiet/' capacity_error
 mutate 's/^    limit - used$/    limit - 0/' available_units
 mutate '/if finish { cost/s/+ 500/+ 499/' finalization
+mutate 's/if kind < 2 { 0 } else { n }/if kind < 1 { 0 } else { n }/' stored_bits
+mutate 's/if kind < 2 { 1 } else { r }/if kind < 2 { 0 } else { r }/' stored_refs
+mutate 's/    kind == 1 && fits$/    kind == 1/' stored_cell
+mutate 's/if rev == top/if rev != top/' operand_order
 cp tvm/src/lib.rt "$sandbox/tvm/src/"
 build
 echo 'PASS: tvm mutants rejected, original restored'

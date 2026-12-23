@@ -634,11 +634,60 @@ fn builder_row(key: u64, k: u32, budget: u32, tag: u32, bits: u32, refs: u32, x:
     }
 }
 
+// Source and destination are identified by 0 and 1 on a quiet failure.
+// Tags 2 and 3 in the result denote inline bytes and a new link.
+fn store_row(key: u64, k: u32, budget: u32, tag: u32, n: u32, r: u32, x: u32, y: u32) {
+    assert!(tag <= 6 && n <= 1023 && x <= 1023 && r <= 4 && y <= 4);
+    let mode = if k == 0xcc { 0 } else if k == 0xcd { 5 } else { k - 16 };
+    let kind = (mode % 4) as u8;
+    let rev = mode % 8 >= 4;
+    let quiet = mode >= 8;
+    let mut setup = 0u32;
+    if tag >= 3 {
+        if tag != 5 { setup += 2; }
+        if tag != 6 {
+            if kind % 2 == 1 && tag != 4 {
+                setup += if rev { 3 } else { 4 };
+            } else if rev { setup += 1; }
+        }
+    }
+    let mut cost = 0u8;
+    for _ in 0..setup {
+        cost += 18;
+        if budget < cost as u32 {
+            println!("{} 14 {} {}",key,cost,cost);
+            return;
+        }
+    }
+    cost += if k >= 0xcc { 18 } else { 26 };
+    let b = tvm::store_bits(kind,x as u16);
+    let a = tvm::store_refs(kind,y as u8);
+    let fits = tvm::builder_fits(n as u16,r as u8,b,a);
+    let fault = if tag <= 1 || tag == 6 { 2u8 }
+        else if tag != 3 { 7 } else { tvm::builder_fault(quiet,fits) };
+    let alloc = fault == 0 && budget >= cost as u32 && tvm::store_alloc(kind,fits);
+    let charge = tvm::builder_charge(cost,alloc) as u32;
+    let gas = if budget < charge { charge } else if fault == 0 { charge+5 } else { charge+50 };
+    if budget < gas { println!("{} 14 {} {}",key,gas,gas); }
+    else if fault != 0 { println!("{} {} {} 0",key,fault,gas); }
+    else if !fits {
+        println!("{} 0 {} {} {} -1",key,gas,tvm::restore_index(rev,false),tvm::restore_index(rev,true));
+    } else {
+        print!("{} 0 {} {} {} {}",key,gas,if kind < 2 { 3 } else { 2 },n+b as u32,r+a as u32);
+        if quiet { print!(" 0"); }
+        println!();
+    }
+}
+
 fn main() {
     let mut args = std::env::args().skip(1);
     while let Some(key) = args.next() {
         let mut next = || args.next().unwrap().parse::<u32>().unwrap();
         let op = next();
+        if op == 2012 {
+            store_row(key.parse::<u64>().unwrap(),next(),next(),next(),next(),next(),next(),next());
+            continue;
+        }
         if op == 2011 {
             builder_row(key.parse::<u64>().unwrap(),next(),next(),next(),next(),next(),next(),next());
             continue;

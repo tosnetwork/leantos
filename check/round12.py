@@ -26,6 +26,7 @@ from round2 import RTOS, TOS
 from round5 import BINARIES
 from round11 import VM
 from slice_cases import slices
+from store_cases import stores
 from tuple_cases import tuple_context, tuple_rows, tuple_text
 from window_cases import windows
 
@@ -385,7 +386,7 @@ def main(d):
     os.environ["LEAN_PATH"] = str(d)
     (d / "Machine.lean").write_bytes((HERE / "Machine.lean").read_bytes())
     log = run(d, "lean", "-DwarningAsError=true", "-o", "Machine.olean", "Machine.lean")
-    if b"sorryAx" in log or log.count(b"'Machine.") != 175:
+    if b"sorryAx" in log or log.count(b"'Machine.") != 188:
         raise ValueError(log)
     print(log.decode())
     inputs = list(rows())
@@ -443,6 +444,7 @@ def main(d):
     metadata(d, binary, "ELECTOR_VM" in os.environ)
     opens(d, binary, "ELECTOR_VM" in os.environ)
     builders(d, binary, "ELECTOR_VM" in os.environ)
+    stores(d, binary, "ELECTOR_VM" in os.environ)
 
 
 if __name__ == "__main__":

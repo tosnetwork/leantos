@@ -18,6 +18,7 @@ import native_scope
 import open_cases
 import read_cases
 import slice_replay
+import store_cases
 import window_cases
 from full_evidence import (
     GROUPS,
@@ -210,6 +211,35 @@ def check_builder():
 
 
 check_builder()
+
+
+def check_stores():
+    observe = store_cases.observation
+    for op, gas, order in [(0x19, 139, [0, 1, -1]), (0x1D, 121, [1, 0, -1])]:
+        row = (op, 1000, 3, 3, 4, 1, 1)
+        expected = observe(row, 0, gas, order)
+        fails(observe, row, 0, gas, [order[1], order[0], -1])
+        fails(observe, row, 0, gas, order[:-1])
+        cpp = {"exit_code": 0, "gas_used": gas, "committed": True, "stack": expected[3]}
+        stack = expected[3].copy()
+        stack[order.index(0)] = store_cases.builder(0, 0, store_cases.digest("", []))
+        rust = {**cpp, "stack": stack}
+        gap = store_cases.check_gap
+        gap(17, row, cpp, rust, expected)
+        fails(slice_replay.check_results, 17, [row], [cpp], [rust], [expected])
+        fails(gap, 17, row, cpp, cpp, expected)
+        fails(gap, 17, row, cpp, {**rust, "gas_used": gas + 1}, expected)
+        fails(gap, 17, row, cpp, {**rust, "stack": stack[::-1]}, expected)
+        fails(gap, 17, row, cpp, {**rust, "stack": stack + ["0"]}, expected)
+    linked = (0x11, 1000, 3, 1023, 3, 12, 4)
+    observe(linked, 0, 639, [3, 1023, 4])
+    for bad in ([2, 1023, 4], [3, 1023, 3], [3, 1023, 4, 0]):
+        fails(observe, linked, 0, 639, bad)
+    fails(observe, linked, 14, 634, [0])
+    print("PASS store comparator restored")
+
+
+check_stores()
 with tempfile.TemporaryDirectory() as d:
     p = Path(d) / "inputs"
     fails(count_rows, p, 1)
@@ -218,7 +248,7 @@ with tempfile.TemporaryDirectory() as d:
     p.write_text('{"key":1}\n')
     count_rows(p, 1)
 for group, markers in GROUPS.items():
-    data = "Exit status: 0\n" + "\n".join(markers) + "\n" + "Rejected edit\n" * 109
+    data = "Exit status: 0\n" + "\n".join(markers) + "\n" + "Rejected edit\n" * 113
     data += "".join("0" * 64 + f"  bazel-bin/{n}/{n}.theorem\n" for n in TARGETS)
     for bad in (
         data.replace(markers[0], "WRONG"),
@@ -240,7 +270,7 @@ for group, markers in GROUPS.items():
                 for script in scripts
                 for line in script.read_text().splitlines()
             )
-            != 109
+            != 113
         ):
             raise ValueError("update mutation evidence count and documentation")
 records = (
