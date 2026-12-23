@@ -17933,3 +17933,736 @@ end Machine.Credit
 #print axioms Machine.Credit.equalFunds
 #print axioms Machine.Credit.exactNormal
 #print axioms Machine.Credit.shortNormal
+
+namespace Machine.Digests
+
+-- Public API stack shapes. Every selector below denotes an existing
+-- fixture. Integers, nulls, slices, cells, builders and pairs are tags.
+inductive Slot where
+  | int | null | slice | cell | builder | pair
+  deriving DecidableEq, Repr
+
+def slotId : Slot → Nat
+  | .int => 0 | .null => 1 | .slice => 2 | .cell => 3 | .builder => 4 | .pair => 5
+
+def selectors : Nat → List Profile
+  | 0 => (List.range 10).flatMap fun k =>
+      let width := [1,6,6,6,4,4,4,5,4,1][k]?.getD 0
+      ((List.range (if k = 9 then 16 else 1)).flatMap fun s =>
+        (List.range width).map fun x => .digest k s x 0) ++
+        if k = 0 then [] else [.digest k 0 0 1,.digest k 0 0 2]
+  | 1 => (List.range 18).flatMap fun k =>
+      let tags := if k = 3 then [0,1,3,4,5] else if k = 12 then [0]
+        else if k = 10 ∨ k = 16 then [0,1,2,4,5]
+        else if k < 6 then List.range 6 else [0,1,4,5]
+      tags.map (Profile.signature k)
+  | 2 => (List.range 24).flatMap fun k =>
+      let tags := if [9,18,23].contains k then [0]
+        else if [6,10,15,19].contains k then [0,2,3] else List.range 4
+      tags.map (Profile.pairing k)
+  | 3 => (List.range 7).flatMap fun k => (List.range 3).map (Profile.extension k)
+  | _ => []
+
+def family : Profile → Nat
+  | .digest .. => 0 | .signature .. => 1 | .pairing .. => 2 | .extension .. => 3
+
+def key : Profile → List Nat
+  | .digest k s x t => [2041,k,s,x,t]
+  | .signature k t => [2042,k,t]
+  | .pairing k t => [2043,k,t]
+  | .extension k t => [2044,k,t]
+
+def decodeKey : List Nat → Option Profile
+  | [2041,k,s,x,t] => some (.digest k s x t)
+  | [2042,k,t] => some (.signature k t)
+  | [2043,k,t] => some (.pairing k t)
+  | [2044,k,t] => some (.extension k t)
+  | _ => none
+
+def registered (p : Profile) := p ∈ selectors (family p)
+
+theorem selectorCount :
+    (List.range 4).map (fun i => (selectors i).length) = [74,82,83,21] := by decide
+
+theorem keyRoundtrip (p : Profile) : decodeKey (key p) = some p := by cases p <;> rfl
+
+theorem keyUnique (p q : Profile) (h : key p = key q) : p = q := by
+  simpa [keyRoundtrip] using congrArg decodeKey h
+
+theorem familyBound (p : Profile) : family p < 4 := by cases p <;> simp [family]
+
+def digestOperands (k s t : Nat) : List Slot :=
+  if t = 1 then [] else if t = 2 then [.null] else
+  match k with
+  | 0 => []
+  | 1 | 2 | 3 => [.int]
+  | 4 | 7 => [.cell]
+  | 9 => if s/2%2 = 1 then [.int,.slice,.slice]
+    else if s/4%2 = 1 then [.slice,.slice,.int,.int] else [.slice,.slice,.int]
+  | _ => [.slice]
+
+def signatureArgs (k : Nat) : List Slot :=
+  match PublicOps.op k with
+  | 0 => [.int,.slice,.int]
+  | 1 => [.slice,.slice,.int]
+  | 2 => [.int,.int,.int,.int]
+  | 4 => [.int,.slice,.slice]
+  | 5 => [.slice,.slice,.slice]
+  | 7 | 11 => [.int]
+  | 12 => []
+  | _ => [.int,.int]
+
+def pairingArgs (k t : Nat) : List Slot :=
+  match k with
+  | 0 => [.slice,.slice,.slice]
+  | 1 => if t = 1 then [.slice,.int] else [.slice,.slice,.int]
+  | 2 => [.slice,.slice,.int,.slice,.slice]
+  | 3 => [.slice,.slice,.slice,.slice,.int,.slice]
+  | 22 => [.slice,.slice,.int]
+  | 23 => []
+  | _ => match (k-4)%9 with
+    | 0 | 1 => [.slice,.slice]
+    | 3 => [.slice,.int]
+    | 4 => if t = 1 then [.slice,.int,.int] else [.slice,.int,.slice,.int,.int]
+    | 5 => []
+    | _ => [.slice]
+
+def extensionArgs (k : Nat) : List Slot :=
+  match k with
+  | 0 => List.replicate 4 .cell
+  | 1 => List.replicate 3 .cell
+  | 2 => [.cell,.cell,.cell,.cell,.int]
+  | 3 => [.int,.int,.cell,.cell]
+  | 4 | 5 => List.replicate 8 .int
+  | _ => [.int,.int,.cell,.int,.int]
+
+def inputShape : Profile → List Slot
+  | .digest k s _ t => digestOperands k s t
+  | .signature k t => if t = 4 then [] else if t = 5 then
+      (signatureArgs k).dropLast ++ [.null] else signatureArgs k
+  | .pairing k t => if t = 2 then [] else if t = 3 then
+      (pairingArgs k t).dropLast ++ [.null] else pairingArgs k t
+  | .extension k t => if t = 2 then [] else extensionArgs k
+
+def signatureReturns (k flag : Nat) :=
+  (if k = 1 ∨ k = 2 then 3 else if k = 0 then 0 else 1) + (if flag = 0 then 0 else 1)
+
+def successShape : Profile → List Slot
+  | .digest k s _ _ =>
+    if k ≤ 1 then [.int,.int] else if k ≠ 9 then [.int]
+    else if s/2%2 = 1 then [.builder] else if s ≥ 8 then [.pair] else [.int]
+  | .signature k t =>
+    let stamp := PublicOps.layout k t
+    List.replicate (signatureReturns (stamp[0]?.getD 0) (stamp[1]?.getD 0)) .int
+  | .pairing k t => if PairingOps.kind k t < 3 then [.int] else [.slice]
+  | .extension k _ => List.replicate (if k = 4 then 8 else 1) .int
+
+def missing : Profile → Bool
+  | .digest _ _ _ t => t == 1
+  | .signature _ t => t == 4
+  | .pairing _ t | .extension _ t => t == 2
+
+def wrongType : Profile → Bool
+  | .digest _ _ _ t => t == 2
+  | .signature _ t => t == 5
+  | .pairing _ t => t == 3
+  | .extension .. => false
+
+def classification (p : Profile) : Bool :=
+  regular p && (inputShape p).length ≤ 8 && (successShape p).length ≤ 8 &&
+    [0,2,5,7,9].contains (plan p).code &&
+    (missing p == ((plan p).code == 2)) &&
+    (wrongType p == ((plan p).code == 7)) &&
+    (wrongType p == (inputShape p).contains .null) &&
+    (!missing p || (inputShape p).isEmpty)
+
+theorem allClassified (n : Nat) (lo : n < 4) : (selectors n).all classification := by
+  have : n=0 ∨ n=1 ∨ n=2 ∨ n=3 := by omega
+  rcases this with h|h|h|h <;> subst n <;> decide
+
+theorem exactClass (p : Profile) (ok : registered p) : classification p := by
+  exact List.all_eq_true.mp (allClassified _ (familyBound p)) p ok
+
+theorem correctDomain (p : Profile) (ok : registered p) : regular p := by
+  have h := exactClass p ok
+  simp only [classification,Bool.and_eq_true] at h
+  exact h.1.1.1.1.1.1.1
+
+theorem operandLength (p : Profile) (ok : registered p) : (inputShape p).length ≤ 8 := by
+  have h := exactClass p ok
+  simp only [classification,Bool.and_eq_true,decide_eq_true_eq] at h
+  exact h.1.1.1.1.1.1.2
+
+theorem outputLength (p : Profile) (ok : registered p) : (successShape p).length ≤ 8 := by
+  have h := exactClass p ok
+  simp only [classification,Bool.and_eq_true,decide_eq_true_eq] at h
+  exact h.1.1.1.1.1.2
+
+theorem legalCodes (p : Profile) (ok : registered p) : (plan p).code ∈ [0,2,5,7,9] := by
+  have h := exactClass p ok
+  simp only [classification,Bool.and_eq_true,List.contains_iff_mem] at h
+  exact h.1.1.1.1.2
+
+theorem underflowTag (p : Profile) (ok : registered p) :
+    missing p ↔ (plan p).code = 2 := by
+  have h := exactClass p ok
+  simp only [classification,Bool.and_eq_true] at h
+  simpa using congrArg (· = true) (eq_of_beq h.1.1.1.2)
+
+theorem nullTag (p : Profile) (ok : registered p) :
+    Slot.null ∈ inputShape p ↔ (plan p).code = 7 := by
+  have h := exactClass p ok
+  simp only [classification,Bool.and_eq_true] at h
+  have e := (eq_of_beq h.1.2).symm.trans (eq_of_beq h.1.1.2)
+  simpa using congrArg (· = true) e
+
+theorem emptyMissing (p : Profile) (ok : registered p) (h : missing p) :
+    inputShape p = [] := by
+  have e := exactClass p ok
+  simpa [h] using (show (!missing p || (inputShape p).isEmpty) = true from
+    (by simp only [classification,Bool.and_eq_true] at e;exact e.2))
+
+-- Stack lists run bottom first. An underflow fixture must remain empty.
+-- A successful fixture consumes exactly the supplied argument segment.
+def permitted (p : Profile) (g : Nat) (xs : List Slot) :=
+  registered p ∧ domain p g ∧ g ≤ cap p ∧ xs.length + (inputShape p).length ≤ 255 ∧
+  (missing p → xs = [])
+
+def decode (p : Profile) (slots : List Slot) : Option (List Slot) :=
+  let k := slots.length-(inputShape p).length
+  if slots.drop k = inputShape p then some (slots.take k) else none
+
+def stackAt (p : Profile) (g : Nat) (xs : List Slot) :=
+  let (code,amt,_) := observe p g
+  (code,amt,if code = 0 then xs ++ successShape p else [.int])
+
+def onStack (p : Profile) (g : Nat) (slots : List Slot) :=
+  (decode p slots).map (stackAt p g)
+
+theorem decodeArgs (p : Profile) (xs : List Slot) :
+    decode p (xs ++ inputShape p) = some xs := by simp [decode]
+
+theorem decodeIff (p : Profile) (slots xs : List Slot) :
+    decode p slots = some xs ↔ slots = xs ++ inputShape p := by
+  refine ⟨?_,fun e => by rw [e,decodeArgs]⟩
+  unfold decode
+  simp only
+  split
+  next e =>
+    intro h
+    have t := Option.some.inj h
+    have q := List.take_append_drop (slots.length-(inputShape p).length) slots
+    rw [t,e] at q
+    exact q.symm
+  simp
+
+theorem prefixUnique (p : Profile) (slots xs ys : List Slot)
+    (a : slots = xs ++ inputShape p) (b : slots = ys ++ inputShape p) : xs = ys := by
+  have h := (decodeIff p slots xs).mpr a
+  rw [(decodeIff p slots ys).mpr b] at h
+  exact (Option.some.inj h).symm
+
+theorem acceptsArgs (p : Profile) (g : Nat) (xs : List Slot) :
+    onStack p g (xs ++ inputShape p) = some (stackAt p g xs) := by simp [onStack,decodeArgs]
+
+theorem noOtherArgs (p : Profile) (g : Nat) (slots : List Slot) :
+    onStack p g slots = none ↔ ¬ ∃ xs, slots = xs ++ inputShape p := by
+  simp only [onStack,←decodeIff]
+  cases decode p slots <;> simp
+
+theorem successIff (p : Profile) (g : Nat) (xs : List Slot) :
+    (stackAt p g xs).1 = 0 ↔ (plan p).code = 0 ∧ bill (plan p) ≤ g := by
+  by_cases h : bill (plan p) ≤ g
+  · simp [stackAt,master,completedBill _ _ h,h]
+  obtain ⟨a,b,e⟩ := existsInterval _ _ (Nat.lt_of_not_ge h)
+  simp [stackAt,master,stepCost _ _ _ _ e,h]
+
+theorem successful (p : Profile) (g : Nat) (xs : List Slot)
+    (ok : (plan p).code = 0) (funded : bill (plan p) ≤ g) :
+    stackAt p g xs = (0,bill (plan p),xs ++ successShape p) := by
+  simp [stackAt,master,completedBill _ _ funded,ok]
+
+theorem apiError (p : Profile) (g : Nat) (xs : List Slot)
+    (bad : (plan p).code ≠ 0) (funded : bill (plan p) ≤ g) :
+    stackAt p g xs = ((plan p).code,bill (plan p),[.int]) := by
+  simp [stackAt,master,completedBill _ _ funded,bad]
+
+theorem overGas (p : Profile) (g : Nat) (xs : List Slot)
+    (low : g < bill (plan p)) :
+    ∃ a b, interval (plan p) g a b ∧ stackAt p g xs = (14,b,[.int]) := by
+  obtain ⟨a,b,e⟩ := existsInterval _ _ low
+  exact ⟨a,b,e,by simp [stackAt,master,stepCost _ _ _ _ e]⟩
+
+theorem stackBudget (p : Profile) (g : Nat) (xs : List Slot) (ad : permitted p g xs) :
+    ∃ b ∈ candidates p, permitted p b xs ∧ stackAt p b xs = stackAt p g xs := by
+  obtain ⟨ok,valid,_,len,empty⟩ := ad
+  obtain ⟨b,inSet,h⟩ := exhaustive p g valid
+  obtain ⟨dom,amount⟩ := emittedBound p (correctDomain p ok) b inSet
+  exact ⟨b,inSet,⟨ok,dom,amount,len,empty⟩,by rw [stackAt,stackAt,h]⟩
+
+theorem inspectBudget (p : Profile) (xs : List Slot) (prop : Nat × Nat × List Slot → Prop)
+    (sample : ∀ b ∈ candidates p, permitted p b xs → prop (stackAt p b xs))
+    (g : Nat) (ad : permitted p g xs) : prop (stackAt p g xs) := by
+  obtain ⟨b,k,allowed,e⟩ := stackBudget p g xs ad
+  rw [←e]
+  exact sample b k allowed
+
+theorem stackCharge (p : Profile) (g : Nat) (xs : List Slot) :
+    (stackAt p g xs).2.1 = (observe p g).2.1 := rfl
+
+theorem opWidth (p : Profile) (g : Nat) (xs : List Slot) (ok : registered p) :
+    (stackAt p g xs).2.1 ≤ cap p := by
+  rw [stackCharge,master]
+  exact noWrap _ _ _ (ceiling p (correctDomain p ok))
+
+theorem preserveTail (p : Profile) (g : Nat) (xs : List Slot) (ok : (stackAt p g xs).1 = 0) :
+    (stackAt p g xs).2.2.take xs.length = xs ∧
+    (stackAt p g xs).2.2.drop xs.length = successShape p := by
+  obtain ⟨e,paid⟩ := (successIff p g xs).mp ok
+  simp [successful p g xs e paid]
+
+theorem replaceOnFault (p : Profile) (g : Nat) (xs : List Slot)
+    (bad : (stackAt p g xs).1 ≠ 0) : (stackAt p g xs).2.2 = [.int] := by
+  simp only [stackAt] at bad ⊢
+  simp [bad]
+
+theorem noReorder (p : Profile) (g : Nat) (xs ys : List Slot)
+    (ok : (stackAt p g xs).1 = 0) (h : stackAt p g xs = stackAt p g ys) : xs = ys := by
+  obtain ⟨e,paid⟩ := (successIff p g xs).mp ok
+  simpa [successful p g xs e paid,successful p g ys e paid] using h
+
+theorem eraseOnFault (p : Profile) (g : Nat) (xs ys : List Slot)
+    (bad : (stackAt p g xs).1 ≠ 0) : stackAt p g xs = stackAt p g ys := by
+  simp only [stackAt] at bad ⊢
+  simp [bad]
+
+theorem arityDelta (p : Profile) (g : Nat) (xs : List Slot) (ok : (stackAt p g xs).1 = 0) :
+    (stackAt p g xs).2.2.length + (inputShape p).length =
+      (xs ++ inputShape p).length + (successShape p).length := by
+  obtain ⟨e,paid⟩ := (successIff p g xs).mp ok
+  simp [successful p g xs e paid];omega
+
+theorem exhaustedIff (p : Profile) (g : Nat) (xs : List Slot) (ok : registered p) :
+    (stackAt p g xs).1 = 14 ↔ g < bill (plan p) := by
+  by_cases low : g < bill (plan p)
+  · obtain ⟨a,b,_,e⟩ := overGas p g xs low
+    simp [e,low]
+  have h := legalCodes p ok
+  simp at h
+  simp [stackAt,master,completedBill _ _ (Nat.le_of_not_gt low),low]
+  omega
+
+theorem failedIff (p : Profile) (g status : Nat) (xs : List Slot) (bad : status ≠ 14) :
+    (stackAt p g xs).1 = status ↔ (plan p).code = status ∧ bill (plan p) ≤ g := by
+  by_cases funded : bill (plan p) ≤ g
+  · simp [stackAt,master,completedBill _ _ funded,funded]
+  obtain ⟨a,b,_,e⟩ := overGas p g xs (Nat.lt_of_not_ge funded)
+  simp [e,funded,Ne.symm bad]
+
+theorem missingOperand (p : Profile) (g : Nat) (xs : List Slot) (ok : registered p) :
+    (stackAt p g xs).1 = 2 ↔ missing p ∧ bill (plan p) ≤ g := by
+  rw [failedIff _ _ _ _ (by decide),underflowTag _ ok]
+
+theorem wrongOperand (p : Profile) (g : Nat) (xs : List Slot) (ok : registered p) :
+    (stackAt p g xs).1 = 7 ↔ Slot.null ∈ inputShape p ∧ bill (plan p) ≤ g := by
+  rw [failedIff _ _ _ _ (by decide),nullTag _ ok]
+
+theorem noExtraOnMissing (p : Profile) (g : Nat) (xs : List Slot) (ok : permitted p g xs)
+    (under : missing p) : xs ++ inputShape p = [] := by
+  rw [ok.2.2.2.2 under,emptyMissing p ok.1 under];rfl
+
+theorem carryAvailable (p : Profile) (g : Nat) (xs : List Slot)
+    (ok : registered p) (ad : domain p g) (within : g ≤ cap p)
+    (len : xs.length ≤ 247) (inputs : ¬missing p) : permitted p g xs := by
+  exact ⟨ok,ad,within,by have := operandLength p ok;omega,fun h => (inputs h).elim⟩
+
+theorem keyFamily (p : Profile) : (key p).head? = some (2041 + family p) := by
+  cases p <;> rfl
+
+def allProfiles := (List.range 4).flatMap selectors
+
+theorem profileCount : allProfiles.length = 260 := by
+  rw [allProfiles,List.length_flatMap,selectorCount]
+  rfl
+
+theorem stableFamily (n : Nat) (h : n < 4) :
+    (selectors n).all (fun p => family p == n) := by
+  have : n=0 ∨ n=1 ∨ n=2 ∨ n=3 := by omega
+  rcases this with h|h|h|h <;> subst n <;> decide
+
+theorem completeDomain (p : Profile) : p ∈ allProfiles ↔ registered p := by
+  simp only [allProfiles,List.mem_flatMap,List.mem_range]
+  refine ⟨?_,fun h => ⟨_,familyBound p,h⟩⟩
+  rintro ⟨n,h,x⟩
+  have e := eq_of_beq (List.all_eq_true.mp (stableFamily _ h) p x)
+  unfold registered
+  rw [e]
+  exact x
+
+theorem supported (p : Profile) :
+    (key p ∈ allProfiles.map key) ↔ registered p := by
+  rw [←completeDomain,List.mem_map]
+  exact ⟨fun ⟨_,h,e⟩ => keyUnique _ _ e ▸ h,fun h => ⟨_,h,rfl⟩⟩
+
+theorem prefixes (p : Profile) (g : Nat) (ok : registered p) (ad : domain p g) (bound : g ≤ cap p) :
+    permitted p g [] ∧ (permitted p g [.null,.int,.int] ↔ ¬missing p) := by
+  have h := operandLength _ ok
+  refine ⟨⟨ok,ad,bound,by simp;omega,fun _ => rfl⟩,?_,carryAvailable p g _ ok ad bound (by decide)⟩
+  intro ready low
+  cases ready.2.2.2.2 low
+
+theorem coverage (p : Profile) (g : Nat) (ok : registered p) (ad : domain p g) :
+    ∃ b ∈ candidates p, permitted p b [] ∧ ∀ xs, stackAt p b xs = stackAt p g xs := by
+  obtain ⟨b,h,e⟩ := exhaustive p g ad
+  obtain ⟨valid,cap⟩ := emittedBound p (correctDomain p ok) b h
+  exact ⟨b,h,(prefixes _ _ ok valid cap).1,fun _ => by rw [stackAt,stackAt,e]⟩
+
+theorem pairedTags (p : Profile) (ok : registered p) :
+    (inputShape p).contains .null = true ↔ wrongType p = true := by
+  have h := exactClass p ok
+  simp only [classification,Bool.and_eq_true] at h
+  rw [eq_of_beq h.1.2]
+
+theorem noMalformedSuccess (p : Profile) (g : Nat) (xs : List Slot) (ok : registered p)
+    (done : (stackAt p g xs).1 = 0) : ¬missing p ∧ .null ∉ inputShape p := by
+  have e := ((successIff _ _ _).mp done).1
+  rw [underflowTag _ ok,nullTag _ ok,e]
+  decide
+
+theorem noBudgetSuccess (p : Profile) (g : Nat) (xs : List Slot) (ok : registered p)
+    (h : missing p ∨ .null ∈ inputShape p) : (stackAt p g xs).1 ≠ 0 := by
+  intro e
+  exact h.elim (noMalformedSuccess p g xs ok e).1 (noMalformedSuccess p g xs ok e).2
+
+-- Values below the operand segment are opaque. Even malformed operand
+-- tags are compared to their fixture and dropped on an exceptional exit.
+structure Tagged (α : Type) where
+  tag : Slot
+  payload : α
+
+def stamp {α : Type} (slots : List (Tagged α)) := slots.map Tagged.tag
+
+def applyStack {α : Type} (p : Profile) (g : Nat)
+    (initial result : List (Tagged α)) (faultValue : α) : List (Tagged α) :=
+  if (observe p g).1 = 0 then
+    initial.take (initial.length - (inputShape p).length) ++ result
+  else [⟨.int,faultValue⟩]
+
+variable {α : Type}
+
+theorem applied (p : Profile) (g : Nat) (xs args result : List (Tagged α)) (e : α)
+    (shape : stamp args = inputShape p) (ok : (observe p g).1 = 0) :
+    applyStack p g (xs++args) result e = xs++result := by
+  have h := congrArg List.length shape
+  simp only [stamp,List.length_map] at h
+  simp [applyStack,ok,h]
+
+theorem faulted (p : Profile) (g : Nat) (xs result : List (Tagged α)) (e : α)
+    (bad : (observe p g).1 ≠ 0) : applyStack p g xs result e = [⟨.int,e⟩] := by
+  simp [applyStack,bad]
+
+theorem typed (p : Profile) (g : Nat) (xs args result : List (Tagged α)) (e : α)
+    (shape : stamp args = inputShape p) (ret : stamp result = successShape p) :
+    stamp (applyStack p g (xs++args) result e) = (stackAt p g (stamp xs)).2.2 := by
+  by_cases h : (observe p g).1 = 0
+  · rw [applied _ _ _ _ _ _ shape h]
+    simp only [stamp] at ret ⊢
+    simp [stackAt,h,ret]
+  rw [faulted _ _ _ _ _ h]
+  simp [stackAt,h,stamp]
+
+theorem payloadPrefix (p : Profile) (g : Nat) (xs args result : List (Tagged α)) (e : α)
+    (shape : stamp args = inputShape p) (ok : (observe p g).1 = 0) :
+    (applyStack p g (xs++args) result e).take xs.length = xs := by
+  simp [applied _ _ _ _ _ _ shape ok]
+
+theorem payloadOutput (p : Profile) (g : Nat) (xs args result : List (Tagged α)) (e : α)
+    (shape : stamp args = inputShape p) (ok : (observe p g).1 = 0) :
+    (applyStack p g (xs++args) result e).drop xs.length = result := by
+  simp [applied _ _ _ _ _ _ shape ok]
+
+theorem payloadReceipt (p : Profile) (g : Nat) (xs args result : List (Tagged α)) (e : α)
+    (shape : stamp args = inputShape p) (ret : stamp result = successShape p) :
+    onStack p g (stamp (xs++args)) =
+      some ((observe p g).1,(observe p g).2.1,stamp (applyStack p g (xs++args) result e)) := by
+  have h : stamp (xs++args) = stamp xs ++ stamp args := List.map_append
+  rw [h,shape,acceptsArgs,typed _ _ _ _ _ _ shape ret]
+  rfl
+
+-- Selector-specific stack growth. Even the eight-output API consumes
+-- eight inputs. The two-output seed query needs no operand slots.
+def growth (p : Profile) : Bool :=
+  decide ((plan p).code = 0 → (successShape p).length ≤ (inputShape p).length+2)
+
+theorem shapeGrowth (n : Nat) (h : n < 4) : (selectors n).all growth := by
+  have : n=0 ∨ n=1 ∨ n=2 ∨ n=3 := by omega
+  rcases this with h|h|h|h <;> subst n <;> decide
+
+theorem netGrowth (p : Profile) (ok : registered p) (paid : (plan p).code = 0) :
+    (successShape p).length ≤ (inputShape p).length+2 :=
+  of_decide_eq_true (List.all_eq_true.mp (shapeGrowth _ (familyBound p)) p ok) paid
+
+theorem finalHeight (p : Profile) (g : Nat) (xs : List Slot) (ad : permitted p g xs) :
+    (stackAt p g xs).2.2.length ≤ 257 := by
+  by_cases ok : (stackAt p g xs).1 = 0
+  · have size := arityDelta _ _ _ ok
+    have bound := ad.2.2.2.1
+    have out := netGrowth p ad.1 ((successIff _ _ _).mp ok).1
+    rw [List.length_append] at size
+    omega
+  rw [replaceOnFault _ _ _ ok]
+  decide
+
+theorem fullStack (p : Profile) (g : Nat) (ok : registered p)
+    (ad : domain p g) (bounded : g ≤ cap p) (args : ¬missing p) :
+    let xs := List.replicate (255-(inputShape p).length) Slot.int
+    permitted p g xs ∧ (xs ++ inputShape p).length = 255 := by
+  have h := operandLength p ok
+  simp only [permitted,List.length_replicate,List.length_append]
+  exact ⟨⟨ok,ad,bounded,by omega,fun low => (args low).elim⟩,by omega⟩
+
+theorem heightTight :
+    let p := Profile.digest 0 0 0 0
+    let xs := List.replicate 255 Slot.int
+    permitted p 800 xs ∧ (stackAt p 800 xs).2.2.length = 257 := by
+  have ok : registered (.digest 0 0 0 0) := List.mem_cons_self
+  refine ⟨(fullStack _ 800 ok rfl (Nat.le_refl _) (by decide)).1,?_⟩
+  rw [successful _ _ _ (by decide) (by decide)]
+  simp only [List.length_append,List.length_replicate]
+  rfl
+
+def sampleFor (n k : Nat) : Profile :=
+  match n with
+  | 0 => .digest k 0 0 0
+  | 1 => .signature k 0
+  | 2 => .pairing k 0
+  | _ => .extension k 0
+
+def intervals (n : Nat) := [10,18,24,7][n]?.getD 0
+
+theorem reachable (n k : Nat) (familyIndex : n < 4) (inFamily : k < intervals n) :
+    registered (sampleFor n k) ∧ (plan (sampleFor n k)).code = 0 := by
+  have : n=0 ∨ n=1 ∨ n=2 ∨ n=3 := by omega
+  rcases this with hn|hn|hn|hn <;> subst n <;>
+    simp [registered,family,sampleFor,selectors,plan,meter,error,PublicOps.meter,
+      PublicOps.fault,PublicOps.operand,PublicOps.bad,PairingOps.meter,VMExtensions.meter]
+  · have w : ∀ i : Fin 10, 0 < [1,6,6,6,4,4,4,5,4,1][i.val]?.getD 0 := by decide
+    refine ⟨k,inFamily,?_⟩
+    exact ⟨0,by split <;> decide,0,w ⟨k,inFamily⟩,rfl,rfl,rfl⟩
+  · refine ⟨inFamily,?_⟩; (repeat' split) <;> simp
+  · refine ⟨inFamily,?_⟩; (repeat' split) <;> simp
+  · exact inFamily
+
+theorem fundedSample (n k : Nat) (tier : n < 4) (slot : k < intervals n) :
+    let p := sampleFor n k
+    (stackAt p (cap p) []).1 = 0 := by
+  obtain ⟨r,e⟩ := reachable n k tier slot
+  exact (successIff _ _ _).mpr ⟨e,ceiling _ (correctDomain _ r)⟩
+
+theorem intervalTotal : ((List.range 4).map intervals).sum = 59 := by decide
+
+theorem outputGuard (p : Profile) : Slot.null ∉ successShape p := by
+  cases p with
+  | digest k s x t =>
+    simp [successShape]
+    (repeat' split) <;> simp
+  | signature k t => simp [successShape]
+  | pairing k t =>
+    simp [successShape]
+    split <;> simp
+  | extension k t => simp [successShape]
+
+theorem extensionOutputs (k t : Nat) :
+    (successShape (.extension k t)).length = if k = 4 then 8 else 1 := by
+  simp [successShape]
+
+theorem pairingOutput (k t : Nat) :
+    (successShape (.pairing k t)).length = 1 := by simp [successShape];split <;> rfl
+
+theorem seedOutputs (s x t : Nat) :
+    successShape (.digest 0 s x t) = [.int,.int] := rfl
+
+theorem signatureCheck (k t : Nat) (h : k < 2 ∨ k = 4 ∨ k = 5) :
+    successShape (.signature k t) = [.int] := by
+  simp [successShape,PublicOps.layout,show k < 6 by omega,show k ≠ 2 by omega,
+    show k ≠ 3 by omega,signatureReturns]
+  split <;> rfl
+
+theorem recoveryOutputs (k t : Nat) (h : k = 2 ∨ k = 3) (valid : t ≠ 1) :
+    (successShape (.signature k t)).length = 4 := by
+  rcases h with rfl|rfl <;> simp [successShape,PublicOps.layout,valid,signatureReturns]
+
+theorem quietFailure (k : Nat) (lo : 13 ≤ k) (hi : k ≤ 16) :
+    successShape (.signature k 1) = [.int] := by
+  have : k = 13 ∨ k = 14 ∨ k = 15 ∨ k = 16 := by omega
+  rcases this with rfl|rfl|rfl|rfl <;> rfl
+
+theorem missingPriority (p : Profile) (g : Nat) (ok : registered p)
+    (h : missing p) :
+    (stackAt p g []).1 = if g < bill (plan p) then 14 else 2 := by
+  split
+  next low => exact (exhaustedIff p g [] ok).mpr low
+  next high => exact (missingOperand p g [] ok).mpr ⟨h,Nat.le_of_not_gt high⟩
+
+theorem typePriority (p : Profile) (g : Nat) (ok : registered p)
+    (h : Slot.null ∈ inputShape p) :
+    (stackAt p g []).1 = if g < bill (plan p) then 14 else 7 := by
+  split
+  next low => exact (exhaustedIff p g [] ok).mpr low
+  next high => exact (wrongOperand p g [] ok).mpr ⟨h,Nat.le_of_not_gt high⟩
+
+
+-- An instruction family and its argument selectors have unique keys.
+theorem disjointIds (n : Nat) (h : n < 4) : ((selectors n).map key).Nodup := by
+  have : n=0 ∨ n=1 ∨ n=2 ∨ n=3 := by omega
+  rcases this with h|h|h|h <;> subst n <;> decide
+
+theorem profilesUnique (n : Nat) (h : n < 4) : (selectors n).Nodup :=
+  by
+    have aux (xs : List Profile) (d : (xs.map key).Nodup) : xs.Nodup := by
+      induction xs with
+      | nil => simp
+      | cons a xs ih =>
+        rw [List.map_cons,List.nodup_cons] at d
+        exact List.nodup_cons.mpr ⟨fun e => d.1 (List.mem_map.mpr ⟨a,e,rfl⟩),ih d.2⟩
+    exact aux _ (disjointIds _ h)
+
+theorem distinctEntries (a b : Nat) (p : Profile) (ha : a < 4) (hb : b < 4)
+    (x : p ∈ selectors a) (y : p ∈ selectors b) : a = b := by
+  have ax := eq_of_beq (List.all_eq_true.mp (stableFamily _ ha) p x)
+  have bx := eq_of_beq (List.all_eq_true.mp (stableFamily _ hb) p y)
+  exact ax.symm.trans bx
+
+theorem feeOrException (p : Profile) (ok : registered p) (g : Nat) (xs : List Slot)
+    (bad : (stackAt p g xs).1 ≠ 0) :
+    (stackAt p g xs).1 ∈ [2,5,7,9,14] ∧ (stackAt p g xs).2.2 = [.int] := by
+  refine ⟨?_,replaceOnFault _ _ _ bad⟩
+  by_cases low : g < bill (plan p)
+  · rw [(exhaustedIff _ _ _ ok).mpr low];simp
+  have h := legalCodes p ok
+  simp [stackAt,master,completedBill _ _ (Nat.le_of_not_gt low)] at bad ⊢
+  simp at h
+  omega
+
+theorem nominalCap (p : Profile) (ok : registered p) : domain p (cap p) := by
+  have within := ceiling p (correctDomain p ok)
+  cases p with
+  | extension k t =>
+    simp only [plan,bill,VMExtensions.meter,List.sum_cons,List.sum_nil] at within
+    apply (VMExtensions.domain k t _).mpr
+    right;omega
+  | _ => rfl
+
+theorem maximumSample (p : Profile) (ok : registered p) :
+    cap p ∈ candidates p := List.mem_filter.mpr ⟨by simp,nominalCap _ ok⟩
+
+theorem notTruncated (p : Profile) (ok : registered p) (xs : List Slot) :
+    (stackAt p (cap p) xs).1 = (plan p).code := by
+  simp [stackAt,master,completedBill _ _ (ceiling p (correctDomain p ok))]
+
+theorem arityLimit (p : Profile) (ok : registered p) (g : Nat) (xs : List Slot)
+    (h : (stackAt p g xs).1 = 0) :
+    (stackAt p g xs).2.2.length ≤ (xs ++ inputShape p).length + 2 := by
+  have eq := arityDelta p g xs h
+  have lim := netGrowth p ok ((successIff _ _ _).mp h).1
+  omega
+
+theorem budgetIndependentTail (p : Profile) (g : Nat) (ok : registered p) (ad : domain p g) :
+    ∃ b ∈ candidates p, ∀ xs args result : List (Tagged α), ∀ e : α,
+      applyStack p g (xs++args) result e = applyStack p b (xs++args) result e := by
+  obtain ⟨b,k,_,same⟩ := coverage p g ok ad
+  have e := congrArg Prod.fst (same [])
+  simp only [stackAt] at e
+  exact ⟨b,k,fun _ _ _ _ => by simp only [applyStack,e]⟩
+
+theorem allUnique : allProfiles.Nodup := by
+  apply List.pairwise_flatMap.mpr
+  refine ⟨fun i h => profilesUnique i (List.mem_range.mp h),?_⟩
+  have disjoint : (List.range 4).Pairwise (· ≠ ·) := by decide
+  apply disjoint.imp_of_mem
+  intro i j a b neq x hx y hy e
+  subst y
+  exact neq (distinctEntries i j x (List.mem_range.mp a) (List.mem_range.mp b) hx hy)
+
+end Machine.Digests
+
+#print axioms Machine.Digests.selectorCount
+#print axioms Machine.Digests.keyRoundtrip
+#print axioms Machine.Digests.keyUnique
+#print axioms Machine.Digests.familyBound
+#print axioms Machine.Digests.allClassified
+#print axioms Machine.Digests.exactClass
+#print axioms Machine.Digests.correctDomain
+#print axioms Machine.Digests.operandLength
+#print axioms Machine.Digests.outputLength
+#print axioms Machine.Digests.legalCodes
+#print axioms Machine.Digests.underflowTag
+#print axioms Machine.Digests.nullTag
+#print axioms Machine.Digests.emptyMissing
+#print axioms Machine.Digests.decodeArgs
+#print axioms Machine.Digests.decodeIff
+#print axioms Machine.Digests.prefixUnique
+#print axioms Machine.Digests.acceptsArgs
+#print axioms Machine.Digests.noOtherArgs
+#print axioms Machine.Digests.successIff
+#print axioms Machine.Digests.successful
+#print axioms Machine.Digests.apiError
+#print axioms Machine.Digests.overGas
+#print axioms Machine.Digests.stackBudget
+#print axioms Machine.Digests.inspectBudget
+#print axioms Machine.Digests.stackCharge
+#print axioms Machine.Digests.opWidth
+#print axioms Machine.Digests.preserveTail
+#print axioms Machine.Digests.replaceOnFault
+#print axioms Machine.Digests.noReorder
+#print axioms Machine.Digests.eraseOnFault
+#print axioms Machine.Digests.arityDelta
+#print axioms Machine.Digests.exhaustedIff
+#print axioms Machine.Digests.failedIff
+#print axioms Machine.Digests.missingOperand
+#print axioms Machine.Digests.wrongOperand
+#print axioms Machine.Digests.noExtraOnMissing
+#print axioms Machine.Digests.carryAvailable
+#print axioms Machine.Digests.keyFamily
+#print axioms Machine.Digests.profileCount
+#print axioms Machine.Digests.stableFamily
+#print axioms Machine.Digests.completeDomain
+#print axioms Machine.Digests.supported
+#print axioms Machine.Digests.prefixes
+#print axioms Machine.Digests.coverage
+#print axioms Machine.Digests.pairedTags
+#print axioms Machine.Digests.noMalformedSuccess
+#print axioms Machine.Digests.noBudgetSuccess
+#print axioms Machine.Digests.applied
+#print axioms Machine.Digests.faulted
+#print axioms Machine.Digests.typed
+#print axioms Machine.Digests.payloadPrefix
+#print axioms Machine.Digests.payloadOutput
+#print axioms Machine.Digests.payloadReceipt
+#print axioms Machine.Digests.shapeGrowth
+#print axioms Machine.Digests.netGrowth
+#print axioms Machine.Digests.finalHeight
+#print axioms Machine.Digests.fullStack
+#print axioms Machine.Digests.heightTight
+#print axioms Machine.Digests.reachable
+#print axioms Machine.Digests.fundedSample
+#print axioms Machine.Digests.intervalTotal
+#print axioms Machine.Digests.outputGuard
+#print axioms Machine.Digests.extensionOutputs
+#print axioms Machine.Digests.pairingOutput
+#print axioms Machine.Digests.seedOutputs
+#print axioms Machine.Digests.signatureCheck
+#print axioms Machine.Digests.recoveryOutputs
+#print axioms Machine.Digests.quietFailure
+#print axioms Machine.Digests.missingPriority
+#print axioms Machine.Digests.typePriority
+#print axioms Machine.Digests.disjointIds
+#print axioms Machine.Digests.profilesUnique
+#print axioms Machine.Digests.distinctEntries
+#print axioms Machine.Digests.feeOrException
+#print axioms Machine.Digests.nominalCap
+#print axioms Machine.Digests.maximumSample
+#print axioms Machine.Digests.notTruncated
+#print axioms Machine.Digests.arityLimit
+#print axioms Machine.Digests.budgetIndependentTail
+#print axioms Machine.Digests.allUnique

@@ -1625,6 +1625,38 @@ the native receipt. The projection omits arbitrary initial stacks, custom
 exception registers, changes to the saved roots and transaction acceptance
 outside VM execution.
 
+### Public API argument and result stacks
+
+`Machine.Digests` enumerates the exact 260 selector keys for these 59
+intervals. Lean proves uniqueness, coverage of each interval by a funded
+return, and correspondence between missing operands, null arguments and
+their model exceptions. Underflow cases start with an empty stack.
+A null below the operand segment is separate from a null argument.
+
+The projected stack stores tags for integers, nulls, cells, slices,
+builders and pairs. For registered selectors and admitted budgets,
+success consumes the supplied operand segment and preserves the ordered
+values below it. Failure replaces the stack with one integer, including
+when exhaustion preempts an operand exception. The proof permits any
+prefix whose total input height stays within 255, except for the empty
+underflow fixtures. No successful call increases depth by more than two.
+A full input and the zero-operand seed query attain the bound of 257.
+
+[Stack replay](check/api_stack.py) checks the selector and budget lists
+against the [Lean driver](check/vm/ProfileStack.lean). For each version,
+336 missing-operand rows reuse the empty inputs, 1,585 rows put a null
+and two distinct integers below the operands, and 206 more use enough
+integers to reach exactly 255 input slots at the family cap. Each original
+and current VM executes 4,254 requests across v16 and v17. Rattle checks
+the same core selector, exit, gas and projected result metadata. Python
+checks the input and output tags, renders the supplied public results
+and compares full native stacks and commit decisions.
+
+This is a contract over existing public API examples. The primitive
+output values are parameters of the stack proof. It leaves arbitrary
+new operand encodings, unrestricted batch sizes, partial extension
+body budgets and native implementation equivalence open.
+
 ### The 16 historical difference intervals
 
 The original pair has 5,596 differences per version. A separate main
