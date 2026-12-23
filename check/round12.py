@@ -50,6 +50,7 @@ from store_cases import stores
 from throw_flow_cases import throw_flows
 from tuple_cases import tuple_context, tuple_rows, tuple_text
 from var_cases import variables
+from vm_map import verify as verify_maps
 from window_cases import windows
 
 HERE = ROOT / "check/vm"
@@ -411,6 +412,7 @@ def main(d):
     if b"sorryAx" in log or log.count(b"'Machine.") != 582:
         raise ValueError(log)
     print(log.decode())
+    verify_maps(d)
     inputs = list(rows())
     # Truncating ADD (0xa0) to one bit selects 0x800000, with a 16-bit charge.
     if (0, 1, 0, 16, 16, 1) != inputs[

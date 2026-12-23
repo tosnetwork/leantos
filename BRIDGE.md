@@ -201,3 +201,72 @@ direct equations and binds the first result as the subtotal in the
 second equation. The Rattle contracts require their declared widths,
 funding and fee bounds. Nothing here proves that either production
 executor constructed the observations correctly.
+
+## TVM decisions
+
+Run `python3 check/vm_map.py` with the pinned tools. The round 12 replay
+also runs this check after building Machine.lean. To list each public
+TVM function's argument widths, preconditions, result type, contract
+clauses and checked Lean theorem, run `python3 check/vm_map.py --inventory`.
+Entries marked `pending` still lack this dual-kernel check. The
+[separate Rattle proof](tvm/src/lib.rt) establishes the implementation
+contracts.
+
+[VMMap](check/bridge/VMDecisions.lean) imports the actual [Lean
+machine](check/vm/Machine.lean). The runner pins 28 Rattle
+declarations and parses 33 corresponding [AnTT definitions](tvm/specs/Lib.antt).
+Each expression tree supplies both renderings. The Lean proofs use
+unbounded naturals for the values of the unsigned inputs. The
+Rattle contract still requires its declared input widths and any
+additional bounds shown below.
+
+| Rattle function | AnTT | Lean target and input relation | Result or refusal |
+| --- | --- | --- | --- |
+| tvm.decode | charge, gate | Machine.decode with assignment, minimum version, active version, instruction length and available bits | base gas and entry bit, including disabled and truncated instructions |
+| tvm.finish | status, used | Machine.finish on ADD or MUL. Supply fault 0 for success or the error from Machine.body, at most 7 | code and gas including code 14 for out of gas |
+| tvm.calc | calc | Machine.body on numeric operands with the right operand on top, opcode 160 or 168 | ADD or MUL result, preserving the stack suffix |
+| tvm.shape | fault, width | Machine.need and Machine.width after Machine.shuffle on a byte below 64 excluding 16 and 17. Pass class 0 for zero, otherwise 1 plus the high nibble, and the low nibble as index | depth and underflow code 2 or success |
+| tvm.slot | slot, swapSlot | Machine.slot on Machine.shuffle with the same encoding and output index at most 255 | top-relative source index |
+| tvm.exchange | swapSlot | Machine.slot for an exchange with arbitrary source indices | swapped or unchanged index |
+| tvm.meter | spend, code | Machine.Literal.run with the same fault, base cost at most 34 and budget | status and gas, including exhaustion before or after the operation |
+| tvm.operand | operand | Machine.Dynamic.operand on an unsigned tag | type error 7, range error 5 or success |
+| tvm.room | enough | Machine.Dynamic.fault after operand checks with no missing argument. Exclude DEPTH. Supply the second operand on pair operations or the required extra depth 0 or 1. Both addends are below 2^30 | underflow or success |
+| tvm.tuple_meter | tupleCost and the exhausted and regular clauses | Machine.Tuples.meter on a trial with zero extra charge on fault | spent gas and the original fault or code 14 |
+| tvm.tuple_width | tupleWidth | Machine.Tuples.update with original length, index at most 254 and a null-value flag | length after replacement, extension or an unchanged null assignment |
+| tvm.padding | padding | Machine.Literal.tiny on a nibble or Machine.Literal.signed on a byte with half-range 128 | sign-extension byte 0 or 255 |
+
+### Arithmetic, comparisons and slice bounds
+
+| Rattle function | AnTT | Lean target and input relation | Result or refusal |
+| --- | --- | --- | --- |
+| tvm.long_fault | longFault | Literal.signed and Literal.push with a length byte and a complete payload fitting its declared width | code 6 for a length beyond 32 extra bytes, 4 for signed overflow, 0 otherwise |
+| tvm.limb | limb | Arithmetic.eval for unsigned byte multiplication, adding the existing output digit and incoming carry | full sum before splitting into the low byte and carry |
+| tvm.arithmetic_fault | arithmeticFault | Arithmetic.result with fit true exactly for a present value in the signed 257-bit range | quiet result code or overflow code 4 |
+| tvm.refine | refine | Comparison.sign with low parts in a common radix and a new high digit for each value | order tag 0, 1 or 2, retaining the low comparison on equal high digits |
+| tvm.predicate | predicate | Comparison.eval for opcodes 25–30 with selector 1–6 and order derived from the signed inputs | predicate bit represented in Lean as −1 or 0 |
+| tvm.fits_width | fitsWidth | Bits.fits with width from Bits.width and sign taken from the value | whether the signed or unsigned integer fits, including limit zero |
+| tvm.size_fault | sizeFault | Bits.step for opcodes 42–43, top tag 2 or 3 and an invalid flag for NaN or a negative unsigned argument | size status, including quiet suppression |
+| tvm.shift_fits | shiftFits | Shift.value for left shift with the signed input width, checked against Bits.fits 257 and the five-word zero case | exact fit bit, including rejection of zero at distance 260 or greater |
+| tvm.distance_fault | distanceFault | Shift.step for opcodes 12–14, numeric left input and top tag 2 or 3 | range error 5 exactly when the distance check rejects. Arithmetic failures are independent |
+| tvm.take_left | takeLeft | minimum or maximum of two integers given the signed Comparison.sign order | selected value, allowing ties |
+| tvm.edge | sliceEdge | Slices.edge with the first list compared to the same-length prefix of the second | proper or ordinary prefix bit |
+| tvm.empty_slice | sliceEmpty | Slices.eval on operations 0–2 with the bit-list length and reference count | emptiness of both, bits alone or references alone |
+| tvm.slice_capacity | sliceCapacity | Capacity.check in ordinary mode for requested bit and reference counts | exact success bit |
+| tvm.slice_fault | sliceFault | Capacity.check with the above capacity bit and quiet flag | result code, including underflow 9 or quiet suppression |
+| tvm.window | windowStart, windowEnd | Windows.cut on a zero-based span for modes 0–4 and an offset at most its length | relative start and exclusive end |
+| tvm.window_fits | windowFits | Windows.applyCut using both bit and reference intervals | success code on fit, exact refusal including unchanged spans and zero flag for quiet split |
+
+Three auxiliary proofs relate natural logarithms to magnitude width,
+signed and unsigned widths to mathematical bounds, and multiplication
+by a positive power of two to widening the destination. These are not
+additional function correspondences.
+
+The controls raise the enabled decode charge, lower the dynamic
+operand limit, accept a negative unsigned input, and reverse the
+slice data capacity check. Each must fail its named AnTT equality
+and Lean theorem before the original succeeds again. The unsigned
+interpretation, extraction and rendering code, input projections and
+manual choice of corresponding contract clauses are trusted. The
+conditional tuple code uses the two pinned result implications. This
+check assumes those conditions hold in the caller. It does not prove
+wire decoding, the native interpreter or all output stack values.

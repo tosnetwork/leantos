@@ -43,6 +43,7 @@ import special_end_cases
 import store_cases
 import throw_flow_cases
 import var_cases
+import vm_map
 import window_cases
 from full_evidence import (
     GROUPS,
@@ -74,6 +75,13 @@ def check_decisions():
     with patch.dict(decision_map.FUNCTIONS, cells=decision_map.FUNCTIONS["cells"][:-1]):
         fails(decision_map.programs, "cells")
     decision_map.programs("cells")
+    with patch.object(vm_map, "PIN", "0" * 64):
+        fails(vm_map.programs)
+    with patch.object(vm_map, "SPEC", vm_map.SPEC[:-1]):
+        fails(vm_map.programs)
+    with patch.object(vm_map, "PROOFS", {"decode": "decode"}):
+        fails(vm_map.programs)
+    vm_map.programs()
     print("PASS decision sources and declarations restored")
 
 
