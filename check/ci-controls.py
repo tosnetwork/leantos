@@ -2293,4 +2293,16 @@ fails(check_tools, builds | {key: {}}, codecs)
 fails(check_tools, builds, codecs | {key: "0" * 63})
 fails(check_tools, builds | {key: builds[key] | {"txn_execute": "?" * 64}}, codecs)
 check_tools(builds, codecs)
+
+
+def check_buffer_tools(builds, codecs):
+    base, updated = vm_profiles.BUILD, vm_profiles.CODEC_BUFFER
+    if builds[updated] != builds[base] or codecs[updated] == codecs[base]:
+        raise ValueError("whole-buffer codec must change only the codec binary")
+
+
+updated = vm_profiles.CODEC_BUFFER
+check_buffer_tools(builds, codecs)
+fails(check_buffer_tools, builds | {updated: {}}, codecs)
+fails(check_buffer_tools, builds, codecs | {updated: codecs[vm_profiles.BUILD]})
 print("PASS paired native tool manifests", len(builds))

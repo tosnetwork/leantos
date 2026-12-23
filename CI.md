@@ -706,6 +706,9 @@ Retain `target/release/examples/conformance` under
 `$RATOS_MAIN_TOOLS/62d1f112d2238f95b84e258e5fd40767204e8db7/`.
 The checker pins its digest and requires the selected source tree to
 match that build outside `formal/` and `.github/workflows/formal.yml`.
+It also accepts the exact [whole-buffer codec tree](#whole-buffer-codec-on-the-entry-revision)
+8ed3bb38 after review of the three files above. The VM digest remains
+mandatory. No other tree inherits an exception for those file paths.
 A production change requires a new reviewed build. The original pair
 can still run without `--main`. Only the main replay provides the extra
 receipts required by the full suite.
