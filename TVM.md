@@ -1040,8 +1040,20 @@ remaining proof, build and tool provenance records.
   result and binary underflow precedence. Rattle uses 65 little-endian
   two's complement bytes, enough to contain a product of two signed
   257-bit values. AnTT checks a byte multiply-accumulate with carry and
-  the overflow status selector. The loops, sign extension, limb ordering
-  and interpretation of the output remain differentially checked.
+  the overflow status selector. Lean also models the low-byte-first
+  traversal as recursion over the shrinking destination. Each multiply
+  row consumes one digit of the multiplier, then the next row keeps the
+  first byte and restarts at the low end of the other operand. The
+  discarded carry contributes a multiple of the destination modulus.
+  For driver operations 0 through 8 with ordinary signed 257-bit operands
+  and byte immediates, `Machine.Arithmetic.observed` relates this
+  reconstruction to `Arithmetic.step` before metering. It includes
+  quiet overflow, sign extension, signed readback, and the check for
+  identical high bytes all zero or all 255. The multiplication bound
+  includes the exact product of two minimum values. Stack tags,
+  metering, and the actual Rattle and native loops still rely on replay
+  for end-to-end correspondence. The recursive Lean definition does
+  not extract or verify compiled loop bodies.
 * Both engines run both frozen VM corpora through the TOS runner, requiring
   171,253 and 10,290 matches per engine without skips. These suites can
   overlap. The gate checks file digests. The VM source and registry are
