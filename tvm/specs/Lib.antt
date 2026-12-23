@@ -510,3 +510,35 @@ abbrev pub catchExit : ℕ → ℕ → ℕ
 catchExit k m = cond (eqb m 2) 12
   (cond (eqb (catchReason k m) 0) (cond (ltb m 3) 0 13)
     (cond (ltb 3 (catchCount k 3)) 2 (cond (ltb m 3) 0 13)))
+
+-- The continuation caller uses 256 for all, 257 for -2, 258 for null,
+-- 259 for a missing input and 260 for the first integer above the limit.
+abbrev pub closureLiteral : ℕ → ℕ
+closureLiteral x = cond (eqb x 259) 0
+  (cond (ltb x 11) 18 (cond (ltb x 256) 34 (cond (ltb x 259) 18 34)))
+
+abbrev pub closureOperand : ℕ → ℕ → ℕ
+closureOperand x cap = cond (eqb x 258) 7 (cond (ltb cap x) 5 0)
+
+abbrev pub closurePair : ℕ → ℕ → ℕ
+closurePair p r = cond (eqb (closureOperand r 256) 0)
+  (closureOperand p 255) (closureOperand r 256)
+
+abbrev pub closureBind : ℕ → ℕ → ℕ → ℕ
+closureBind p m n = cond (eqb m 1) (cond (ltb p n) 7 2)
+  (cond (ltb n p) 2 (cond (eqb m 2) (cond (ltb 1 p) 3 0) 0))
+
+abbrev pub closureNeed : ℕ → ℕ → ℕ → ℕ → ℕ
+closureNeed p r m n = cond (eqb m 2)
+  (cond (ltb r (1 - p)) (n + 1) (1 - p))
+  (cond (eqb r 256) (n - p) r)
+
+abbrev pub closureSpill : ℕ → ℕ
+closureSpill n = cond (ltb n 33) 0 (n - 32)
+
+abbrev pub closureJump : ℕ → ℕ → ℕ → ℕ
+closureJump p r n = cond (eqb p 0) (cond (eqb r n) 0 (closureSpill r))
+  (closureSpill (p + r))
+
+abbrev pub closureReturn : ℕ → ℕ → ℕ
+closureReturn p n = cond (eqb n p) 0 (closureSpill (n + 1))

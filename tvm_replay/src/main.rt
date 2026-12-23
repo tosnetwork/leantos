@@ -1454,11 +1454,91 @@ fn catch_flow(key: u64, k: u16, n: u16, m: u8, budget: u32) {
     println!();
 }
 
+// Use an explicit jump after binding and DEPTH before the implicit return.
+// The test harness supplies at most 255 initial integers.
+fn closure_flow(key: u64, k: u8, p: u16, r: u16, m: u8, n: u16, budget: u32) {
+    let returning = k == 1 || k == 2;
+    let mut costs = Vec::new();
+    if n > 255 {
+        for _ in 255..n { costs.push(34u32); }
+    }
+    if !returning && m != 1 {
+        if k >= 5 {
+            costs.push(22);
+        } else {
+            costs.push(18);
+            if m == 2 { costs.push(26); }
+        }
+    }
+    if k == 2 || k == 3 || k == 6 { costs.push(tvm::closure_literal(p)); }
+    if k == 3 || k == 4 || k == 6 { costs.push(tvm::closure_literal(r)); }
+    costs.push(26);
+    let mut status = tvm::closure_pair(p,r);
+    if p == 259 || (k == 4 && m == 1 && n == 0) {
+        status = 2;
+    } else if status == 0 {
+        status = tvm::closure_bind(p,m,n);
+    }
+    let mut result = Vec::new();
+    if status == 0 {
+        assert!(p <= n);
+        let free = n - p;
+        if returning {
+            costs.push(tvm::closure_spill(free as u32));
+            costs.push(18);
+            costs.push(5);
+            costs.push(tvm::closure_return(p,n));
+            for i in 0..n { result.push(100u32+i as u32); }
+            result.push(p as u32);
+        } else {
+            costs.push(tvm::closure_spill(p as u32));
+            costs.push(18);
+            assert!(m != 2 || p <= 1);
+            let need = tvm::closure_need(p,r,m,n);
+            if need > free as u32 {
+                status = 2;
+            } else {
+                let count = need as u16;
+                costs.push(tvm::closure_jump(p,count,n));
+                costs.push(18);
+                costs.push(5);
+                for i in free..n { result.push(100u32+i as u32); }
+                for i in free-count..free { result.push(100u32+i as u32); }
+                result.push(7);
+            }
+        }
+    }
+    if status != 0 { costs.push(50); }
+    let mut gas = 0u32;
+    for charge in costs {
+        gas += charge;
+        if gas > budget {
+            println!("{} 14 {} {}",key,gas,gas);
+            return;
+        }
+    }
+    print!("{} {} {}",key,status,gas);
+    if status != 0 { print!(" 0"); }
+    for marker in result { print!(" {}",marker); }
+    println!();
+}
+
 fn main() {
     let mut args = std::env::args().skip(1);
     while let Some(key) = args.next() {
         let mut next = || args.next().unwrap().parse::<u32>().unwrap();
         let op = next();
+        if op == 2027 {
+            let k = next();
+            let p = next();
+            let r = next();
+            let m = next();
+            let n = next();
+            let b = next();
+            assert!(k <= 7 && p <= 260 && r <= 260 && m <= 2 && n <= 257 && b <= 2000);
+            closure_flow(key.parse().unwrap(),k as u8,p as u16,r as u16,m as u8,n as u16,b);
+            continue;
+        }
         if op == 2026 {
             let k = next();
             let n = next();

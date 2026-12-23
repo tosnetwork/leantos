@@ -131,6 +131,15 @@ for i, (start, assigned, bits, version) in enumerate(rows):
         status = "debug and code page selection (CP0, tracing disabled)"
     if prefix == 0xF2FF or byte == 0xF3:
         status = "catch flow (protected body and handler returns)"
+    if byte in (0xEC, 0xEE) or prefix in (
+        0xED00,
+        0xED10,
+        0xED11,
+        0xED12,
+        0xED1E,
+        0xED1F,
+    ):
+        status = "closure flow (argument binding, return depth and code slices)"
     if assigned == "0":
         status = "unassigned"
     print(start, end, version, bits, "dispatch", status, sep="\t")

@@ -325,6 +325,27 @@ GROUPS = {
         "'Machine.CatchFlow.callerRestored'",
         "'Machine.CatchFlow.unpaid'",
         "'Machine.CatchFlow.exhausted'",
+        "'Machine.ClosureFlow.operandOK'",
+        "'Machine.ClosureFlow.noOperand'",
+        "'Machine.ClosureFlow.noContinuation'",
+        "'Machine.ClosureFlow.topFirst'",
+        "'Machine.ClosureFlow.rangeFirst'",
+        "'Machine.ClosureFlow.copyBound'",
+        "'Machine.ClosureFlow.invalidType'",
+        "'Machine.ClosureFlow.overbound'",
+        "'Machine.ClosureFlow.unrestricted'",
+        "'Machine.ClosureFlow.fixed'",
+        "'Machine.ClosureFlow.delayed'",
+        "'Machine.ClosureFlow.alreadyBound'",
+        "'Machine.ClosureFlow.boundSize'",
+        "'Machine.ClosureFlow.noCopy'",
+        "'Machine.ClosureFlow.onlyCopy'",
+        "'Machine.ClosureFlow.noExtraCost'",
+        "'Machine.ClosureFlow.returnOrder'",
+        "'Machine.ClosureFlow.unpaid'",
+        "'Machine.ClosureFlow.rotation'",
+        "'Machine.ClosureFlow.delayedGas'",
+        "PASS slice closure flow rows 79022",
         "PASS slice catch flow rows 55746",
         "PASS slice code page rows 107414",
         "PASS slice variable integer rows 14488",
@@ -465,6 +486,11 @@ GROUPS = {
         ),
         (
             "PASS slice catch flow calls per client 111492 "
+            "ebf3863464e4dc1a63bab9ef06ea2c3bae2c5df9 "
+            "2a8bc571a73739d7c1d5fb78eaa70f5faf1d2cb161847721b645464a828f6991"
+        ),
+        (
+            "PASS slice closure flow calls per client 158044 "
             "ebf3863464e4dc1a63bab9ef06ea2c3bae2c5df9 "
             "2a8bc571a73739d7c1d5fb78eaa70f5faf1d2cb161847721b645464a828f6991"
         ),
@@ -630,7 +656,7 @@ def validate(group, text):
     for marker in GROUPS[group]:
         if marker not in text:
             raise ValueError(marker)
-    if group == "controls" and len(re.findall("^Rejected ", text, re.MULTILINE)) != 205:
+    if group == "controls" and len(re.findall("^Rejected ", text, re.MULTILINE)) != 213:
         raise ValueError("mutation count")
     if group == "proofs":
         for name in TARGETS:
