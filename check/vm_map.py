@@ -1,4 +1,4 @@
-"""Independent dual-kernel mappings for the first TVM contract family."""
+"""Independent dual-kernel mappings for the TVM contract families."""
 
 import argparse
 import hashlib
@@ -13,7 +13,7 @@ from bridge import ANTT, LIB
 from compare import ROOT, run
 from decision_map import render_maps
 
-PIN = "65ea2f5a2ded537cbe88f2ecd98c69b1e022e1bc64011113cdfbb2715f4b0503"
+PIN = "ea85431a400eb17b7fc8ae0b8b6f921441505f8184735da32b26fce8041941b8"
 SPEC = [
     "charge",
     "gate",
@@ -48,6 +48,48 @@ SPEC = [
     "windowStart",
     "windowEnd",
     "windowFits",
+    "prefixWidth",
+    "prefixCut",
+    "refFault",
+    "runStep",
+    "loadWidth",
+    "loadSlices",
+    "integerLimit",
+    "paddedWidth",
+    "littleSource",
+    "cellLevel",
+    "depthStep",
+    "slotStep",
+    "coldCost",
+    "endFault",
+    "quietItems",
+    "builderFits",
+    "builderFault",
+    "builderFree",
+    "allocate",
+    "storeBits",
+    "storeRefs",
+    "storeAlloc",
+    "restoreIndex",
+    "storeFailure",
+    "writeFault",
+    "writeIndex",
+    "littleIndex",
+    "inlineWidth",
+    "markStep",
+    "repeatFault",
+    "repeatBit",
+    "inlineFault",
+    "endOperand",
+    "prunedWidth",
+    "merkleWidth",
+    "depthOk",
+    "specialFault",
+    "dataHeader",
+    "dataRefs",
+    "dataOctets",
+    "dataFault",
+    "dataCold",
 ]
 PROOFS = {
     "decode": "decode",
@@ -78,6 +120,48 @@ PROOFS = {
     "slice_fault": "sliceFault",
     "window": "window",
     "window_fits": "windowFits",
+    "prefix_width": "prefixWidth",
+    "prefix_cut": "prefixCut",
+    "ref_fault": "refFault",
+    "run_step": "runStep",
+    "load_width": "loadWidth",
+    "load_slices": "loadSlices",
+    "integer_limit": "integerLimit",
+    "padded_width": "paddedWidth",
+    "little_source": "littleSource",
+    "cell_level": "cellLevel",
+    "depth_step": "depthStep",
+    "slot_step": "slotStep",
+    "cold_cost": "coldCost",
+    "end_fault": "endFault",
+    "quiet_items": "quietItems",
+    "builder_fits": "builderFits",
+    "builder_fault": "builderFault",
+    "builder_free": "builderFree",
+    "builder_charge": "builderCharge",
+    "store_bits": "storeBits",
+    "store_refs": "storeRefs",
+    "store_alloc": "storeAlloc",
+    "restore_index": "restoreIndex",
+    "store_failure": "storeFailure",
+    "write_fault": "writeFault",
+    "write_index": "writeIndex",
+    "little_index": "littleIndex",
+    "inline_width": "inlineWidth",
+    "mark_step": "markStep",
+    "repeat_fault": "repeatFault",
+    "repeat_bit": "repeatBit",
+    "inline_fault": "inlineFault",
+    "end_operand": "endOperand",
+    "pruned_width": "prunedWidth",
+    "merkle_width": "merkleWidth",
+    "depth_ok": "depthOk",
+    "special_fault": "specialFault",
+    "data_header": "dataHeader",
+    "data_refs": "dataRefs",
+    "data_octets": "dataOctets",
+    "data_fault": "dataFault",
+    "data_cold": "dataCold",
 }
 AUXILIARY = ["magnitude", "widthRange", "shifted"]
 EDITS = {
@@ -85,13 +169,16 @@ EDITS = {
     "operand": ("operand", "1073741824", "1073741823"),
     "fits_width": ("fitsWidth", "cond negative false", "cond negative true"),
     "slice_capacity": ("sliceCapacity", "ltb bits need", "ltb need bits"),
+    "ref_fault": ("refFault", "ltb i refs", "ltb refs i"),
+    "builder_fits": ("builderFits", "ltb 1023 (n + x)", "ltb 1024 (n + x)"),
+    "data_header": ("dataHeader", "139) 12", "139) 13"),
 }
 
 
 def contracts():
     source = (ROOT / "tvm/src/lib.rt").read_text()
     # Other VM families can grow without enrolling unreviewed contracts here.
-    prefix, sep, _ = source.partition("pub fn prefix_width(")
+    prefix, sep, _ = source.partition("pub fn flow_conts(")
     checked = prefix.rsplit("#[total]", 1)[0]
     if not sep or hashlib.sha256(checked.encode()).hexdigest() != PIN:
         raise ValueError("review TVM widths, preconditions and result clauses")
@@ -114,7 +201,7 @@ def inventory():
 def programs(edit=None):
     contracts()
     specs, sep, _ = (
-        (ROOT / "tvm/specs/Lib.antt").read_text().partition("abbrev pub prefixWidth :")
+        (ROOT / "tvm/specs/Lib.antt").read_text().partition("abbrev pub flowConts :")
     )
     if not sep:
         raise ValueError("missing TVM specification boundary")
@@ -151,7 +238,10 @@ def verify(d):
             }
         )
     )
-    proofs = (ROOT / "check/bridge/VMDecisions.lean").read_text()
+    proofs = "\n".join(
+        (ROOT / "check/bridge" / file).read_text()
+        for file in ("VMDecisions.lean", "VMCells.lean")
+    )
     for edit in [None, *EDITS, None]:
         lean, antt = programs(edit)
         (src / "Lib.antt").write_text(antt)
@@ -188,11 +278,11 @@ def verify(d):
         if (
             b.returncode
             or "sorryAx" in b.stdout
-            or audited != [*PROOFS.values(), *AUXILIARY]
+            or sorted(audited) != sorted([*PROOFS.values(), *AUXILIARY])
         ):
             raise ValueError(b.stdout)
         print(b.stdout)
-    print("PASS 28 VM decision maps, four shared mutants rejected and restored")
+    print("PASS 70 VM decision maps, seven shared mutants rejected and restored")
 
 
 if __name__ == "__main__":
