@@ -633,6 +633,40 @@ zero. The complete Lean and Rattle readers also check all final bytes
 for descriptors 1, 254 and 255. Of those 768 frames four must fail.
 These checks are separate from the pinned native excerpt replay.
 
+## Complete frames after reindexing
+
+[Cells.Frames](check/cells/Cells.lean) accepts a generic ordinary source
+with the supplied legal widths and flags, and a proposed destination
+order in plain form. It reads the source, checks the reindexing
+certificate and writes a new frame with the same settings. Cumulative
+offsets, cache bits and the optional CRC32C are computed again.
+
+For byte inputs, successful conversion yields a frame that decodes to
+the proposed records and roots. If the source also passes the ordinary
+graph gate, the new frame passes at the same depth limit and preserves
+the ordered root observations for every deterministic digest function.
+Each output row has a distinct source witness of equal encoded cost.
+At fixed widths every removed row saves at least two descriptor bytes
+and one index slot when indexed. Frame lengths agree exactly when the
+row counts agree. Cache entries fit exactly when twice the body length
+fits the offset field. Narrowing cannot increase size and retains
+readability when counts and offsets still fit.
+
+[Replay](check/cells/frames.py) uses six changed pairs from the two-parent,
+shared and chain families across all 32 width combinations and six
+index, cache and checksum modes. Lean checks both the fixed-width output
+and a one-byte encoding against independently assembled bytes. The
+driver includes 25 refusals and four cache checks at body sizes 127 and
+128 with a repeated root. Lean and Rattle round-trip the 2,304 input
+and fixed-width output frames. For those same inputs each pinned native
+codec must return the ordered roots, canonicality and reserialization
+digest expected from the one-byte encoding.
+
+The certificate checks a proposed order. It does not establish which
+order or widths a native writer will choose for arbitrary graphs.
+The native comparisons are finite and the transfer theorem excludes
+legacy formats, stored metadata and exotic records.
+
 ## Storage and compressed reads
 
 The normal Rust codec uses the stream reader. A separate [native
