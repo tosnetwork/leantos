@@ -196,3 +196,15 @@ storeAlloc kind fits = cond fits (eqb kind 1) false
 
 abbrev pub restoreIndex : Bool → Bool → ℕ
 restoreIndex rev top = cond rev (cond top 0 1) (cond top 1 0)
+
+abbrev pub storeFailure : Bool → Bool → ℕ
+storeFailure space fits = cond space (cond fits 0 5) 8
+
+abbrev pub writeFault : Bool → ℕ → ℕ
+writeFault quiet failure = cond quiet 0 failure
+
+abbrev pub writeIndex : ℕ → ℕ → ℕ
+writeIndex width pos = width - (pos + 1)
+
+abbrev pub littleIndex : ℕ → ℕ → ℕ
+littleIndex byte pos = 8 * byte + (7 - pos)

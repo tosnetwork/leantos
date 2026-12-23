@@ -87,6 +87,23 @@ GROUPS = {
         "'Machine.Store.underflow'",
         "'Machine.Store.badType'",
         "'Machine.Store.setupBound'",
+        "'Machine.IntegerStore.dynamicWidth'",
+        "'Machine.IntegerStore.fixedWidth'",
+        "'Machine.IntegerStore.zeroFits'",
+        "'Machine.IntegerStore.bigBounds'",
+        "'Machine.IntegerStore.littleBounds'",
+        "'Machine.IntegerStore.payloadLength'",
+        "'Machine.IntegerStore.roundTrip'",
+        "'Machine.IntegerStore.overflowFirst'",
+        "'Machine.IntegerStore.invalidValue'",
+        "'Machine.IntegerStore.quietRestore'",
+        "'Machine.IntegerStore.accepted'",
+        "'Machine.IntegerStore.truncated'",
+        "'Machine.IntegerStore.invalidWidth'",
+        "'Machine.IntegerStore.firstUnpaid'",
+        "'Machine.IntegerStore.emptyStackGas'",
+        "PASS slice integer store rows 36584",
+        "PASS slice integer store priority model rows 4718",
         "PASS slice store rows 24456",
         "PASS slice STBREFQ model rows 482",
         "Machine.OpenCell.ends",
@@ -161,6 +178,16 @@ GROUPS = {
         "PASS slice capacity calls per client 7788",
         (
             "PASS slice window calls per client 22520 "
+            "ebf3863464e4dc1a63bab9ef06ea2c3bae2c5df9 "
+            "2a8bc571a73739d7c1d5fb78eaa70f5faf1d2cb161847721b645464a828f6991"
+        ),
+        (
+            "PASS slice integer store calls per client 73168 "
+            "ebf3863464e4dc1a63bab9ef06ea2c3bae2c5df9 "
+            "2a8bc571a73739d7c1d5fb78eaa70f5faf1d2cb161847721b645464a828f6991"
+        ),
+        (
+            "OPEN integer store discrepancies 9436 precedence and NaN v16 v17 "
             "ebf3863464e4dc1a63bab9ef06ea2c3bae2c5df9 "
             "2a8bc571a73739d7c1d5fb78eaa70f5faf1d2cb161847721b645464a828f6991"
         ),
@@ -286,7 +313,7 @@ def validate(group, text):
     for marker in GROUPS[group]:
         if marker not in text:
             raise ValueError(marker)
-    if group == "controls" and len(re.findall("^Rejected ", text, re.MULTILINE)) != 113:
+    if group == "controls" and len(re.findall("^Rejected ", text, re.MULTILINE)) != 117:
         raise ValueError("mutation count")
     if group == "proofs":
         for name in TARGETS:

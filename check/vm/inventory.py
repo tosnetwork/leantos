@@ -70,6 +70,8 @@ for i, (start, assigned, bits, version) in enumerate(rows):
         status = "cell loads" if prefix != 0xD73B else "cell loads (XLOADQ native gap)"
     if byte in (0xC8, 0xC9, 0xCE) or 0xCF30 <= prefix <= 0xCF3F or prefix == 0xCF50:
         status = "builder capacity"
+    if byte in (0xCA, 0xCB) or 0xCF00 <= prefix <= 0xCF0F or 0xCF28 <= prefix <= 0xCF2B:
+        status = "integer stores (priority and NaN native gaps)"
     if byte in (0xCC, 0xCD) or 0xCF10 <= prefix <= 0xCF1F:
         status = "builder stores"
         if prefix in (0xCF19, 0xCF1D):
