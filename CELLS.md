@@ -780,6 +780,47 @@ The proof starts with an imported table. It does not establish native
 import order, content merging or implementation equality in general.
 An arbitrary forward order need not be the one chosen by a client.
 
+## Import order and structural merging
+
+[Cells.Import](check/cells/Cells.lean) starts at the ordered roots of a
+forward ordinary graph. It traverses child references from left to
+right and records each reached source index once, after its children.
+Prepending these entries gives reverse postorder and drops unreachable
+rows. This pass produces a valid reindexing certificate.
+
+A second pass assigns structural identities from children to parents.
+Two rows have the same identity exactly when both flags, payload bytes
+and ordered child identities match. The rightmost member of each class
+in reverse postorder is its earliest completed member in import order.
+Keeping these representatives and rewriting the slots produces another
+valid certificate. No two resulting records are equal. An externally
+supplied identity map yields the same classes if identity equality on
+this table agrees with equality of rows labeled by child identities.
+The structural proof requires no assumption about a particular digest.
+
+For a nonempty list of in-range roots, these passes feed the weight
+calculation, ordered traversal and width selection above. A fitting
+source yields a readable output no larger than its own encoding. The
+ordered observations of an admitted source are preserved for every
+deterministic digest function.
+
+[Replay](check/cells/imports.py) compares 384 ten-row inputs with
+an independent Python traversal that reuses a known identity before
+descending. Compiled client excerpts receive the same exact structural
+tokens. They must reproduce every root slot, token and child slot in
+allocation order. Four edits change memo hits, child order or stored
+references. The adapters model ordinary loaded cells, successful reads,
+budgets and counters. They omit virtual cells, import failures and cache
+flag observations. Full codecs separately check both input and output
+in six modes for 4,608 calls per engine. The cases include partial bytes,
+equal subgraphs with distinct indices, repeated roots and dead rows.
+240 graphs shrink and 144 have an unreachable content class.
+
+Native equality is checked on these examples. The general proof does
+not verify native hash implementations, the native early return
+optimization or resource limits. The executable structural search
+scans later rows for each candidate and is intended for small fixtures.
+
 ## Storage and compressed reads
 
 The normal Rust codec uses the stream reader. A separate [native
