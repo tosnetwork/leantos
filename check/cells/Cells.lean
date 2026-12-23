@@ -3702,3 +3702,347 @@ end Cells.Depth
 #print axioms Cells.Depth.acceptedDepth
 #print axioms Cells.Depth.sentinel
 #print axioms Cells.Depth.update
+
+
+namespace Cells.Reindex
+
+abbrev Table := List (Nat × Nat)
+
+def seen (t : Table) (i : Nat) := (t.lookup i).isSome
+def slot (t : Table) (i : Nat) := (t.lookup i).getD 0
+def Live (cs : List Record) (t : Table) (i : Nat) := i < cs.length ∧ seen t i = true
+def move (t : Table) (c : Record) := {c with refs := c.refs.map (slot t)}
+
+-- Propagate candidate assignments in source order. Repeated assignments
+-- may disagree or zip may truncate. The separate check validates every
+-- occurrence against the final assignment, including the entire root list.
+def extend (ds : List Record) (t : Table) (p : Record × Nat) : Table :=
+  if seen t p.2 then
+    match ds[slot t p.2]? with
+    | some d => p.1.refs.zip d.refs ++ t
+    | none => t
+  else t
+
+def infer (cs ds : List Record) (rs ss : List Nat) :=
+  cs.zipIdx.foldl (extend ds) (rs.zip ss)
+
+def plain (cs : List Record) :=
+  cs.all (fun c => !c.special) &&
+  cs.zipIdx.all (fun p => p.1.refs.all (forward p.2 cs.length))
+
+def records (cs ds : List Record) (t : Table) := cs.zipIdx.all fun p =>
+  !seen t p.2 ||
+    (p.1.refs.all (seen t) && decide (ds[slot t p.2]? = some (move t p.1)))
+
+def active (cs : List Record) (t : Table) := cs.zipIdx.filter (fun p => seen t p.2)
+def incoming (cs : List Record) (rs : List Nat) (t : Table) :=
+  rs ++ (active cs t).flatMap (fun p => p.1.refs)
+def image (cs : List Record) (t : Table) :=
+  (active cs t).map (fun p => slot t p.2)
+
+def verify (cs ds : List Record) (rs ss : List Nat) (t : Table) : Bool :=
+  let used := incoming cs rs t
+  let targets := image cs t
+  !rs.isEmpty && plain cs && plain ds &&
+    rs.all (fun i => decide (i < cs.length) && seen t i) &&
+    decide (rs.map (slot t) = ss) && records cs ds t &&
+    (active cs t).all (fun p => used.contains p.2) &&
+    ds.zipIdx.all (fun p => targets.contains p.2)
+
+inductive Reach (cs : List Record) (rs : List Nat) : Nat → Prop where
+  | root {i} : i ∈ rs → Reach cs rs i
+  | edge {i j c} : Reach cs rs i → cs[i]? = some c → j ∈ c.refs → Reach cs rs j
+
+structure Valid (cs ds : List Record) (rs ss : List Nat) (t : Table) : Prop where
+  nonempty : rs ≠ []
+  src : Depth.Valid cs
+  srcPlain : Depth.Plain cs
+  dst : Depth.Valid ds
+  dstPlain : Depth.Plain ds
+  starts : ∀ i ∈ rs, Live cs t i
+  roots : rs.map (slot t) = ss
+  row : ∀ p ∈ cs.zipIdx, seen t p.2 = true →
+    (∀ j ∈ p.1.refs, seen t j = true) ∧ ds[slot t p.2]? = some (move t p.1)
+  used : ∀ p ∈ active cs t, p.2 ∈ incoming cs rs t
+  onto : ∀ p ∈ ds.zipIdx, p.2 ∈ image cs t
+
+variable {cs ds : List Record} {rs ss : List Nat} {t : Table} {i j : Nat}
+
+theorem plainIff : plain cs = true ↔ Depth.Valid cs ∧ Depth.Plain cs := by
+  simp [plain,Depth.Valid,Depth.Plain,forward,and_comm]
+
+theorem validIff : verify cs ds rs ss t = true ↔ Valid cs ds rs ss t := by
+  simp only [verify,Bool.and_eq_true,plainIff,List.all_eq_true,decide_eq_true_eq,
+    records,Bool.or_eq_true,Bool.not_eq_true',List.contains_iff_mem]
+  constructor
+  · rintro ⟨⟨⟨⟨⟨⟨⟨ne,⟨v,p⟩⟩,⟨w,q⟩⟩,r⟩,s⟩,rec⟩,u⟩,o⟩
+    refine ⟨by simpa using ne,v,p,w,q,r,s,?_,u,o⟩
+    intro a ha yes
+    exact (rec a ha).resolve_left (by simp [yes])
+  · intro h
+    refine ⟨⟨⟨⟨⟨⟨⟨by simpa using h.nonempty,⟨h.src,h.srcPlain⟩⟩,
+      ⟨h.dst,h.dstPlain⟩⟩,h.starts⟩,h.roots⟩,?_⟩,h.used⟩,h.onto⟩
+    intro a ha
+    cases e : seen t a.2
+    · exact Or.inl rfl
+    exact Or.inr (h.row a ha e)
+
+theorem listed {c : Record} (h : (c,i) ∈ cs.zipIdx) : cs[i]? = some c := by
+  obtain ⟨_,le,e⟩ := List.mem_zipIdx h
+  simp at le e
+  exact List.getElem?_eq_some_iff.mpr ⟨le,e.symm⟩
+
+theorem activeIff {c : Record} :
+    (c,i) ∈ active cs t ↔ cs[i]? = some c ∧ Live cs t i := by
+  rw [active,List.mem_filter]
+  exact ⟨fun ⟨a,b⟩ => ⟨listed a,(List.getElem?_eq_some_iff.mp (listed a)).choose,b⟩,
+    fun ⟨a,b⟩ => ⟨Depth.listed a,b.2⟩⟩
+
+theorem assigned (h : Valid cs ds rs ss t) (u : Live cs t i) :
+    ∃ c, cs[i]? = some c ∧ ds[slot t i]? = some (move t c) ∧
+      ∀ j ∈ c.refs, Live cs t j ∧ i < j := by
+  have hi := u.1
+  have hc : cs[i]? = some cs[i] := by simp
+  obtain ⟨children,eq⟩ := h.row _ (Depth.listed hc) u.2
+  refine ⟨_,hc,eq,?_⟩
+  intro j hj
+  obtain ⟨lt,b⟩ := h.src _ (Depth.listed hc) j hj
+  exact ⟨⟨b,children j hj⟩,lt⟩
+
+theorem parent (h : Valid cs ds rs ss t) (u : Live cs t i) :
+    i ∈ rs ∨ ∃ j c, j < i ∧ Live cs t j ∧ cs[j]? = some c ∧ i ∈ c.refs := by
+  have hi := u.1
+  have hc : cs[i]? = some cs[i] := by simp
+  have used := h.used _ (activeIff.mpr ⟨hc,u⟩)
+  rcases List.mem_append.mp used with r|l
+  · exact Or.inl r
+  obtain ⟨⟨c,j⟩,a,inRefs⟩ := List.mem_flatMap.mp l
+  obtain ⟨e,b⟩ := activeIff.mp a
+  exact Or.inr ⟨j,c,(h.src _ (Depth.listed e) _ inRefs).1,b,e,inRefs⟩
+
+theorem reached {i : Nat} (h : Valid cs ds rs ss t) (u : Live cs t i) : Reach cs rs i := by
+  rcases parent h u with a | ⟨j,c,lt,b,e,inRefs⟩
+  · exact .root a
+  exact .edge (reached h b) e inRefs
+termination_by i
+
+theorem retained (h : Valid cs ds rs ss t) (u : Reach cs rs i) : Live cs t i := by
+  induction u with
+  | root r => exact h.starts _ r
+  | edge a e hj ih =>
+    obtain ⟨c,hc,_,l⟩ := assigned h ih
+    rw [e] at hc
+    cases hc
+    exact (l _ hj).1
+
+theorem liveIff (h : Valid cs ds rs ss t) : Live cs t i ↔ Reach cs rs i :=
+  ⟨reached h,retained h⟩
+
+theorem mapped (h : Valid cs ds rs ss t) (u : Reach cs rs i) :
+    Reach ds ss (slot t i) := by
+  induction u with
+  | root r =>
+    apply Reach.root
+    rw [←h.roots]
+    exact List.mem_map_of_mem r
+  | edge a e hj ih =>
+    obtain ⟨c,hc,d,_⟩ := assigned h (retained h a)
+    rw [e] at hc
+    cases hc
+    exact .edge ih d (List.mem_map_of_mem hj)
+
+theorem preimage (h : Valid cs ds rs ss t) (bound : j < ds.length) :
+    ∃ i, Reach cs rs i ∧ slot t i = j := by
+  have hc : ds[j]? = some ds[j] := by simp
+  obtain ⟨⟨c,i⟩,a,e⟩ := List.mem_map.mp (h.onto _ (Depth.listed hc))
+  exact ⟨i,reached h (activeIff.mp a).2,e⟩
+
+theorem noDead (h : Valid cs ds rs ss t) (bound : j < ds.length) :
+    Reach ds ss j := by
+  obtain ⟨i,u,rfl⟩ := preimage h bound
+  exact mapped h u
+
+theorem layout (h : Valid cs ds rs ss t) :
+    Roots.Layout cs ds (Live cs t) (slot t) (fun i => cs.length-1-i) := by
+  constructor
+  intro i u
+  obtain ⟨c,hc,d,child⟩ := assigned h u
+  refine ⟨c,hc,h.srcPlain c (List.mem_of_getElem? hc),d,?_⟩
+  intro j hj
+  obtain ⟨b,lt⟩ := child j hj
+  have := b.1
+  exact ⟨b,by omega⟩
+
+theorem atFuel (v : Depth.Valid cs) (p : Depth.Plain cs) (hash : Roots.Hash)
+    (hi : i < cs.length) (k : Nat) :
+    Roots.observe hash cs (cs.length+k) i = some (Depth.value cs hash i) := by
+  induction k with
+  | zero => exact Depth.valueOk v p hash hi
+  | succ k ih =>
+    rw [←Nat.add_assoc,←ih,Depth.stable v p hash (cs.length+k) hi (by omega)]
+
+theorem observation (h : Valid cs ds rs ss t) (hash : Roots.Hash) (u : Live cs t i) :
+    Depth.value cs hash i = Depth.value ds hash (slot t i) := by
+  obtain ⟨c,_,d,_⟩ := assigned h u
+  have hi := (List.getElem?_eq_some_iff.mp d).choose
+  have eq := Roots.equal (layout h) hash (cs.length+ds.length) i u
+  rw [atFuel h.src h.srcPlain hash u.1, Nat.add_comm,atFuel h.dst h.dstPlain hash hi] at eq
+  exact Option.some.inj eq
+
+theorem ordered (h : Valid cs ds rs ss t) (hash : Roots.Hash) :
+    rs.map (Depth.value cs hash) = ss.map (Depth.value ds hash) := by
+  rw [←h.roots,List.map_map]
+  exact List.map_congr_left (fun a ha => observation h hash (h.starts a ha))
+
+theorem respectsLimit (h : Valid cs ds rs ss t) (b : Nat)
+    (ok : Depth.check cs.length b (Depth.graph cs) = true) :
+    Depth.check ds.length b (Depth.graph ds) = true := by
+  apply (Depth.acceptedDepth h.dst h.dstPlain id b).mpr
+  intro j hj
+  obtain ⟨i,u,rfl⟩ := preimage h hj
+  have keep := retained h u
+  have lt := (Depth.acceptedDepth h.src h.srcPlain id b).mp ok i keep.1
+  unfold Depth.depth at lt ⊢
+  rw [←observation h id keep]
+  exact lt
+
+theorem exactLimit (h : Valid cs ds rs ss t) (b : Nat) (hash : Roots.Hash) :
+    Depth.check ds.length b (Depth.graph ds) = true ↔
+      ∀ i, Reach cs rs i → Depth.depth cs hash i ≤ b := by
+  rw [Depth.acceptedDepth h.dst h.dstPlain hash b]
+  constructor
+  · intro ok i reached
+    have u := retained h reached
+    obtain ⟨_,_,d,_⟩ := assigned h u
+    unfold Depth.depth
+    rw [observation h hash u]
+    exact ok _ (List.getElem?_eq_some_iff.mp d).choose
+  intro ok j hj
+  obtain ⟨i,u,rfl⟩ := preimage h hj
+  have le := ok i u
+  unfold Depth.depth at le ⊢
+  rw [←observation h hash (retained h u)]
+  exact le
+
+theorem count (h : Valid cs ds rs ss t) : ss.length = rs.length := by
+  rw [←h.roots,List.length_map]
+
+theorem bounded (h : Valid cs ds rs ss t) : ds.length ≤ cs.length := by
+  have sub : List.range ds.length ⊆ image cs t := by
+    intro i hi
+    have lt := List.mem_range.mp hi
+    have hc : ds[i]? = some ds[i] := by simp
+    exact h.onto _ (Depth.listed hc)
+  have le := List.Nodup.length_le_of_subset List.nodup_range sub
+  rw [List.length_range,image,List.length_map] at le
+  exact Nat.le_trans le (by simpa [active] using (
+    List.length_filter_le (fun p : Record × Nat => seen t p.2) cs.zipIdx))
+
+theorem rowCost (ds : List Record) (a : Record × Nat) (t : Table) :
+    (extend ds t a).length ≤ a.1.refs.length + t.length := by
+  unfold extend
+  split
+  · split <;> simp <;> omega
+  simp
+
+theorem walkCost (ds : List Record) (xs : List (Record × Nat)) (t : Table) :
+    (xs.foldl (extend ds) t).length ≤ (xs.flatMap Depth.block).length + t.length := by
+  induction xs generalizing t with
+  | nil => simp
+  | cons a xs ih =>
+    have step := rowCost ds a t
+    specialize ih (extend ds t a)
+    have eq : (Depth.block a).length = a.1.refs.length := by simp [Depth.block]
+    rw [List.foldl_cons,List.flatMap_cons,List.length_append,eq]
+    omega
+
+theorem size (cs ds : List Record) (rs ss : List Nat) (valid : ∀ c ∈ cs, c.refs.length ≤ 4) :
+    (infer cs ds rs ss).length ≤ 4*cs.length + rs.length := by
+  apply Nat.le_trans (walkCost ds cs.zipIdx (rs.zip ss))
+  exact Nat.add_le_add (Depth.edgeBound cs valid) (by simp; omega)
+
+-- Wide.unpack handles generic unindexed bags. This relation compares the
+-- decoded rows. It does not certify all header or payload validity rules.
+def accepts (src dst : List Nat) : Bool :=
+  match Wide.unpack src, Wide.unpack dst with
+  | some (rs,cs), some (ss,ds) => verify cs ds rs ss (infer cs ds rs ss)
+  | _,_ => false
+
+theorem decoded {src dst : List Nat} (ok : accepts src dst = true) :
+    ∃ cs ds rs ss t, Wide.unpack src = some (rs,cs) ∧ Wide.unpack dst = some (ss,ds) ∧
+      Valid cs ds rs ss t := by
+  unfold accepts at ok
+  split at ok
+  · exact ⟨_,_,_,_,_,by assumption,by assumption,validIff.mp ok⟩
+  · contradiction
+
+def readRoots (hash : Roots.Hash) (bytes : List Nat) :=
+  (Wide.unpack bytes).map (fun p => p.1.map (Depth.value p.2 hash))
+
+theorem preserved {src dst : List Nat} (ok : accepts src dst = true) (hash : Roots.Hash) :
+    ∃ ys, ys ≠ [] ∧ readRoots hash src = some ys ∧ readRoots hash dst = some ys := by
+  obtain ⟨cs,ds,rs,ss,t,a,b,h⟩ := decoded ok
+  refine ⟨rs.map (Depth.value cs hash),by simp [h.nonempty],?_,?_⟩
+  · simp [readRoots,a]
+  simp [readRoots,b,ordered h hash]
+
+theorem packed {w z u v : Nat} (left : Wide.fits w z rs cs) (right : Wide.fits u v ss ds) :
+    accepts (Wide.pack w z rs cs) (Wide.pack u v ss ds) =
+      verify cs ds rs ss (infer cs ds rs ss) := by
+  simp [accepts,Wide.roundtrip _ _ _ _ left,Wide.roundtrip _ _ _ _ right]
+
+theorem noSplit (h : Valid cs ds rs ss t) (a b : Nat) (r : rs[a]? = rs[b]?) :
+    ss[a]? = ss[b]? := by
+  rw [←h.roots,List.getElem?_map,List.getElem?_map,r]
+
+theorem rootOrder (h : Valid cs ds rs ss t) (a : Nat) (e : rs[a]? = some i) :
+    ss[a]? = some (slot t i) := by
+  rw [←h.roots,List.getElem?_map,e]
+  rfl
+
+theorem merged (h : Valid cs ds rs ss t) (a : Reach cs rs i) (b : Reach cs rs j)
+    (eq : slot t i = slot t j) (hash : Roots.Hash) :
+    Depth.value cs hash i = Depth.value cs hash j := by
+  rw [observation h hash (retained h a),observation h hash (retained h b),eq]
+
+theorem compose {es : List Record} {us : List Nat} {u : Table}
+    (h : Valid cs ds rs ss t) (k : Valid ds es ss us u) (a : Reach cs rs i)
+    (hash : Roots.Hash) :
+    Reach es us (slot u (slot t i)) ∧
+      Depth.value cs hash i = Depth.value es hash (slot u (slot t i)) := by
+  have next := mapped h a
+  exact ⟨mapped k next,(observation h hash (retained h a)).trans
+    (observation k hash (retained k next))⟩
+
+end Cells.Reindex
+
+#print axioms Cells.Reindex.plainIff
+#print axioms Cells.Reindex.validIff
+#print axioms Cells.Reindex.listed
+#print axioms Cells.Reindex.activeIff
+#print axioms Cells.Reindex.assigned
+#print axioms Cells.Reindex.parent
+#print axioms Cells.Reindex.reached
+#print axioms Cells.Reindex.retained
+#print axioms Cells.Reindex.liveIff
+#print axioms Cells.Reindex.mapped
+#print axioms Cells.Reindex.preimage
+#print axioms Cells.Reindex.noDead
+#print axioms Cells.Reindex.layout
+#print axioms Cells.Reindex.atFuel
+#print axioms Cells.Reindex.observation
+#print axioms Cells.Reindex.ordered
+#print axioms Cells.Reindex.respectsLimit
+#print axioms Cells.Reindex.exactLimit
+#print axioms Cells.Reindex.count
+#print axioms Cells.Reindex.bounded
+#print axioms Cells.Reindex.rowCost
+#print axioms Cells.Reindex.walkCost
+#print axioms Cells.Reindex.size
+#print axioms Cells.Reindex.decoded
+#print axioms Cells.Reindex.preserved
+#print axioms Cells.Reindex.packed
+#print axioms Cells.Reindex.noSplit
+#print axioms Cells.Reindex.rootOrder
+#print axioms Cells.Reindex.merged
+#print axioms Cells.Reindex.compose

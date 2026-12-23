@@ -38,7 +38,7 @@ from native_scope import reviewed, tree
 from round2 import RTOS, TOS
 from round5 import BINARIES
 
-from cells import readers
+from cells import readers, reindex
 
 HERE = ROOT / "check/cells"
 ORDER = ordered_graphs()
@@ -157,7 +157,7 @@ def model(d, rows):
     os.environ["LEAN_PATH"] = str(d)
     (d / "Cells.lean").write_bytes((HERE / "Cells.lean").read_bytes())
     audit = run(d, "lean", "-DwarningAsError=true", "-o", "Cells.olean", "Cells.lean")
-    if b"sorryAx" in audit or audit.count(b"'Cells.") != 207:
+    if b"sorryAx" in audit or audit.count(b"'Cells.") != 237:
         raise ValueError(audit)
     print(audit.decode())
     total = len(rows)
@@ -218,6 +218,7 @@ def model(d, rows):
             map(int, actual.split())
         ):
             raise ValueError((key, line, actual))
+    reindex.replay(d, HERE / "Reindex.lean", (ORDER, SHARED, CHAINS))
     print("PASS cell observation controls", len(controls))
     print("PASS weighted chains", len(CHAINS), "domain refusals", len(invalid))
     print("PASS shared content", len(SHARED), "domain refusals", len(outside))
