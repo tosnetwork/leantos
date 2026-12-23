@@ -313,6 +313,13 @@ There is also an independent StateInit preview. Merge 362babe1
 directly into 382e8420 to get 1106d8bf. Rebuild all three tools for
 that tree. It is outside the cumulative sequence above.
 
+The registry pins the executable used for each tree. In a separate
+StateInit replay of 179 distinct inputs, 382e8420 differed from C++
+on one bounceable message to an absent account with no code in its
+StateInit. The transaction and shard account hashes differed. The
+independent 1106d8bf preview matched all 179 inputs. Check the actual
+merge tree again before marking this case resolved on main.
+
 For reuse, compare the **full** tree to the indicated build. Only
 formal/ and .github/workflows/formal.yml may differ. Require the
 full IDs in both registries and recheck the three artifact hashes.
