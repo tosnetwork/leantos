@@ -332,8 +332,8 @@ The registry pins the executable used for each tree. In a separate
 StateInit replay of 179 distinct inputs, 382e8420 differed from C++
 on one bounceable message to an absent account with no code in its
 StateInit. The transaction and shard account hashes differed. The
-independent 1106d8bf preview matched all 179 inputs. Check the actual
-merge tree again before marking this case resolved on main.
+independent 1106d8bf preview matched all 179 inputs. The actual
+merge is checked below.
 
 After dispatch landed at b51632cc, rebuild all three tools for each
 of these trees. Start from b51632cc for each row. The combined tree
@@ -345,9 +345,38 @@ must also be identical when merged in the reverse order.
 | 362babe1 | 8314bf20 | 0 |
 | 362babe1 then 8db0f1bb | 9e7e2913 | 0 |
 
-The same 179-input replay still differs on one input at b51632cc.
-Only the two previews with 362babe1 agree on that input. Keep the
-main result separate from these previews.
+The StateInit fix landed at a2f3cb0c, tree 8314bf20. All three
+independently rebuilt executables matched their registered hashes.
+The main replay included 179 distinct inputs and 36 repeats. It
+confirmed the single difference at b51632cc and none at a2f3cb0c.
+The 26 non-imports were checked separately from the 189 accepted
+transaction, account and shard account hash triples.
+
+Start both columns below at a2f3cb0c. In the right column merge
+8db0f1bb first to get 9e7e2913. Then merge each row into the previous
+result in its own column. Build both trees on the first row from
+scratch. Later rows change only proof sources and their workflow,
+so reuse the first row's tools in the same column. Cross-check each
+tree against the direct merge of that row into the column's starting
+point. The SDCUTLAST fix subsequently landed at 25ed9172, tree
+9e7e2913. The right column matches all thirteen direct merges into
+that main revision. The left column records the pre-fix previews.
+
+| RTOS revision | Without 8db0f1bb | With 8db0f1bb |
+|---|---|---|
+| 967f5001 | 48b90ad5 | 606c129d |
+| 148d15d9 | 698a4b9e | fe1dab62 |
+| 5f79d012 | 07f32c32 | 4b0d63c8 |
+| d127bbd3 | a672716c | 3c5519fd |
+| 82bae422 | 11e5ff73 | 92f8dd2b |
+| a953cb5e | 51001fc5 | 00502332 |
+| b5e5af14 | a337b708 | 22711df4 |
+| 94b79594 | 903d6212 | 95a557d1 |
+| 4ea60e80 | 99464531 | 120bbbe3 |
+| 47ff0aeb | 6998588b | 3f6ce8c6 |
+| 42aa7712 | fe7d7a09 | 8f944ece |
+| e6878f2e | 2172c0fd | 4789e035 |
+| 0a0e5638 | 03a3ffde | 9fc7291b |
 
 For reuse, compare the **full** tree to the indicated build. Only
 formal/ and .github/workflows/formal.yml may differ. Require the
