@@ -853,3 +853,34 @@ updateBuilder k t = cond (eqb t 1) false (cond (ltb k 6) false (ltb k 12))
 
 abbrev pub updateError : ℕ → ℕ
 updateError t = cond (eqb t 4) 5 (cond (eqb t 1) 2 (cond (eqb t 2) 7 (cond (eqb t 3) 7 0)))
+
+-- Two prefix keys, each occupying three bits, and one-bit ordinary cuts.
+abbrev pub trieMatch : ℕ → ℕ → ℕ → ℕ
+trieMatch n bits top = cond (ltb bits 3) 0
+  (cond (eqb top 6) (cond (ltb 1 n) 2 0) (cond (eqb top 2) (cond (ltb 0 n) 1 0) 0))
+
+abbrev pub trieEdit : ℕ → ℕ → ℕ → Bool
+trieEdit k n x = cond (ltb x 2) (cond (eqb k 0) true
+  (cond (ltb x n) (cond (eqb k 2) false true) (eqb k 2))) false
+
+abbrev pub trieCells : ℕ → ℕ → ℕ → Bool → ℕ
+trieCells k n x change = cond change (cond (eqb k 3) (cond (eqb n 2) 1 0)
+  (cond (eqb n 1) (cond (eqb x 0) 1 3) (cond (eqb n 2) 2 1))) 0
+
+abbrev pub trieBase : ℕ → ℕ
+trieBase k = cond (eqb k 8) 34 (cond (eqb k 9) 34 26)
+
+abbrev pub trieFault : ℕ → ℕ → ℕ → ℕ
+trieFault k t hit = cond (eqb t 0)
+  (cond (eqb hit 0) (cond (eqb k 5) 9 (cond (eqb k 7) 9 0)) 0)
+  (cond (eqb t 1) 2 (cond (eqb t 2) 7 (cond (eqb t 3) 5 6)))
+
+abbrev pub trieRoute : ℕ → ℕ → ℕ
+trieRoute k hit = cond (eqb hit 0) (cond (ltb k 6) 0 2)
+  (cond (ltb k 6) 1 (cond (eqb k 7) 4 3))
+
+abbrev pub trieCut : ℕ → ℕ → Bool → Bool
+trieCut n x trim = cond (ltb x n) (cond trim true (eqb n 2)) false
+
+abbrev pub trieUsed : ℕ → ℕ
+trieUsed hit = cond (eqb hit 0) 0 3

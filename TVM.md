@@ -39,13 +39,30 @@ Thirteen cover signed division and remainder.
 Thirteen cover configuration queries with fixed c7 witnesses.
 Eleven cover small dictionary reads, removals and dispatch.
 Thirteen cover small dictionary writes.
-The remaining 80 need body models. CLEVEL, XLOADQ,
+Twelve cover prefix dictionaries, constants and one-bit subdictionary cuts.
+The remaining 68 need body models. CLEVEL, XLOADQ,
 STBREFQ, STBREFRQ, integer stores, STZEROES, STONES, ENDXC and
 FA52–FA55 have open native discrepancies.
 An interval can describe many parameterized instructions. No interval is
 excluded on an assumption that its body is unreachable.
 
 ## Evidence
+
+* [Prefix dictionaries](check/dict_prefix_cases.py) cover F470–F473,
+  F4A4, F4A8–F4AC and the two ranges F4B1–F4B3 and F4B5–F4B7.
+  Each client replays 14,765 inputs per version on v16 and v17.
+  Prefix keys 010 and 110 can match exactly or leave a suffix.
+  Cases cover short and unrelated inputs, conflicting updates, calls
+  versus jumps, missing code or references, unchanged and rebuilt
+  roots, and exhaustion. Ordinary dictionaries use the read profile
+  with a one-bit cut and all three key forms, retaining or removing
+  that bit. Constant forms reference a nonempty dictionary at width
+  eight. Twenty Lean results cover lookup, eligibility, allocation,
+  gas and selected result paths. Eight AnTT contracts cover lookup,
+  edits, node count, base cost, fault, route, cut cost and consumption.
+  Their dual-kernel mappings remain open. Byte encoding, native hashes,
+  general continuations, deeper trees and driver composition are
+  outside these proofs.
 
 * [Dictionary writes](check/dict_write_cases.py) exercise thirteen
   intervals starting at F412, F41A, F422, F42A, F432, F43A, F441,

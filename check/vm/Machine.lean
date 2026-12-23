@@ -4984,3 +4984,141 @@ end Machine.DictWrite
 #print axioms Machine.DictWrite.underflow
 #print axioms Machine.DictWrite.exhausted
 #print axioms Machine.DictWrite.optionalRemove
+
+namespace Machine.DictPrefix
+
+def bits (x : Nat) : List Nat :=
+  [[0,1,0],[1,1,0],[0,1,0,1,1,1],[1,1,0,1,1,1],[0,1],[0,1,1],[1,1,1]][x]?.getD []
+
+def lookup (n : Nat) (s : List Nat) :=
+  if n ≥ 1 ∧ s.take 3 = [0,1,0] then 1 else if n ≥ 2 ∧ s.take 3 = [1,1,0] then 2 else 0
+
+def change (k n x : Nat) : Bool :=
+  x < 2 && (k == 0 || if k = 2 then x ≥ n else x < n)
+
+def update (k n x : Nat) :=
+  let ok := change k n x
+  let put := ok && k ≠ 3
+  [DictWrite.mask n (if x = 0 then 42 else 170) put (ok && !put),put.toNat,ok.toNat]
+
+def route (k h : Nat) :=
+  if k < 6 then (if h = 0 then 0 else 1)
+  else if h = 0 then 2 else if k = 7 then 4 else 3
+
+def layout (k n x : Nat) : List Nat :=
+  let h := lookup n (bits x)
+  if k < 4 then update k n x
+  else if k = 8 then [1,8,0]
+  else if k ≥ 10 then [(decide (x < n)).toNat,x,(k == 11).toNat]
+  else [h,if h = 0 then 0 else 3,route k h]
+
+def error (k t h : Nat) :=
+  if t ≥ 4 then 6 else if t = 1 then 2 else if t = 2 then 7 else if t = 3 then 5
+  else if h = 0 ∧ (k = 5 ∨ k = 7) then 9 else 0
+
+def base (k : Nat) := if k = 8 ∨ k = 9 then 34 else 26
+
+def modify (k n x : Nat) : List Nat :=
+  if !change k n x then []
+  else if k = 3 then (if n = 2 then [100,500] else [])
+  else if n = 0 then [500] else if n = 2 then [500,500]
+  else if x = 0 then [500] else [500,500,500]
+
+def cost (k n x t e : Nat) : List Nat :=
+  if t ≠ 0 ∨ k = 8 then []
+  else List.replicate n 100 ++
+    if k < 4 then modify k n x
+    else if k ≥ 10 then (if x < n ∧ (n = 2 ∨ k = 11) then [500] else [])
+    else if k < 6 ∨ e ≠ 0 then []
+    else if k = 7 then [18,5,18] else [18]
+
+def run (k n x t g : Nat) : Nat × Nat × List Nat :=
+  let e := error k t (lookup n (bits x))
+  let used := Page.charge g 0 (base k :: (cost k n x t e ++ [if e = 0 then 5 else 50]))
+  if g < used then (14,used,[used]) else if e ≠ 0 then (e,used,[0]) else (0,used,layout k n x)
+
+theorem first (n : Nat) (s : List Nat) (h : 1 ≤ n) : lookup n (0::1::0::s) = 1 := by
+  simp [lookup,h]
+
+theorem second (n : Nat) (s : List Nat) (h : 2 ≤ n) : lookup n (1::1::0::s) = 2 := by
+  simp [lookup,h]
+
+theorem insufficient (n : Nat) (s : List Nat) (h : s.length < 3) : lookup n s = 0 := by
+  have u : s.take 3 ≠ [0,1,0] := by
+    intro e
+    have := congrArg List.length e
+    simp at this
+    omega
+  have v : s.take 3 ≠ [1,1,0] := by
+    intro e
+    have := congrArg List.length e
+    simp at this
+    omega
+  simp [lookup,u,v]
+
+theorem empty (s : List Nat) : lookup 0 s = 0 := by simp [lookup]
+
+theorem consumed (n : Nat) (s : List Nat) (h : lookup n s ≠ 0) :
+    3 ≤ s.length ∧ s.take 3 ++ s.drop 3 = s := by
+  exact ⟨Nat.le_of_not_lt (fun e => h (insufficient n s e)),List.take_append_drop _ _⟩
+
+theorem conflict (k n x : Nat) (h : x ≥ 2) : change k n x = false := by
+  simp [change,Nat.not_lt.mpr h]
+
+theorem absent (n x : Nat) (h : n ≤ x) : change 1 n x = false ∧ change 3 n x = false := by
+  simp [change,Nat.not_lt.mpr h]
+
+theorem present (n x : Nat) (h : x < n) : change 2 n x = false := by
+  simp [change,Nat.not_le.mpr h]
+
+theorem split (k : Nat) (h : k = 0 ∨ k = 2) : modify k 1 1 = [500,500,500] := by
+  rcases h with rfl | rfl <;> decide
+
+theorem collapse (x : Nat) (h : x < 2) : modify 3 2 x = [100,500] := by simp [modify,change,h]
+
+theorem quiet (n x : Nat) (h : lookup n (bits x) = 0) :
+    layout 4 n x = [0,0,0] ∧ error 4 0 0 = 0 := by simp [layout,h,route,error]
+
+theorem miss (k : Nat) (h : k = 5 ∨ k = 7) : error k 0 0 = 9 := by simp [error,h]
+
+theorem jump (n : Nat) (h : 1 ≤ n) : layout 6 n 2 = [1,3,3] := by
+  simp [layout,bits,lookup,h,route]
+
+theorem call (n : Nat) (h : 1 ≤ n) : layout 7 n 2 = [1,3,4] := by
+  simp [layout,bits,lookup,h,route]
+
+theorem immediate (k : Nat) (h : k = 8 ∨ k = 9) : base k = 34 := by simp [base,h]
+
+theorem missingCode (k n x : Nat) (h : k = 8 ∨ k = 9) :
+    run k n x 5 84 = (6,84,[0]) := by simp [run,base,h,error,cost,Page.charge]
+
+theorem exhausted (k n x : Nat) (h : k = 8 ∨ k = 9) :
+    run k n x 4 83 = (14,84,[84]) := by simp [run,base,h,error,cost,Page.charge]
+
+theorem push : run 8 1 0 0 39 = (0,39,[1,8,0]) := by decide
+
+theorem switch : run 9 2 3 0 257 = (0,257,[2,3,3]) := by decide
+
+theorem trim : cost 10 1 0 0 0 = [100] ∧ cost 11 1 0 0 0 = [100,500] := by decide
+
+end Machine.DictPrefix
+#print axioms Machine.DictPrefix.first
+#print axioms Machine.DictPrefix.second
+#print axioms Machine.DictPrefix.insufficient
+#print axioms Machine.DictPrefix.empty
+#print axioms Machine.DictPrefix.consumed
+#print axioms Machine.DictPrefix.conflict
+#print axioms Machine.DictPrefix.absent
+#print axioms Machine.DictPrefix.present
+#print axioms Machine.DictPrefix.split
+#print axioms Machine.DictPrefix.collapse
+#print axioms Machine.DictPrefix.quiet
+#print axioms Machine.DictPrefix.miss
+#print axioms Machine.DictPrefix.jump
+#print axioms Machine.DictPrefix.call
+#print axioms Machine.DictPrefix.immediate
+#print axioms Machine.DictPrefix.missingCode
+#print axioms Machine.DictPrefix.exhausted
+#print axioms Machine.DictPrefix.push
+#print axioms Machine.DictPrefix.switch
+#print axioms Machine.DictPrefix.trim

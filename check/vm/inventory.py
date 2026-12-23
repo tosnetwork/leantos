@@ -222,6 +222,21 @@ for i, (start, assigned, bits, version) in enumerate(rows):
         0xF46D,
     ):
         status = "dictionary write (zero to two leaves)"
+    if prefix in (
+        0xF470,
+        0xF471,
+        0xF472,
+        0xF473,
+        0xF4A4,
+        0xF4A8,
+        0xF4A9,
+        0xF4AA,
+        0xF4AB,
+        0xF4AC,
+        0xF4B1,
+        0xF4B5,
+    ):
+        status = "dictionary prefix (zero to two leaves)"
     if assigned == "0":
         status = "unassigned"
     print(start, end, version, bits, "dispatch", status, sep="\t")
