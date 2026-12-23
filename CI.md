@@ -286,6 +286,11 @@ Short IDs here are for navigation. The registries use full tree IDs.
 | 0a0e5638 | 33a66252 |
 | 1abfda8d | 2b3f4851 |
 | ea5c07f2 | 55735baa |
+| 0d2df5b1 | 785f0431 |
+
+After the send adapter landed at ce2b5d61 (62d1f112), merging the
+field encoding proof at 0d2df5b1 directly into that commit still
+produced 785f0431. The three tools are identical to those for 62d1f112.
 
 ### RTOS send series on the tick-tock revision
 
