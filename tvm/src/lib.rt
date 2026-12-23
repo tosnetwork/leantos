@@ -1861,3 +1861,70 @@ pub fn update_error(t: u8) -> u8
 {
     if t == 1 { 2 } else if t == 2 || t == 3 { 7 } else if t == 4 { 5 } else { 0 }
 }
+
+// Prefix-code dictionary model. Keys 010 and 110 have one-bit
+// identifiers 0 and 1. A code may consume only parts of the input.
+#[total]
+pub fn trie_match(n: u8, bits: u8, top: u8) -> u8
+    ensures trie_match { result ≡ specs.trieMatch n bits top }
+{
+    if bits < 3 { return 0; }
+    if top == 2 && n > 0 { 1 } else if top == 6 && n > 1 { 2 } else { 0 }
+}
+
+#[total]
+pub fn trie_edit(k: u8, n: u8, x: u8) -> bool
+    ensures trie_edit { result ≡ specs.trieEdit k n x }
+{
+    if x >= 2 { return false; }
+    if k == 0 { true } else if k == 2 { x >= n } else { x < n }
+}
+
+#[total]
+pub fn trie_cells(k: u8, n: u8, x: u8, change: bool) -> u8
+    ensures trie_cells { result ≡ specs.trieCells k n x change }
+{
+    if !change { return 0; }
+    if k == 3 { return if n == 2 { 1 } else { 0 }; }
+    if n == 2 { 2 } else if n == 1 && x > 0 { 3 } else { 1 }
+}
+
+#[total]
+pub fn trie_base(k: u8) -> u8
+    ensures trie_base { result ≡ specs.trieBase k }
+{
+    if k == 8 || k == 9 { 34 } else { 26 }
+}
+
+#[total]
+pub fn trie_fault(k: u8, t: u8, hit: u8) -> u8
+    ensures trie_fault { result ≡ specs.trieFault k t hit }
+{
+    if t >= 4 { return 6; }
+    if t == 1 { return 2; }
+    if t == 2 { return 7; }
+    if t == 3 { return 5; }
+    if hit == 0 && (k == 5 || k == 7) { 9 } else { 0 }
+}
+
+#[total]
+pub fn trie_route(k: u8, hit: u8) -> u8
+    ensures trie_route { result ≡ specs.trieRoute k hit }
+{
+    if k < 6 { return if hit == 0 { 0 } else { 1 }; }
+    if hit == 0 { 2 } else if k == 7 { 4 } else { 3 }
+}
+
+#[total]
+pub fn trie_cut(n: u8, x: u8, trim: bool) -> bool
+    ensures trie_cut { result ≡ specs.trieCut n x trim }
+{
+    x < n && (trim || n == 2)
+}
+
+#[total]
+pub fn trie_used(hit: u8) -> u8
+    ensures trie_used { result ≡ specs.trieUsed hit }
+{
+    if hit > 0 { 3 } else { 0 }
+}

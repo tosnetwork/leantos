@@ -33,6 +33,7 @@ Dictionary wrappers add 12,576 matching calls per client. Signed
 division adds 54,656. Configuration queries add 5,472.
 Dictionary reads, removals and dispatch add 28,628.
 Dictionary writes add 32,376.
+Prefix, constant and subdictionary operations add 29,530.
 Separate checks reproduce all 964 quiet
 builder discrepancies, 9,436 integer store discrepancies, 16 operand
 priority differences and 84 ENDXC differences in [TVM.md](TVM.md#evidence). The proof check
@@ -42,7 +43,7 @@ flow, 20 argument flow, 14 exception flow, 16 loop, 16 register and
 20 exit flow properties, 16 variable integer, 18 code page, 18 catch
 flow, 20 closure, 20 storage statistics, 20 gas flow, 20 parameter read,
 20 global register, 20 address, 20 dictionary wrapper, 20 division and
-20 configuration and 20 each for dictionary reads and writes.
+20 configuration and 20 each for dictionary reads, writes and prefix operations.
 The native checks use the same VM build with the D722 fix from RTOS #344.
 
 ## Settlement expressions
@@ -79,7 +80,7 @@ Three additional controls in the Lean job compile changed printers in
 a temporary directory. Reversing C++ branches, negating the Rust
 condition and changing addition to subtraction must break the matching
 proof. The original module is rebuilt before the final axiom audit.
-These checks run separately from 305 script mutations,
+These checks run separately from 313 script mutations,
 including the standalone quorum case.
 
 ### Attempt and finish
@@ -184,7 +185,7 @@ write permission. No logs, local paths or native material are posted.
 
 The runner requires the eighteen Lean modules, all fourteen theorem artifacts,
 the shared-expression and symbolic checks, native executions, comparator
-failures, the separate quorum failure, 304 other mutation failures and
+failures, the separate quorum failure, 312 other mutation failures and
 restoration. It checks
 the receipt counts and records their digests. See `manifest`, `revision`,
 `suite.log`, `controls.log` and `lean.log` in the output directory. Keep

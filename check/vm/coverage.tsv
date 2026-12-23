@@ -557,10 +557,10 @@ f46800	f46900	0	0	dispatch	unassigned
 f46900	f46c00	0	16	dispatch	dictionary read (zero to two leaves)
 f46c00	f46d00	0	0	dispatch	unassigned
 f46d00	f47000	0	16	dispatch	dictionary write (zero to two leaves)
-f47000	f47100	0	16	dispatch	open
-f47100	f47200	0	16	dispatch	open
-f47200	f47300	0	16	dispatch	open
-f47300	f47400	0	16	dispatch	open
+f47000	f47100	0	16	dispatch	dictionary prefix (zero to two leaves)
+f47100	f47200	0	16	dispatch	dictionary prefix (zero to two leaves)
+f47200	f47300	0	16	dispatch	dictionary prefix (zero to two leaves)
+f47300	f47400	0	16	dispatch	dictionary prefix (zero to two leaves)
 f47400	f48000	0	16	dispatch	dictionary read (zero to two leaves)
 f48000	f48200	0	0	dispatch	unassigned
 f48200	f48800	0	16	dispatch	dictionary read (zero to two leaves)
@@ -571,16 +571,16 @@ f49200	f49800	0	16	dispatch	dictionary read (zero to two leaves)
 f49800	f49a00	0	0	dispatch	unassigned
 f49a00	f4a000	0	16	dispatch	dictionary read (zero to two leaves)
 f4a000	f4a400	0	16	dispatch	dictionary read (zero to two leaves)
-f4a400	f4a800	0	24	dispatch	open
-f4a800	f4a900	0	16	dispatch	open
-f4a900	f4aa00	0	16	dispatch	open
-f4aa00	f4ab00	0	16	dispatch	open
-f4ab00	f4ac00	0	16	dispatch	open
-f4ac00	f4b000	0	24	dispatch	open
+f4a400	f4a800	0	24	dispatch	dictionary prefix (zero to two leaves)
+f4a800	f4a900	0	16	dispatch	dictionary prefix (zero to two leaves)
+f4a900	f4aa00	0	16	dispatch	dictionary prefix (zero to two leaves)
+f4aa00	f4ab00	0	16	dispatch	dictionary prefix (zero to two leaves)
+f4ab00	f4ac00	0	16	dispatch	dictionary prefix (zero to two leaves)
+f4ac00	f4b000	0	24	dispatch	dictionary prefix (zero to two leaves)
 f4b000	f4b100	0	0	dispatch	unassigned
-f4b100	f4b400	0	16	dispatch	open
+f4b100	f4b400	0	16	dispatch	dictionary prefix (zero to two leaves)
 f4b400	f4b500	0	0	dispatch	unassigned
-f4b500	f4b800	0	16	dispatch	open
+f4b500	f4b800	0	16	dispatch	dictionary prefix (zero to two leaves)
 f4b800	f4bc00	0	0	dispatch	unassigned
 f4bc00	f4c000	0	16	dispatch	dictionary read (zero to two leaves)
 f4c000	f80000	0	0	dispatch	unassigned

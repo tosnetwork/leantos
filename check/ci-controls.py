@@ -19,6 +19,7 @@ import compare
 import config_cases
 import data_size_cases
 import decision_map
+import dict_prefix_cases
 import dict_read_cases
 import dict_wire_cases
 import dict_write_cases
@@ -981,6 +982,28 @@ def check_dict_writes():
 
 check_dict_writes()
 
+
+def check_dict_prefixes():
+    obs = dict_prefix_cases.observation
+    fails(obs, (0, 0, 1, 2, 0, 131), 0, 131, [1, 1, 1])
+    fails(obs, (1, 0, 1, 1, 0, 131), 0, 131, [3, 1, 1])
+    fails(obs, (2, 0, 1, 0, 0, 131), 0, 131, [1, 1, 1])
+    fails(obs, (3, 0, 2, 0, 0, 831), 0, 831, [1, 0, 1])
+    fails(obs, (4, 0, 1, 2, 0, 131), 0, 131, [1, 6, 1])
+    fails(obs, (5, 0, 0, 1, 0, 76), 0, 31, [0, 0, 0])
+    fails(obs, (6, 0, 2, 3, 0, 249), 0, 249, [2, 3, 4])
+    fails(obs, (7, 0, 2, 3, 0, 272), 0, 249, [2, 3, 4])
+    fails(obs, (8, 0, 1, 0, 5, 84), 5, 84, [0])
+    fails(obs, (9, 0, 1, 0, 4, 83), 6, 84, [0])
+    fails(obs, (10, 0, 1, 0, 0, 131), 0, 131, [1, 0, 1])
+    fails(obs, (11, 2, 1, 0, 0, 631), 0, 131, [1, 0, 1])
+    if obs((8, 0, 1, 0, 0, 39), 0, 39, [1, 8, 0])[3][-1] != "8":
+        raise ValueError("dictionary constant")
+    print("PASS dictionary prefix comparator restored")
+
+
+check_dict_prefixes()
+
 with tempfile.TemporaryDirectory() as d:
     p = Path(d) / "inputs"
     fails(count_rows, p, 1)
@@ -989,7 +1012,7 @@ with tempfile.TemporaryDirectory() as d:
     p.write_text('{"key":1}\n')
     count_rows(p, 1)
 for group, markers in GROUPS.items():
-    data = "Exit status: 0\n" + "\n".join(markers) + "\n" + "Rejected edit\n" * 304
+    data = "Exit status: 0\n" + "\n".join(markers) + "\n" + "Rejected edit\n" * 312
     data += "".join("0" * 64 + f"  bazel-bin/{n}/{n}.theorem\n" for n in TARGETS)
     for bad in (
         data.replace(markers[0], "WRONG"),
@@ -1032,6 +1055,7 @@ for group, markers in GROUPS.items():
             ("Machine.ConfigQuery", 20),
             ("Machine.DictRead", 20),
             ("Machine.DictWrite", 20),
+            ("Machine.DictPrefix", 20),
             ("Cells.MarkedCache", 8),
             ("Cells.MarkedLegacy", 8),
             ("Cells.Order", 16),
@@ -1054,7 +1078,7 @@ for group, markers in GROUPS.items():
                 for script in scripts
                 for line in script.read_text().splitlines()
             )
-            != 304
+            != 312
         ):
             raise ValueError("update mutation evidence count and documentation")
 records = (

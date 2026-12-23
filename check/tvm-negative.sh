@@ -256,6 +256,14 @@ mutate '/pub fn update_old/,/^}/s/k < 6/k < 5/' update_old
 mutate '/pub fn update_flag/,/^}/s/a < 4/a < 3/' update_flag
 mutate '/pub fn update_builder/,/^}/s/k < 12/k < 11/' update_builder
 mutate '/pub fn update_error/,/^}/s/5 } else/4 } else/' update_error
+mutate '/pub fn trie_match/,/^}/s/bits < 3/bits < 4/' trie_match
+mutate '/pub fn trie_edit/,/^}/s/x >= 2/x >= 1/' trie_edit
+mutate '/pub fn trie_cells/,/^}/s/3 } else/2 } else/' trie_cells
+mutate '/pub fn trie_base/,/^}/s/34 }/33 }/' trie_base
+mutate '/pub fn trie_fault/,/^}/s/k == 7/k == 6/' trie_fault
+mutate '/pub fn trie_route/,/^}/s/4 } else/3 } else/' trie_route
+mutate '/pub fn trie_cut/,/^}/s/x < n/x <= n/' trie_cut
+mutate '/pub fn trie_used/,/^}/s/3 } else/2 } else/' trie_used
 cp tvm/src/lib.rt "$sandbox/tvm/src/"
 build
 echo 'PASS: tvm mutants rejected, original restored'
