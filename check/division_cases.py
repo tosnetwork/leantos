@@ -25,6 +25,14 @@ def operands(k, f, x, y, z, w, s):
 
 
 def rows():
+    # Cross the 0xfe / 0xff high-byte boundary in the 65-byte numerator.
+    # Odd divisors expose a wrong sign through the quiet remainder even
+    # when the quotient overflows. Include both loud instruction forms.
+    for k in (6, 7, 12):
+        for f in range(3):
+            for x, w in ((-L, -L), (-L, -1), (-L, 0), (1 - L, -L)):
+                for z in (-3, 3, -5, 5, 1 - L, L - 1):
+                    yield k, f, 3, x, 1, z, w, 256, 200
     for k, op in enumerate(OPS):
         imm = op in (3, 11, 13)
         cost = 34 if k >= 8 or imm else 26
@@ -167,7 +175,7 @@ def divisions(d, binary, native):
         binary,
         native,
         cases=unique(),
-        count=27328,
+        count=27544,
         model=model,
         observation=observation,
         request=request,

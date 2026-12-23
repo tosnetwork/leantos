@@ -224,21 +224,31 @@ remaining proof, build and tool provenance records.
   are outside the proofs.
 
 * [Division](check/division_cases.py) covers the eight A9 and five
-  B7A9 intervals. Each client executes 27,328 cases per version on
+  B7A9 intervals. Each client executes 27,544 cases per version on
   v16 and v17. The corpus includes every immediate shift encoding
   and result selector, signed 257-bit endpoints, a full-width
   product and addend, zero divisors, dynamic shift errors, quiet
   overflow, missing and null operands and gas boundaries.
-  The 20 Lean properties include signed reconstruction, remainder
+  The 48 division properties in Lean include signed reconstruction, remainder
   bounds after normalizing the divisor, nearest ties toward positive
   infinity and projections where only the quotient overflows.
   Eight AnTT contracts cover fault selection, instruction width,
   product and shift selection, output choice, digit subtraction,
   magnitude rounding and overflow handling.
   The Rattle driver implements binary long division in 65 bytes.
+  Lean reconstructs the multiply-add, detects a negative numerator
+  by the sign bit in byte 64 and proves that the descending scan of
+  520 bits yields the Euclidean quotient and remainder of magnitudes.
+  Restoring signs and adjusting the magnitude agrees with signed
+  division for all three modes when the divisor is nonzero. The proof
+  also checks digit borrow, doubling, magnitude reads and comparison.
+  A shift of the minimum value by 256 followed by addition of the
+  minimum gives −2^512 − 2^256. Its top byte is 254. Testing for 255
+  alone would return a remainder of 2 instead of 1 for quiet floor
+  division by 3. The suite keeps 216 extra inputs around this boundary.
   Python checks the signed results independently with integer
-  arithmetic. Adapters, byte loops, NaN input propagation and
-  arbitrary stacks are outside these proofs. A 33-byte output
+  arithmetic. The selection of inputs, compiled loops, bit writes,
+  NaN input propagation and arbitrary stacks are outside these proofs. A 33-byte output
   representing positive 2^256 denotes NaN in the replay format.
 
 * [Dictionary wrappers](check/dict_wire_cases.py) cover F400–F407.
@@ -975,8 +985,13 @@ remaining proof, build and tool provenance records.
   exit, gas and commit against the models. Lean proves the signed range
   and inverse for the half-modulus rule, the short nibble formula,
   the push bound and two metering results. AnTT checks the padding byte,
-  the long-prefix fault classifier and metering. Byte assembly, the
-  power constructors and their correspondence remain differential tests.
+  the long-prefix fault classifier and metering. Lean reconstructs
+  the 33-byte signed interpretation, including short and two-byte
+  values, long payloads and powers. For long literals it proves the
+  header fault rule for arbitrary byte payloads, including length
+  mismatch and overflow. It also checks the NaN power encoding.
+  Input framing, compiled byte writes and full execution still rely
+  on replay.
 * A0–A8 and B7A0–B7A8 cover ADD, SUB, SUBR, NEGATE, INC, DEC, ADDINT,
   MULINT and MUL with normal and quiet behavior. The
   [arithmetic runner](check/arithmetic_cases.py) uses exact arity on

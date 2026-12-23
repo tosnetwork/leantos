@@ -7544,3 +7544,591 @@ end Machine.Extrema
 #print axioms Machine.Shift.rightRange
 #print axioms Machine.Shift.powerBit
 #print axioms Machine.Shift.leftRead
+
+namespace Machine.Division
+
+-- Consume k bits, starting at bit j+k-1 and ending at j. The quotient
+-- prefix is a natural number, so appending each chosen bit is exact.
+def appendBit (d : Nat) (p : Nat × Nat) (b : Nat) :=
+  let r := 2*p.2 + b
+  if r < d then (2*p.1,r) else (2*p.1+1,r-d)
+
+def consume (n d : Nat) : Nat → Nat → Nat × Nat
+  | _, 0 => (0,0)
+  | j, k+1 => appendBit d (consume n d (j+1) k) (if n.testBit j then 1 else 0)
+
+variable {n d b j k : Nat}
+
+theorem digitStep (pos : 0 < d) (bit : b < 2) (n : Nat) :
+    appendBit d (n/d,n%d) b = ((2*n+b)/d,(2*n+b)%d) := by
+  have h := Nat.div_add_mod n d
+  have t := Nat.mod_lt n pos
+  simp only [appendBit]
+  split
+  · symm
+    rw [Prod.mk.injEq,Nat.div_mod_unique pos,Nat.mul_left_comm d 2]
+    omega
+  · symm
+    rw [Prod.mk.injEq,Nat.div_mod_unique pos,Nat.mul_add,Nat.mul_one,Nat.mul_left_comm d 2]
+    omega
+
+theorem bitValue (n j : Nat) : (if n.testBit j then 1 else 0) = n/2^j%2 := by
+  simp only [Nat.testBit_eq_decide_div_mod_eq,decide_eq_true_eq]
+  split <;> omega
+
+theorem highPart (pos : 0 < d) (bound : n < 2^(j+k)) :
+    consume n d j k = ((n/2^j)/d,(n/2^j)%d) := by
+  induction k generalizing j with
+  | zero =>
+    rw [consume,Nat.div_eq_of_lt (show n < 2^j by exact bound),Nat.zero_div,Nat.zero_mod]
+  | succ k ih =>
+    rw [consume,ih (j := j+1) (by rwa [show j+1+k = j+(k+1) by omega]),
+      bitValue,digitStep pos (Nat.mod_lt _ (by decide)),Nat.pow_succ,←Nat.div_div_eq_div_mul]
+    rw [Nat.div_add_mod]
+
+set_option exponentiation.threshold 520 in
+theorem quotient (pos : 0 < d) (bound : n < 2^520) :
+    consume n d 0 520 = (n/d,n%d) := by
+  simpa only [Nat.pow_zero,Nat.div_one] using highPart (n := n) (j := 0) (k := 520) pos bound
+
+theorem remainderBound (pos : 0 < d) (fits : d ≤ 2^256) (bound : n < 2^(j+k))
+    (bit : b < 2) : 2*(consume n d j k).2 + b < 2^257 := by
+  rw [highPart pos bound]
+  have := Nat.mod_lt (n/2^j) pos
+  simp only
+  omega
+
+-- Signs are applied after rounding the magnitude. Negative ties stay
+-- at the truncated quotient, positive ties increment it.
+def restore (neg : Bool) (a : Int) := if neg then -a else a
+
+def increase (m : Nat) (neg : Bool) (r d : Int) : Bool :=
+  if r = 0 then false else if m = 0 then neg else
+  if m = 1 then decide (2*r > d ∨ (2*r = d ∧ neg = false)) else !neg
+
+def adjust (m : Nat) (neg : Bool) (q r d : Int) :=
+  if increase m neg r d then (restore neg (q+1),r-d) else (restore neg q,r)
+
+variable {x y q r : Int} {m : Nat}
+
+theorem positiveCase (mode : m ≤ 2) (pos : 0 < y)
+    (eq : x / y = q) (rem : x % y = r) :
+    adjust m false q r y = positive m x y := by
+  have lo := Int.emod_nonneg x (show y ≠ 0 by omega)
+  have hi := Int.emod_lt_of_pos x pos
+  have : m = 0 ∨ m = 1 ∨ m = 2 := by omega
+  rcases this with rfl|rfl|rfl
+  all_goals
+    simp [adjust,increase,restore,positive,eq,rem]
+    repeat' split
+    all_goals try rfl
+    all_goals omega
+
+theorem negFloor (pos : 0 < y) (eq : x / y = q) (rem : x % y = r) :
+    (-x) / y = (if r = 0 then -q else -q-1) ∧
+      (-x) % y = (if r = 0 then 0 else y-r) := by
+  have h := (Int.ediv_emod_unique pos).mp ⟨eq,rem⟩
+  rw [Int.ediv_emod_unique pos]
+  split <;> simp only [Int.mul_sub,Int.mul_one,Int.mul_neg] <;> omega
+
+theorem negativeCase (mode : m ≤ 2) (pos : 0 < y)
+    (eq : x / y = q) (rem : x % y = r) :
+    let p := adjust m true q r y
+    (p.1,-p.2) = positive m (-x) y := by
+  have h := (Int.ediv_emod_unique pos).mp ⟨eq,rem⟩
+  obtain ⟨a,b⟩ := negFloor pos eq rem
+  have : m = 0 ∨ m = 1 ∨ m = 2 := by omega
+  rcases this with rfl|rfl|rfl
+  all_goals
+    simp [adjust,increase,restore,positive,a,b]
+    repeat' split
+    all_goals simp only [Prod.mk.injEq,true_and]
+    all_goals try rfl
+    all_goals omega
+
+def route (m : Nat) (nx ny : Bool) (q r d : Int) :=
+  let p := adjust m (nx ^^ ny) q r d
+  (p.1,restore nx p.2)
+
+theorem rounding (mode : m ≤ 2) (pos : 0 < y) (nx ny : Bool)
+    (eq : x / y = q) (rem : x % y = r) :
+    route m nx ny q r y = signed m (restore nx x) (restore ny y) := by
+  have p := positiveCase mode pos eq rem
+  have z := negativeCase mode pos eq rem
+  cases nx <;> cases ny
+  · simpa [route,restore,signed,show ¬y < 0 by omega] using p
+  · have t := congrArg (fun a : Int × Int => (a.1,-a.2)) z
+    simpa [route,restore,signed,pos] using t
+  · simpa [route,restore,signed,show ¬y < 0 by omega] using z
+  · have t := congrArg (fun a : Int × Int => (a.1,-a.2)) p
+    simpa [route,restore,signed,pos] using t
+
+def long (m : Nat) (nx ny : Bool) (n d : Nat) :=
+  let p := consume n d 0 520
+  route m nx ny p.1 p.2 d
+
+theorem result (mode : m ≤ 2) (pos : 0 < d) (bound : n < 2^520) (nx ny : Bool) :
+    long m nx ny n d = signed m (restore nx n) (restore ny d) := by
+  simp only [long,quotient pos bound]
+  apply rounding mode (by omega)
+  · exact (Int.natCast_ediv _ _).symm
+  · exact (Int.natCast_emod _ _).symm
+
+end Machine.Division
+
+namespace Machine.Division
+open Arithmetic
+
+-- The subtraction loop carries a borrow of zero or one. The bit passed
+-- out of the last digit represents a whole discarded word.
+def subtract : List Int → List Int → Int → List Int
+  | a::xs, b::ys, c =>
+      let v := a + 256 - b - c
+      (v % 256) :: subtract xs ys (if v < 256 then 1 else 0)
+  | _, _, _ => []
+
+variable {xs ys zs : List Int} {c a b z : Int}
+
+theorem borrowBound (a b c : Int) (ha : 0 ≤ a ∧ a < 256) (hb : 0 ≤ b ∧ b < 256)
+    (hc : 0 ≤ c ∧ c ≤ 1) :
+    let v := a + 256 - b - c
+    0 ≤ v ∧ v < 512 ∧ a - b - c = v%256 - 256*(if v < 256 then 1 else 0) := by
+  dsimp only
+  split <;> omega
+
+theorem subBytes (u : legal xs) (v : legal ys) (len : xs.length = ys.length)
+    (hc : 0 ≤ c ∧ c ≤ 1) :
+    legal (subtract xs ys c) ∧ (subtract xs ys c).length = xs.length ∧
+    ∃ k : Int, value xs - value ys - c = value (subtract xs ys c) + k * 256^xs.length := by
+  induction xs generalizing ys c with
+  | nil =>
+    refine ⟨by simp [subtract,legal],by simp [subtract],⟨-value ys-c,?_⟩⟩
+    simp [value,subtract]
+  | cons a xs ih =>
+    cases ys with
+    | nil => simp at len
+    | cons b ys =>
+      let t := a+256-b-c
+      let borrow : Int := if t < 256 then 1 else 0
+      have h := (borrowBound a b c (headTail u).1 (headTail v).1 hc).2.2
+      change a-b-c = t%256 - 256*borrow at h
+      obtain ⟨l,r,k,e⟩ := ih (ys := ys) (c := borrow) (headTail u).2 (headTail v).2
+        (Nat.succ.inj len) (by unfold borrow;split <;> omega)
+      change legal (t%256 :: subtract xs ys borrow) ∧ _
+      refine ⟨?_,?_,⟨k,?_⟩⟩
+      · simp only [legal,List.mem_cons,forall_eq_or_imp] at l ⊢
+        exact ⟨by omega,l⟩
+      · exact congrArg Nat.succ r
+      · change _ = value (t%256 :: subtract xs ys borrow) + _
+        simp only [value,List.length_cons,Int.pow_succ]
+        grind
+
+theorem subtractValue (u : represents xs a) (v : represents ys b) :
+    represents (subtract xs ys 0) (a-b) := by
+  obtain ⟨l,r,k,e⟩ := subBytes (c := 0) u.1 v.1 (u.2.1.trans v.2.1.symm) (by decide)
+  rw [u.2.1] at e
+  refine residue l (r.trans u.2.1) e ?_
+  rw [u.2.2,v.2.2]
+  omega
+
+theorem shiftValue (u : represents xs a) (bit : 0 ≤ b ∧ b ≤ 1) :
+    represents (row 2 xs blank b) (2*a+b) := by
+  obtain ⟨k,e⟩ := rowValue 2 b xs blank
+  rw [blankValue.2.1] at e
+  refine residue (rowLegal (by decide) u.1 blankValue.1 (by omega))
+    (by rw [rowLength,blankValue.2.1]) e ?_
+  rw [blankValue.2.2,u.2.2]
+  omega
+
+theorem addProduct (u : represents xs a) (v : represents ys b) (w : represents zs z) :
+    represents (product xs ys zs) (a*b+z) := by
+  obtain ⟨k,e⟩ := productValue xs ys zs
+  rw [w.2.1] at e
+  refine residue (productLegal u.1 v.1 w.1) (by rw [productLength,w.2.1]) e ?_
+  rw [u.2.2,v.2.2,w.2.2,Int.add_emod,←Int.mul_emod,Int.emod_emod,←Int.add_emod]
+
+theorem numeratorBound (ha : -(2^256) ≤ a ∧ a ≤ 2^256) (hb : -(2^256) ≤ b ∧ b ≤ 2^256)
+    (hz : -(2^256) ≤ z ∧ z ≤ 2^256) : (a*b+z).natAbs < 2^513 := by
+  by_cases pos : 0 ≤ b
+  · have := Int.mul_le_mul_of_nonneg_right ha.1 pos
+    have := Int.mul_le_mul_of_nonneg_right ha.2 pos
+    omega
+  · have := Int.mul_le_mul_of_nonneg_right ha.1 (Int.neg_nonneg.mpr (Int.le_of_not_le pos))
+    have := Int.mul_le_mul_of_nonneg_right ha.2 (Int.neg_nonneg.mpr (Int.le_of_not_le pos))
+    simp only [Int.mul_neg] at *
+    omega
+
+theorem numeral (u : represents xs a) (ha : a.natAbs < 2^513) :
+    readSigned xs = a := by
+  rw [readSigned,u.2.2]
+  split <;> omega
+
+theorem readMagnitude (u : represents xs a) (ha : 0 ≤ a ∧ a < 2^513) : value xs = a := by
+  rw [u.2.2,Int.emod_eq_of_lt ha.1 (by omega)]
+
+theorem compareUnsigned (u : represents xs a) (v : represents ys b)
+    (ha : 0 ≤ a ∧ a < 2^513) (hb : 0 ≤ b ∧ b < 2^513) :
+    Comparison.compareBytes 1 xs ys = Comparison.refine 1 a b := by
+  rw [Comparison.bytes u.1 v.1 (u.2.1.trans v.2.1.symm),readMagnitude u ha,readMagnitude v hb]
+
+theorem magnitudeBit (u : represents xs a) (ha : 0 ≤ a ∧ a < 2^513)
+    (i : Nat) (hi : i < 520) :
+    (Bits.digit xs (i/8)).testBit (i%8) = a.toNat.testBit i := by
+  rw [Bits.position u.1 _ _ (by rw [u.2.1];omega) (by omega),Nat.div_add_mod,readMagnitude u ha]
+
+theorem restored (a : Int) : restore (decide (a < 0)) a.natAbs = a := by
+  simp [restore]
+  split <;> omega
+
+theorem composed (m : Nat) (mode : m ≤ 2) (a b z d : Int)
+    (ha : -(2^256) ≤ a ∧ a ≤ 2^256) (hb : -(2^256) ≤ b ∧ b ≤ 2^256)
+    (hz : -(2^256) ≤ z ∧ z ≤ 2^256) (nz : d ≠ 0)
+    (u : represents xs a) (v : represents ys b) (w : represents zs z) :
+    let n := readSigned (product xs ys zs)
+    long m (decide (n < 0)) (decide (d < 0)) n.natAbs d.natAbs = signed m (a*b+z) d := by
+  have h := numeratorBound ha hb hz
+  dsimp only
+  rw [numeral (addProduct u v w) h,result mode (by omega) (by omega),restored,restored]
+
+end Machine.Division
+
+namespace Machine.Literal
+
+def write (v : Int) (xs : List Nat) := xs.foldl (fun a (d : Nat) => a*256+(d:Int)) v
+def unsigned (v : Nat) (xs : List Nat) := xs.foldl (fun a d => a*256+d) v
+def decode33 (xs : List Nat) := write (if 128 ≤ xs.headD 0 then -1 else 0) xs
+def placed (neg : Bool) (lead : Nat) (xs : List Nat) :=
+  List.replicate (32-xs.length) (if neg then 255 else 0) ++ (lead::xs)
+
+variable {xs : List Nat} {a n k : Nat}
+
+theorem foldValue (v : Int) (xs : List Nat) :
+    write v xs = v*256^xs.length + unsigned 0 xs := by
+  suffices h : ∀ w : Nat, write v xs = (v-w)*256^xs.length + unsigned w xs by
+    simpa using h 0
+  intro w
+  induction xs generalizing w v with
+  | nil => simp [write,unsigned]
+  | cons d xs ih =>
+    change write (v*256 + d) xs = (v-w)*256^(xs.length+1) + unsigned (w*256+d) xs
+    rw [ih _ (w*256+d),Int.pow_succ]
+    grind
+
+theorem capacity (h : ∀ i ∈ xs, i < 256) (v : Nat) :
+    v*256^xs.length ≤ unsigned v xs ∧ unsigned v xs < (v+1)*256^xs.length := by
+  induction xs generalizing v with
+  | nil => simp [unsigned]
+  | cons d xs ih =>
+    obtain ⟨lo,hi⟩ := ih (fun i m => h i (by simp [m])) (v*256+d)
+    have b := h d (by simp)
+    change v*256^(xs.length+1) ≤ unsigned (v*256+d) xs ∧
+      unsigned (v*256+d) xs < (v+1)*256^(xs.length+1)
+    rw [Nat.pow_succ',←Nat.mul_assoc,←Nat.mul_assoc]
+    exact ⟨Nat.le_trans (Nat.mul_le_mul_right _ (by omega)) lo,
+      Nat.lt_of_lt_of_le hi (Nat.mul_le_mul_right _ (by omega))⟩
+
+theorem padding (neg : Bool) (n : Nat) :
+    write (if neg then -1 else 0) (List.replicate n (if neg then 255 else 0)) =
+      if neg then -1 else 0 := by
+  induction n with
+  | zero => simp [write]
+  | succ n ih =>
+    rw [List.replicate_succ]
+    cases neg <;> exact ih
+
+theorem placedLength (neg : Bool) (lead : Nat) (h : xs.length ≤ 32) :
+    (placed neg lead xs).length = 33 := by
+  simp [placed]
+  omega
+
+theorem placedValue (neg : Bool) (lead : Nat) (h : xs.length ≤ 32)
+    (sign : xs.length = 32 → (128 ≤ lead ↔ neg = true)) :
+    decode33 (placed neg lead xs) =
+      ((lead:Int) - (if neg then 256 else 0))*256^xs.length + unsigned 0 xs := by
+  have head : 128 ≤ (placed neg lead xs).headD 0 ↔ neg = true := by
+    unfold placed
+    cases eq : 32-xs.length with
+    | zero => simpa using sign (by omega)
+    | succ n => cases neg <;> simp [List.replicate_succ]
+  simp only [decode33,head]
+  unfold placed write
+  rw [List.foldl_append]
+  change write (write _ (List.replicate _ _)) (lead::xs) = _
+  rw [padding]
+  change write ((if neg then -1 else 0)*256+lead) xs = _
+  rw [foldValue]
+  cases neg <;> simp <;> grind
+
+theorem tinyValue (k : Nat) (hk : k < 16) :
+    decode33 (placed (decide (10 < k)) (if k ≤ 10 then k else 240+k) []) = tiny k := by
+  rw [placedValue _ _ (by simp) (by simp)]
+  simp [unsigned,tiny]
+  split <;> split <;> omega
+
+theorem byteValue (k : Nat) (hk : k < 256) :
+    decode33 (placed (decide (128 ≤ k)) k []) = signed k 128 := by
+  rw [placedValue _ _ (by simp) (by simp)]
+  simp [unsigned,signed]
+  split <;> split <;> omega
+
+theorem pairValue (k d : Nat) (hk : k < 256) (hd : d < 256) :
+    decode33 (placed (decide (128 ≤ k)) k [d]) = signed (k*256+d) 32768 := by
+  rw [placedValue _ _ (by simp) (by simp)]
+  simp [unsigned,signed]
+  split <;> split <;> omega
+
+def high (a : Nat) := if a%8 < 4 then a%8 else 248+a%8
+def longWord (a : Nat) (xs : List Nat) := placed (decide (4 ≤ a%8)) (high a) xs
+
+theorem longValue (a : Nat) (h : ∀ i ∈ xs, i < 256) (len : xs.length ≤ 32) :
+    decode33 (longWord a xs) = signed (unsigned (a%8) xs) (4*256^xs.length) := by
+  have hh : 128 ≤ high a ↔ 4 ≤ a%8 := by unfold high;split <;> omega
+  have hbase := capacity h (a%8)
+  have eq : unsigned (a%8) xs = (a%8)*256^xs.length + unsigned 0 xs := by
+    have e := foldValue (a%8 : Nat) xs
+    have e' : write (a%8 : Nat) xs = unsigned (a%8) xs := by
+      clear h len hh hbase e
+      generalize a%8 = j
+      induction xs generalizing j with
+      | nil => rfl
+      | cons d xs ih => simpa [write,unsigned] using ih (j*256+d)
+    rw [e'] at e
+    exact Int.ofNat_inj.mp (by simpa using e)
+  rw [longWord,placedValue _ _ len (by simp [hh]),signed]
+  have sign : unsigned (a%8) xs < 4*256^xs.length ↔ a%8 < 4 := by
+    constructor
+    · intro h
+      apply Nat.lt_of_not_le
+      intro hf
+      have := Nat.mul_le_mul_right (256^xs.length) hf
+      omega
+    · intro h
+      exact Nat.lt_of_lt_of_le hbase.2 (Nat.mul_le_mul_right _ h)
+  simp only [high,decide_eq_true_eq,eq,Int.natCast_add,Int.natCast_mul,Int.natCast_pow]
+  split <;> split <;> split <;> try omega
+  all_goals grind
+
+end Machine.Literal
+
+namespace Machine.Literal
+variable {xs : List Nat} {a : Nat}
+
+theorem longRange (a : Nat) (h : ∀ i ∈ xs, i < 256) (ok : a < 248)
+    (len : xs.length = a/8 + 2) :
+    let x := decode33 (longWord a xs)
+    (-(2^256) ≤ x ∧ x < 2^256) ↔ a ≤ 240 ∨ a = 247 := by
+  dsimp only
+  rw [longValue a h (by omega)]
+  have b := capacity h (a%8)
+  by_cases short : xs.length < 32
+  · have hs := signedRange (unsigned (a%8) xs) (4*256^xs.length)
+      (by rw [show 2*(4*256^xs.length) = 8*256^xs.length by omega]
+          exact Nat.lt_of_lt_of_le b.2 (Nat.mul_le_mul_right _ (by omega)))
+    have := Nat.pow_le_pow_right (show 0 < 256 by decide) (show xs.length ≤ 31 by omega)
+    omega
+  · have l : xs.length = 32 := by omega
+    rw [l] at b
+    rw [signed,l]
+    split <;> omega
+
+def longFault (a : Nat) := if a ≥ 248 then 6 else if a > 240 ∧ a ≠ 247 then 4 else 0
+
+theorem longDecision (a : Nat) (xs : List Nat) (h : ∀ i ∈ xs, i < 256) :
+    read 130 (a::xs) =
+      if xs.length ≠ a/8+2 then (6,none) else
+        (longFault a, if longFault a = 0 then some (decode33 (longWord a xs)) else none) := by
+  by_cases ok : a < 248
+  · by_cases len : xs.length = a/8+2
+    · have hs := longRange a h ok len
+      have limit : a/8+2 ≤ 32 := by omega
+      change (if a/8+2 > 32 ∨ xs.length+1 ≠ a/8+2+1 then (6,none)
+        else push (signed (unsigned (a%8) xs) (4*256^(a/8+2)))) = _
+      rw [ite_eq_right (by omega),ite_eq_right (by omega),←len,←longValue a h (by omega)]
+      simp only [push,hs,longFault]
+      repeat' split
+      all_goals first | rfl | omega
+    · simp [read,len]
+  · have bad : 32 < a/8+2 := by omega
+    simp [read,bad,longFault,show 248 ≤ a by omega]
+
+theorem filled (n : Nat) :
+    unsigned 0 (List.replicate n 255) + 1 = 256^n := by
+  induction n with
+  | zero => rfl
+  | succ n ih =>
+    rw [List.replicate_succ']
+    simp only [unsigned,List.foldl_append,List.foldl_cons,List.foldl_nil] at *
+    rw [Nat.pow_succ]
+    omega
+
+theorem zeros (n : Nat) : unsigned 0 (List.replicate n 0) = 0 := by
+  induction n with
+  | zero => rfl
+  | succ n ih => rw [List.replicate_succ];exact ih
+
+def unit (n : Nat) := 2^(n%8)
+def powerWord (op n : Nat) :=
+  if op = 131 then placed false (unit n) (List.replicate (n/8) 0)
+  else if op = 132 then placed false (unit n-1) (List.replicate (n/8) 255)
+  else placed true (256-unit n) (List.replicate (n/8) 0)
+
+theorem powerIdentity (n : Nat) : (2:Int)^n = unit n * (256:Int)^(n/8) := by
+  have h : n = n%8+8*(n/8) := (Nat.mod_add_div _ _).symm
+  conv => lhs;rw [h,Int.pow_add,Int.pow_mul]
+  simp [unit]
+
+theorem powerValue (op n : Nat) (ok : n ≤ 256) :
+    decode33 (powerWord op n) = if op = 131 then (2:Int)^n else
+      if op = 132 then 2^n-1 else -(2^n) := by
+  have last : n/8 = 32 → unit n = 1 := by
+    intro h;have : n = 256 := by omega
+    rw [this]; rfl
+  have pos : 1 ≤ unit n := Nat.pow_pos (by decide)
+  have bound : unit n ≤ 128 :=
+    Nat.pow_le_pow_right (by decide) (show n%8 ≤ 7 by omega)
+  have len (d : Nat) : (List.replicate (n/8) d).length ≤ 32 := by simp;omega
+  unfold powerWord
+  split
+  · rw [placedValue _ _ (len 0) (by simp;omega),List.length_replicate,zeros,powerIdentity];simp
+  split
+  · rw [placedValue _ _ (len 255) (by simp;omega),List.length_replicate,powerIdentity]
+    have h := filled (n/8)
+    have he : ((unsigned 0 (List.replicate (n/8) 255)):Int) + 1 = 256^(n/8) := by
+      simpa using congrArg (fun a : Nat => (a:Int)) h
+    rw [Int.natCast_sub pos]
+    simp
+    grind
+  · rw [placedValue _ _ (len 0) (by simp;omega),List.length_replicate,zeros,powerIdentity]
+    rw [Int.natCast_sub (by omega)]
+    simp
+    grind
+
+end Machine.Literal
+
+namespace Machine.Division
+open Arithmetic
+variable {xs : List Int} {a : Int}
+
+theorem highDigit (u : represents xs a) :
+    let d := xs[64]?.getD 0
+    0 ≤ d ∧ d < 256 ∧ value xs = value (xs.take 64) + 256^64*d := by
+  have l : (xs.drop 64).length = 1 := by simp [u.2.1]
+  have t := foldValue (xs.take 64) (xs.drop 64)
+  rw [List.take_append_drop,List.length_take,u.2.1] at t
+  rw [←List.head?_drop]
+  cases h : xs.drop 64 with
+  | nil => simp [h] at l
+  | cons d ds =>
+    have e : ds = [] := by simpa [h] using l
+    subst ds
+    have v : d ∈ xs := List.mem_of_mem_drop (by rw [h];simp)
+    have := u.1 _ v
+    rw [h] at t
+    simp [value] at t
+    exact ⟨this.1,this.2,t⟩
+
+theorem signByte (u : represents xs a) (h : a.natAbs < 2^513) :
+    (128:Int) ≤ xs[64]?.getD 0 ↔ a < 0 := by
+  have eq := (highDigit u).2.2
+  have digit := (highDigit u).2.1
+  have lo : legal (xs.take 64) := fun d hd => u.1 d (List.mem_of_mem_take hd)
+  have b := range lo
+  rw [List.length_take,u.2.1] at b
+  change 0 ≤ value (xs.take 64) ∧ value (xs.take 64) < 256^64 at b
+  rw [u.2.2] at eq
+  omega
+
+theorem previousMiss (u : represents xs (-(2^512) - 2^256)) : xs[64]?.getD 0 = 254 := by
+  have eq := (highDigit u).2.2
+  have lo : legal (xs.take 64) := fun d hd => u.1 d (List.mem_of_mem_take hd)
+  have b := range lo
+  rw [List.length_take,u.2.1] at b
+  change 0 ≤ value (xs.take 64) ∧ value (xs.take 64) < 256^64 at b
+  rw [u.2.2] at eq
+  omega
+
+def normalize (xs : List Int) := if (128:Int) ≤ xs[64]?.getD 0 then minus xs else xs
+
+theorem absolute (u : represents xs a) (h : a.natAbs < 2^513) :
+    represents (normalize xs) a.natAbs := by
+  rw [normalize]
+  have := signByte u h
+  split
+  · rw [show (a.natAbs:Int) = -a by omega]
+    exact negateLoop u
+  · rw [show (a.natAbs:Int) = a by omega]
+    exact u
+
+theorem unsignedRead (u : represents xs a) (h : a.natAbs < 2^513) :
+    (value (normalize xs)).toNat = a.natAbs := by
+  rw [readMagnitude (absolute u h) (by omega),Int.toNat_natCast]
+
+theorem driver {ys zs ds : List Int} {m : Nat} (mode : m ≤ 2) (a b z d : Int)
+    (ha : -(2^256) ≤ a ∧ a ≤ 2^256) (hb : -(2^256) ≤ b ∧ b ≤ 2^256)
+    (hz : -(2^256) ≤ z ∧ z ≤ 2^256) (hd : d.natAbs ≤ 2^256) (nz : d ≠ 0)
+    (u : represents xs a) (v : represents ys b) (w : represents zs z) (t : represents ds d) :
+    let n := product xs ys zs
+    long m (decide ((128:Int) ≤ n[64]?.getD 0)) (decide ((128:Int) ≤ ds[64]?.getD 0))
+      (value (normalize n)).toNat (value (normalize ds)).toNat = signed m (a*b+z) d := by
+  have p := addProduct u v w
+  have h := numeratorBound ha hb hz
+  have k : d.natAbs < 2^513 := by omega
+  simp only [signByte p h,signByte t k,unsignedRead p h,unsignedRead t k]
+  rw [result mode (by omega) (by omega),restored,restored]
+
+end Machine.Division
+
+namespace Machine.Literal
+
+theorem powerDecision (op a : Nat) (which : op = 131 ∨ op = 132 ∨ op = 133) (byte : a < 256) :
+    read op [a] =
+      if op = 131 ∧ a = 255 then (0,none) else push (decode33 (powerWord op (a+1))) := by
+  rw [powerValue op _ byte]
+  rcases which with rfl|rfl|rfl <;> simp [read]
+
+end Machine.Literal
+
+#print axioms Machine.Literal.foldValue
+#print axioms Machine.Literal.capacity
+#print axioms Machine.Literal.padding
+#print axioms Machine.Literal.placedLength
+#print axioms Machine.Literal.placedValue
+#print axioms Machine.Literal.tinyValue
+#print axioms Machine.Literal.byteValue
+#print axioms Machine.Literal.pairValue
+#print axioms Machine.Literal.longValue
+#print axioms Machine.Literal.longRange
+#print axioms Machine.Literal.longDecision
+#print axioms Machine.Literal.filled
+#print axioms Machine.Literal.zeros
+#print axioms Machine.Literal.powerIdentity
+#print axioms Machine.Literal.powerValue
+#print axioms Machine.Literal.powerDecision
+#print axioms Machine.Division.digitStep
+#print axioms Machine.Division.bitValue
+#print axioms Machine.Division.highPart
+#print axioms Machine.Division.quotient
+#print axioms Machine.Division.remainderBound
+#print axioms Machine.Division.positiveCase
+#print axioms Machine.Division.negFloor
+#print axioms Machine.Division.negativeCase
+#print axioms Machine.Division.rounding
+#print axioms Machine.Division.result
+#print axioms Machine.Division.borrowBound
+#print axioms Machine.Division.subBytes
+#print axioms Machine.Division.subtractValue
+#print axioms Machine.Division.shiftValue
+#print axioms Machine.Division.addProduct
+#print axioms Machine.Division.numeratorBound
+#print axioms Machine.Division.numeral
+#print axioms Machine.Division.readMagnitude
+#print axioms Machine.Division.compareUnsigned
+#print axioms Machine.Division.magnitudeBit
+#print axioms Machine.Division.restored
+#print axioms Machine.Division.composed
+#print axioms Machine.Division.highDigit
+#print axioms Machine.Division.signByte
+#print axioms Machine.Division.previousMiss
+#print axioms Machine.Division.absolute
+#print axioms Machine.Division.unsignedRead
+#print axioms Machine.Division.driver
