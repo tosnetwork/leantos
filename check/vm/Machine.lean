@@ -2183,3 +2183,159 @@ end Machine.SpecialEnd
 #print axioms Machine.SpecialEnd.allocationFirst
 #print axioms Machine.SpecialEnd.exoticFailure
 #print axioms Machine.SpecialEnd.completed
+
+namespace Machine.DataPush
+
+-- Header bits, total bytes (including header padding), required references.
+def layout (k b c : Nat) : Nat × Nat × Nat :=
+  if k < 139 then (8,1,1)
+  else if k = 139 then (12,2 + b/16,0)
+  else if k = 140 then (15,2 + b/2%32,1 + b/64)
+  else if k = 141 then (18,3 + (256*b+c)/64%128,b/32)
+  else if k < 144 then (16,2 + b%128,(k%2)*2 + b/128)
+  else (8,1 + k%16,0)
+
+def byteBits (x : Nat) : List Int :=
+  (List.range 8).reverse.map fun i => if x.testBit i then 1 else 0
+
+def window (header : Nat) (code : List Nat) : Nat :=
+  header + (BitStore.trim ((code.flatMap byteBits).drop header)).length
+
+-- Tokens 256+i denote reference i. Only tiny positive integers and PUSHREF
+-- are executed by CALLX probes, with every saved reference consumed.
+def execute (idx : Nat) : List Nat → List Nat
+  | [] => []
+  | x :: xs => if x = 136 then (256+idx) :: execute (idx+1) xs
+                else (x-112) :: execute idx xs
+
+def probe (body : List Nat) (r : Nat) : Bool :=
+  body.all (fun x => x == 136 || (112 ≤ x && x ≤ 122)) && body.count 136 == r
+
+def run (g refs : Nat) (code : List Nat) : Option (Nat × Nat × List Nat) := do
+  let k := code[0]?.getD 0
+  let (head,size,r) := layout k (code[1]?.getD 0) (code[2]?.getD 0)
+  if r > 4 then return ← none
+  let base := 10 + head
+  if code.length < size ∨ refs < r then
+    let gas := Builder.spend g 0 [base,50]
+    return if gas > g then (14,gas,[gas]) else (6,gas,[0])
+  if refs ≠ r then return ← none
+  let body := if k = 138 then [113] else (code.take size).drop (head/8)
+  let saved := if k = 138 then 0 else r
+  let cont := k = 138 || k ≥ 142
+  let call := code.length > size
+  if call && !(cont && code.drop size == [216] && probe body saved) then return ← none
+  let load := if k = 137 ∨ k = 138 then [100] else []
+  let extra := if call then 18 :: List.replicate body.length 18 ++ [5] else []
+  let gas := Builder.spend g 0 ([base] ++ load ++ extra ++ [5])
+  if gas > g then return (14,gas,[gas])
+  let values := if call then 5 :: execute 0 body else if cont then 4 :: saved :: body
+    else if k < 138 then [k-136] else [3,head,window head code,r]
+  return (0,gas,values)
+
+
+
+theorem shortSlice (x pad c : Nat) (p : pad < 16) :
+    layout 139 (16*x + pad) c = (12,2+x,0) := by
+  simp [layout]; omega
+
+theorem midSlice (x r pad c : Nat) (h : x < 32) (p : pad < 2) :
+    layout 140 (64*r + 2*x + pad) c = (15,2+x,r+1) := by
+  simp [layout]; omega
+
+theorem longSlice (x r pad : Nat) (h : x < 128) (p : pad < 64) :
+    layout 141 (32*r + x/4) (64*(x%4) + pad) = (18,3+x,r) := by
+  simp [layout]; omega
+
+theorem longCont (x r c : Nat) (h : x < 128) (a : r < 4) :
+    layout (142+r/2) (128*(r%2)+x) c = (16,2+x,r) := by
+  unfold layout
+  repeat' first | split | (simp <;> omega)
+
+theorem shortCont (x b c : Nat) (h : x < 16) :
+    layout (144+x) b c = (8,1+x,0) := by
+  unfold layout
+  repeat' first | split | (simp <;> omega)
+
+theorem bounds (k b c : Nat) (hb : b < 256) :
+    let header := (layout k b c).1
+    let size := (layout k b c).2.1
+    header ≤ 8*size ∧ size ≤ 130 := by
+  unfold layout
+  repeat' first | split | (simp <;> omega)
+
+theorem bitWidth (code : List Nat) :
+    (code.flatMap byteBits).length = code.length*8 := by
+  induction code with
+  | nil => rfl
+  | cons a l ih =>
+    simp only [List.flatMap_cons, List.length_append, ih, List.length_cons]
+    have hb : (byteBits a).length = 8 := by simp [byteBits]
+    omega
+
+theorem windowBounds (h : Nat) (code : List Nat) (a : h < code.length*8) :
+    h ≤ window h code ∧ window h code < code.length*8 := by
+  have len : ((code.flatMap byteBits).drop h).length = code.length*8-h := by
+    rw [List.length_drop, bitWidth]
+  have := BitStore.markerBound ((code.flatMap byteBits).drop h) (by omega)
+  unfold window
+  omega
+
+theorem savedLength (h n : Nat) (code : List Nat) (a : n ≤ code.length) :
+    ((code.take n).drop h).length = n-h := by simp [List.length_take, a]
+
+theorem callLength (xs : List Nat) (idx : Nat) :
+    (execute idx xs).length = xs.length := by
+  induction xs generalizing idx with
+  | nil => rfl
+  | cons a l ih => simp only [execute]; split <;> simp [ih]
+
+theorem callAppend (xs ys : List Nat) (idx : Nat) :
+    execute idx (xs ++ ys) = execute idx xs ++ execute (idx + xs.count 136) ys := by
+  induction xs generalizing idx with
+  | nil => simp [execute]
+  | cons a l ih =>
+    by_cases eq : a = 136
+    · simp [eq, execute, ih, Nat.add_assoc, Nat.add_comm 1]
+    · simp [eq, execute, ih]
+
+theorem callCharge (n price budget : Nat) (h : price+28+18*n ≤ budget) :
+    Builder.spend budget 0 ([price,18] ++ List.replicate n 18 ++ [5,5]) =
+      price+28+18*n := by
+  have s : ([price,18] ++ List.replicate n 18 ++ [5,5]).sum = price+28+18*n := by
+    simp [Nat.mul_comm n]; omega
+  rw [Builder.spendCovered _ _ _ (by omega), s, Nat.zero_add]
+
+theorem noRef (g : Nat) (h : 68 ≤ g) :
+    run g 0 [137] = some (6,68,[0]) := by
+  simp [run, layout, Builder.spend, show ¬ 18 > g by omega, show ¬ 68 > g by omega]
+
+theorem coldCharge (g : Nat) (h : 18 ≤ g) (a : g < 118) :
+    run g 1 [137] = some (14,118,[118]) := by
+  simp [run, layout, Builder.spend, show ¬ 18 > g by omega, a]
+
+theorem coldReady (g : Nat) (h : 123 ≤ g) :
+    run g 1 [137] = some (0,123,[1]) := by
+  simp [run, layout, Builder.spend, show ¬ 18 > g by omega, show ¬ 118 > g by omega,
+    show ¬ 123 > g by omega]
+
+theorem referencedCall : run 164 1 [138,216] = some (0,164,[5,1]) := by rfl
+
+end Machine.DataPush
+
+#print axioms Machine.DataPush.shortSlice
+#print axioms Machine.DataPush.midSlice
+#print axioms Machine.DataPush.longSlice
+#print axioms Machine.DataPush.longCont
+#print axioms Machine.DataPush.shortCont
+#print axioms Machine.DataPush.bounds
+#print axioms Machine.DataPush.bitWidth
+#print axioms Machine.DataPush.windowBounds
+#print axioms Machine.DataPush.savedLength
+#print axioms Machine.DataPush.callLength
+#print axioms Machine.DataPush.callAppend
+#print axioms Machine.DataPush.callCharge
+#print axioms Machine.DataPush.noRef
+#print axioms Machine.DataPush.coldCharge
+#print axioms Machine.DataPush.coldReady
+#print axioms Machine.DataPush.referencedCall

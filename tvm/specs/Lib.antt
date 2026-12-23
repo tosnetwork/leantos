@@ -1,4 +1,4 @@
-from Prim.Native.Nat use ℕ, ◌+◌, ◌*◌, ◌-◌
+from Prim.Native.Nat use ℕ, ◌+◌, ◌*◌, ◌-◌, ◌/◌, ◌%◌
 from native.Bool use ltb, eqb
 from std.Bool use Bool, cond, true, false
 
@@ -238,3 +238,24 @@ depthOk hi lo = ltb (256 * hi + lo) 1025
 
 abbrev pub specialFault : Bool → Bool → ℕ
 specialFault special valid = cond special (cond valid 0 8) 0
+
+abbrev pub dataHeader : ℕ → ℕ
+dataHeader k = cond (eqb k 139) 12 (cond (eqb k 140) 15 (cond (eqb k 141) 18
+  (cond (eqb k 142) 16 (cond (eqb k 143) 16 8))))
+
+abbrev pub dataRefs : ℕ → ℕ → ℕ
+dataRefs k b = cond (ltb k 139) 1 (cond (eqb k 140) (b / 64 + 1)
+  (cond (eqb k 141) (b / 32) (cond (eqb k 142) (b / 128)
+  (cond (eqb k 143) (2 + b / 128) 0))))
+
+abbrev pub dataOctets : ℕ → ℕ → ℕ → ℕ
+dataOctets k b c = cond (ltb k 139) 1 (cond (eqb k 139) (2 + b / 16)
+  (cond (eqb k 140) (2 + (b % 64) / 2)
+  (cond (eqb k 141) (3 + 4 * (b % 32) + c / 64)
+  (cond (ltb k 144) (2 + b % 128) (1 + k % 16)))))
+
+abbrev pub dataFault : ℕ → ℕ → ℕ → ℕ → ℕ
+dataFault size need refs count = cond (ltb size need) 6 (cond (ltb refs count) 6 0)
+
+abbrev pub dataCold : ℕ → Bool
+dataCold k = cond (eqb k 137) true (eqb k 138)
