@@ -143,3 +143,46 @@ def division_controls(d):
         ):
             raise ValueError((before, trial.stdout[:500], trial.stderr[:500]))
         print("PASS rejected division mutation", theorem, flush=True)
+
+
+def layout_controls(d):
+    """Each mutation must break its universal proof and a concrete evaluation."""
+    original = (ROOT / "check/printer/Layouts.lean").read_text()
+    path = d / "ChangedLayouts.lean"
+    for before, after, theorem in [
+        ("x.depth] = 1", "x.depth] = 0", "single"),
+        ("sum.apply [x.bits, root]", "sum.apply [x.bits, 0]", "single"),
+        ("| none => run i xs", "| none => none", "whole"),
+        (
+            "| none => run i xs",
+            "| none => run {i with b := {i.b with fines := i.b.fines + 1}} xs",
+            "whole",
+        ),
+        ("finished i.b i.ignore e", "finished i.b false e", "whole"),
+    ]:
+        if original.count(before) != 1:
+            raise ValueError(before)
+        path.write_text(original.replace(before, after))
+        trial = subprocess.run(
+            ["lean", "-DwarningAsError=true", path],
+            cwd=d,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if (
+            trial.returncode != 1
+            or "ChangedLayouts.lean:" not in trial.stdout
+            or "error: Tactic `decide` proved that the proposition" not in trial.stdout
+            or "is false" not in trial.stdout
+            or not all(
+                any(
+                    line.startswith(f"'Layouts.{name}' depends on axioms: [")
+                    and "sorryAx" in line
+                    for line in trial.stdout.splitlines()
+                )
+                for name in (theorem, "witnesses")
+            )
+        ):
+            raise ValueError((before, trial.stdout[:500], trial.stderr[:500]))
+        print("PASS rejected layout mutation", after, flush=True)

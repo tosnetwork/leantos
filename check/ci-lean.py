@@ -1,4 +1,4 @@
-"""Recheck seventeen Lean modules without needing the private native replay corpus."""
+"""Recheck eighteen Lean modules without needing the private native replay corpus."""
 
 import os
 import re
@@ -6,7 +6,7 @@ import tempfile
 from pathlib import Path
 
 from compare import ROOT, run, source
-from printed import ATTEMPT, check_printed, division_controls
+from printed import ATTEMPT, check_printed, division_controls, layout_controls
 from round2 import TOS
 
 EXPECTED = {
@@ -27,6 +27,7 @@ EXPECTED = {
     "printer/Expressions": 20,
     "printer/Attempt": 8,
     "printer/Division": 11,
+    "printer/Layouts": 11,
 }
 
 
@@ -95,6 +96,19 @@ def main(d):
             )
         if module == "printer/Division":
             division_controls(d)
+        if module == "printer/Layouts":
+            (d / "Division.lean").write_bytes(
+                (ROOT / "check/printer/Division.lean").read_bytes()
+            )
+            run(
+                d,
+                "lean",
+                "-DwarningAsError=true",
+                "-o",
+                "Division.olean",
+                "Division.lean",
+            )
+            layout_controls(d)
         audit(d, module)
     print("Lean summary", len(EXPECTED), "modules", sum(EXPECTED.values()), "theorems")
 
