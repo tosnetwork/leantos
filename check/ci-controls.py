@@ -1061,9 +1061,9 @@ for group, markers in GROUPS.items():
             ("Machine.DictPrefix", 20),
             ("Cells.MarkedCache", 8),
             ("Cells.MarkedLegacy", 8),
-            ("Cells.Order", 16),
+            ("Cells.Order", 24),
             ("Cells.Roots", 5),
-            ("Cells.Sharing", 15),
+            ("Cells.Sharing", 36),
             ("Cells.Chains", 26),
         ]:
             names = [m for m in markers if m.startswith(f"'{namespace}.")]

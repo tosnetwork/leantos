@@ -22,7 +22,7 @@ EXPECTED = {
     "restart/Restart": 5,
     "elector/Elector": 13,
     "vm/Machine": 662,
-    "cells/Cells": 148,
+    "cells/Cells": 177,
     "recovery/Recovery": 34,
     "printer/Expressions": 20,
     "printer/Attempt": 8,

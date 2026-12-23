@@ -37,13 +37,23 @@ def main : IO Unit := do
       let op := if fields.head? == some 258 then Order.canonical
         else if fields.head? == some 259 then Sharing.canonical else Chains.canonical
       let accepted := op raw
-      if fields.head? == some 258 then
-        if let some canonical := accepted then
-          -- Identity keeps the complete child representation visible in this
-          -- small profile. Native digest checks use the separate Python oracle.
+      if let some canonical := accepted then
+        unless op canonical == some canonical do
+          throw (IO.userError "unstable canonical encoding")
+        -- Identity exposes nested representations for these bounded profiles.
+        -- Native digest checks use the separate Python oracle.
+        if fields.head? == some 258 then
           let some before := Order.observations id raw | throw (IO.userError "input roots")
           unless Order.observations id canonical == some before do
             throw (IO.userError "reordered roots")
+        else if fields.head? == some 259 then
+          let some before := Sharing.observation id raw | throw (IO.userError "input graph")
+          unless Sharing.observation id canonical == some before do
+            throw (IO.userError "merged root")
+        else
+          let some before := Chains.digest id raw | throw (IO.userError "input chains")
+          unless Chains.digest id canonical == some before do
+            throw (IO.userError "chain root")
       let out := accepted.getD [256]
       IO.println (String.intercalate " " (out.map toString))
       continue

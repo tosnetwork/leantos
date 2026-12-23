@@ -2599,3 +2599,698 @@ end Cells.Order
 #print axioms Cells.Order.fitsOrder
 #print axioms Cells.Order.orderRoots
 #print axioms Cells.Order.wireRoots
+
+namespace Cells.Sharing
+
+-- Turn a successful label extraction into a lookup for each used index.
+theorem liftMap {α : Type} (rs : List Nat) (readOne : Nat → Option α)
+    (ys : List α) (ok : rs.mapM readOne = some ys) (fallback : α) :
+    ys = rs.map (fun i => (readOne i).getD fallback) ∧
+    ∀ i ∈ rs, ∃ x ∈ ys, readOne i = some x := by
+  induction rs generalizing ys with
+  | nil => simp at ok; simp [←ok]
+  | cons i rs ih =>
+    rw [List.mapM_cons] at ok
+    simp only [bind,Option.bind_eq_some_iff] at ok
+    obtain ⟨x,hx,xs,hxs,eq⟩ := ok
+    obtain ⟨e,t⟩ := ih _ hxs
+    change some (x::xs) = some ys at eq
+    rw [← Option.some.inj eq]
+    constructor
+    · simp [hx,e]
+    · intro j hj
+      rcases List.mem_cons.mp hj with rfl|m
+      · exact ⟨x,by simp,hx⟩
+      · obtain ⟨y,hy,ey⟩ := t j m
+        exact ⟨y,by simp [hy],ey⟩
+
+def readLeaf (cs : List Record) (start j : Nat) : Option Nat := do
+  guard (start ≤ j)
+  let child ← cs[j]?
+  let [x] := child.payload | none
+  guard (67 ≤ x && x ≤ 68)
+  return x-67
+
+def ordinary (cs : List Record) (start : Nat) :=
+  ∀ j c, cs[j]? = some c → c.special = false ∧ c.odd = false ∧
+    (start ≤ j → c.refs = [])
+
+theorem readLeafOk (cs : List Record) (start j x : Nat)
+    (ord : ordinary cs start) (ok : readLeaf cs start j = some x) :
+    start ≤ j ∧ x ≤ 1 ∧ cs[j]? = some (leaf x) := by
+  unfold readLeaf at ok
+  simp only [bind,Option.bind_eq_some_iff] at ok
+  obtain ⟨_,hj,c,hc,t⟩ := ok
+  simp [guard] at hj
+  obtain ⟨hs,ho,h⟩ := ord j c hc
+  split at t
+  · rename_i label e
+    obtain ⟨_,hl,eq⟩ := Option.bind_eq_some_iff.mp t
+    simp [guard] at hl
+    change some (label-67) = some x at eq
+    have := Option.some.inj eq
+    obtain ⟨s,o,p,rs⟩ := c
+    simp at hs ho e h
+    rw [hc]
+    simp [leaf,hs,ho,h hj,e,hj]
+    omega
+  · contradiction
+
+theorem readBranchOk (cs : List Record) (start i : Nat) (b : Branch)
+    (ord : ordinary cs start) (ok : readBranch cs start i = some b) :
+    valid b ∧ ∃ c, cs[i]? = some c ∧ c.payload = [65+b.1] ∧
+      c.refs.mapM (readLeaf cs start) = some (children b) := by
+  unfold readBranch at ok
+  simp only [bind,Option.bind_eq_some_iff] at ok
+  obtain ⟨c,hc,m⟩ := ok
+  split at m
+  · rename_i label e
+    simp only [Option.bind_eq_some_iff] at m
+    obtain ⟨_,hl,xs,hxs,t⟩ := m
+    change c.refs.mapM (readLeaf cs start) = some xs at hxs
+    simp [guard] at hl
+    have bound : ∀ x ∈ xs, x ≤ 1 := by
+      obtain ⟨eq,mem⟩ := liftMap _ _ _ hxs 0
+      intro x hx
+      rw [eq] at hx
+      obtain ⟨j,hj,rfl⟩ := List.mem_map.mp hx
+      obtain ⟨y,_,hy⟩ := mem j hj
+      simpa [hy] using (readLeafOk cs start j y ord hy).2.1
+    split at t
+    · simp at t
+      subst b
+      simp [valid,children,bound,hc,e] at *
+      exact ⟨hl.2,by omega,hxs⟩
+    · simp at t
+      subst b
+      simp [valid,children,bound,hc,e] at *
+      exact ⟨hl.2,by omega,hxs⟩
+    · contradiction
+  · contradiction
+
+end Cells.Sharing
+#print axioms Cells.Sharing.liftMap
+#print axioms Cells.Sharing.readLeafOk
+#print axioms Cells.Sharing.readBranchOk
+
+namespace Cells.Sharing
+
+def rename (cs : List Record) (start : Nat) (xs : List Branch) (i : Nat) :=
+  if i = 0 then 0
+  else if i < start then (branches xs).idxOf ((readBranch cs start i).getD (0,0,0))+1
+  else (leaves xs).idxOf ((readLeaf cs start i).getD 0) + (branches xs).length + 1
+
+def rank (start i : Nat) := if i = 0 then 2 else if i < start then 1 else 0
+
+def live (cs : List Record) (start : Nat) (xs : List Branch) (i : Nat) :=
+  i = 0 ∨ (0 < i ∧ i < start ∧ ∃ b ∈ xs, readBranch cs start i = some b) ∨
+    (∃ x ∈ leaves xs, readLeaf cs start i = some x)
+
+theorem parentSlot (xs : List Branch) (b : Branch) (hb : b ∈ xs) :
+    (graph xs)[(branches xs).idxOf b + 1]? = some (parent xs b) := by
+  have h := branchOrder xs
+  simp only [root,List.map_map] at h
+  exact List.map_eq_map_iff.mp h b hb
+
+theorem leafSlot (xs : List Branch) (x : Nat) (hx : x ∈ leaves xs) :
+    (graph xs)[(leaves xs).idxOf x + (branches xs).length + 1]? = some (leaf x) := by
+  obtain ⟨b,hb,hx⟩ := (leafMem xs x).mp hx
+  have h := childOrder xs b hb
+  simp only [parent,List.map_map] at h
+  exact List.map_eq_map_iff.mp h x hx
+
+theorem rootLayout (cs : List Record) (start : Nat) (xs : List Branch) (r : Record)
+    (hr : cs[0]? = some r) (payload : r.payload = [82])
+    (pos : ∀ i ∈ r.refs, 0 < i ∧ i < start) (cut : 0 < start)
+    (ord : ordinary cs start) (readOk : r.refs.mapM (readBranch cs start) = some xs) :
+    Roots.Layout cs (graph xs) (live cs start xs) (rename cs start xs) (rank start) := by
+  constructor
+  intro i hi
+  rcases hi with rfl | ⟨u,v,b,hb,ok⟩ | ⟨x,hx,ok⟩
+  · obtain ⟨eq,used⟩ := liftMap _ _ _ readOk (0,0,0)
+    obtain ⟨hs,ho,_⟩ := ord 0 r hr
+    refine ⟨r,hr,hs,?_,?_⟩
+    · change some (root xs) = _
+      have refs : (root xs).refs = r.refs.map (rename cs start xs) := by
+        change xs.map (fun b => (branches xs).idxOf b + 1) = _
+        conv => lhs; arg 2; rw [eq]
+        rw [List.map_map]
+        apply List.map_congr_left
+        intro i hi
+        obtain ⟨u,v⟩ := pos i hi
+        simp [rename,show i ≠ 0 by omega,v]
+      exact congrArg some (by cases r; simp [root] at *; simp_all)
+    · intro j hj
+      obtain ⟨u,v⟩ := pos j hj
+      exact ⟨Or.inr (Or.inl ⟨u,v,used j hj⟩),by simp [rank,show j ≠ 0 by omega,v]⟩
+  · obtain ⟨_,c,hc,e,labels⟩ := readBranchOk cs start i b ord ok
+    obtain ⟨hs,ho,_⟩ := ord i c hc
+    obtain ⟨eq,used⟩ := liftMap _ _ _ labels 0
+    refine ⟨c,hc,hs,?_,?_⟩
+    · simp only [rename,show i ≠ 0 by omega,v,ok,Option.getD_some,ite_true,ite_false,
+        parentSlot xs b hb]
+      have refs : (parent xs b).refs = c.refs.map (rename cs start xs) := by
+        simp only [parent,eq,List.map_map]
+        apply List.map_congr_left
+        intro j hj
+        obtain ⟨x,_,hx⟩ := used j hj
+        have h := (readLeafOk cs start j x ord hx).1
+        simp [rename,show j ≠ 0 by omega,show ¬j < start by omega]
+      simp [parent] at refs
+      simp [parent,hs,ho,e,refs]
+    · intro j hj
+      obtain ⟨x,hx,ho⟩ := used j hj
+      have h := (readLeafOk cs start j x ord ho).1
+      refine ⟨Or.inr (Or.inr ⟨x,(leafMem xs x).mpr ⟨b,hb,hx⟩,ho⟩),?_⟩
+      simp [rank,show j ≠ 0 by omega,show ¬j < start by omega,show i ≠ 0 by omega,v]
+  · obtain ⟨h,_,hc⟩ := readLeafOk cs start i x ord ok
+    exact ⟨leaf x,hc,rfl,by simp [rename,show i ≠ 0 by omega,show ¬i < start by omega,
+      ok,leafSlot xs x hx,leaf],by simp [leaf]⟩
+end Cells.Sharing
+#print axioms Cells.Sharing.parentSlot
+#print axioms Cells.Sharing.leafSlot
+#print axioms Cells.Sharing.rootLayout
+
+namespace Cells.Sharing
+
+theorem childLabels (b : Branch) (v : valid b) (x : Nat) (hx : x ∈ children b) :
+    x ≤ 1 := by
+  unfold children at hx
+  unfold valid at v
+  split at hx <;> simp at hx <;> omega
+
+def bounded (xs : List Branch) := xs.length ≤ 4 ∧ ∀ b ∈ xs, valid b
+
+theorem layerSizes (xs : List Branch) (h : bounded xs) :
+    (branches xs).length ≤ 4 ∧ (leaves xs).length ≤ 2 := by
+  constructor
+  · have uniq : (branches xs).Nodup := unique _
+    exact Nat.le_trans (uniq.length_le_of_subset (fun b hb => (branchMem xs b).mp hb)) h.1
+  · have uniq : (leaves xs).Nodup := unique _
+    have sub : leaves xs ⊆ [0,1] := by
+      intro x hx
+      obtain ⟨b,hb,hx⟩ := (leafMem xs x).mp hx
+      have := childLabels b (h.2 b hb) x hx
+      simp; omega
+    exact uniq.length_le_of_subset sub
+
+theorem slot (label : Nat) (rs : List Nat) (l : label < 256)
+    (c : rs.length ≤ 4) (u : ∀ j ∈ rs, j < 256) :
+    let r : Record := ⟨false,false,[label],rs⟩
+    Wide.valid 1 r ∧ (Wide.wire 1 r).length ≤ 7 := by
+  have one : ∀ js : List Nat, (js.map (fun _ => 1)).sum = js.length := by
+    intro js
+    induction js <;> simp_all [Nat.add_comm]
+  simp [Wide.valid,Record.valid,Wide.wire,Wide.many,Wide.emit,l,c,one]
+  exact u
+
+theorem fitsGraph (xs : List Branch) (h : bounded xs) :
+    Wide.fits 1 1 [0] (graph xs) := by
+  obtain ⟨pb,lb⟩ := layerSizes xs h
+  have count : (graph xs).length ≤ 7 := by simp [graph]; omega
+  have good : ∀ r ∈ graph xs, Wide.valid 1 r ∧ (Wide.wire 1 r).length ≤ 7 := by
+    intro r hr
+    simp only [graph,List.mem_cons,List.mem_append,List.mem_map] at hr
+    rcases hr with rfl|⟨b,hb,rfl⟩|⟨x,hx,rfl⟩
+    · apply slot
+      · decide
+      · simpa using h.1
+      · intro j hj
+        obtain ⟨b,hb,rfl⟩ := List.mem_map.mp hj
+        have := List.idxOf_lt_length_iff.mpr ((branchMem xs b).mpr hb)
+        omega
+    · have mem := (branchMem xs b).mp hb
+      have v := h.2 b mem
+      apply slot
+      · unfold valid at v; omega
+      · simp [children]; split <;> simp
+      · intro j hj
+        obtain ⟨x,hx,rfl⟩ := List.mem_map.mp hj
+        have := List.idxOf_lt_length_iff.mpr ((leafMem xs x).mpr ⟨b,mem,hx⟩)
+        omega
+    · obtain ⟨b,hb,hx⟩ := (leafMem xs x).mp hx
+      have := childLabels b (h.2 b hb) x hx
+      exact slot (67+x) [] (by omega) (by decide) (by simp)
+  have body := Order.body _ (fun r hr => (good r hr).2)
+  exact ⟨by decide,by decide,by decide,by decide,by simp; omega,by decide,
+    by simp only [Nat.pow_one]; omega,by simp,fun r hr => (good r hr).1⟩
+
+end Cells.Sharing
+#print axioms Cells.Sharing.childLabels
+#print axioms Cells.Sharing.layerSizes
+#print axioms Cells.Sharing.slot
+#print axioms Cells.Sharing.fitsGraph
+
+namespace Cells.Sharing
+
+theorem input (cs : List Record) (xs : List Branch) (ok : read cs = some xs) :
+    bounded xs ∧ 2 ≤ xs.length ∧ (branches xs).length ≤ 2 ∧
+    ∃ start, 0 < start ∧ Roots.Layout cs (graph xs) (live cs start xs)
+      (rename cs start xs) (rank start) := by
+  unfold read at ok
+  simp only [bind,Option.bind_eq_some_iff] at ok
+  obtain ⟨_,_,r,hr,_,payload,_,links,_,_,_,hloop,readOk⟩ := ok
+  simp [guard] at payload links
+  let start := if r.refs.contains 2 then 3 else 2
+  change r.refs.mapM (readBranch cs start) = some xs at readOk
+  have cut : 0 < start := by unfold start; split <;> decide
+  have pos : ∀ i ∈ r.refs, 0 < i ∧ i < start := by
+    intro i hi
+    have z := links.2 i hi
+    rcases (show i = 1 ∨ i = 2 by omega) with rfl|rfl
+    · unfold start; split <;> decide
+    · simp [start,hi]
+  have ord : ordinary cs start := by
+    have t := Order.checked hloop (fun (c,i) =>
+      c.special = false ∧ c.odd = false ∧ (start ≤ i → c.refs = [])) (by
+        intro x s e
+        obtain ⟨_,h1,h2⟩ := Option.bind_eq_some_iff.mp e
+        simp [guard] at h1
+        unfold start
+        split at h2 <;> split at h2
+        all_goals simp [Option.bind_eq_some_iff,guard] at h2 <;> grind)
+    intro i c h
+    exact t (c,i) (List.mem_zipIdx_iff_getElem?.mpr h)
+  let g := fun i => (readBranch cs start i).getD (0,0,0)
+  obtain ⟨eq,mem⟩ := liftMap _ _ _ readOk (0,0,0)
+  change xs = r.refs.map g at eq
+  have len := congrArg List.length eq
+  rw [List.length_map] at len
+  have sub : branches xs ⊆ [g 1,g 2] := by
+    intro b hb
+    have m := (branchMem _ _).mp hb
+    rw [eq] at m
+    obtain ⟨j,hj,rfl⟩ := List.mem_map.mp m
+    have z := links.2 j hj
+    rcases (show j = 1 ∨ j = 2 by omega) with rfl|rfl <;> simp
+  have uniq : (branches xs).Nodup := unique _
+  refine ⟨⟨by omega,?_⟩,by omega,uniq.length_le_of_subset sub,
+    start,cut,rootLayout cs start xs r hr payload.1 pos cut ord readOk⟩
+  intro b hb
+  rw [eq] at hb
+  obtain ⟨i,hi,rfl⟩ := List.mem_map.mp hb
+  obtain ⟨b,_,v⟩ := mem i hi
+  simpa [g,v] using (readBranchOk cs start i b ord v).1
+
+theorem roots (hash : Roots.Hash) (cs : List Record) (xs : List Branch) (ok : read cs = some xs) :
+    Wide.fits 1 1 [0] (graph xs) ∧ ∃ y, Roots.observe hash cs 3 0 = some y ∧
+      Roots.observe hash (graph xs) 3 0 = some y := by
+  obtain ⟨h,_,_,start,_,layout⟩ := input cs xs ok
+  have zero : live cs start xs 0 := Or.inl rfl
+  obtain ⟨y,hy⟩ := Roots.success layout hash 3 0 zero (by simp [rank])
+  exact ⟨fitsGraph xs h,y,hy,(Roots.equal layout hash 3 0 zero).symm.trans hy⟩
+
+def observation (hash : Roots.Hash) (raw : List Nat) : Option Roots.Observation := do
+  let ([0],cs) ← Wide.unpack raw | none
+  Roots.observe hash cs 3 0
+
+theorem wireRoot (hash : Roots.Hash) (raw out : List Nat) (h : canonical raw = some out) :
+    ∃ y, observation hash raw = some y ∧ observation hash out = some y := by
+  unfold canonical at h
+  simp only [bind,Option.bind_eq_some_iff] at h
+  obtain ⟨_,_,_,hu,m⟩ := h
+  split at m
+  · rename_i cs
+    obtain ⟨xs,ok,e⟩ := Option.bind_eq_some_iff.mp m
+    change some (Wide.pack 1 1 [0] (graph xs)) = some out at e
+    obtain ⟨fit,y,h1,h2⟩ := roots hash cs xs ok
+    rw [← Option.some.inj e]
+    exact ⟨y,by simp [observation,hu,h1],by simp [observation,Wide.roundtrip 1 1 _ _ fit,h2]⟩
+  · contradiction
+
+end Cells.Sharing
+#print axioms Cells.Sharing.input
+#print axioms Cells.Sharing.roots
+#print axioms Cells.Sharing.wireRoot
+
+namespace Cells.Sharing
+
+def firstLeaf (xs : List Branch) := (branches xs).length + 1
+
+theorem rootIndex (xs : List Branch) (i : Nat) :
+    i+1 ∈ (root xs).refs ↔ i < (branches xs).length := by
+  constructor
+  · intro h
+    obtain ⟨b,hb,e⟩ := List.mem_map.mp h
+    rw [← Nat.add_right_cancel e]
+    exact List.idxOf_lt_length_iff.mpr ((branchMem xs b).mpr hb)
+  · intro h
+    have uniq : (branches xs).Nodup := unique _
+    exact List.mem_map.mpr ⟨(branches xs)[i],(branchMem xs _).mp (List.getElem_mem h),
+      by simp [uniq.idxOf_getElem i h]⟩
+
+theorem nonempty (xs : List Branch) (lower : 2 ≤ xs.length) :
+    0 < (branches xs).length ∧ 0 < (leaves xs).length := by
+  obtain ⟨b,hb⟩ := List.exists_mem_of_ne_nil xs (by intro e; simp [e] at lower)
+  have head : b.2.1 ∈ children b := by unfold children; split <;> simp
+  exact ⟨List.length_pos_of_mem ((branchMem xs b).mpr hb),
+    List.length_pos_of_mem ((leafMem xs _).mpr ⟨b,hb,head⟩)⟩
+
+theorem graphShape (xs : List Branch) (h : bounded xs) (i : Nat) (r : Record)
+    (hr : (graph xs)[i]? = some r) :
+    r.special = false ∧ r.odd = false ∧
+    (firstLeaf xs ≤ i → r.refs = [] ∧ (r.payload = [67] ∨ r.payload = [68])) := by
+  cases i with
+  | zero =>
+    simp [graph] at hr
+    simp [←hr,root,firstLeaf]
+  | succ j =>
+    simp only [graph,List.getElem?_cons_succ] at hr
+    by_cases hj : j < (branches xs).length
+    · rw [List.getElem?_append_left (by simpa), List.getElem?_map] at hr
+      simp [List.getElem?_eq_getElem hj] at hr
+      simp [←hr,parent,firstLeaf,show ¬(branches xs).length ≤ j by omega]
+    · rw [List.getElem?_append_right (by simp; omega),List.getElem?_map] at hr
+      cases e : (leaves xs)[j - ((branches xs).map (parent xs)).length]? with
+      | none => rw [e] at hr; contradiction
+      | some x =>
+        rw [e] at hr
+        have mem := List.getElem_mem (List.getElem?_eq_some_iff.mp e).choose
+        obtain ⟨m,hx⟩ := List.getElem?_eq_some_iff.mp e
+        have t : x ∈ leaves xs := hx ▸ mem
+        obtain ⟨b,hb,hm⟩ := (leafMem xs x).mp t
+        have bound := childLabels b (h.2 b hb) x hm
+        simp at hr
+        simp [←hr,leaf]
+        omega
+
+theorem labelsBack (xs : List Branch) (h : bounded xs) (b : Branch) (hb : b ∈ xs) :
+    (parent xs b).refs.mapM (readLeaf (graph xs) (firstLeaf xs)) = some (children b) := by
+  simp only [parent,List.mapM_map]
+  let f := fun x => (leaves xs).idxOf x + (branches xs).length + 1
+  have eq := Roots.mapSame (children b) (readLeaf (graph xs) (firstLeaf xs) ∘ f) some (by
+    intro x hx
+    have m := (leafMem xs x).mpr ⟨b,hb,hx⟩
+    have small := childLabels b (h.2 b hb) x hx
+    have l := leafSlot xs x m
+    have low : firstLeaf xs ≤ f x := by unfold firstLeaf f; omega
+    change (graph xs)[f x]? = _ at l
+    simp [Function.comp_apply,readLeaf,low,l,leaf,guard,show 67+x ≤ 68 by omega])
+  rw [eq]
+  change (children b).mapM (fun x => pure (id x)) = _
+  rw [List.mapM_pure,List.map_id]
+  rfl
+
+theorem branchBack (xs : List Branch) (h : bounded xs) (b : Branch) (hb : b ∈ xs) :
+    readBranch (graph xs) (firstLeaf xs) ((branches xs).idxOf b+1) = some b := by
+  have hl := labelsBack xs h b hb
+  have v := h.2 b hb
+  have a : 65+b.1 ≤ 66 := by unfold valid at v; omega
+  unfold readBranch
+  rw [parentSlot xs b hb]
+  change (do
+    guard (65 ≤ 65+b.1 && 65+b.1 ≤ 66)
+    let labels ← (parent xs b).refs.mapM (readLeaf (graph xs) (firstLeaf xs))
+    match labels with
+    | [x] => pure (65+b.1-65,x,0)
+    | [x,y] => pure (65+b.1-65,x,y+1)
+    | _ => none) = some b
+  rw [hl]
+  obtain ⟨l,x,t⟩ := b
+  simp only at a
+  by_cases eq : t = 0 <;> simp [guard,a,children,eq] <;> omega
+
+end Cells.Sharing
+#print axioms Cells.Sharing.rootIndex
+#print axioms Cells.Sharing.nonempty
+#print axioms Cells.Sharing.graphShape
+#print axioms Cells.Sharing.labelsBack
+#print axioms Cells.Sharing.branchBack
+
+namespace Cells.Sharing
+
+theorem loopOk {α : Type} {f : α → PUnit → Option (ForInStep PUnit)}
+    {xs : List α} (step : ∀ x ∈ xs, f x PUnit.unit = some (.yield PUnit.unit)) :
+    forIn xs PUnit.unit f = some PUnit.unit := by
+  induction xs with
+  | nil => rfl
+  | cons x xs ih =>
+    rw [List.forIn_cons,step x (by simp)]
+    exact ih (fun a ha => step a (by simp [ha]))
+
+theorem graphRead (xs : List Branch) (h : bounded xs) (u : 2 ≤ xs.length)
+    (b : (branches xs).length ≤ 2) : read (graph xs) = some xs := by
+  obtain ⟨pb,lb⟩ := nonempty xs u
+  have n := (layerSizes xs h).2
+  have gl : (graph xs).length = 1 + (branches xs).length + (leaves xs).length := by
+    simp [graph]; omega
+  have one : (root xs).refs.contains 1 := by
+    simp only [List.contains_iff_mem]
+    exact (rootIndex xs 0).mpr pb
+  have two : (if (root xs).refs.contains 2 then 3 else 2) = firstLeaf xs := by
+    have e : (root xs).refs.contains 2 ↔ 1 < (branches xs).length := by
+      rw [List.contains_iff_mem]; exact rootIndex xs 1
+    unfold firstLeaf
+    split
+    · rename_i hp; have := e.mp hp; omega
+    · rename_i hp; have := mt e.mpr hp; omega
+  have refs : (root xs).refs.all (fun i => i == 1 || i == 2) := by
+    apply List.all_eq_true.mpr
+    intro i hi
+    obtain ⟨x,hx,rfl⟩ := List.mem_map.mp hi
+    have := List.idxOf_lt_length_iff.mpr ((branchMem xs x).mpr hx)
+    simp; omega
+  have rootOk : (graph xs)[0]? = some (root xs) := rfl
+  have bound : (root xs).refs.length = xs.length := by simp [root]
+  have c : 3 ≤ (graph xs).length ∧ (graph xs).length ≤ 5 := by omega
+  have d : firstLeaf xs < (graph xs).length ∧ (graph xs).length ≤ firstLeaf xs + 2 := by
+    unfold firstLeaf; omega
+  have lab : (root xs).payload = [82] := rfl
+  unfold read
+  simp only [bind,Option.bind_eq_some_iff]
+  refine ⟨(),by simp [guard,c],_,rootOk,(),by simp [guard,lab,bound,u,h.1],
+    (),by rw [one,refs]; rfl,(),by rw [two]; simp [guard,d],PUnit.unit,?_,?_⟩
+  · rw [two]
+    apply loopOk
+    intro y hy
+    obtain ⟨c,i⟩ := y
+    obtain ⟨hs,ho,extra⟩ := graphShape xs h i c (List.mem_zipIdx_iff_getElem?.mp hy)
+    by_cases hi : firstLeaf xs ≤ i
+    · obtain ⟨hr,hp⟩ := extra hi
+      rcases hp with hp|hp <;> simp [guard,hs,ho,hr,hp,hi]
+    · simp [guard,hs,ho,hi]
+  · rw [two]
+    simp only [root,List.mapM_map]
+    rw [Roots.mapSame xs (readBranch (graph xs) (firstLeaf xs) ∘ fun b => (branches xs).idxOf b + 1) some (fun x hx => branchBack xs h x hx)]
+    change xs.mapM (fun x => pure (id x)) = _
+    rw [List.mapM_pure,List.map_id]
+    rfl
+
+theorem idempotent (raw out : List Nat) (h : canonical raw = some out) :
+    canonical out = some out := by
+  unfold canonical at h
+  simp only [bind,Option.bind_eq_some_iff] at h
+  obtain ⟨_,_,_,_,m⟩ := h
+  split at m
+  · rename_i cs
+    obtain ⟨xs,ok,e⟩ := Option.bind_eq_some_iff.mp m
+    change some (Wide.pack 1 1 [0] (graph xs)) = some out at e
+    obtain ⟨v,u,b,_⟩ := input _ xs ok
+    rw [← Option.some.inj e]
+    exact serialized _ xs (fitsGraph xs v) (graphRead xs v u b)
+  · contradiction
+
+end Cells.Sharing
+#print axioms Cells.Sharing.loopOk
+#print axioms Cells.Sharing.graphRead
+#print axioms Cells.Sharing.idempotent
+
+namespace Cells.Order
+
+def labelled (c : Record) (lo : Nat) :=
+  c.odd = false ∧ c.special = false ∧ c.payload.length = 1 ∧
+  (c.payload[0]! = lo ∨ c.payload[0]! = lo+1)
+
+def parentRow (c : Record) (n : Nat) :=
+  labelled c 65 ∧ c.refs ≠ [] ∧ c.refs.length ≤ 4 ∧ ∀ j ∈ c.refs, 2 ≤ j ∧ j < n
+
+def leafRow (c : Record) := labelled c 67 ∧ c.refs = []
+
+theorem mappedParent (l : Nat) (both : Bool) (r : Record)
+    (h : parentRow r 4) :
+    parentRow (parent l both r) (3+both.toNat) := by
+  obtain ⟨lab,ne,c,_⟩ := h
+  refine ⟨lab,by simp [parent,ne],by simpa [parent],?_⟩
+  intro j hj
+  obtain ⟨x,hx,rfl⟩ := List.mem_map.mp hj
+  cases both <;> simp [link,reverseSlot] <;> split <;> decide
+
+theorem fixedParent (both : Bool) (r : Record) (h : parentRow r (3+both.toNat)) :
+    parent (2+both.toNat) both r = r := by
+  have eq : r.refs.map (link (2+both.toNat) both) = r.refs.map id := by
+    apply List.map_congr_left
+    intro j hj
+    have b := h.2.2.2 j hj
+    cases both <;> simp [link,reverseSlot] at * <;> (first | omega | split <;> omega)
+  simp [parent,eq]
+
+theorem oneLayer (tail : List Nat) (a b c : Record)
+    (ht : tail = [] ∨ tail = [1])
+    (ha : parentRow a 3) (hb : parentRow b 3) (hc : leafRow c)
+    (diff : b.payload ≠ a.payload) (last : b.refs.getLast? = some 2)
+    (edges : different 2 (b.refs ++ a.refs) = false) :
+    reorder (1::0::tail) [a,b,c] = some (1::0::tail,[a,b,c]) := by
+  have fa := fixedParent false a ha
+  have fb := fixedParent false b hb
+  obtain ⟨⟨oa,sa,la,xa⟩,na,ca,ra⟩ := ha
+  obtain ⟨⟨ob,sb,lb,xb⟩,nb,cb,rb⟩ := hb
+  obtain ⟨⟨oc,sc,lc,xc⟩,rc⟩ := hc
+  have t : (tail.isEmpty || tail == [1]) = true := by simp; grind
+  have r : tail.map (reverseSlot 1 1) = tail := by rcases ht with rfl|rfl <;> rfl
+  simp [la] at xa
+  simp [lb] at xb
+  simp [lc] at xc
+  simp [reorder,List.forIn_cons,guard,t,oa,sa,la,na,ca,ob,sb,lb,nb,cb,oc,sc,lc,rc,diff,last,edges,r]
+  rw [ite_eq_left xa,ite_eq_left ra,ite_eq_left xb,ite_eq_left rb,ite_eq_left xc]
+  change some (1::0::tail,[parent 2 false a,parent 2 false b,c]) = _
+  rw [show parent 2 false a = a from fa,show parent 2 false b = b from fb]
+
+theorem twoLayers (tail : List Nat) (a b c d : Record)
+    (ht : tail = [] ∨ tail = [1])
+    (ha : parentRow a 4) (hb : parentRow b 4) (hc : leafRow c) (hd : leafRow d) (other : d.payload ≠ c.payload)
+    (diff : b.payload ≠ a.payload) (last : b.refs.getLast? = some 3)
+    (edges : different 3 (b.refs ++ a.refs) = true) :
+    reorder (1::0::tail) [a,b,c,d] = some (1::0::tail,[a,b,c,d]) := by
+  have fa := fixedParent true a ha
+  have fb := fixedParent true b hb
+  obtain ⟨⟨oa,sa,la,xa⟩,na,ca,ra⟩ := ha
+  obtain ⟨⟨ob,sb,lb,xb⟩,nb,cb,rb⟩ := hb
+  obtain ⟨⟨oc,sc,lc,xc⟩,rc⟩ := hc
+  obtain ⟨⟨od,sd,ld,xd⟩,rd⟩ := hd
+  have t : (tail.isEmpty || tail == [1]) = true := by simp; grind
+  have r : tail.map (reverseSlot 1 1) = tail := by rcases ht with rfl|rfl <;> rfl
+  simp [la] at xa
+  simp [lb] at xb
+  simp [lc] at xc
+  simp [ld] at xd
+  simp [reorder,List.forIn_cons,guard,t,oa,sa,la,na,ca,ob,sb,lb,nb,cb,oc,sc,lc,rc,od,sd,ld,rd,other,diff,last,edges,r]
+  rw [ite_eq_left xa,ite_eq_left ra,ite_eq_left xb,ite_eq_left rb,ite_eq_left xc,ite_eq_left xd]
+  change some (1::0::tail,[parent 3 true a,parent 3 true b,c,d]) = _
+  rw [show parent 3 true a = a from fa,show parent 3 true b = b from fb]
+
+theorem discoveryBack (l : Nat) (edges : List Nat) (both : Bool)
+    (e : different l edges = both) :
+    different (2+both.toNat) (edges.map (link l both)) = both := by
+  subst both
+  cases h : different l edges
+  · simp [different,link,reverseSlot]
+  · obtain ⟨x,hx,ne⟩ := List.any_eq_true.mp h
+    exact List.any_eq_true.mpr ⟨link l true x,List.mem_map_of_mem hx,by
+      simp at ne
+      simp [link,reverseSlot,Ne.symm ne]⟩
+
+theorem layerBack (tail : List Nat) (ht : tail = [] ∨ tail = [1]) (a b : Record)
+    (ha : parentRow a 4) (hb : parentRow b 4) (diff : b.payload ≠ a.payload)
+    (l : Nat) (last : b.refs.getLast? = some l)
+    (both : Bool) (e : different l (b.refs ++ a.refs) = both)
+    (f : Nat → Record) (hl : leafRow (f l))
+    (h2 : both → leafRow (f (5-l)) ∧ (f l).payload ≠ (f (5-l)).payload) :
+    let ds := [parent l both a,parent l both b] ++ layer l (5-l) both f
+    reorder (1::0::tail) ds = some (1::0::tail,ds) := by
+  have ca := mappedParent l both a ha
+  have cb := mappedParent l both b hb
+  have endRef : (parent l both b).refs.getLast? = some (2+both.toNat) := by
+    simp [parent,List.getLast?_map,last,link,reverseSlot]
+  have refs := discoveryBack l _ both e
+  rw [List.map_append] at refs
+  cases both
+  · exact oneLayer tail _ _ _ ht ca cb hl diff endRef refs
+  · exact twoLayers tail _ _ _ _ ht ca cb (h2 rfl).1 hl (h2 rfl).2 diff endRef refs
+
+end Cells.Order
+#print axioms Cells.Order.mappedParent
+#print axioms Cells.Order.fixedParent
+#print axioms Cells.Order.oneLayer
+#print axioms Cells.Order.twoLayers
+#print axioms Cells.Order.discoveryBack
+#print axioms Cells.Order.layerBack
+
+namespace Cells.Order
+
+def row (cs : List Record) (c : Record) (i : Nat) :=
+  (i%2 = 1 → c.payload ≠ (atIndex cs (i-1)).payload) ∧
+  (i < 2 → parentRow c cs.length) ∧ (2 ≤ i → leafRow c)
+
+theorem again (rs out : List Nat) (cs ds : List Record)
+    (h : reorder rs cs = some (out,ds)) : reorder out ds = some (out,ds) := by
+  unfold reorder at h
+  split at h
+  · rename_i p q tail
+    simp only [bind,Option.bind_eq_some_iff] at h
+    obtain ⟨_,hp,_,hlen,_,hloop,hres⟩ := h
+    simp [guard] at hp hlen
+    have valid := checked hloop (fun (c,i) => row cs c i) (by
+      intro x s e
+      simp only [Option.bind_eq_some_iff] at e
+      obtain ⟨_,h1,_,lab,h2⟩ := e
+      simp [guard] at h1 lab
+      obtain ⟨c,i⟩ := x
+      simp [row,parentRow,leafRow,labelled,atIndex]
+      split at h2
+      · obtain ⟨_,distinct,h2⟩ := Option.bind_eq_some_iff.mp h2
+        simp [guard] at distinct
+        split at h2 <;> simp [Option.bind_eq_some_iff,guard] at h2 <;> grind
+      · split at h2 <;> simp [Option.bind_eq_some_iff,guard] at h2 <;> grind)
+    have rows : ∀ i, i < cs.length → row cs (atIndex cs i) i := by
+      intro i hi
+      exact valid (_,i) (List.mem_zipIdx_iff_getElem?.mpr (by simp [atIndex,List.getElem?_eq_getElem hi]))
+    have parentOk : ∀ i, i < 2 → parentRow (atIndex cs i) 4 := by
+      intro i hi
+      obtain ⟨a,b,c,d⟩ := (rows i (by omega)).2.1 hi
+      exact ⟨a,b,c,fun j hj => by have := d j hj; omega⟩
+    have distinct := (rows 1 (by omega)).1 rfl
+    have diff : (atIndex cs p).payload ≠ (atIndex cs q).payload := by
+      rcases (show (p=0 ∧ q=1) ∨ (p=1 ∧ q=0) by omega) with ⟨rfl,rfl⟩|⟨rfl,rfl⟩
+      · exact Ne.symm distinct
+      · exact distinct
+    split at hres
+    · rename_i l el
+      let edges := (atIndex cs p).refs ++ (atIndex cs q).refs
+      let both := different l edges
+      have bounds : ∀ j ∈ edges, 2 ≤ j ∧ j < cs.length := by
+        intro j hj
+        rcases List.mem_append.mp hj with hj|hj
+        · exact ((rows p (by omega)).2.1 (by omega)).2.2.2 j hj
+        · exact ((rows q (by omega)).2.1 (by omega)).2.2.2 j hj
+      have hl := bounds l (List.mem_append.mpr (.inl (List.mem_of_getLast? el)))
+      have h2 : both → leafRow (atIndex cs (5-l)) ∧
+          (atIndex cs l).payload ≠ (atIndex cs (5-l)).payload := by
+        intro has
+        obtain ⟨j,hj,d⟩ := List.any_eq_true.mp has
+        have bj := bounds j hj
+        simp at d
+        have other := (rows 3 (by omega)).1 rfl
+        have pair : l = 2 ∨ l = 3 := by omega
+        constructor
+        · exact (rows _ (by omega)).2.2 (by omega)
+        · rcases pair with rfl|rfl
+          · exact Ne.symm other
+          · exact other
+      have ht : tail.map (reverseSlot p 1) = [] ∨ tail.map (reverseSlot p 1) = [1] := by
+        by_cases z : tail = []
+        · simp [z]
+        · simp [hp.2.2 z,reverseSlot]
+      have fixed := layerBack _ ht _ _ (parentOk q (by omega)) (parentOk p (by omega))
+        diff l el both rfl (atIndex cs) ((rows l hl.2).2.2 hl.1) h2
+      have ep : reverseSlot p 1 p = 1 := by simp [reverseSlot]
+      have eq : reverseSlot p 1 q = 0 := by simp [reverseSlot,show p ≠ q by omega]
+      change some ((p::q::tail).map (reverseSlot p 1),cells p l both (atIndex cs)) =
+        some (out,ds) at hres
+      obtain ⟨rfl,rfl⟩ := Prod.mk.inj (Option.some.inj hres)
+      simp only [List.map_cons,ep,eq,cells,show 1-p = q by omega]
+      exact fixed
+    · contradiction
+  · contradiction
+
+theorem idempotent (raw out : List Nat) (h : canonical raw = some out) :
+    canonical out = some out := by
+  unfold canonical at h
+  simp only [bind,Option.bind_eq_some_iff] at h
+  obtain ⟨_,_,⟨rs,cs⟩,_,⟨r,d⟩,hr,e⟩ := h
+  change some (Wide.pack 1 1 r d) = some out at e
+  rw [← Option.some.inj e]
+  exact serialized r r d d (orderRoots id rs r cs d hr).1 (again rs r cs d hr)
+
+end Cells.Order
+#print axioms Cells.Order.again
+#print axioms Cells.Order.idempotent
