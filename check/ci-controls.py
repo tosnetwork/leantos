@@ -18,6 +18,7 @@ import closure_cases
 import compare
 import data_size_cases
 import decision_map
+import dict_wire_cases
 import exit_cases
 import flow_cases
 import gas_cases
@@ -854,6 +855,26 @@ def check_addresses():
 
 check_addresses()
 
+
+def check_dict_wires():
+    obs = dict_wire_cases.observation
+    fails(obs, (0, 3, 1022, 3, 0, 1, 67), 0, 67, [1, 1023, 3, 0])
+    fails(obs, (0, 2, 1023, 4, 0, 1, 112), 0, 67, [1, 1024, 4, 0])
+    fails(obs, (0, 1, 0, 0, 0, 0, 76), 7, 76, [0])
+    fails(obs, (1, 3, 1, 0, 1, 0, 75), 9, 76, [0])
+    fails(obs, (2, 3, 2, 2, 1, 0, 31), 0, 31, [5, 1, 1, 0])
+    fails(obs, (3, 3, 2, 2, 0, 0, 31), 0, 31, [5, 1, 1, 0])
+    fails(obs, (4, 3, 2, 1, 1, 0, 31), 0, 31, [6, 2, 1, 0])
+    fails(obs, (5, 3, 1, 0, 0, 0, 31), 0, 30, [7, 1, 0, 0])
+    fails(obs, (6, 3, 1, 0, 1, 0, 31), 0, 31, [0, 0, 0, 1])
+    fails(obs, (7, 3, 1, 1, 1, 0, 31), 0, 31, [7, 1, 1, 1])
+    if obs((6, 3, 1, 0, 1, 0, 31), 0, 31, [2, 0, 0, 1])[3][-1] != "0":
+        raise ValueError("dictionary quiet failure")
+    print("PASS dictionary wrapper comparator restored")
+
+
+check_dict_wires()
+
 with tempfile.TemporaryDirectory() as d:
     p = Path(d) / "inputs"
     fails(count_rows, p, 1)
@@ -862,7 +883,7 @@ with tempfile.TemporaryDirectory() as d:
     p.write_text('{"key":1}\n')
     count_rows(p, 1)
 for group, markers in GROUPS.items():
-    data = "Exit status: 0\n" + "\n".join(markers) + "\n" + "Rejected edit\n" * 258
+    data = "Exit status: 0\n" + "\n".join(markers) + "\n" + "Rejected edit\n" * 266
     data += "".join("0" * 64 + f"  bazel-bin/{n}/{n}.theorem\n" for n in TARGETS)
     for bad in (
         data.replace(markers[0], "WRONG"),
@@ -900,6 +921,7 @@ for group, markers in GROUPS.items():
             ("Machine.ParamRead", 20),
             ("Machine.GlobalReg", 20),
             ("Machine.Address", 20),
+            ("Machine.DictWire", 20),
             ("Cells.MarkedCache", 8),
             ("Cells.MarkedLegacy", 8),
             ("Cells.Order", 9),
@@ -919,7 +941,7 @@ for group, markers in GROUPS.items():
                 for script in scripts
                 for line in script.read_text().splitlines()
             )
-            != 258
+            != 266
         ):
             raise ValueError("update mutation evidence count and documentation")
 records = (

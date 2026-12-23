@@ -216,6 +216,14 @@ mutate '/b as u32 + a as u32 <= 1023/s/1023/1022/' address_space
 mutate '/if k < 12 { 9 } else { 8 }/s/{ 9 }/{ 8 }/' address_fault
 mutate '/if k < 12 { return if ok/s/{ 2 }/{ 1 }/' address_flag
 mutate '/if h < 1152 { h - 896 }/s/896/895/' address_workchain
+mutate '/if k != 0 { return if t == 3/s/t == 3/t == 2/' wire_entry
+mutate '/n < 1023 && r as u16 + a as u16/s/<= 4/<= 3/' wire_valid
+mutate '/if ok || k >= 6/s/>= 6/> 6/' wire_fault
+mutate '/if !ok { return if k == 6/s/k == 6/k == 7/' wire_form
+mutate '/pub fn wire_flag/,/^}/s/if k < 6/if k < 7/' wire_flag
+mutate '/pub fn wire_bits/,/^}/s/n as u32 + 1/n as u32 + 2/' wire_bits
+mutate '/pub fn wire_refs/,/^}/s/r as u16 + a as u16/r as u16 + 1/' wire_refs
+mutate '/pub fn wire_cost/,/^}/s/112/111/' wire_cost
 cp tvm/src/lib.rt "$sandbox/tvm/src/"
 build
 echo 'PASS: tvm mutants rejected, original restored'
