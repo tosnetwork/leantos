@@ -18,6 +18,7 @@ import flow_cases
 import integer_load_cases
 import integer_store_cases
 import load_cases
+import loop_flow_cases
 import metadata_cases
 import native_scope
 import open_cases
@@ -531,6 +532,33 @@ def check_throw_flows():
 
 check_throw_flows()
 
+
+def check_loop_flows():
+    obs = loop_flow_cases.observation
+    row = (10, 1, 2, 1, 93)
+    expected = obs(row, 0, 93, [100, 2, 9])
+    if expected != (0, 93, True, ["100", "2", "9"]):
+        raise ValueError("loop resume")
+    fails(obs, row, 1, 93, [100, 2])
+    fails(obs, row, 0, 93, [100, 2])
+    fails(obs, row, 0, 94, [100, 2, 9])
+    fails(obs, row, 11, 93, [100, 0])
+    fails(obs, row, 14, 93, [93])
+    fails(obs, row, 14, 94, [0])
+    native = {"exit_code": 0, "gas_used": 93, "committed": True, "stack": expected[3]}
+    for wrong in (
+        obs(row, 14, 94, [94]),
+        obs(row, 0, 92, [100, 2, 9]),
+        obs(row, 0, 93, [100, 1, 9]),
+        obs(row, 11, 93, [0]),
+    ):
+        fails(slice_replay.check_results, 17, [row], [native], [native], [wrong])
+    slice_replay.check_results(17, [row], [native], [native], [expected])
+    print("PASS loop flow comparator restored")
+
+
+check_loop_flows()
+
 with tempfile.TemporaryDirectory() as d:
     p = Path(d) / "inputs"
     fails(count_rows, p, 1)
@@ -539,7 +567,7 @@ with tempfile.TemporaryDirectory() as d:
     p.write_text('{"key":1}\n')
     count_rows(p, 1)
 for group, markers in GROUPS.items():
-    data = "Exit status: 0\n" + "\n".join(markers) + "\n" + "Rejected edit\n" * 161
+    data = "Exit status: 0\n" + "\n".join(markers) + "\n" + "Rejected edit\n" * 168
     data += "".join("0" * 64 + f"  bazel-bin/{n}/{n}.theorem\n" for n in TARGETS)
     for bad in (
         data.replace(markers[0], "WRONG"),
@@ -562,6 +590,7 @@ for group, markers in GROUPS.items():
             ("Machine.RefFlow", 16),
             ("Machine.ArgFlow", 20),
             ("Machine.ThrowFlow", 14),
+            ("Machine.LoopFlow", 16),
             ("Cells.MarkedCache", 8),
         ]:
             names = [m for m in markers if m.startswith(f"'{namespace}.")]
@@ -579,7 +608,7 @@ for group, markers in GROUPS.items():
                 for script in scripts
                 for line in script.read_text().splitlines()
             )
-            != 161
+            != 168
         ):
             raise ValueError("update mutation evidence count and documentation")
 records = (

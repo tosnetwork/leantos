@@ -18,13 +18,13 @@ and repeated bits add 72,910. ENDXC adds 13,792 and code constants add
 21,210. Initial returns, calls, jumps and selection add 16,052.
 Referenced transfers, residual code and bit jumps add 24,788.
 Argument counts and captured callers add 54,182.
-Uncaught exceptions add 49,880.
+Uncaught exceptions add 49,880. Projected loops add 100,728.
 Separate checks reproduce all 964 quiet
 builder discrepancies, 9,436 integer store discrepancies, 16 operand
 priority differences and 84 ENDXC differences in [TVM.md](TVM.md#evidence). The proof check
 requires all 15 integer store, 16 bit store, 16 ENDXC, 16 data push
 and 17 initial control flow theorem names plus all 16 referenced control
-flow, 20 argument flow and 14 exception flow properties.
+flow, 20 argument flow, 14 exception flow and 16 loop properties.
 The native checks use the same VM build with the D722 fix from RTOS #344.
 
 ## Settlement expressions

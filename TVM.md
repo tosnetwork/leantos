@@ -20,13 +20,37 @@ Sixteen model initial returns, conditional selection, calls and jumps.
 Fourteen cover referenced control flow, residual code and bit jumps.
 Ten cover argument counts and captured continuations.
 Ten cover uncaught exceptions.
-The remaining 283 need body models. CLEVEL, XLOADQ,
+Sixteen cover projected loop bodies.
+The remaining 267 need body models. CLEVEL, XLOADQ,
 STBREFQ, STBREFRQ, integer stores, STZEROES, STONES and ENDXC have open
 native discrepancies.
 An interval can describe many parameterized instructions. No interval is
 excluded on an assumption that its body is unreachable.
 
 ## Evidence
+
+* [Loop flow](check/loop_flow_cases.py) covers REPEAT, UNTIL, WHILE and
+  AGAIN with their END and BRK forms (E4–EB and E314–E31B). The REPEAT
+  body increments 42. The other bodies count down. UNTIL tests after
+  the decrement, WHILE tests before it, and AGAIN uses IFNOTRETALT.
+  Separate bodies immediately return through c1 or throw 11. Only BRK
+  routes that alternate return back to the caller. Only the explicit
+  body forms append the caller's 9 on normal resumption.
+* Each client executes 50,364 distinct requests per version, 100,728
+  in total. Inputs cover 0–32, an optional saved 100, the signed 32-bit
+  REPEAT bounds and adjacent values, a missing count and a null count.
+  Selected short paths sweep budgets 0–244. The maximum budget is 4,096.
+  UNTIL and AGAIN starting at zero diverge until exhaustion in the
+  countdown body. Lean bounds their charge trace by one cycle beyond
+  the affordable 67-gas cycles. The replay driver uses a positive
+  countdown longer than any affordable trace to model this case.
+* Sixteen Lean theorems cover cycle costs, fuel bounds, count handling
+  and concrete return, exception and exhaustion witnesses. AnTT checks
+  count decoding and faults, opcode price, skipped bodies, c1 selection,
+  suffix resumption and the first over-budget charge. Loop execution in
+  the replay driver is tested against Lean and both native VMs. General
+  bodies, invalid continuation operands, saved registers and nested
+  loops remain open.
 
 * [Exception flow](check/throw_flow_cases.py) covers the nine immediate
   THROW intervals F200–F2EF and the six dynamic operations F2F0–F2F5

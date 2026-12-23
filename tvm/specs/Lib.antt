@@ -367,3 +367,25 @@ throwGas b a stop = cond (ltb b a) a (cond stop (a + 50)
 
 abbrev pub throwExit : ℕ → ℕ → ℕ → ℕ → ℕ
 throwExit b g err x = cond (ltb b g) 65536 (cond (eqb err 0) x err)
+
+abbrev pub loopFault : ℕ → ℕ
+loopFault n = cond (eqb n 39) 2 (cond (eqb n 38) 7
+  (cond (eqb n 36) 5 (cond (eqb n 37) 5 0)))
+
+abbrev pub loopCount : ℕ → ℕ
+loopCount n = cond (eqb n 35) 2147483647 (cond (ltb n 33) n 0)
+
+abbrev pub loopPrice : ℕ → ℕ
+loopPrice k = cond (ltb k 8) 18 26
+
+abbrev pub loopSkip : ℕ → ℕ → Bool
+loopSkip f n = cond (eqb f 0) (eqb n 0) (cond (eqb f 2) (eqb n 0) false)
+
+abbrev pub loopAlt : ℕ → Bool → Bool
+loopAlt k alt = cond (ltb k 8) alt false
+
+abbrev pub loopTail : ℕ → Bool → Bool
+loopTail k alt = cond (loopAlt k alt) false (eqb (k % 2) 0)
+
+abbrev pub loopStep : ℕ → ℕ → ℕ → ℕ
+loopStep b g a = cond (ltb b g) g (g + a)

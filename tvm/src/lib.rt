@@ -772,3 +772,47 @@ pub fn throw_finish(b: u32, a: u8, stop: bool, err: u32, code: u32) -> (u32,u32)
         else if b < start + 18 { start + 18 } else { start + 23 };
     (g, if g > b { 65536 } else if err != 0 { err } else { code })
 }
+
+// Tokens 33..39 denote the negative, boundary, invalid and missing
+// REPEAT operands. No negative operand enters the body.
+#[total]
+pub fn loop_count(n: u32) -> (u32,u32)
+    ensures loop_fault { result.0 ≡ specs.loopFault n }
+    ensures loop_count_value { result.1 ≡ specs.loopCount n }
+{
+    let err = if n == 39 { 2 } else if n == 38 { 7 }
+        else if n == 36 || n == 37 { 5 } else { 0 };
+    (err, if n <= 32 { n } else if n == 35 { 2147483647 } else { 0 })
+}
+
+#[total]
+pub fn loop_price(k: u8) -> u32
+    ensures loop_price { result ≡ specs.loopPrice k }
+{
+    if k >= 8 { 26 } else { 18 }
+}
+
+#[total]
+pub fn loop_skip(f: u8, n: u32) -> bool
+    ensures loop_skip { result ≡ specs.loopSkip f n }
+{
+    n == 0 && (f == 0 || f == 2)
+}
+
+// BRK redirects c1 to the loop continuation. END has no caller suffix.
+#[total]
+pub fn loop_return(k: u8, alt: bool) -> (bool,bool)
+    ensures loop_alt { result.0 ≡ specs.loopAlt k alt }
+    ensures loop_tail { result.1 ≡ specs.loopTail k alt }
+{
+    let quit = alt && k < 8;
+    (quit, !quit && k % 2 == 0)
+}
+
+#[total]
+pub fn loop_step(b: u32, g: u32, a: u8) -> u32
+    requires { b ≤ 4096 }
+    ensures loop_charge { result ≡ specs.loopStep b g a }
+{
+    if g <= b { g + a as u32 } else { g }
+}

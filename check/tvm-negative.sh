@@ -124,6 +124,13 @@ mutate '/if x >= 65536/s/65536/65535/' throw_fault_order
 mutate '/mode < 2 || ((mode < 4)/s/mode < 4/mode < 3/' throw_condition
 mutate '/else if b < start + 18/s/start + 23/start + 22/' throw_charges
 mutate '/if g > b { 65536 }/s/65536/14/' throw_status
+mutate '/let err = if n == 39/s/39/38/' loop_fault
+mutate '/if n <= 32 .* n == 35/s/n == 35/n == 34/' loop_count_value
+mutate '/if k >= 8 { 26 } else { 18 }/s/k >= 8/k > 8/' loop_price
+mutate '/n == 0 .* (f == 0 || f == 2)/s/f == 2/f == 1/' loop_skip
+mutate '/let quit = alt .* k < 8/s/k < 8/k < 7/' loop_alt
+mutate '/(quit, !quit .* k % 2/s/== 0/== 1/' loop_tail
+mutate '/if g <= b { g + a as u32 }/s/g <= b/g < b/' loop_charge
 cp tvm/src/lib.rt "$sandbox/tvm/src/"
 build
 echo 'PASS: tvm mutants rejected, original restored'

@@ -1085,11 +1085,84 @@ fn throw_flow(key: u64, budget: u32, k: u8, x: u32, f: u32, n: u32) {
     }
 }
 
+// Execute a projected body one instruction at a time. Even an unbounded
+// countdown pays at least one instruction before the next iteration.
+fn loop_flow(key: u64, b: u32, k: u8, m: u32, n: u32, p: u32) {
+    assert!(b <= 4096);
+    let f = k % 8 / 2;
+    let mut gas = 0u32;
+    if f == 2 { gas = tvm::loop_step(b,gas,18); }
+    if k % 2 == 0 { gas = tvm::loop_step(b,gas,18); }
+    gas = tvm::loop_step(b,gas,tvm::loop_price(k) as u8);
+    let (mut error,mut left) = if f == 0 { tvm::loop_count(n) } else { (0,n) };
+    let mut val = if f == 0 { 42 } else { n };
+    let mut alt = false;
+    let mut done = false;
+    while gas <= b && error == 0 && !done {
+        if f == 2 {
+            gas = tvm::loop_step(b,gas,18);
+            gas = tvm::loop_step(b,gas,5);
+        }
+        if tvm::loop_skip(f,left) { break; }
+        if m != 0 {
+            gas = tvm::loop_step(b,gas,26);
+            if m == 2 { error = 11; } else { alt = true; }
+            break;
+        }
+        gas = tvm::loop_step(b,gas,18);
+        if f == 0 {
+            left -= 1;
+            val += 1;
+        } else {
+            // Input zero diverges for UNTIL and AGAIN. A sentinel beyond
+            // the reachable step bound preserves the false zero test.
+            if left == 0 { left = 4097; }
+            left -= 1;
+            val = left;
+            if f != 2 {
+                gas = tvm::loop_step(b,gas,18);
+                gas = tvm::loop_step(b,gas,26);
+                done = left == 0;
+                alt = done && f == 3;
+            }
+        }
+        if !alt { gas = tvm::loop_step(b,gas,5); }
+    }
+    let (quit,tail) = tvm::loop_return(k,alt);
+    if error != 0 {
+        gas = tvm::loop_step(b,gas,50);
+    } else if tail {
+        gas = tvm::loop_step(b,gas,18);
+        gas = tvm::loop_step(b,gas,5);
+    }
+    if gas > b {
+        println!("{} 14 {} {}",key,gas,gas);
+    } else if error != 0 {
+        println!("{} {} {} 0",key,error,gas);
+    } else {
+        print!("{} {} {}",key,if quit { 1 } else { 0 },gas);
+        if p == 1 { print!(" 100"); }
+        print!(" {}",val);
+        if tail { print!(" 9"); }
+        println!();
+    }
+}
+
 fn main() {
     let mut args = std::env::args().skip(1);
     while let Some(key) = args.next() {
         let mut next = || args.next().unwrap().parse::<u32>().unwrap();
         let op = next();
+        if op == 2021 {
+            let b = next();
+            let k = next();
+            let m = next();
+            let n = next();
+            let p = next();
+            assert!(b <= 4096 && k < 16 && m <= 2 && p <= 1 && n <= 39 && (n <= 32 || k % 8 < 2));
+            loop_flow(key.parse().unwrap(),b,k as u8,m,n,p);
+            continue;
+        }
         if op == 2020 {
             let budget = next();
             let k = next();

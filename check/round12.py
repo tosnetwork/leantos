@@ -22,6 +22,7 @@ from integer_load_cases import integers
 from integer_store_cases import integer_stores
 from literal_cases import literals
 from load_cases import loads
+from loop_flow_cases import loop_flows
 from metadata_cases import metadata
 from native_scope import reviewed
 from open_cases import opens
@@ -394,7 +395,7 @@ def main(d):
     os.environ["LEAN_PATH"] = str(d)
     (d / "Machine.lean").write_bytes((HERE / "Machine.lean").read_bytes())
     log = run(d, "lean", "-DwarningAsError=true", "-o", "Machine.olean", "Machine.lean")
-    if b"sorryAx" in log or log.count(b"'Machine.") != 318:
+    if b"sorryAx" in log or log.count(b"'Machine.") != 334:
         raise ValueError(log)
     print(log.decode())
     inputs = list(rows())
@@ -461,6 +462,7 @@ def main(d):
     ref_flows(d, binary, "ELECTOR_VM" in os.environ)
     arg_flows(d, binary, "ELECTOR_VM" in os.environ)
     throw_flows(d, binary, "ELECTOR_VM" in os.environ)
+    loop_flows(d, binary, "ELECTOR_VM" in os.environ)
 
 
 if __name__ == "__main__":
