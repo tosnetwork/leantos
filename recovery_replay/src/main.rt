@@ -1,7 +1,22 @@
 #![dialect(Rust)]
 fn main() {
     let mut args = std::env::args().skip(1);
-    let size = args.next().unwrap().parse::<u32>().unwrap();
+    let mode = args.next().unwrap();
+    if mode == "queue" {
+        let mut sent = 0;
+        while let Some(arg) = args.next() {
+            let pos = arg.parse::<u32>().unwrap();
+            let ready = args.next().unwrap().parse::<u32>().unwrap();
+            let msg = args.next().unwrap().parse::<u32>().unwrap();
+            let front = args.next().unwrap().parse::<u32>().unwrap();
+            let durable = args.next().unwrap().parse::<u32>().unwrap();
+            assert!(durable <= 1 && sent <= ready);
+            sent = recovery::acknowledge(sent, pos, ready, msg, front, durable == 1);
+            println!("{}", sent);
+        }
+        return;
+    }
+    let size = mode.parse::<u32>().unwrap();
     let mut done = 0;
     while let Some(arg) = args.next() {
         let pos = arg.parse::<u32>().unwrap();

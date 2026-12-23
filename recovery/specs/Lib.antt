@@ -1,5 +1,5 @@
 from Prim.Native.Nat use ℕ, ◌+◌
-from native.Bool use ltb
+from native.Bool use ltb, eqb
 from std.Bool use Bool, cond
 
 abbrev pub next : ℕ → ℕ → ℕ → Bool → Bool → ℕ
@@ -16,3 +16,8 @@ emit done pos size linked durable =
     (cond (ltb pos done) size
       (cond (ltb done pos) size
         (cond linked (cond durable pos size) size))) size
+
+-- ready is the cumulative number of outputs published by committed blocks.
+abbrev pub ack : ℕ → ℕ → ℕ → ℕ → ℕ → Bool → ℕ
+ack sent pos ready msg front durable =
+  next sent pos ready (eqb msg front) durable

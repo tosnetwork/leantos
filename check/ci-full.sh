@@ -32,7 +32,7 @@ fail() {
 stage=setup
 trap fail EXIT
 status pending full 'Proof and replay checks in progress'
-for key in FEE_BUILD FEE_TOS FEE_RTOS POOL_SOURCE TRANSFER_EMULATOR TRANSFER_CLI TRANSFER_EXECUTOR BLOCK_EXPORT BLOCK_RUST RESTART_TOOLS ELECTOR_VM CODEC_TOOLS RATOS_MAIN_TOOLS; do
+for key in FEE_BUILD FEE_TOS FEE_RTOS POOL_SOURCE TRANSFER_EMULATOR TRANSFER_CLI TRANSFER_EXECUTOR BLOCK_EXPORT BLOCK_RUST RESTART_TOOLS RECOVERY_TOOLS ELECTOR_VM CODEC_TOOLS RATOS_MAIN_TOOLS; do
     [[ -n ${!key:-} ]] || { echo "Missing $key" >&2; exit 1; }
 done
 for cmd in lean bazel esbmc cargo-kani uv; do command -v "$cmd"; done
@@ -48,8 +48,8 @@ for repo in tos rtos; do
 done
 stage=lean
 (cd "$out/ratos" && python3 check/ci-lean.py) >"$out/lean.log" 2>&1
-grep -Fx 'Lean summary 18 modules 782 theorems' "$out/lean.log"
-status success lean '782 Lean theorems across fourteen rounds'
+grep -Fx 'Lean summary 18 modules 790 theorems' "$out/lean.log"
+status success lean '790 Lean theorems across fourteen rounds'
 stage=suite
 (cd "$out/ratos" && /usr/bin/time -v ./check/verify.sh --main) >"$out/suite.log" 2>&1
 for repo in tos rtos; do

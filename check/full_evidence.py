@@ -8,13 +8,14 @@ from pathlib import Path
 
 from compare import ROOT, SEND_TREES, tos_tree
 from native_scope import cpp_receipt
+from recovery_store import marker as storage_marker
 
 GROUPS = {
     "proofs": [
         "RATOS 94 PASS",
         "RATOS 5714 PASS",
         "PASS seven fee terms, both rounding mutants rejected and restored",
-        "PASS forty-three decision maps, advance, reserve, link and cache mutants rejected and restored",
+        "PASS forty-four decision maps, advance, reserve, link and cache mutants rejected and restored",
         "Lean/RATOS 982 fixed + 67 extra",
         "certificate 6536 PASS",
         "bounds 367 PASS",
@@ -518,6 +519,12 @@ GROUPS = {
         "PASS cells 12070 structural rows",
         "PASS cell observation controls 3408",
         "PASS recovery transition rows 2330",
+        "PASS recovery outbox edge trace 8",
+        "'Recovery.claim'",
+        "'Recovery.fifo'",
+        "'Recovery.ackStep'",
+        "'Recovery.preserved'",
+        "'DecisionMap.ack'",
         "PASS CP0 756 ranges 9072 dispatches 96 arithmetic 8928 shuffle 19086 compound 2694 dynamic 3884 tuple rows",
         "Elector.conservation",
         "PASS elector 110 model rows",
@@ -740,6 +747,8 @@ GROUPS = {
         "PASS corpus conformance 10290",
         "PASS cache reserialization 128 per engine",
         "PASS cells native 12070 cases and 5040 fixtures per engine",
+        storage_marker("TRANSFER_CLI"),
+        storage_marker("BLOCK_RUST"),
         "PASS recovery 366 blocks 47 segments 576 transactions 112 messages 6 cuts per engine",
     ],
     "controls": [
@@ -800,7 +809,7 @@ def validate(group, text):
     for marker in GROUPS[group]:
         if marker not in text:
             raise ValueError(marker)
-    if group == "controls" and len(re.findall("^Rejected ", text, re.MULTILINE)) != 254:
+    if group == "controls" and len(re.findall("^Rejected ", text, re.MULTILINE)) != 256:
         raise ValueError("mutation count")
     if group == "proofs":
         for name in TARGETS:

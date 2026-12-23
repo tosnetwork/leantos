@@ -40,6 +40,11 @@ theorem emitted (d i n : Nat) (linked durable : Bool) :
   unfold common_emit Recovery.emit
   grind
 
+theorem ack (s p r m f : Nat) (b : Bool) :
+    common_ack s p r m f b = Recovery.acknowledge s p r m f b := by
+  unfold common_ack common_next Recovery.acknowledge Recovery.advance
+  grind
+
 open Simplex.Trace
 
 theorem approval {H : Type} [DecidableEq H] {X : Setting H} (L : Votes X)
@@ -476,6 +481,7 @@ end DecisionMap
 #print axioms DecisionMap.restart
 #print axioms DecisionMap.advance
 #print axioms DecisionMap.emitted
+#print axioms DecisionMap.ack
 #print axioms DecisionMap.approval
 #print axioms DecisionMap.handoff
 #print axioms DecisionMap.timing

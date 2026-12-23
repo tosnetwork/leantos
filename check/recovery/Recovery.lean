@@ -151,3 +151,104 @@ end Recovery
 #print axioms Recovery.fees
 #print axioms Recovery.resumedState
 #print axioms Recovery.replayWitness
+
+namespace Recovery
+
+-- The output queue grows independently of the acknowledgment cursor.
+def acknowledge (sent pos ready msg front : Nat) (durable : Bool) :=
+  advance ready sent ⟨pos, msg == front, durable⟩
+
+structure Outbox where
+  published : List Nat
+  claimed : List Nat
+  deriving DecidableEq
+
+inductive Operation where
+  | enqueue (out : List Nat)
+  | ack (pos msg : Nat) (durable : Bool)
+
+def Outbox.pending (q : Outbox) := q.published.drop q.claimed.length
+def Outbox.valid (q : Outbox) := q.claimed ++ q.pending = q.published
+
+def consume (q : Outbox) (pos msg : Nat) (durable : Bool) :=
+  acknowledge q.claimed.length pos q.published.length msg
+    (q.published[q.claimed.length]?.getD 0) durable
+
+def update (q : Outbox) : Operation → Outbox
+  | .enqueue out => {q with published := q.published ++ out}
+  | .ack pos msg durable =>
+    if consume q pos msg durable = q.claimed.length then q
+    else {q with claimed := q.claimed ++ [msg]}
+
+theorem bounded {q : Outbox} (h : q.valid) : q.claimed.length ≤ q.published.length := by
+  have := congrArg List.length h
+  simp at this
+  omega
+
+theorem enqueued {q : Outbox} (h : q.valid) (out : List Nat) :
+    (update q (.enqueue out)).pending = q.pending ++ out := by
+  exact List.drop_append_of_le_length (bounded h)
+
+theorem claim (q : Outbox) (p m : Nat) (b : Bool) :
+    consume q p m b ≠ q.claimed.length ↔
+      p = q.claimed.length ∧ q.published[p]? = some m ∧ b := by
+  simp only [consume, acknowledge, advance, beq_iff_eq, List.getElem?_eq_some_iff]
+  by_cases hp : p = q.claimed.length
+  · subst p
+    by_cases h : q.claimed.length < q.published.length
+    · simp [h]
+      grind
+    · simp [h]
+  · simp [hp]
+
+theorem ackStep (q : Outbox) (p m : Nat) (b : Bool) :
+    (update q (.ack p m b)).claimed.length = consume q p m b := by
+  simp only [update]
+  split
+  · exact Eq.symm (by assumption)
+  · have hs := single q.published.length q.claimed.length
+        ⟨p, m == q.published[q.claimed.length]?.getD 0, b⟩
+    simp only [List.length_append, List.length_singleton]
+    simp only [consume, acknowledge] at *
+    omega
+
+theorem preserved (q : Outbox) (h : q.valid) (op : Operation) : (update q op).valid := by
+  cases op with
+  | enqueue out =>
+    unfold Outbox.valid
+    rw [enqueued h, ← List.append_assoc]
+    exact congrArg (· ++ out) h
+  | ack p m b =>
+    simp only [update]
+    split
+    · exact h
+    · obtain ⟨rfl, hm, _⟩ := (claim q p m b).mp (by assumption)
+      obtain ⟨lt, rfl⟩ := List.getElem?_eq_some_iff.mp hm
+      unfold Outbox.valid Outbox.pending at *
+      rw [List.drop_eq_getElem_cons lt] at h
+      simpa using h
+
+theorem fifo (ops : List Operation) (q : Outbox) (h : q.valid) :
+    (ops.foldl update q).valid := by
+  induction ops generalizing q with
+  | nil => exact h
+  | cons op ops ih => exact ih _ (preserved q h op)
+
+theorem staleAck (q : Outbox) {p : Nat} (hp : p < q.claimed.length) (m : Nat) (b : Bool) :
+    update q (.ack p m b) = q := by
+  simp [update, consume, acknowledge, stale (e := ⟨p, _, b⟩) hp]
+
+theorem queueWitness :
+    [Operation.enqueue [7,7], .ack 0 7 false, .ack 1 7 true, .ack 0 7 true,
+      .enqueue [9], .ack 0 7 true, .ack 1 9 true].foldl update ⟨[],[]⟩ =
+      ⟨[7,7,9],[7]⟩ := by decide
+
+end Recovery
+#print axioms Recovery.bounded
+#print axioms Recovery.enqueued
+#print axioms Recovery.claim
+#print axioms Recovery.ackStep
+#print axioms Recovery.preserved
+#print axioms Recovery.fifo
+#print axioms Recovery.staleAck
+#print axioms Recovery.queueWitness

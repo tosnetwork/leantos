@@ -26,6 +26,8 @@ mutate 's/pos != done/pos > done/' transition
 mutate 's/linked && durable/linked/' transition
 mutate 's/linked && durable/durable/' transition
 mutate 's/after == done/after != done/' emission
+mutate 's/msg == front/msg != front/' consumed
+mutate 's/advance(sent, pos/advance(sent, sent/' consumed
 cp recovery/src/lib.rt "$sandbox/recovery/src/"
 build
 echo 'PASS: recovery mutants rejected, original restored'

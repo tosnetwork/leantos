@@ -9,6 +9,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+import recovery_store
 from compare import ROOT, controls, run
 from native_scope import RUST_BASE, cpp_engines, cpp_receipt, engines, reviewed
 from round7 import PINS
@@ -100,7 +101,7 @@ def compare_trace(d, args, cursors):
 def model(d, sizes):
     controls()
     os.environ["LEAN_PATH"] = str(d)
-    run(
+    proofs = run(
         ROOT,
         "lean",
         "-DwarningAsError=true",
@@ -108,6 +109,24 @@ def model(d, sizes):
         d / "Recovery.olean",
         HERE / "Recovery.lean",
     )
+    if proofs.count(b"'Recovery.") != 26 or b"sorryAx" in proofs:
+        raise ValueError(proofs)
+    print(proofs.decode(), flush=True)
+    high = 2**32 - 1
+    recovery_store.queue_model(
+        d,
+        [
+            ((0, 0, 0, 0, 1), 0),
+            ((0, 2, high, high, 0), 0),
+            ((1, 2, high, high, 1), 0),
+            ((0, 2, high, high, 1), 1),
+            ((0, 2, high, high, 1), 1),
+            ((1, 2, 0, high, 1), 1),
+            ((1, 2, high, high, 1), 2),
+            ((high, high, 0, 0, 1), 2),
+        ],
+    )
+    print("PASS recovery outbox edge trace 8", flush=True)
     count = 0
     for size in sorted(set(sizes) | {0, 1}):
         args = [str(size)]
@@ -350,6 +369,7 @@ def replay(d, tips):
         binary = Path(os.environ[name])
         pinned(binary, digest)
         recover(d / f"journal-{label}", rows, binary)
+        recovery_store.replay(d / f"db-{label}", rows, binary, name)
         print("PASS recovery engine", binary, flush=True)
 
     # Complete both frozen runs before changing the loader's library path.
