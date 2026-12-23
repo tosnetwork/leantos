@@ -357,15 +357,15 @@ d76c00	d77000	6	16	dispatch	cell metadata
 d77000	d77100	6	16	dispatch	cell metadata
 d77100	d77200	6	16	dispatch	cell metadata
 d77200	d80000	0	0	dispatch	unassigned
-d80000	d90000	0	8	dispatch	open
-d90000	da0000	0	8	dispatch	open
+d80000	d90000	0	8	dispatch	control flow (initial returns, short continuations)
+d90000	da0000	0	8	dispatch	control flow (initial returns, short continuations)
 da0000	db0000	0	16	dispatch	open
 db0000	db1000	0	16	dispatch	open
 db1000	db2000	0	16	dispatch	open
 db2000	db3000	0	16	dispatch	open
-db3000	db3100	0	16	dispatch	open
-db3100	db3200	0	16	dispatch	open
-db3200	db3300	0	16	dispatch	open
+db3000	db3100	0	16	dispatch	control flow (initial returns, short continuations)
+db3100	db3200	0	16	dispatch	control flow (initial returns, short continuations)
+db3200	db3300	0	16	dispatch	control flow (initial returns, short continuations)
 db3300	db3400	0	0	dispatch	unassigned
 db3400	db3500	0	16	dispatch	open
 db3500	db3600	0	16	dispatch	open
@@ -382,22 +382,22 @@ db3f00	db4000	0	16	dispatch	open
 db4000	db5000	4	24	dispatch	open
 db5000	db5100	4	16	dispatch	open
 db5100	dc0000	0	0	dispatch	unassigned
-dc0000	dd0000	0	8	dispatch	open
-dd0000	de0000	0	8	dispatch	open
-de0000	df0000	0	8	dispatch	open
-df0000	e00000	0	8	dispatch	open
-e00000	e10000	0	8	dispatch	open
-e10000	e20000	0	8	dispatch	open
-e20000	e30000	0	8	dispatch	open
+dc0000	dd0000	0	8	dispatch	control flow (initial returns, short continuations)
+dd0000	de0000	0	8	dispatch	control flow (initial returns, short continuations)
+de0000	df0000	0	8	dispatch	control flow (initial returns, short continuations)
+df0000	e00000	0	8	dispatch	control flow (initial returns, short continuations)
+e00000	e10000	0	8	dispatch	control flow (initial returns, short continuations)
+e10000	e20000	0	8	dispatch	control flow (initial returns, short continuations)
+e20000	e30000	0	8	dispatch	control flow (initial returns, short continuations)
 e30000	e30100	0	16	dispatch	open
 e30100	e30200	0	16	dispatch	open
 e30200	e30300	0	16	dispatch	open
 e30300	e30400	0	16	dispatch	open
-e30400	e30500	0	16	dispatch	open
-e30500	e30600	0	16	dispatch	open
+e30400	e30500	0	16	dispatch	control flow (initial returns, short continuations)
+e30500	e30600	0	16	dispatch	control flow (initial returns, short continuations)
 e30600	e30800	0	0	dispatch	unassigned
-e30800	e30900	0	16	dispatch	open
-e30900	e30a00	0	16	dispatch	open
+e30800	e30900	0	16	dispatch	control flow (initial returns, short continuations)
+e30900	e30a00	0	16	dispatch	control flow (initial returns, short continuations)
 e30a00	e30d00	0	0	dispatch	unassigned
 e30d00	e30e00	0	16	dispatch	open
 e30e00	e30f00	0	16	dispatch	open

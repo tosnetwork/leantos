@@ -561,3 +561,49 @@ pub fn data_cold(op: u8) -> bool
 {
     op == 137 || op == 138
 }
+
+#[total]
+pub fn flow_conts(k: u8) -> u8
+    ensures flow_continuations { result ≡ specs.flowConts k }
+{
+    if k == 13 { 2 } else if k < 2 || (k >= 9 && k <= 12) { 1 } else { 0 }
+}
+
+#[total]
+pub fn flow_args(k: u8) -> u8
+    ensures flow_arguments { result ≡ specs.flowArgs k }
+{
+    if k >= 14 { 3 } else if k >= 4 { 1 } else { 0 }
+}
+
+#[total]
+pub fn flow_price(k: u8) -> u8
+    ensures flow_charge { result ≡ specs.flowPrice k }
+{
+    if k >= 14 || k == 7 || k == 8 || (k >= 2 && k <= 4) { 26 } else { 18 }
+}
+
+#[total]
+pub fn flow_fault(n: u8, c: u8, a: u8, r: u8, bad: bool, mixed: bool) -> u8
+    ensures flow_priority { result ≡ specs.flowFault n c a r bad mixed }
+{
+    if (n as u16 + c as u16) < a as u16 + r as u16 { return 2; }
+    if c != r || bad || mixed { 7 } else { 0 }
+}
+
+// 0 falls through, 1/2 return via c0/c1, 3/4 call/jump to A,
+// 5 calls B, and 6/7 select the first/second argument.
+#[total]
+pub fn flow_path(k: u8, yes: bool) -> u8
+    ensures flow_branch { result ≡ specs.flowPath k yes }
+{
+    if k == 0 { return 3; }
+    if k == 1 { return 4; }
+    if k == 2 { return 1; }
+    if k == 3 { return 2; }
+    if k == 4 { return if yes { 1 } else { 2 }; }
+    if k == 13 { return if yes { 3 } else { 5 }; }
+    if k >= 14 { return if yes { 6 } else { 7 }; }
+    if yes == (k % 2 == 0) { return 0; }
+    if k <= 6 { 1 } else if k <= 8 { 2 } else if k <= 10 { 3 } else { 4 }
+}

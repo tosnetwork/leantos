@@ -16,6 +16,7 @@ from begins_cases import begins
 from bit_store_cases import bit_stores
 from builder_cases import builders
 from compare import ROOT, compare, controls, parse, run, source
+from flow_cases import flows
 from integer_load_cases import integers
 from integer_store_cases import integer_stores
 from literal_cases import literals
@@ -390,7 +391,7 @@ def main(d):
     os.environ["LEAN_PATH"] = str(d)
     (d / "Machine.lean").write_bytes((HERE / "Machine.lean").read_bytes())
     log = run(d, "lean", "-DwarningAsError=true", "-o", "Machine.olean", "Machine.lean")
-    if b"sorryAx" in log or log.count(b"'Machine.") != 251:
+    if b"sorryAx" in log or log.count(b"'Machine.") != 268:
         raise ValueError(log)
     print(log.decode())
     inputs = list(rows())
@@ -453,6 +454,7 @@ def main(d):
     bit_stores(d, binary, "ELECTOR_VM" in os.environ)
     special_ends(d, binary, "ELECTOR_VM" in os.environ)
     pushes(d, binary, "ELECTOR_VM" in os.environ)
+    flows(d, binary, "ELECTOR_VM" in os.environ)
 
 
 if __name__ == "__main__":

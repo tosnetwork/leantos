@@ -86,6 +86,16 @@ for i, (start, assigned, bits, version) in enumerate(rows):
         status = "builder stores"
         if prefix in (0xCF19, 0xCF1D):
             status += " (source builder native gap)"
+    if byte in (0xD8, 0xD9, *range(0xDC, 0xE3)) or prefix in (
+        0xDB30,
+        0xDB31,
+        0xDB32,
+        0xE304,
+        0xE305,
+        0xE308,
+        0xE309,
+    ):
+        status = "control flow (initial returns, short continuations)"
     if assigned == "0":
         status = "unassigned"
     print(start, end, version, bits, "dispatch", status, sep="\t")

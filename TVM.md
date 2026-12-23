@@ -16,13 +16,34 @@ cell loading and slice completion. Nineteen cover builder capacity,
 appends and conversion. Eighteen cover reference, slice and builder
 stores and five cover integer stores. Three repeat bits and two store
 inline constants. One covers ENDXC. Eight push code constants.
-The remaining 333 need body models. CLEVEL, XLOADQ,
+Sixteen model initial returns, conditional selection, calls and jumps.
+The remaining 317 need body models. CLEVEL, XLOADQ,
 STBREFQ, STBREFRQ, integer stores, STZEROES, STONES and ENDXC have open
 native discrepancies.
 An interval can describe many parameterized instructions. No interval is
 excluded on an assumption that its body is unreachable.
 
 ## Evidence
+
+* [Control flow](check/flow_cases.py) covers D8–D9, DB30–DB32, DC–E2,
+  E304–E305 and E308–E309 with the initial success and alternate return
+  continuations. Each program ends with PUSHINT 9. The optional short
+  continuations push 7 and 8. A call resumes at 9, a jump bypasses it
+  and a direct return skips it. RETALT and the alternate branch of
+  RETBOOL commit with exit 1. CONDSELCHK checks operand types even when
+  the mismatched value would be discarded.
+  We compare 8,026 distinct requests per version, including missing and
+  mistyped continuations, null flags, signed integers, stack preservation
+  and budgets just below and exactly at each charge. The observations
+  cover exit code, gas, commit and ordered stack. Lean proves 17 properties
+  of the projection, including branch inversion, selection order,
+  preservation on direct returns and the 23 gas difference between the
+  call and jump suffixes. Rattle checks continuation count, value arity,
+  base cost, fault priority and routing against AnTT. The replay driver
+  composes those decisions, charges the markers and renders the stack.
+  Bytecode generation and that composition are tested by replay.
+  The model excludes NaN, captured stacks, changed control registers,
+  arbitrary continuation bodies and exception handlers.
 
 * [Data pushes](check/push_cases.py) cover 88–8A (PUSHREF, PUSHREFSLICE
   and PUSHREFCONT), 8B–8D (PUSHSLICE) and 8E–9F (PUSHCONT). The inline
@@ -40,9 +61,10 @@ excluded on an assumption that its body is unreachable.
   hashing are tested. The native continuation string exposes metadata
   but omits code. To observe code and reference order, 548 inputs per
   version append CALLX, using small integers and PUSHREF in the saved
-  body. Of those, 516 complete and 32 run out of gas. This does not
-  establish arbitrary continuation semantics. The CALLX interval stays
-  open. Across the eight push intervals each client executes 10,605
+  body. Of those, 516 complete and 32 run out of gas. The D8 (CALLX) model
+  above covers short continuations with the initial return registers.
+  Arbitrary continuation semantics remain open. Across the eight push
+  intervals each client executes 10,605
   distinct requests per version, 21,210 in total.
 
 * CF23 (ENDXC) finalizes a builder. [SpecialEnd](check/vm/SpecialEnd.lean)
