@@ -1538,3 +1538,125 @@ end Machine.OpenCell
 #print axioms Machine.OpenCell.coldShort
 #print axioms Machine.OpenCell.quietGas
 #print axioms Machine.OpenCell.strictGas
+
+namespace Machine.Builder
+
+def fits (n r x y : Nat) : Prop := n+x ≤ 1023 ∧ r+y ≤ 4
+
+instance (n r x y : Nat) : Decidable (fits n r x y) := by unfold fits; infer_instance
+
+def check (q : Bool) (n r x y : Nat) : Nat × List Int :=
+  if fits n r x y then (0, if q then [-1] else [])
+  else if q then (0,[0]) else (8,[])
+
+def append (n r x y : Nat) : Nat × List Int :=
+  if fits n r x y then (0,[Int.ofNat (n+x),Int.ofNat (r+y)]) else (8,[])
+
+def step (k tag n r x y : Nat) : Nat × List Int :=
+  let mode := k%4
+  let dyn := 0x38 ≤ k ∧ k < 0x40 ∧ mode ≠ 0
+  if k = 0xc8 then (0,[0,0])
+  else if k = 0xce then
+    if tag < 2 ∨ tag = 4 then (2,[]) else if tag = 5 then (7,[]) else append n r x y
+  else if (k = 0x38 ∨ k = 0x3c) ∧ x = 260 then (6,[])
+  else if tag = 0 then (2,[])
+  else if dyn ∧ mode ≥ 2 ∧ Capacity.arg y 7 ≠ 0 then (Capacity.arg y 7,[])
+  else if dyn ∧ mode ≠ 2 ∧ Capacity.arg x 1023 ≠ 0 then (Capacity.arg x 1023,[])
+  else if tag ≠ 2 then (7,[])
+  else if k = 0xc9 ∨ k = 0x50 then (0,[Int.ofNat n,Int.ofNat r])
+  else if k ≥ 0x38 then check (decide (0x3c ≤ k)) n r (x-3) (y-3)
+  else if k = 0x30 then (0,[if r = 0 then 0 else 1])
+  else
+    let b := if k < 0x35 then n else 1023-n
+    let a := if k < 0x35 then r else 4-r
+    (0,(if mode = 2 then [] else [Int.ofNat b]) ++ (if mode = 1 then [] else [Int.ofNat a]))
+
+def charges (k tag : Nat) : List Nat :=
+  let prior := if tag = 2 then
+      if k = 0xce then [18] else
+      if 0x38 ≤ k ∧ k < 0x40 ∧ k%4 ≠ 0 then [18,18,18] else [18,18]
+    else if tag = 3 then [18,18] else if tag ≥ 4 then [18] else []
+  prior ++ [if k ≥ 0xc8 then 18 else if k = 0x38 ∨ k = 0x3c then 34 else 26]
+
+def spend (budget used : Nat) : List Nat → Nat
+  | [] => used
+  | x :: rest => if used+x > budget then used+x else spend budget (used+x) rest
+
+def run (k tag budget : Nat) (s : Nat × List Int) : Nat × Nat × List Int :=
+  let alloc := if k = 0xc9 ∧ s.1 = 0 then [500] else []
+  let total := spend budget 0 (charges k tag ++ alloc ++ [if s.1 = 0 then 5 else 50])
+  if budget < total then (14,total,[Int.ofNat total])
+  else (s.1,total,if s.1 = 0 then s.2 else [0])
+
+theorem room (n r x y : Nat) (hn : n ≤ 1023) (hr : r ≤ 4) :
+    fits n r x y ↔ x ≤ 1023-n ∧ y ≤ 4-r := by unfold fits; omega
+
+theorem partition (n r : Nat) (hn : n ≤ 1023) (hr : r ≤ 4) :
+    n + (1023-n) = 1023 ∧ r + (4-r) = 4 := by omega
+
+theorem extend (n r x y b a : Nat) :
+    (fits n r x y ∧ fits (n+x) (r+y) b a) ↔ fits n r (x+b) (y+a) := by
+  unfold fits; omega
+
+theorem appendAccepted (n r x y : Nat) :
+    (append n r x y).1 = 0 ↔ fits n r x y := by
+  unfold append; split <;> simp_all
+
+theorem strict (n r x y : Nat) :
+    check false n r x y = (0,[]) ↔ fits n r x y := by simp [check]
+
+theorem quiet (n r x y : Nat) :
+    check true n r x y = (0,[if fits n r x y then -1 else 0]) := by
+  unfold check; split <;> simp_all
+
+theorem overflow (n r x y : Nat) (h : ¬ fits n r x y) :
+    append n r x y = (8,[]) ∧ check false n r x y = (8,[]) := by simp [append,check,h]
+
+theorem refsAboveFour (n r x y : Nat) (h : y > 4) :
+    check true n r x y = (0,[0]) := by
+  have hf : ¬ fits n r x y := by unfold fits; omega
+  simp [check,hf]
+
+theorem truncated (tag n r : Nat) : step 0x38 tag n r 260 0 = (6,[]) := by rfl
+
+theorem referenceFirst (n r : Nat) : step 0x3b 1 n r 1 11 = (5,[]) := by rfl
+
+theorem fixedDynamic (n r : Nat) :
+    step 0x38 2 n r 259 0 = step 0x39 2 n r 259 0 := by rfl
+
+theorem spendCovered (budget used : Nat) (xs : List Nat) (h : used + xs.sum ≤ budget) :
+    spend budget used xs = used + xs.sum := by
+  induction xs generalizing used with
+  | nil => simp [spend]
+  | cons x xs ih =>
+    simp only [List.sum_cons] at h ⊢
+    rw [spend, ite_eq_right (by omega), ih (used+x) (by omega)]
+    omega
+
+theorem firstUnfunded (g n x : Nat) (xs : List Nat) (h : g < n+x) :
+    spend g n (x :: xs) = n+x := by simp [spend,h]
+
+theorem finalize (xs : List Int) : run 0xc9 2 559 (0,xs) = (0,559,xs) := by rfl
+
+theorem finalizeShort (xs : List Int) :
+    run 0xc9 2 553 (0,xs) = (14,554,[554]) := by rfl
+
+theorem noFinalize (xs : List Int) : run 0x50 2 67 (0,xs) = (0,67,xs) := by rfl
+
+end Machine.Builder
+#print axioms Machine.Builder.room
+#print axioms Machine.Builder.partition
+#print axioms Machine.Builder.extend
+#print axioms Machine.Builder.appendAccepted
+#print axioms Machine.Builder.strict
+#print axioms Machine.Builder.quiet
+#print axioms Machine.Builder.overflow
+#print axioms Machine.Builder.refsAboveFour
+#print axioms Machine.Builder.truncated
+#print axioms Machine.Builder.referenceFirst
+#print axioms Machine.Builder.fixedDynamic
+#print axioms Machine.Builder.spendCovered
+#print axioms Machine.Builder.firstUnfunded
+#print axioms Machine.Builder.finalize
+#print axioms Machine.Builder.finalizeShort
+#print axioms Machine.Builder.noFinalize

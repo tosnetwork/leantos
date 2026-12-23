@@ -243,13 +243,13 @@ c71100	c71200	0	16	dispatch	slice comparisons
 c71200	c71300	0	16	dispatch	slice comparisons
 c71300	c71400	0	16	dispatch	slice comparisons
 c71400	c80000	0	0	dispatch	unassigned
-c80000	c90000	0	8	dispatch	open
-c90000	ca0000	0	8	dispatch	open
+c80000	c90000	0	8	dispatch	builder capacity
+c90000	ca0000	0	8	dispatch	builder capacity
 ca0000	cb0000	0	16	dispatch	open
 cb0000	cc0000	0	16	dispatch	open
 cc0000	cd0000	0	8	dispatch	open
 cd0000	ce0000	0	8	dispatch	open
-ce0000	cf0000	0	8	dispatch	open
+ce0000	cf0000	0	8	dispatch	builder capacity
 cf0000	cf0800	0	16	dispatch	open
 cf0800	cf1000	0	24	dispatch	open
 cf1000	cf1100	0	16	dispatch	open
@@ -274,27 +274,27 @@ cf2300	cf2400	0	16	dispatch	open
 cf2400	cf2800	0	0	dispatch	unassigned
 cf2800	cf2c00	0	16	dispatch	open
 cf2c00	cf3000	0	0	dispatch	unassigned
-cf3000	cf3100	0	16	dispatch	open
-cf3100	cf3200	0	16	dispatch	open
-cf3200	cf3300	0	16	dispatch	open
-cf3300	cf3400	0	16	dispatch	open
+cf3000	cf3100	0	16	dispatch	builder capacity
+cf3100	cf3200	0	16	dispatch	builder capacity
+cf3200	cf3300	0	16	dispatch	builder capacity
+cf3300	cf3400	0	16	dispatch	builder capacity
 cf3400	cf3500	0	0	dispatch	unassigned
-cf3500	cf3600	0	16	dispatch	open
-cf3600	cf3700	0	16	dispatch	open
-cf3700	cf3800	0	16	dispatch	open
-cf3800	cf3900	0	24	dispatch	open
-cf3900	cf3a00	0	16	dispatch	open
-cf3a00	cf3b00	0	16	dispatch	open
-cf3b00	cf3c00	0	16	dispatch	open
-cf3c00	cf3d00	0	24	dispatch	open
-cf3d00	cf3e00	0	16	dispatch	open
-cf3e00	cf3f00	0	16	dispatch	open
-cf3f00	cf4000	0	16	dispatch	open
+cf3500	cf3600	0	16	dispatch	builder capacity
+cf3600	cf3700	0	16	dispatch	builder capacity
+cf3700	cf3800	0	16	dispatch	builder capacity
+cf3800	cf3900	0	24	dispatch	builder capacity
+cf3900	cf3a00	0	16	dispatch	builder capacity
+cf3a00	cf3b00	0	16	dispatch	builder capacity
+cf3b00	cf3c00	0	16	dispatch	builder capacity
+cf3c00	cf3d00	0	24	dispatch	builder capacity
+cf3d00	cf3e00	0	16	dispatch	builder capacity
+cf3e00	cf3f00	0	16	dispatch	builder capacity
+cf3f00	cf4000	0	16	dispatch	builder capacity
 cf4000	cf4100	0	16	dispatch	open
 cf4100	cf4200	0	16	dispatch	open
 cf4200	cf4300	0	16	dispatch	open
 cf4300	cf5000	0	0	dispatch	unassigned
-cf5000	cf5100	12	16	dispatch	open
+cf5000	cf5100	12	16	dispatch	builder capacity
 cf5100	cf8000	0	0	dispatch	unassigned
 cf8000	d00000	0	14	dispatch	open
 d00000	d10000	0	8	dispatch	cell loads

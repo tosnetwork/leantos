@@ -12,12 +12,29 @@ eight have extrema or absolute value models, 18 have slice comparisons,
 nine inspect slice capacity, twelve cut or split slices, three remove a
 prefix, six read references or runs of equal bits and three load slices.
 Six more cover integer loads and eight inspect cell metadata. Six cover
-cell loading and slice completion. The remaining 389 need body models.
+cell loading and slice completion. Nineteen cover builder capacity,
+appends and conversion. The remaining 370 need body models.
 CLEVEL and XLOADQ have open native discrepancies.
 An interval can describe many parameterized instructions. No interval is
 excluded on an assumption that its body is unreachable.
 
 ## Evidence
+
+* C8, C9, CE, CF30–CF33, CF35–CF3F and CF50 cover builder creation,
+  slice appends, conversion, occupied and free space, depth and capacity
+  checks. The [builder replay](check/builder_cases.py) constructs the
+  builder inside the VM. It checks 31,337 distinct requests per version,
+  including each fixed bit count and each legal dynamic bit or reference
+  count. It distinguishes the seven-reference argument limit from the
+  four-reference capacity and tests the last available bit and reference.
+* Lean proves the space criterion, composition of two appends, strict
+  and quiet results, and metering of a funded list of charges. Rattle
+  checks both bounds, the overflow code, free units and the ENDC charge.
+  The replay also checks truncated fields, setup instructions, implicit
+  return, underfunded steps, the order of the two slice payloads and
+  child digests. The projection uses distinct eight-bit leaf children.
+  Depth results for arbitrary subtrees, internal builder representation
+  and native byte encoding are outside these proofs.
 
 * D0, D1, D5, D739, D73A and D73B cover opening an ordinary cell,
   requiring an empty slice, consuming the first reference and reading

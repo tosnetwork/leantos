@@ -9,6 +9,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import begins_cases
+import builder_cases
 import compare
 import integer_load_cases
 import load_cases
@@ -192,6 +193,23 @@ def check_open():
 
 
 check_open()
+
+
+def check_builder():
+    observe = builder_cases.observation
+    row = (0xCE, 1000, 3, 1022, 3, 1, 1)
+    expected = observe(row, 0, 59, [1023, 4])
+    for bad in ([1022, 4], [1023, 3], [1023, 4, 0]):
+        fails(observe, row, 0, 59, bad)
+    fails(observe, (0xCE, 1000, 3, 1023, 4, 1, 1), 0, 59, [1024, 5])
+    for wrong in (observe((0xCE, 1000, 2, 1023, 4, 0, 0), 0, 59, [1023, 4])[3], ["0"]):
+        out = {"exit_code": 0, "gas_used": 59, "committed": True, "stack": wrong}
+        fails(slice_replay.check_results, 17, [row], [out], [out], [expected])
+    fails(observe, row, 14, 54, [0])
+    print("PASS builder comparator restored")
+
+
+check_builder()
 with tempfile.TemporaryDirectory() as d:
     p = Path(d) / "inputs"
     fails(count_rows, p, 1)
@@ -200,7 +218,7 @@ with tempfile.TemporaryDirectory() as d:
     p.write_text('{"key":1}\n')
     count_rows(p, 1)
 for group, markers in GROUPS.items():
-    data = "Exit status: 0\n" + "\n".join(markers) + "\n" + "Rejected edit\n" * 104
+    data = "Exit status: 0\n" + "\n".join(markers) + "\n" + "Rejected edit\n" * 109
     data += "".join("0" * 64 + f"  bazel-bin/{n}/{n}.theorem\n" for n in TARGETS)
     for bad in (
         data.replace(markers[0], "WRONG"),
@@ -222,7 +240,7 @@ for group, markers in GROUPS.items():
                 for script in scripts
                 for line in script.read_text().splitlines()
             )
-            != 104
+            != 109
         ):
             raise ValueError("update mutation evidence count and documentation")
 records = (
