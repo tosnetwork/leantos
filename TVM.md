@@ -22,13 +22,46 @@ Ten cover argument counts and captured continuations.
 Ten cover uncaught exceptions.
 Sixteen cover projected loop bodies.
 Thirty-two cover selected control register operations.
-The remaining 235 need body models. CLEVEL, XLOADQ,
+Sixteen cover continuation composition, exit hooks and dictionary dispatch.
+The remaining 219 need body models. CLEVEL, XLOADQ,
 STBREFQ, STBREFRQ, integer stores, STZEROES, STONES and ENDXC have open
 native discrepancies.
 An interval can describe many parameterized instructions. No interval is
 excluded on an assumption that its body is unreachable.
 
 ## Evidence
+
+* [Exit flow cases](check/exit_cases.py) cover EDF0 through EDFB and
+  four dictionary dispatch intervals. Short continuations push 7, 8
+  or 9 and use explicit RET or RETALT. The result distinguishes which
+  code ran and whether the caller resumed. We observe the full stack,
+  exit status, commitment flag and Gas. Both clients must produce
+  identical complete receipts on versions 16 and 17.
+* BOOLAND, BOOLOR and COMPOSBOTH run with fresh and prefilled slots.
+  For COMPOSBOTH on the alternate path, the second body runs twice.
+  Its ordinary return still finds the saved c0. For ATEXIT, ATEXITALT
+  and SETEXITALT we save the hook, replace both live slots and jump to
+  the hook. The distinct markers distinguish saving one slot from two.
+  THENRET and THENRETALT bypass a caller marker. INVERT swaps the
+  exits. BOOLEVAL resumes the caller, which increments the boolean so
+  true appears as 0 and false as 1. SAMEALT and SAMEALTSAVE differ
+  when the captured continuation uses a replaced c1.
+* Install a short continuation in c3 and pass every unsigned 8-bit
+  or 14-bit selector through CALLDICT, JMPDICT and PREPAREDICT where
+  applicable. The test invokes the prepared target via EXECUTE or
+  JMPX. It checks the caller marker on return and the selector below
+  the body marker. Alternate returns and gas sweeps use selected IDs.
+  Operand errors cover empty and mistyped stacks, including the
+  two-argument depth check before the type check.
+* Per version there are 76,204 distinct requests. Each client executes
+  152,408 calls. [Lean](check/vm/Machine.lean) checks 20 properties.
+  [Rattle](tvm/src/lib.rt) checks eight [AnTT contracts](tvm/specs/Lib.antt)
+  for slot selection, restoration, hooks, return choice, saved c1,
+  resumption, price and fault priority. Replay checks the composition
+  of these decisions, the ordered Gas charges and the observable stack.
+  The projection uses fixed target bodies and initial stacks. It does
+  not model arbitrary continuation graphs, captured arguments, dictionary
+  lookup inside c3 or other codepages.
 
 * [Register cases](check/register_cases.py) exercise PUSH, POP,
   SETCONTCTR, SETRETCTR, SETALTCTR, POPSAVE, SAVECTR, SAVEALTCTR and

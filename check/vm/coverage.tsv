@@ -482,25 +482,25 @@ ede200	ede300	0	16	dispatch	control registers (single saved slot and mask reader
 ede300	ede400	9	24	dispatch	control registers (single saved slot and mask reader)
 ede400	ede500	9	16	dispatch	control registers (single saved slot and mask reader)
 ede500	edf000	0	0	dispatch	unassigned
-edf000	edf100	0	16	dispatch	open
-edf100	edf200	0	16	dispatch	open
-edf200	edf300	0	16	dispatch	open
-edf300	edf400	0	16	dispatch	open
-edf400	edf500	0	16	dispatch	open
-edf500	edf600	0	16	dispatch	open
-edf600	edf700	0	16	dispatch	open
-edf700	edf800	0	16	dispatch	open
-edf800	edf900	0	16	dispatch	open
-edf900	edfa00	0	16	dispatch	open
-edfa00	edfb00	0	16	dispatch	open
-edfb00	edfc00	0	16	dispatch	open
+edf000	edf100	0	16	dispatch	exit flow (saved returns and dictionary dispatch)
+edf100	edf200	0	16	dispatch	exit flow (saved returns and dictionary dispatch)
+edf200	edf300	0	16	dispatch	exit flow (saved returns and dictionary dispatch)
+edf300	edf400	0	16	dispatch	exit flow (saved returns and dictionary dispatch)
+edf400	edf500	0	16	dispatch	exit flow (saved returns and dictionary dispatch)
+edf500	edf600	0	16	dispatch	exit flow (saved returns and dictionary dispatch)
+edf600	edf700	0	16	dispatch	exit flow (saved returns and dictionary dispatch)
+edf700	edf800	0	16	dispatch	exit flow (saved returns and dictionary dispatch)
+edf800	edf900	0	16	dispatch	exit flow (saved returns and dictionary dispatch)
+edf900	edfa00	0	16	dispatch	exit flow (saved returns and dictionary dispatch)
+edfa00	edfb00	0	16	dispatch	exit flow (saved returns and dictionary dispatch)
+edfb00	edfc00	0	16	dispatch	exit flow (saved returns and dictionary dispatch)
 edfc00	ee0000	0	0	dispatch	unassigned
 ee0000	ef0000	0	16	dispatch	open
 ef0000	f00000	0	0	dispatch	unassigned
-f00000	f10000	0	16	dispatch	open
-f10000	f14000	0	24	dispatch	open
-f14000	f18000	0	24	dispatch	open
-f18000	f1c000	0	24	dispatch	open
+f00000	f10000	0	16	dispatch	exit flow (saved returns and dictionary dispatch)
+f10000	f14000	0	24	dispatch	exit flow (saved returns and dictionary dispatch)
+f14000	f18000	0	24	dispatch	exit flow (saved returns and dictionary dispatch)
+f18000	f1c000	0	24	dispatch	exit flow (saved returns and dictionary dispatch)
 f1c000	f20000	0	0	dispatch	unassigned
 f20000	f24000	0	16	dispatch	throw flow (initial exception continuation)
 f24000	f28000	0	16	dispatch	throw flow (initial exception continuation)

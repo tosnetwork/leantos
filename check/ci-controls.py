@@ -14,6 +14,7 @@ import bit_store_cases
 import builder_cases
 import compare
 import decision_map
+import exit_cases
 import flow_cases
 import integer_load_cases
 import integer_store_cases
@@ -586,6 +587,24 @@ def check_registers():
 
 check_registers()
 
+
+def check_exit_flows():
+    obs = exit_cases.observation
+    call = (13, 0, 0, 16383, 166)
+    fails(obs, call, 0, 166, [16382, 7, 9])
+    fails(obs, call, 0, 166, [16383, 7])
+    fails(obs, call, 1, 166, [16383, 7, 9])
+    fails(obs, call, 14, 166, [166])
+    fails(obs, (15, 0, 1, 12, 140), 0, 140, [12, 7, 9])
+    fails(obs, (9, 1, 0, 0, 150), 0, 150, [7, 0, 9])
+    fails(obs, (0, 0, 3, 0, 94), 7, 94, [0])
+    if obs(call, 0, 166, [16383, 7, 9]) != (0, 166, True, ["16383", "7", "9"]):
+        raise ValueError("dictionary recovery")
+    print("PASS exit flow comparator restored")
+
+
+check_exit_flows()
+
 with tempfile.TemporaryDirectory() as d:
     p = Path(d) / "inputs"
     fails(count_rows, p, 1)
@@ -594,7 +613,7 @@ with tempfile.TemporaryDirectory() as d:
     p.write_text('{"key":1}\n')
     count_rows(p, 1)
 for group, markers in GROUPS.items():
-    data = "Exit status: 0\n" + "\n".join(markers) + "\n" + "Rejected edit\n" * 174
+    data = "Exit status: 0\n" + "\n".join(markers) + "\n" + "Rejected edit\n" * 182
     data += "".join("0" * 64 + f"  bazel-bin/{n}/{n}.theorem\n" for n in TARGETS)
     for bad in (
         data.replace(markers[0], "WRONG"),
@@ -619,6 +638,7 @@ for group, markers in GROUPS.items():
             ("Machine.ThrowFlow", 14),
             ("Machine.LoopFlow", 16),
             ("Machine.Register", 16),
+            ("Machine.ExitFlow", 20),
             ("Cells.MarkedCache", 8),
         ]:
             names = [m for m in markers if m.startswith(f"'{namespace}.")]
@@ -636,7 +656,7 @@ for group, markers in GROUPS.items():
                 for script in scripts
                 for line in script.read_text().splitlines()
             )
-            != 174
+            != 182
         ):
             raise ValueError("update mutation evidence count and documentation")
 records = (

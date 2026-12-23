@@ -1230,11 +1230,113 @@ fn registers(key: u64, budget: u32, k: u8, i: u8, mask: u8, m: u8) {
     }
 }
 
+fn exit_marker(steps: &mut Vec<u32>, values: &mut Vec<u32>, marker: u32) {
+    steps.push(18);
+    steps.push(26);
+    values.push(marker);
+}
+
+fn exit_flow(key: u64, budget: u32, k: u8, alt: bool, m: u8, id: u32) {
+    let mut steps = Vec::new();
+    let mut values = Vec::new();
+    let mut status = if alt { 1u32 } else { 0 };
+    let price = tvm::exit_price(k);
+    if m >= 2 && m <= 5 {
+        if m != 2 { steps.push(18); }
+        if m >= 4 { steps.push(18); }
+        steps.push(price);
+        steps.push(50);
+        status = tvm::exit_fault(k,m);
+        values.push(0);
+    } else if k < 3 {
+        steps.push(18);
+        if m == 1 { steps.push(18); steps.push(26); }
+        steps.push(18);
+        steps.push(price);
+        steps.push(18);
+        exit_marker(&mut steps,&mut values,7);
+        let saved = tvm::exit_slot(k,alt,m == 1);
+        if saved != 0 {
+            status = 0;
+            exit_marker(&mut steps,&mut values,saved);
+            // An alternate return used c1, leaving the saved c0 intact.
+            if alt && (m == 1 || k == 2) { exit_marker(&mut steps,&mut values,saved); }
+        }
+    } else if k < 6 {
+        steps.push(18);
+        steps.push(price);
+        steps.push(26);
+        if m == 6 {
+            for _ in 0..2 { steps.push(18); steps.push(26); }
+            steps.push(18);
+        }
+        if m == 6 || tvm::exit_hook(k,m == 1) {
+            exit_marker(&mut steps,&mut values,7);
+            if m == 6 && !tvm::exit_saved(k,alt) {
+                exit_marker(&mut steps,&mut values,if alt { 9 } else { 8 });
+            }
+        } else { status = m as u32; }
+    } else if k < 8 {
+        steps.push(18);
+        steps.push(price);
+        steps.push(18);
+        exit_marker(&mut steps,&mut values,7);
+        status = if tvm::exit_then(k,alt) { 1 } else { 0 };
+    } else if k == 8 {
+        steps.push(price);
+        steps.push(26);
+        status = if alt { 0 } else { 1 };
+    } else if k == 9 {
+        steps.push(18);
+        steps.push(price);
+        exit_marker(&mut steps,&mut values,7);
+        steps.push(18); // INC maps -1 and 0 to 0 and 1
+        values.push(status);
+        status = 0;
+        exit_marker(&mut steps,&mut values,9);
+    } else if k < 12 {
+        steps.push(18);
+        steps.push(26);
+        steps.push(price);
+        steps.push(26);
+        if m == 1 { steps.push(18); steps.push(26); steps.push(18); }
+        exit_marker(&mut steps,&mut values,7);
+        let more = tvm::exit_same(k,alt,m == 1);
+        if more != 0 { exit_marker(&mut steps,&mut values,more); }
+    } else {
+        steps.push(18);
+        steps.push(26);
+        steps.push(price);
+        if k == 15 { steps.push(18); }
+        values.push(id);
+        exit_marker(&mut steps,&mut values,7);
+        if tvm::exit_resume(k,alt,m == 1) { exit_marker(&mut steps,&mut values,9); }
+    }
+    let mut gas = 0u32;
+    for j in 0..steps.len() {
+        gas += steps[j];
+        if gas > budget { println!("{} 14 {} {}",key,gas,gas); return; }
+    }
+    print!("{} {} {}",key,status,gas);
+    for v in values { print!(" {}",v); }
+    println!();
+}
+
 fn main() {
     let mut args = std::env::args().skip(1);
     while let Some(key) = args.next() {
         let mut next = || args.next().unwrap().parse::<u32>().unwrap();
         let op = next();
+        if op == 2023 {
+            let b = next();
+            let k = next();
+            let a = next();
+            let m = next();
+            let id = next();
+            assert!(b <= 1000 && k < 16 && a <= 1 && m <= 6 && id < 16384);
+            exit_flow(key.parse().unwrap(),b,k as u8,a == 1,m as u8,id);
+            continue;
+        }
         if op == 2022 {
             let b = next();
             let k = next();

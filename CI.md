@@ -20,12 +20,14 @@ Referenced transfers, residual code and bit jumps add 24,788.
 Argument counts and captured callers add 54,182.
 Uncaught exceptions add 49,880. Projected loops add 100,728.
 Control register operations add 97,852 including c4 and c5 hash checks.
+Composed returns, exit hooks and dictionary dispatch add 152,408.
 Separate checks reproduce all 964 quiet
 builder discrepancies, 9,436 integer store discrepancies, 16 operand
 priority differences and 84 ENDXC differences in [TVM.md](TVM.md#evidence). The proof check
 requires all 15 integer store, 16 bit store, 16 ENDXC, 16 data push
 and 17 initial control flow theorem names plus all 16 referenced control
-flow, 20 argument flow, 14 exception flow, 16 loop and 16 register properties.
+flow, 20 argument flow, 14 exception flow, 16 loop, 16 register and
+20 exit flow properties.
 The native checks use the same VM build with the D722 fix from RTOS #344.
 
 ## Settlement expressions
@@ -62,7 +64,7 @@ Three additional controls in the Lean job compile changed printers in
 a temporary directory. Reversing C++ branches, negating the Rust
 condition and changing addition to subtraction must break the matching
 proof. The original module is rebuilt before the final axiom audit.
-These checks run separately from 175 script mutations,
+These checks run separately from 183 script mutations,
 including the standalone quorum case.
 
 ### Attempt and finish
@@ -167,7 +169,7 @@ write permission. No logs, local paths or native material are posted.
 
 The runner requires the eighteen Lean modules, all fourteen theorem artifacts,
 the shared-expression and symbolic checks, native executions, comparator
-failures, the separate quorum failure, 174 other mutation failures and
+failures, the separate quorum failure, 182 other mutation failures and
 restoration. It checks
 the receipt counts and records their digests. See `manifest`, `revision`,
 `suite.log`, `controls.log` and `lean.log` in the output directory. Keep

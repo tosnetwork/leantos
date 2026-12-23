@@ -3030,3 +3030,100 @@ end Machine.Register
 #print axioms Machine.Register.tupleGas
 #print axioms Machine.Register.reentry
 #print axioms Machine.Register.typeError
+
+namespace Machine.ExitFlow
+
+-- A return consumes its chosen slot. Only an alternate return can leave
+-- the first slot installed for the next ordinary return.
+def slot (k m r : Nat) : Nat :=
+  if m = 1 then 9 else if k = 2 ∨ k = r then 8 else 0
+
+def route (k a m : Nat) : List Nat :=
+  let first := slot k m a
+  let second := slot k m 0
+  if first = 0 then [] else if a = 1 ∧ second ≠ 0 then [first,second] else [first]
+
+def saved (k r : Nat) : Bool := k == 5 || k == 3+r
+def hook (k m : Nat) : Bool := (k == 3) == (m == 0)
+def extra (k a m : Nat) : List Nat :=
+  if m = 6 ∧ !saved k a then [8+a] else []
+def same (k a m : Nat) : List Nat :=
+  if a = 0 then [7] else if m = 1 ∧ k = 10 then [8] else []
+def resumes (k a m : Nat) : Bool :=
+  a == 0 && (k < 14 || (k == 15 && m == 0))
+def price (k : Nat) : Nat := if k ≥ 13 then 34 else 26
+def markers (xs : List Nat) : List Nat := xs.flatMap (fun _ => [18,26])
+
+def dict (k a m i : Nat) : Nat × List Nat × List Nat :=
+  let suffix := if resumes k a m then [9] else []
+  (a,[18,26,price k] ++ (if k = 15 then [18] else []) ++ markers (7::suffix),i::7::suffix)
+
+def plan (k a m i : Nat) : Nat × List Nat × List Nat :=
+  if 2 ≤ m ∧ m ≤ 5 then
+    let depth := min 2 (m-2)
+    (if depth < (if k < 3 then 2 else 1) then 2 else 7,
+      List.replicate depth 18 ++ [26,50],[0])
+  else if k < 3 then
+    let rest := route k a m
+    (if rest.isEmpty then a else 0,
+      [18] ++ (if m = 1 then [18,26] else []) ++ [18,26,18] ++ markers (7::rest),7::rest)
+  else if k < 6 then
+    let start := [18,26,26]
+    let patch := if m = 6 then [18,26,18,26,18] else []
+    let result := 7::extra k a m
+    if m = 6 ∨ hook k m then (a,start ++ patch ++ markers result,result) else (m,start,[])
+  else if k < 8 then (if k = 7 then 1 else a,[18,26,18,18,26],[7])
+  else if k = 8 then (1-a,[26,26],[])
+  else if k = 9 then (0,[18,26,18,26,18,18,26],[7,a,9])
+  else if k < 12 then
+    let result := 7::same k a m
+    (a,[18,26,26,26] ++ (if m = 1 then [18,26,18] else []) ++ markers result,result)
+  else dict k a m i
+
+def run (g k a m i : Nat) : Nat × Nat × List Nat :=
+  let (code,charges,values) := plan k a m i
+  let cost := Builder.spend g 0 charges
+  if g < cost then (14,cost,[cost]) else (code,cost,values)
+
+theorem occupied (k r : Nat) : slot k 1 r = 9 := by simp [slot]
+theorem bothAlt : route 2 1 0 = [8,8] := by decide
+theorem bothRet : route 2 0 0 = [8] := by decide
+theorem andMiss : route 0 1 0 = [] := by decide
+theorem orHit : route 1 1 0 = [8] := by decide
+theorem hookBypass (a i : Nat) : plan 3 a 1 i = (1,[18,26,26],[]) := by rfl
+theorem restored (a : Nat) : extra 5 a 6 = [] := by simp [extra,saved]
+theorem changedNormal : extra 4 0 6 = [8] := by decide
+theorem changedAlternate : extra 3 1 6 = [9] := by decide
+theorem thenAlt (a i : Nat) : (plan 7 a 0 i).1 = 1 := by rfl
+theorem inverse (a : Nat) (h : a ≤ 1) : 1-(1-a) = a := by omega
+theorem evaluate (a i : Nat) : (plan 9 a 0 i).2.2 = [7,a,9] := by rfl
+theorem saveAlt (m : Nat) : same 11 1 m = [] := by simp [same]
+theorem liveAlt : same 10 1 1 = [8] := by decide
+theorem selector (k a m i : Nat) : (dict k a m i).2.2.head? = some i := by rfl
+theorem jump (a m i : Nat) : (dict 14 a m i).2.2 = [i,7] := by simp [dict,resumes]
+theorem call (i : Nat) : (dict 13 0 0 i).2.2 = [i,7,9] := by rfl
+theorem prepared (i : Nat) : (dict 15 0 0 i).2.2 = (dict 13 0 0 i).2.2 := by rfl
+theorem shortCall (i : Nat) : run 158 12 0 0 i = (0,158,[i,7,9]) := by rfl
+theorem longExhausted (i : Nat) : run 165 13 0 0 i = (14,166,[166]) := by rfl
+
+end Machine.ExitFlow
+#print axioms Machine.ExitFlow.occupied
+#print axioms Machine.ExitFlow.bothAlt
+#print axioms Machine.ExitFlow.bothRet
+#print axioms Machine.ExitFlow.andMiss
+#print axioms Machine.ExitFlow.orHit
+#print axioms Machine.ExitFlow.hookBypass
+#print axioms Machine.ExitFlow.restored
+#print axioms Machine.ExitFlow.changedNormal
+#print axioms Machine.ExitFlow.changedAlternate
+#print axioms Machine.ExitFlow.thenAlt
+#print axioms Machine.ExitFlow.inverse
+#print axioms Machine.ExitFlow.evaluate
+#print axioms Machine.ExitFlow.saveAlt
+#print axioms Machine.ExitFlow.liveAlt
+#print axioms Machine.ExitFlow.selector
+#print axioms Machine.ExitFlow.jump
+#print axioms Machine.ExitFlow.call
+#print axioms Machine.ExitFlow.prepared
+#print axioms Machine.ExitFlow.shortCall
+#print axioms Machine.ExitFlow.longExhausted

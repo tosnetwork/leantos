@@ -869,3 +869,64 @@ pub fn register_literal(x: u8) -> u32
 {
     if x > 10 { 34 } else { 18 }
 }
+
+// EDF0..EDF2 select saved c0 and/or c1. A nonzero marker runs
+// the saved continuation. A previously occupied slot is preserved.
+#[total]
+pub fn exit_slot(k: u8, alt: bool, occupied: bool) -> u32
+    ensures exit_slot { result ≡ specs.exitSlot k alt occupied }
+{
+    if occupied { return 9; }
+    if (!alt && k == 1) || (alt && k == 0) { 0 } else { 8 }
+}
+
+#[total]
+pub fn exit_saved(k: u8, alt: bool) -> bool
+    ensures exit_saved { result ≡ specs.exitSaved k alt }
+{
+    k == 5 || (k == 3 && !alt) || (k == 4 && alt)
+}
+
+#[total]
+pub fn exit_hook(k: u8, alt: bool) -> bool
+    requires { 3 ≤ k }
+    ensures exit_hook { result ≡ specs.exitHook k alt }
+{
+    (k == 3) != alt
+}
+
+#[total]
+pub fn exit_then(k: u8, alt: bool) -> bool
+    ensures exit_then { result ≡ specs.exitThen k alt }
+{
+    alt || k == 7
+}
+
+#[total]
+pub fn exit_same(k: u8, alt: bool, changed: bool) -> u32
+    ensures exit_same { result ≡ specs.exitSame k alt changed }
+{
+    if !alt { return 7; }
+    if changed && k != 11 { 8 } else { 0 }
+}
+
+#[total]
+pub fn exit_resume(k: u8, alt: bool, jump: bool) -> bool
+    ensures exit_resume { result ≡ specs.exitResume k alt jump }
+{
+    !alt && k != 14 && !(k == 15 && jump)
+}
+
+#[total]
+pub fn exit_price(k: u8) -> u32
+    ensures exit_price { result ≡ specs.exitPrice k }
+{
+    if k <= 12 { 26 } else { 34 }
+}
+
+#[total]
+pub fn exit_fault(k: u8, m: u8) -> u32
+    ensures exit_fault { result ≡ specs.exitFault k m }
+{
+    if m == 2 || (m == 3 && k <= 2) { 2 } else { 7 }
+}
