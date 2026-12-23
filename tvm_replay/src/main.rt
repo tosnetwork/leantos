@@ -1322,11 +1322,96 @@ fn exit_flow(key: u64, budget: u32, k: u8, alt: bool, m: u8, id: u32) {
     println!();
 }
 
+// FA00..FA07. Loads report a sign-extended 33-byte value and the
+// remaining slice. Stores emit the length prefix followed by payload bits.
+fn var_integer(key: u64, op: u8, budget: u32, tag: u32, n: u16, refs: u32, data: Vec<u8>) {
+    let store = op & 2 != 0;
+    let signed = op & 1 != 0;
+    let prefix = tvm::var_prefix(op);
+    let mut setup = Vec::new();
+    if store && tag >= 2 {
+        if tag != 4 { setup.push(18u32); setup.push(18); }
+        setup.push(if tag == 5 { 26 } else { 18 });
+    }
+    let mut cost = 0u32;
+    for step in setup {
+        cost += step;
+        if budget < cost {
+            println!("{} 14 {} {}",key,cost,cost);
+            return;
+        }
+    }
+    let mut bytes = 0u16;
+    let mut fault = 0u8;
+    if tag == 0 || (store && tag == 1) { fault = 2; }
+    else if tag == 1 || tag == 3 || tag == 4 { fault = 7; }
+    else if store {
+        let width = bit_width(&data,signed);
+        assert!(width <= 257);
+        bytes = tvm::var_bytes(width);
+        let fits = tag != 5 && tvm::fits_width(signed,data[32] != 0,width,tvm::var_limit(op));
+        fault = tvm::var_write(fits,n,tvm::var_span(op,bytes));
+    } else {
+        if n >= prefix {
+            for i in 0..prefix { bytes = bytes * 2 + data[i as usize] as u16; }
+        }
+        assert!(bytes <= 31);
+        fault = tvm::var_read(n,tvm::var_span(op,bytes));
+    }
+    let (status,used) = tvm::meter(26,budget-cost,fault);
+    let gas = cost + used as u32;
+    if status == 14 { println!("{} 14 {} {}",key,gas,gas); }
+    else if status != 0 { println!("{} {} {} 0",key,status,gas); }
+    else if store {
+        print!("{} 0 {}",key,gas);
+        for i in 0..prefix {
+            print!(" {}",(bytes >> tvm::write_index(prefix,i)) & 1);
+        }
+        let width = bytes * 8;
+        for i in 0..width {
+            let j = tvm::write_index(width,i);
+            print!(" {}",(data[(j/8) as usize] >> (j%8)) & 1);
+        }
+        println!();
+    } else {
+        print!("{} 0 {}",key,gas);
+        let fill = if signed && bytes > 0 && data[prefix as usize] == 1 { 255u32 } else { 0 };
+        for _ in bytes..33 { print!(" {}",fill); }
+        for j in 0..bytes {
+            let mut value = 0u32;
+            for i in 0..8 { value = value * 2 + data[(prefix + 8*j + i) as usize] as u32; }
+            print!(" {}",value);
+        }
+        assert!(bytes <= 31);
+        println!(" {} {} 0 {}",tvm::var_span(op,bytes),n,refs);
+    }
+}
+
 fn main() {
     let mut args = std::env::args().skip(1);
     while let Some(key) = args.next() {
         let mut next = || args.next().unwrap().parse::<u32>().unwrap();
         let op = next();
+        if op == 2024 {
+            let k = next();
+            let budget = next();
+            let tag = next();
+            let n = next();
+            let refs = next();
+            let store = k & 2 != 0;
+            assert!(k < 8 && budget <= 1000 && n <= 1023 && refs <= 4);
+            assert!(tag <= 2 || (store && tag <= 5));
+            let mut data = Vec::new();
+            let count = if store { 33 } else { n };
+            for _ in 0..count {
+                let x = next();
+                assert!(x <= if store { 255 } else { 1 });
+                data.push(x as u8);
+            }
+            if store { assert!(data[32] == 0 || data[32] == 255); }
+            var_integer(key.parse().unwrap(),k as u8,budget,tag,n as u16,refs,data);
+            continue;
+        }
         if op == 2023 {
             let b = next();
             let k = next();

@@ -39,6 +39,7 @@ from special_end_cases import special_ends
 from store_cases import stores
 from throw_flow_cases import throw_flows
 from tuple_cases import tuple_context, tuple_rows, tuple_text
+from var_cases import variables
 from window_cases import windows
 
 HERE = ROOT / "check/vm"
@@ -397,7 +398,7 @@ def main(d):
     os.environ["LEAN_PATH"] = str(d)
     (d / "Machine.lean").write_bytes((HERE / "Machine.lean").read_bytes())
     log = run(d, "lean", "-DwarningAsError=true", "-o", "Machine.olean", "Machine.lean")
-    if b"sorryAx" in log or log.count(b"'Machine.") != 370:
+    if b"sorryAx" in log or log.count(b"'Machine.") != 386:
         raise ValueError(log)
     print(log.decode())
     inputs = list(rows())
@@ -467,6 +468,7 @@ def main(d):
     loop_flows(d, binary, "ELECTOR_VM" in os.environ)
     registers(d, binary, "ELECTOR_VM" in os.environ)
     exits(d, binary, "ELECTOR_VM" in os.environ)
+    variables(d, binary, "ELECTOR_VM" in os.environ)
 
 
 if __name__ == "__main__":

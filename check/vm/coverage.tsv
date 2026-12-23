@@ -712,14 +712,14 @@ f94100	f94200	0	16	dispatch	open
 f94200	f94300	0	16	dispatch	open
 f94300	f94400	0	16	dispatch	open
 f94400	fa0000	0	0	dispatch	unassigned
-fa0000	fa0100	0	16	dispatch	open
-fa0100	fa0200	0	16	dispatch	open
-fa0200	fa0300	0	16	dispatch	open
-fa0300	fa0400	0	16	dispatch	open
-fa0400	fa0500	0	16	dispatch	open
-fa0500	fa0600	0	16	dispatch	open
-fa0600	fa0700	0	16	dispatch	open
-fa0700	fa0800	0	16	dispatch	open
+fa0000	fa0100	0	16	dispatch	variable integer loads and stores
+fa0100	fa0200	0	16	dispatch	variable integer loads and stores
+fa0200	fa0300	0	16	dispatch	variable integer loads and stores
+fa0300	fa0400	0	16	dispatch	variable integer loads and stores
+fa0400	fa0500	0	16	dispatch	variable integer loads and stores
+fa0500	fa0600	0	16	dispatch	variable integer loads and stores
+fa0600	fa0700	0	16	dispatch	variable integer loads and stores
+fa0700	fa0800	0	16	dispatch	variable integer loads and stores
 fa0800	fa4000	0	0	dispatch	unassigned
 fa4000	fa4100	0	16	dispatch	open
 fa4100	fa4200	0	16	dispatch	open

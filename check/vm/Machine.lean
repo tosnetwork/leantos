@@ -3127,3 +3127,138 @@ end Machine.ExitFlow
 #print axioms Machine.ExitFlow.prepared
 #print axioms Machine.ExitFlow.shortCall
 #print axioms Machine.ExitFlow.longExhausted
+
+namespace Machine.VarInteger
+
+local instance (s : Bool) (w : Nat) (x : Int) : Decidable (Bits.fits s w x) := by
+  unfold Bits.fits
+  split <;> infer_instance
+
+def width (k : Nat) : Nat := if k < 4 then 4 else 5
+
+def lengthFor (s : Bool) (w : Nat) (x : Int) : Option Nat :=
+  (List.range (2^w)).find? fun m => decide (Bits.fits s (8*m) x)
+
+def read (s : Bool) (w r : Nat) (bits : List Nat) : Nat × List Int :=
+  let size := Numbers.big (bits.take w)
+  let n := 8 * size
+  if w+n > bits.length then (9,[0])
+  else (0,Numbers.encode (Numbers.value false s n (bits.drop w)) ++
+    [Int.ofNat (w+n), Int.ofNat bits.length, 0, Int.ofNat r])
+
+def store (s : Bool) (w used : Nat) (x : Int) : Nat × List Int :=
+  match lengthFor s w x with
+  | none => (5,[0])
+  | some m =>
+    if used + w + 8*m > 1023 then (8,[0])
+    else (0,IntegerStore.payload false w m ++ IntegerStore.payload false (8*m) x)
+
+def step (k tag n r : Nat) (x : Int) (bits : List Nat) : Nat × List Int :=
+  let s := k%2 == 1
+  if k%4 < 2 then
+    if tag = 0 then (2,[0]) else if tag = 1 then (7,[0]) else read s (width k) r bits
+  else if tag < 2 then (2,[0])
+  else if tag = 3 ∨ tag = 4 then (7,[0])
+  else if tag = 5 then (5,[0])
+  else store s (width k) n x
+
+def setup (k tag : Nat) : List Nat :=
+  if k%4 < 2 ∨ tag < 2 then []
+  else if tag = 4 then [18] else if tag = 5 then [18,18,26] else [18,18,18]
+
+def run (k budget tag n r : Nat) (x : Int) (bits : List Nat) : Nat × Nat × List Int :=
+  let (code,values) := step k tag n r x bits
+  let gas := Builder.spend budget 0 (setup k tag ++ [26,if code = 0 then 5 else 50])
+  if budget < gas then (14,gas,[Int.ofNat gas]) else (code,gas,values)
+
+theorem shortest (s : Bool) (w m : Nat) (x : Int) :
+    lengthFor s w x = some m ↔ Bits.fits s (8*m) x ∧ m < 2^w ∧
+      ∀ j < m, ¬ Bits.fits s (8*j) x := by
+  simp [lengthFor, List.find?_eq_some_iff_getElem]
+
+theorem impossible (s : Bool) (w : Nat) (x : Int) :
+    lengthFor s w x = none ↔ ∀ m < 2^w, ¬ Bits.fits s (8*m) x := by
+  simp [lengthFor]
+
+theorem minimalZero (s : Bool) (w : Nat) (x : Int) :
+    lengthFor s w x = some 0 ↔ x = 0 := by
+  simp [shortest, IntegerStore.zeroFits, Nat.two_pow_pos]
+
+theorem limit (s : Bool) (k m : Nat) (x : Int) (h : lengthFor s (width k) x = some m) :
+    8*m ≤ (if k < 4 then 120 else 248) := by
+  have b := ((shortest ..).mp h).2.1
+  by_cases hk : k < 4 <;> simp [width, hk] at b ⊢ <;> omega
+
+theorem truncation (s : Bool) (w r : Nat) (bits : List Nat)
+    (h : bits.length < w + 8 * Numbers.big (bits.take w)) :
+    read s w r bits = (9,[0]) := by simp [read,h]
+
+theorem shortHeader (s : Bool) (w r : Nat) (bits : List Nat) (h : bits.length < w) :
+    read s w r bits = (9,[0]) := by apply truncation; omega
+
+theorem remainder (s : Bool) (w r m : Nat) (bits : List Nat)
+    (size : Numbers.big (bits.take w) = m) (h : w+8*m ≤ bits.length) :
+    read s w r bits = (0,Numbers.encode (Numbers.value false s (8*m) (bits.drop w)) ++
+      [Int.ofNat (w+8*m), Int.ofNat bits.length, 0, Int.ofNat r]) := by
+  simp [read, size, Nat.not_lt.mpr h]
+
+theorem rangeFirst (s : Bool) (w used : Nat) (x : Int) (h : lengthFor s w x = none) :
+    store s w used x = (5,[0]) := by simp [store,h]
+
+theorem noRoom (s : Bool) (w used m : Nat) (x : Int)
+    (h : lengthFor s w x = some m) (no : used+w+8*m > 1023) :
+    store s w used x = (8,[0]) := by simp [store,h,no]
+
+theorem exactSize (s : Bool) (w used m : Nat) (x : Int)
+    (h : lengthFor s w x = some m) (room : used+w+8*m ≤ 1023) :
+    (store s w used x).1 = 0 ∧ (store s w used x).2.length = w+8*m := by
+  simp [store,h,Nat.not_lt.mpr room,IntegerStore.payloadLength]
+
+theorem prefixBits (s : Bool) (w used m i : Nat) (x : Int)
+    (h : lengthFor s w x = some m) (room : used+w+8*m ≤ 1023) (hi : i < w) :
+    (store s w used x).2[IntegerStore.index false w i]? =
+      some (if ((Int.ofNat m) % 2^w).toNat.testBit i then 1 else 0) := by
+  simp only [store,h,ite_eq_right (Nat.not_lt.mpr room)]
+  rw [List.getElem?_append_left (by rw [IntegerStore.payloadLength]; exact (IntegerStore.bigBounds w i hi).1)]
+  exact IntegerStore.roundTrip false w i m hi (by simp)
+
+theorem payloadBits (s : Bool) (w used m i : Nat) (x : Int)
+    (h : lengthFor s w x = some m) (room : used+w+8*m ≤ 1023) (hi : i < 8*m) :
+    (store s w used x).2[w + IntegerStore.index false (8*m) i]? =
+      some (if (x % 2^(8*m)).toNat.testBit i then 1 else 0) := by
+  simp only [store,h,ite_eq_right (Nat.not_lt.mpr room)]
+  rw [List.getElem?_append_right (by rw [IntegerStore.payloadLength]; omega),
+    IntegerStore.payloadLength, Nat.add_sub_cancel_left]
+  exact IntegerStore.roundTrip false (8*m) i x hi (by simp)
+
+theorem nan (k n r : Nat) (x : Int) (bits : List Nat) (h : 2 ≤ k%4) :
+    step k 5 n r x bits = (5,[0]) := by simp [step,Nat.not_lt.mpr h]
+
+theorem noOperands (k n r : Nat) (x : Int) (bits : List Nat) :
+    run k 1000 0 n r x bits = (2,76,[0]) := by
+  by_cases h : k%4 < 2 <;> simp [run,setup,step,h,Builder.spend]
+
+theorem loadBudget (k n r : Nat) (x : Int) (bits : List Nat) (h : k%4 < 2) :
+    run k 25 2 n r x bits = (14,26,[26]) := by simp [run, setup, h, Builder.spend]
+
+theorem storeBudget (k n r : Nat) (x : Int) (bits : List Nat) (h : 2 ≤ k%4) :
+    run k 79 2 n r x bits = (14,80,[80]) := by
+  simp [run, setup, Nat.not_lt.mpr h, Builder.spend]
+
+end Machine.VarInteger
+#print axioms Machine.VarInteger.shortest
+#print axioms Machine.VarInteger.impossible
+#print axioms Machine.VarInteger.minimalZero
+#print axioms Machine.VarInteger.limit
+#print axioms Machine.VarInteger.truncation
+#print axioms Machine.VarInteger.shortHeader
+#print axioms Machine.VarInteger.remainder
+#print axioms Machine.VarInteger.rangeFirst
+#print axioms Machine.VarInteger.noRoom
+#print axioms Machine.VarInteger.exactSize
+#print axioms Machine.VarInteger.prefixBits
+#print axioms Machine.VarInteger.payloadBits
+#print axioms Machine.VarInteger.nan
+#print axioms Machine.VarInteger.noOperands
+#print axioms Machine.VarInteger.loadBudget
+#print axioms Machine.VarInteger.storeBudget

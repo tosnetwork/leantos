@@ -440,3 +440,21 @@ exitPrice k = cond (ltb k 13) 26 34
 
 abbrev pub exitFault : ℕ → ℕ → ℕ
 exitFault k m = cond (eqb m 2) 2 (cond (eqb m 3) (cond (ltb k 3) 2 7) 7)
+
+abbrev pub varPrefix : ℕ → ℕ
+varPrefix op = cond (ltb op 4) 4 5
+
+abbrev pub varBytes : ℕ → ℕ
+varBytes width = (width + 7) / 8
+
+abbrev pub varSpan : ℕ → ℕ → ℕ
+varSpan op n = varPrefix op + 8 * n
+
+abbrev pub varLimit : ℕ → ℕ
+varLimit op = cond (ltb op 4) 120 248
+
+abbrev pub varRead : ℕ → ℕ → ℕ
+varRead n needed = cond (ltb n needed) 9 0
+
+abbrev pub varWrite : Bool → ℕ → ℕ → ℕ
+varWrite valid used field = cond valid (cond (ltb 1023 (used + field)) 8 0) 5
