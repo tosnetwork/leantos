@@ -1090,3 +1090,74 @@ pub fn catch_exit(k: u16, m: u8) -> u8
     if catch_reason(k,m) != 0 && catch_count(k,3) > 3 { return 2; }
     if m >= 3 { 13 } else { 0 }
 }
+
+// Dynamic counts are pushed after the target continuation or code slice.
+#[total]
+pub fn closure_literal(x: u16) -> u32
+    ensures closure_literal { result ≡ specs.closureLiteral x }
+{
+    if x == 259 { return 0; }
+    if x <= 10 || (x >= 256 && x <= 258) { 18 } else { 34 }
+}
+
+#[total]
+pub fn closure_operand(x: u16, cap: u16) -> u8
+    ensures closure_operand { result ≡ specs.closureOperand x cap }
+{
+    if x == 258 { return 7; }
+    if x > cap { 5 } else { 0 }
+}
+
+#[total]
+pub fn closure_pair(p: u16, r: u16) -> u8
+    ensures closure_pair { result ≡ specs.closurePair p r }
+{
+    let top = closure_operand(r,256);
+    if top != 0 { top } else { closure_operand(p,255) }
+}
+
+#[total]
+pub fn closure_bind(p: u16, m: u8, n: u16) -> u8
+    ensures closure_bind { result ≡ specs.closureBind p m n }
+{
+    if p > n { return 2; }
+    if m == 1 { return if p == n { 2 } else { 7 }; }
+    if m == 2 && p > 1 { 3 } else { 0 }
+}
+
+// A second restriction may delay a fault until the continuation runs.
+#[total]
+pub fn closure_need(p: u16, r: u16, m: u8, n: u16) -> u32
+    requires { p ≤ n }
+    requires { m ≡ 2 → p ≤ 1 }
+    ensures closure_need { result ≡ specs.closureNeed p r m n }
+{
+    if m == 2 {
+        if p == 1 { return 0; }
+        if r == 0 { return n as u32 + 1; }
+        return 1;
+    }
+    if r == 256 { (n - p) as u32 } else { r as u32 }
+}
+
+#[total]
+pub fn closure_spill(n: u32) -> u32
+    ensures closure_spill { result ≡ specs.closureSpill n }
+{
+    if n > 32 { n - 32 } else { 0 }
+}
+
+#[total]
+pub fn closure_jump(p: u16, extra: u16, n: u16) -> u32
+    ensures closure_jump { result ≡ specs.closureJump p extra n }
+{
+    if p == 0 && extra == n { return 0; }
+    closure_spill(p as u32 + extra as u32)
+}
+
+#[total]
+pub fn closure_return(p: u16, n: u16) -> u32
+    ensures closure_return { result ≡ specs.closureReturn p n }
+{
+    if p == n { 0 } else { closure_spill(n as u32 + 1) }
+}

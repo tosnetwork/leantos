@@ -26,13 +26,31 @@ Sixteen cover continuation composition, exit hooks and dictionary dispatch.
 Eight cover variable integer loads and stores.
 Five cover debug instructions and code page selection.
 Two cover exception handlers.
-The remaining 204 need body models. CLEVEL, XLOADQ,
+Eight cover argument binding, slice conversion and return stack splitting.
+The remaining 196 need body models. CLEVEL, XLOADQ,
 STBREFQ, STBREFRQ, integer stores, STZEROES, STONES and ENDXC have open
 native discrepancies.
 An interval can describe many parameterized instructions. No interval is
 excluded on an assumption that its body is unreachable.
 
 ## Evidence
+
+* [Closure programs](check/closure_cases.py) exercise SETCONTARGS,
+  SETCONTVARARGS, SETNUMVARARGS, BLESS, BLESSARGS, BLESSVARARGS,
+  RETURNARGS and RETURNVARARGS. Every immediate is represented.
+  Distinct integers expose the order of captured and supplied arguments
+  on JMPX. A continuation already requiring one argument distinguishes
+  immediate overflow from a failure delayed until the jump. DEPTH shows
+  the split before an implicit return restores the saved prefix.
+  The harness supplies at most 255 initial items. Larger stacks use
+  charged literal pushes. Code slices come from PUSHSLICE. Each version
+  runs 79,022 distinct requests, for 158,044 calls per client.
+* [Lean](check/vm/Machine.lean) checks count limits, fault priority,
+  delayed demand, stack lengths and order, and exhaustion.
+  [AnTT](tvm/specs/Lib.antt) checks eight helpers for operand validation,
+  binding, demand and prices. The [Rattle driver](tvm_replay/src/main.rt)
+  computes the stack and ordered costs. These contracts exclude the driver,
+  arbitrary control data, the initial stack loader and the native VMs.
 
 * [Catch flow cases](check/catch_cases.py) cover TRY and all 256
   TRYARGS count pairs. Distinct integers identify the caller's saved

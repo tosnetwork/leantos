@@ -3499,3 +3499,150 @@ end Machine.CatchFlow
 #print axioms Machine.CatchFlow.callerRestored
 #print axioms Machine.CatchFlow.unpaid
 #print axioms Machine.CatchFlow.exhausted
+
+namespace Machine.ClosureFlow
+
+-- Operands 256..260 denote -1, -2, null, missing and 256.
+-- The two RETURN instructions use DEPTH to observe the retained arguments.
+def returning (k : Nat) : Bool := k == 1 || k == 2
+
+def literal (x : Nat) : List Nat :=
+  if x = 259 then [] else if x ≤ 10 ∨ (256 ≤ x ∧ x ≤ 258) then [18] else [34]
+
+def setup (k p r m n : Nat) : List Nat :=
+  let code := if returning k || m == 1 then []
+    else if k ≥ 5 then [22] else if m = 2 then [18,26] else [18]
+  let args := match k with
+    | 2 => literal p
+    | 3 | 6 => literal p ++ literal r
+    | 4 => literal r
+    | _ => []
+  List.replicate (n-255) 34 ++ code ++ args ++ [26]
+
+def operand (x limit : Nat) := if x = 258 then 7 else if x > limit then 5 else 0
+
+def entry (k p r m n : Nat) : Nat :=
+  if p = 259 ∨ (k = 4 ∧ m = 1 ∧ n = 0) then 2
+  else if operand r 256 ≠ 0 then operand r 256
+  else if operand p 255 ≠ 0 then operand p 255
+  else if n < p + (if m = 1 then 1 else 0) then 2
+  else if m = 1 then 7
+  else if m = 2 ∧ p > 1 then 3
+  else 0
+
+-- m=2 applies a second constraint to a continuation needing one item.
+-- Tightening the bound below its remaining demand delays failure until JMPX.
+def need (p r m n : Nat) : Nat :=
+  if m = 2 then if r < 1-p then n+1 else 1-p
+  else if r = 256 then n-p else r
+
+def bound (xs : List Nat) (p extra : Nat) :=
+  let free := xs.take (xs.length-p)
+  xs.drop (xs.length-p) ++ free.drop (free.length-extra)
+
+def spill (depth : Nat) := depth - 32
+
+def execute (k p r m n : Nat) : Nat × List Nat × List Nat :=
+  let before := setup k p r m n
+  let fault := entry k p r m n
+  let xs := CatchFlow.stack n
+  if fault ≠ 0 then (fault,before ++ [50],[0])
+  else if returning k then
+    let after := if n = p then [18,5] else [spill (n-p),18,5,spill (n+1)]
+    (0,before ++ after,xs ++ [p])
+  else
+    let extra := need p r m n
+    let jump := before ++ [spill p,18]
+    if extra > n-p then (2,jump ++ [50],[0])
+    else
+      let call := if p = 0 ∧ extra = n then 0 else spill (p+extra)
+      (0,jump ++ [call,18,5],bound xs p extra ++ [7])
+
+def run (k p r m n g : Nat) : Nat × Nat × List Nat :=
+  let (status,steps,out) := execute k p r m n
+  let cost := Page.charge g 0 steps
+  if cost > g then (14,cost,[cost]) else (status,cost,out)
+
+theorem operandOK (x limit : Nat) (h : limit < 258) :
+    operand x limit = 0 ↔ x ≤ limit := by
+  unfold operand
+  repeat' split
+  all_goals omega
+
+theorem noOperand (k r m n : Nat) : entry k 259 r m n = 2 := by simp [entry]
+
+theorem noContinuation (r : Nat) : entry 4 0 r 1 0 = 2 := by simp [entry]
+
+theorem topFirst (p : Nat) (ok : p ≠ 259) (m n : Nat) :
+    entry 3 p 258 m n = 7 := by simp [entry,ok,operand]
+
+theorem rangeFirst (m n : Nat) : entry 6 258 260 m n = 5 := by simp [entry,operand]
+
+theorem copyBound (k p r m n : Nat) (ok : entry k p r m n = 0) : p ≤ n := by
+  unfold entry at ok
+  repeat' split at ok
+  all_goals omega
+
+theorem invalidType (p n : Nat) (v : p ≤ 255) (room : p < n) :
+    entry 0 p 256 1 n = 7 := by
+  simp [entry,operand,show p ≠ 259 by omega,show p ≠ 258 by omega,Nat.not_lt.mpr v]
+  omega
+
+theorem overbound (p : Nat) (h : p > 1) (v : p ≤ 15) (n : Nat) (enough : p ≤ n) :
+    entry 0 p 256 2 n = 3 := by
+  simp [entry,operand,h,show p ≠ 259 by omega,show p ≠ 258 by omega,
+    show ¬ p > 255 by omega,Nat.not_lt.mpr enough]
+
+theorem unrestricted (p n : Nat) : need p 256 0 n = n-p := by simp [need]
+
+theorem fixed (p r n : Nat) (h : r < 256) : need p r 0 n = r := by
+  simp [need,Nat.ne_of_lt h]
+
+theorem delayed (n : Nat) : need 0 0 2 n > n := by simp [need]
+
+theorem alreadyBound (r n : Nat) : need 1 r 2 n = 0 := by simp [need]
+
+theorem boundSize (xs : List Nat) (p extra : Nat) (fit : p + extra ≤ xs.length) :
+    (bound xs p extra).length = p+extra := by
+  simp [bound]
+  omega
+
+theorem noCopy (xs : List Nat) (extra : Nat) :
+    bound xs 0 extra = xs.drop (xs.length-extra) := by simp [bound]
+
+theorem onlyCopy (xs : List Nat) (p : Nat) :
+    bound xs p 0 = xs.drop (xs.length-p) := by simp [bound]
+
+theorem noExtraCost (d : Nat) : spill d = 0 ↔ d ≤ 32 := by unfold spill; omega
+
+theorem returnOrder (k p r m n : Nat) (h : returning k = true) (ok : entry k p r m n = 0) :
+    (execute k p r m n).2.2 = CatchFlow.stack n ++ [p] := by simp [execute,ok,h]
+
+theorem unpaid (k p r m n g : Nat) (h : g < Page.charge g 0 (execute k p r m n).2.1) :
+    (run k p r m n g).1 = 14 := by simp [run,h]
+
+theorem rotation : run 0 1 2 0 4 85 = (0,85,[103,101,102,7]) := by decide
+
+theorem delayedGas : run 0 0 0 2 4 137 = (14,138,[138]) := by decide
+
+end Machine.ClosureFlow
+#print axioms Machine.ClosureFlow.operandOK
+#print axioms Machine.ClosureFlow.noOperand
+#print axioms Machine.ClosureFlow.noContinuation
+#print axioms Machine.ClosureFlow.topFirst
+#print axioms Machine.ClosureFlow.rangeFirst
+#print axioms Machine.ClosureFlow.copyBound
+#print axioms Machine.ClosureFlow.invalidType
+#print axioms Machine.ClosureFlow.overbound
+#print axioms Machine.ClosureFlow.unrestricted
+#print axioms Machine.ClosureFlow.fixed
+#print axioms Machine.ClosureFlow.delayed
+#print axioms Machine.ClosureFlow.alreadyBound
+#print axioms Machine.ClosureFlow.boundSize
+#print axioms Machine.ClosureFlow.noCopy
+#print axioms Machine.ClosureFlow.onlyCopy
+#print axioms Machine.ClosureFlow.noExtraCost
+#print axioms Machine.ClosureFlow.returnOrder
+#print axioms Machine.ClosureFlow.unpaid
+#print axioms Machine.ClosureFlow.rotation
+#print axioms Machine.ClosureFlow.delayedGas

@@ -168,6 +168,14 @@ mutate '/depth - catch_inputs(k)/s/depth - catch_inputs(k)/depth/' catch_saved
 mutate '/if m != 0 .* m != 3/s/m != 3/m != 4/' catch_reason
 mutate '/if catch_count(k,0) as u32/s/>/>=/' catch_reason
 mutate '/if catch_reason(k,m)/s/> 3/>= 3/' catch_exit
+mutate '/if x <= 10 || (x >= 256/s/10/9/' closure_literal
+mutate '/if x > cap { 5 }/s/>/>=/' closure_operand
+mutate '/let top = closure_operand/s/256/255/' closure_pair
+mutate '/if m == 2 && p > 1/s/> 1/> 2/' closure_bind
+mutate '/if r == 0 { return n as u32/s/+ 1/+ 0/' closure_need
+mutate '/if n > 32 { n - 32/s/n - 32/n - 31/' closure_spill
+mutate '/if p == 0 && extra == n/s/== n/!= n/' closure_jump
+mutate '/if p == n { 0 } else { closure_spill/s/+ 1/+ 0/' closure_return
 cp tvm/src/lib.rt "$sandbox/tvm/src/"
 build
 echo 'PASS: tvm mutants rejected, original restored'
