@@ -9,6 +9,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+import recovery_boot
 import recovery_store
 from compare import ROOT, controls, run
 from native_scope import RUST_BASE, cpp_engines, cpp_receipt, engines, reviewed
@@ -109,7 +110,7 @@ def model(d, sizes):
         d / "Recovery.olean",
         HERE / "Recovery.lean",
     )
-    if proofs.count(b"'Recovery.") != 26 or b"sorryAx" in proofs:
+    if proofs.count(b"'Recovery.") != 34 or b"sorryAx" in proofs:
         raise ValueError(proofs)
     print(proofs.decode(), flush=True)
     high = 2**32 - 1
@@ -364,6 +365,7 @@ def recover(db, rows, engine):
 def replay(d, tips):
     rows, sizes = corpus(Path(os.environ["BLOCK_LOG"]))
     model(d, sizes)
+    recovery_boot.replay(d)
 
     def execute(label, name, digest):
         binary = Path(os.environ[name])

@@ -27,9 +27,10 @@ unbounded number of interruptions.
 
 Rattle proves the cursor and emitted position against AnTT, including
 the sentinel at the maximum u32 length. The [decision
-maps](BRIDGE.md) connect both expressions to Lean. The recovery
-controls change the stale check, durability, linkage and emission
-condition. All four mutations must fail the intended proof.
+maps](BRIDGE.md) connect both expressions to Lean. The first four
+recovery controls change the stale check, durability, linkage and
+emission condition.
+All must fail the intended proof.
 
 ## What runs
 
@@ -86,13 +87,8 @@ archives with the fee environment, Clang, CMake, Ninja and an offline
 Cargo cache for the storage crate. Use an absolute path to a new
 directory. The command only adds a target to each private source copy.
 
-```bash
-check/recovery/build-store.sh "$NEW_BUILD"
-export RECOVERY_TOOLS="$NEW_BUILD/tools"
-python3 check/round14.py --main
-```
-
-This assumes the earlier model build and round 7 corpus. The controlled
+The [combined build](#native-startup) includes this step and assumes
+the earlier model build and round 7 corpus. The controlled
 runner checks [both adapter sources and executable hashes](check/recovery_store.py).
 Build paths and toolchain versions can change native executable hashes.
 Review every new build before replacing an approved digest.
@@ -134,6 +130,85 @@ change the position check and ID equality.
 
 This checks process failure at production database API boundaries in
 an isolated harness. It assumes a single writer, the immutable fixture
-projections, and atomic synchronous batches. Real node startup, the
-validator's multi-database commit sequence, network delivery, external
-side effects and power loss remain outside the claim.
+projections, and atomic synchronous batches. This part of the replay
+excludes node startup, multi-database commit, network delivery,
+external side effects and power loss.
+
+## Native startup
+
+The [startup checks](check/recovery_boot.py) run two different production
+fixtures in new private directories. They share neither an input chain
+nor a database layout. The paired REL02 comparison above continues to
+use both block executors. These startup tests add direct evidence about
+the boundaries between databases and the software that reopens them.
+
+Build with the same frozen sources as the storage adapters. The build
+also needs LLD and the offline Cargo dependencies for the node and its
+library tests. The second build places a copy of the two storage
+adapters in the combined tools directory. The runner checks the hashes
+of all nine inputs, including the Rust durability block and state.
+Build paths and linker choices can affect hashes.
+
+```bash
+check/recovery/build-store.sh "$STORE_BUILD"
+export RECOVERY_TOOLS="$STORE_BUILD/tools"
+check/recovery/build-boot.sh "$BOOT_BUILD"
+export RECOVERY_TOOLS="$BOOT_BUILD/tools"
+python3 check/round14.py --main
+```
+
+The C++ test uses a pinned genesis BOC. Manager and the consensus
+journal are reopened from disk. The test checks both the expected
+records and their absence under a different root. A separate
+uninterrupted run supplies the expected block ID, candidate and
+post-state root. Four cuts exercise these persistence boundaries.
+
+| Durable evidence at the cut | Cold read and replay |
+| --- | --- |
+| FinalCert journal | No target handle or finalized marker, then recovery |
+| Journal and signatures | Matching signatures before BlockProof, then recovery |
+| Accepted proof and state | Proof and state read back before and after the marker |
+| Finalized marker | Exact certificate replay without repeating AcceptBlock |
+
+Each interrupted run must recover the uninterrupted state and the same
+candidate. Certificate and proof bytes are checked within a run because
+fresh fixtures can have different signature bytes. One more test
+reconstructs evidence using only database and archive roots. The final
+test accepts the successor from a restored session, checks both records
+in a third process and verifies the advanced Pool anchor. The C++ cuts
+are controlled write boundaries with fresh readers, not power failures
+or full validator-engine launches.
+
+The Rust tests use a separate synthetic genesis. They cover dynamic
+cells after a WAL interruption, archive and import consumers, pending
+archive records, lease restoration, checkpoint ordering, durability
+before reporting state or collecting archives, and the metadata
+writer. One test starts the actual executable on loopback with ephemeral
+ports and empty peer lists. The [fixture launcher](check/recovery/start-node.sh)
+runs the executable once with `--process-conf-and-exit` to generate the
+initial config. It disables archive catch-up on the synthetic genesis,
+which has no archive peers. Every actual start keeps the fixture's
+`--initial-sync-disabled` flag and replaces the launcher process with
+the pinned executable. No database edits occur in the launcher. After each
+of two successful starts the test kills its own child. The second process
+must reopen the same database without an intervening inspection. The
+test compares the acknowledged rows, applied handle, head, shard cursor,
+zerostate and recovery records. A conflicting shard checkpoint must
+prevent startup and preserve the rows and restoration marker.
+
+The formal model describes one C++ candidate whose records have already
+been matched. The four evidence bits must form a prefix. Eleven masks
+with a gap return refusal code 5. Zero means no journal and four means
+already finalized. Only phases 1–3 can advance on a durable repair.
+Lean proves the exact phase after an arbitrary finite list of writes
+and that a published position cannot advance the ordered cursor again.
+Rattle checks both AnTT functions. The bridge checks the common terms
+in both kernels. All sixteen masks cross eight sequences of three
+write outcomes. Only the endpoints at each C++ cut and recovery are
+observed. Intermediate model steps carry no claim about the number
+of native writes. Four Rattle edits and nine native log edits must
+be detected before restoration.
+
+The model assumes an immutable candidate and trusted storage observations.
+It does not prove atomicity across databases, startup equivalence on a
+shared production chain, network side effects, or behavior under power loss.

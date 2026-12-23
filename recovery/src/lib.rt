@@ -33,3 +33,28 @@ pub fn acknowledge(sent: u32, pos: u32, ready: u32, msg: u32, front: u32, durabl
 {
     advance(sent, pos, ready, msg == front, durable)
 }
+
+// A phase describes one exact candidate. The proof bit includes the state.
+#[total]
+pub fn durable_prefix(journal: bool, signatures: bool, proof: bool, marker: bool) -> u8
+    ensures observed { result ≡ specs.durablePrefix journal signatures proof marker }
+    ensures classified { result ≤ 5 }
+{
+    if (!journal && signatures) || (!signatures && proof) || (!proof && marker) { return 5; }
+    if marker { return 4; }
+    if proof { return 3; }
+    if signatures { return 2; }
+    if journal { 1 } else { 0 }
+}
+
+// One additional durable stage. Zero has no journal, four is already
+// finalized and five represents inconsistent evidence.
+#[total]
+pub fn repair(stage: u8, committed: bool) -> u8
+    requires { stage ≤ 5 }
+    ensures resumed { result ≡ specs.repair stage committed }
+    ensures bounded { result ≤ 5 }
+    ensures forward { stage ≤ result }
+{
+    if committed && stage > 0 && stage < 4 { stage + 1 } else { stage }
+}

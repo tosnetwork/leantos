@@ -28,6 +28,10 @@ mutate 's/linked && durable/durable/' transition
 mutate 's/after == done/after != done/' emission
 mutate 's/msg == front/msg != front/' consumed
 mutate 's/advance(sent, pos/advance(sent, sent/' consumed
+mutate 's/!signatures \&\& proof/false/' observed
+mutate 's/if marker { return 4; }/if marker { return 3; }/' observed
+mutate 's/stage < 4/stage < 5/' resumed
+mutate 's/if committed \&\& stage/if stage/' resumed
 cp recovery/src/lib.rt "$sandbox/recovery/src/"
 build
 echo 'PASS: recovery mutants rejected, original restored'

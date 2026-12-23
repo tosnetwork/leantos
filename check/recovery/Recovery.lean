@@ -252,3 +252,71 @@ end Recovery
 #print axioms Recovery.fifo
 #print axioms Recovery.staleAck
 #print axioms Recovery.queueWitness
+
+namespace Recovery
+
+-- A single candidate has a matching journal, signatures, proof with state,
+-- and finalized marker. Gaps are refused rather than counted as progress.
+def durablePrefix (j s p m : Bool) : Nat :=
+  if (s ∧ ¬j) ∨ (p ∧ ¬s) ∨ (m ∧ ¬p) then 5
+  else j.toNat + s.toNat + p.toNat + m.toNat
+
+def repair (stage : Nat) (commit : Bool) :=
+  if 1 ≤ stage ∧ stage ≤ 3 ∧ commit then stage+1 else stage
+
+theorem gap (j s p m : Bool) :
+    durablePrefix j s p m = 5 ↔ (s ∧ ¬j) ∨ (p ∧ ¬s) ∨ (m ∧ ¬p) := by
+  cases j <;> cases s <;> cases p <;> cases m <;> decide
+
+theorem finalized (j s p m : Bool) :
+    durablePrefix j s p m = 4 ↔ j ∧ s ∧ p ∧ m := by
+  cases j <;> cases s <;> cases p <;> cases m <;> decide
+
+theorem hold (a : Nat) (writes : List Bool) (closed : a = 0 ∨ 4 ≤ a) :
+    writes.foldl repair a = a := by
+  induction writes with
+  | nil => rfl
+  | cons b rest ih =>
+    have hs : repair a b = a := by unfold repair; grind
+    rw [List.foldl_cons,hs,ih]
+
+theorem progress (a : Nat) (writes : List Bool) (lo : 1 ≤ a) (hi : a ≤ 4) :
+    writes.foldl repair a = min 4 (a + writes.count true) := by
+  induction writes generalizing a with
+  | nil => simp [Nat.min_eq_right hi]
+  | cons b rest ih =>
+    have bounds : 1 ≤ repair a b ∧ repair a b ≤ 4 := by unfold repair; grind
+    rw [List.foldl_cons,ih _ bounds.1 bounds.2]
+    cases b <;> simp [repair,Nat.min_def] <;> grind
+
+theorem settle (a : Nat) (lo : 1 ≤ a) (hi : a ≤ 4) (writes : List Bool)
+    (enough : 4 ≤ a + writes.count true) : writes.foldl repair a = 4 := by
+  exact (progress a writes lo hi).trans (Nat.min_eq_left enough)
+
+theorem cut (a : Nat) (writes : List Bool) :
+    (false :: writes).foldl repair a = writes.foldl repair a := by simp [repair]
+
+-- Marker reuse is only a logical publication if the cursor still points
+-- at the linked entry. This is separate from re-executing a client API.
+def receipt (pos : Nat) (link : Bool) (phase : Nat) : Event := ⟨pos,link,phase == 4⟩
+
+theorem publication (size done pos phase : Nat) (link : Bool) :
+    advance size done (receipt pos link phase) ≠ done ↔
+      done < size ∧ pos = done ∧ link ∧ phase = 4 := by
+  simp [advance,receipt]
+
+theorem replayOnce (size done pos : Nat) (h : done < size) (atHead : pos = done)
+    (middle : List Event) (later : Nat) (link : Bool) :
+    let after := run size (advance size done (receipt pos true 4)) middle
+    advance size after (receipt pos link later) = after := by
+  exact once ((publication ..).mpr ⟨h, atHead, rfl, rfl⟩) middle _ rfl
+
+end Recovery
+#print axioms Recovery.gap
+#print axioms Recovery.finalized
+#print axioms Recovery.hold
+#print axioms Recovery.progress
+#print axioms Recovery.settle
+#print axioms Recovery.cut
+#print axioms Recovery.publication
+#print axioms Recovery.replayOnce

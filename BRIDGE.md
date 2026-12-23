@@ -71,7 +71,7 @@ the accepted native executable hashes.
 
 [LLVM translation validation](OPT.md) checks the three numeric threshold implementations on both sides of an O3 pipeline.
 
-## Forty-seven protocol decisions
+## Forty-nine protocol decisions
 
 Run `python3 check/decision_map.py` with the controlled toolchain. This
 additional check runs in check/verify.sh. It needs the Rattle checkout
@@ -89,6 +89,8 @@ to argument order, widths, preconditions or clauses requires review.
 | restart.action | action | Restart.action on the original phase, with recovered phase supplied to Rattle and the same conflict bit | action code including refusal |
 | recovery.transition | next and emit | Recovery.advance and Recovery.emit on the same event | next cursor and emitted index, with the chain length for no emission |
 | recovery.acknowledge | ack | Recovery.acknowledge with sent at most ready, position, message ID, published head ID and durability | new acknowledgment cursor, unchanged on mismatch, gap, empty queue or interruption |
+| recovery.durable_prefix | durablePrefix | Recovery.durablePrefix with exact journal, signatures, accepted proof and state, and finalized marker | ordered prefix length 0–4 or refusal 5 for a gap |
+| recovery.repair | repair | Recovery.repair on phases 0–5 with a durable-write flag | one more stage for a committed repair of phases 1–3, unchanged otherwise |
 | recovery.advance | next | Recovery.advance given immutable position, chain length, link and durability flags | progress stays fixed or increases by one |
 | finality.approve | approve | Simplex.Trace.allowed for an honest voter with exact free, parent and certificate facts | authorization bit |
 | handover.admit | admit | finalized and anchored with Handover.accepts on both descriptor fields | admission bit |
