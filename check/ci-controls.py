@@ -24,6 +24,7 @@ import compare
 import config_cases
 import credit_cases
 import credit_native
+import credit_return
 import custom_cases
 import data_size_cases
 import decision_map
@@ -186,6 +187,31 @@ def check_returns():
 
 
 check_returns()
+
+
+def check_credit_returns():
+    m = credit_return
+    m.validate(m.RECEIPT)
+    for text in ("", m.RECEIPT + "0", m.RECEIPT + "\n" + m.RECEIPT):
+        fails(m.validate, text)
+    block = (1, 0, 26, 10000, bytes.fromhex("db3079"))
+    target = m.compose(block, {block[:4]: (52, 1, 26, 26)}, {})
+    fields = [0, *target]
+    for i in range(len(fields)):
+        tmp = fields.copy()
+        tmp[i] += 1
+        fails(m.outcome, 0, " ".join(map(str, tmp)), target)
+    if m.outcome(0, " ".join(map(str, fields)), target) != (-14, 52, True, ["52"]):
+        raise ValueError("credit denial")
+    initial = (0, 1, 26, 77, bytes.fromhex("db3079"))
+    if m.compose(
+        initial, {initial[:4]: (78, 1, 0, 77)}, {((2, 0, ()), 25): (14, 26, [26])}
+    ) != (14, 78, 0, 77, 1, 78):
+        raise ValueError("credit absolute exhaustion")
+    print("PASS credit returns 10 refusals")
+
+
+check_credit_returns()
 
 
 def check_meters():
@@ -2021,7 +2047,7 @@ for group, markers in GROUPS.items():
             ("Machine.VMExtensions", 28),
             ("Machine.Checkpoint", 20),
             ("Machine.Nested", 22),
-            ("Machine.Credit", 34),
+            ("Machine.Credit", 84),
             ("Machine.Comparison", 16),
             ("Machine.Bits", 31),
             ("Machine.Extrema", 11),

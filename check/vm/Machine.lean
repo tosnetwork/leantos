@@ -17456,3 +17456,480 @@ end Machine.Flow
 #print axioms Machine.Flow.entryExhausted
 #print axioms Machine.Flow.terminalRoundtrip
 #print axioms Machine.Flow.wireRoundtrip
+
+namespace Machine.Credit
+
+-- Prefix instructions use purchased limit zero and explicit credit.
+-- After the prefix, only the paid total changes. A fault can retain
+-- a previous snapshot but never converts remaining credit to a limit.
+structure Exit where
+  code : Nat
+  spent : Nat
+  credit : Nat
+  budget : Nat
+  saved : Nat
+  stack : List Nat
+  deriving Repr, DecidableEq
+
+def refused (s : State) : Exit :=
+  ⟨14,s.used,s.credit,s.budget,s.saved,[s.used]⟩
+
+def settleBody (s : State) (body : Flow.Trail) : Exit :=
+  let (code,n,xs) := Flow.execute body (s.budget-s.used)
+  ⟨code,s.used+n,s.credit,s.budget,
+   if code ≤ 1 then 1 else s.saved,
+   if code = 14 then [s.used+n] else xs⟩
+
+def dispatch (s : State) (m : Nat) (ops : List Nat) (body : Flow.Trail) :=
+  let (t,ok) := execute m s ops
+  if ok then settleBody t body else refused t
+
+def creditRun (c m : Nat) (ops : List Nat) (fs : List Flow.Frame) (z : Flow.Leaf) :=
+  dispatch ⟨c,c,0,0⟩ m ops (Flow.build fs z)
+
+theorem bodyReady (s : State) (body : Flow.Trail) (h : s.used+body.loads.sum ≤ s.budget)
+    (code : body.code ≠ 14) :
+    settleBody s body =
+      ⟨body.code,s.used+body.loads.sum,s.credit,s.budget,
+        if body.code ≤ 1 then 1 else s.saved,body.stack⟩ := by
+  simp [settleBody,Flow.funded body (s.budget-s.used) (by omega),code]
+
+theorem bodyShort (s : State) (body : Flow.Trail) (paidSoFar : s.used ≤ s.budget)
+    (h : s.budget < s.used+body.loads.sum) :
+    ∃ a k b, body.loads = a ++ k :: b ∧ s.used+a.sum ≤ s.budget ∧
+      s.budget < s.used+a.sum+k ∧
+      settleBody s body = refused {s with used := s.used+a.sum+k} := by
+  obtain ⟨a,k,b,l,x,y,r⟩ := Flow.shortBudget body (s.budget-s.used) (by omega)
+  exact ⟨a,k,b,l,by omega,by omega,by simp [settleBody,r,refused,Nat.add_assoc]⟩
+
+theorem appendDispatch (s : State) (m : Nat) (xs ys : List Nat) (body : Flow.Trail) :
+    dispatch s m (xs++ys) body =
+      let (t,ok) := execute m s xs
+      if ok then dispatch t m ys body else refused t := by
+  unfold dispatch
+  rw [append]
+  cases execute m s xs with
+  | mk t ok => cases ok <;> rfl
+
+theorem unpayable (s : State) (m : Nat) (k : Nat) (xs : List Nat) (body : Flow.Trail)
+    (h : allowed m s k = false) :
+    dispatch s m (k::xs) body = refused {s with used := s.used+26} := by
+  rw [dispatch,rejected k m s xs h];rfl
+
+theorem advance (s : State) (m : Nat) (k : Nat) (xs : List Nat) (body : Flow.Trail)
+    (h : allowed m s k) :
+    dispatch s m (k::xs) body = dispatch (update m s k) m xs body := by
+  simp only [dispatch,execute,h,ite_true]
+
+theorem creditAccept (s : State) (m : Nat) (xs : List Nat) (body : Flow.Trail)
+    (h : s.budget ≤ m) (funded : s.used+26 ≤ s.budget) :
+    dispatch s m (0::xs) body = dispatch ⟨m,0,s.saved,s.used+26⟩ m xs body := by
+  exact advance s m 0 xs body ((acceptance m s h).mpr funded)
+
+theorem creditCommit (s : State) (m : Nat) (xs : List Nat) (body : Flow.Trail)
+    (funded : s.used+26 ≤ s.budget) :
+    dispatch s m (1::xs) body = dispatch {s with used := s.used+26,saved := 1} m xs body := by
+  apply advance s m 1
+  simp [allowed,pay,limit,funded]
+
+theorem creditSet (s : State) (m n : Nat) (xs : List Nat) (body : Flow.Trail)
+    (h : s.budget ≤ m) (funded : s.used+26 ≤ s.budget) (enough : s.used+26 ≤ n) :
+    dispatch s m ((n+2)::xs) body = dispatch ⟨min n m,0,s.saved,s.used+26⟩ m xs body := by
+  rw [advance s m _ xs body ((setGuard n m s h).mpr ⟨funded,enough⟩)]
+  simp [update,requested,left,snapshot]
+
+theorem lowSet (s : State) (m n : Nat) (xs : List Nat) (body : Flow.Trail)
+    (h : s.budget ≤ m) (low : n < s.used+26) :
+    dispatch s m ((n+2)::xs) body = refused {s with used := s.used+26} := by
+  apply unpayable
+  rw [Bool.eq_false_iff,ne_eq,setGuard _ _ _ h]
+  omega
+
+theorem priorTooSmall (s : State) (m k : Nat) (xs : List Nat) (body : Flow.Trail)
+    (low : s.budget < s.used+26) :
+    dispatch s m (k::xs) body = refused {s with used := s.used+26} := by
+  apply unpayable
+  rw [Bool.eq_false_iff,ne_eq,paid]
+  omega
+
+theorem allSaved (xs : List Nat) (s : State) (m : Nat) (ok : (execute m s xs).2) :
+    (execute m s xs).1.saved = if xs.contains 1 then 1 else s.saved := by
+  induction xs generalizing s with
+  | nil => rfl
+  | cons k ks ih =>
+    by_cases h : allowed m s k
+    · simp [execute,h] at ok ⊢
+      rw [ih _ ok]
+      by_cases eq : k = 1 <;> simp [update,snapshot,eq] <;> grind
+    · simp [execute,h] at ok
+
+theorem deniedBody (s : State) (m : Nat) (ops : List Nat) (body : Flow.Trail)
+    (denied : (execute m s ops).2 = false) :
+    dispatch s m ops body = refused (execute m s ops).1 := by
+  simp [dispatch,denied]
+
+theorem paidBody (s : State) (m : Nat) (ops : List Nat) (body : Flow.Trail)
+    (ok : (execute m s ops).2) :
+    dispatch s m ops body = settleBody (execute m s ops).1 body := by
+  simp [dispatch,ok]
+
+theorem exitFields (s : State) (m : Nat) (ops : List Nat) (body : Flow.Trail) :
+    let t := (execute m s ops).1
+    let r := dispatch s m ops body
+    r.budget = t.budget ∧ r.credit = t.credit := by
+  simp only [dispatch]
+  cases execute m s ops with
+  | mk t h => cases h <;> exact ⟨rfl,rfl⟩
+
+theorem clearedByPrefix (s : State) (m : Nat) (ops : List Nat) (body : Flow.Trail)
+    (ok : (execute m s ops).2) :
+    (dispatch s m ops body).credit = if ops.all (· == 1) then s.credit else 0 := by
+  exact (exitFields s m ops body).2.trans (creditRule ops s m ok)
+
+theorem successfulBill (s : State) (m : Nat) (ops : List Nat) (body : Flow.Trail)
+    (ok : (execute m s ops).2)
+    (bill : s.used + 26*ops.length + body.loads.sum ≤ (execute m s ops).1.budget)
+    (valid : body.code ≠ 14) :
+    let r := dispatch s m ops body
+    r.spent = s.used + 26*ops.length + body.loads.sum ∧ r.code = body.code ∧ r.stack = body.stack ∧
+    r.saved = if body.code ≤ 1 ∨ ops.contains 1 then 1 else s.saved := by
+  rw [paidBody _ _ _ _ ok,bodyReady _ _ (by rw [counted ops s m ok];exact bill) valid]
+  simp only [counted ops s m ok,allSaved ops s m ok]
+  split <;> simp_all <;> grind
+
+theorem approvedReturn (s : State) (m : Nat) (ops : List Nat) (fs : List Flow.Frame) (a : Flow.Guard)
+    (ok : (execute m s ops).2)
+    (bill : s.used + 26*ops.length + (Flow.build fs (.normal a)).loads.sum ≤ (execute m s ops).1.budget) :
+    (dispatch s m ops (Flow.build fs (.normal a))).saved = 1 := by
+  have h := Flow.normalCodes fs a
+  rw [(successfulBill _ _ _ _ ok bill (by omega)).2.2.2,ite_eq_left (.inl h)]
+
+theorem failedReturn (s : State) (m : Nat) (ops : List Nat) (fs : List Flow.Frame) (k : Nat) (n : Bool)
+    (ok : (execute m s ops).2)
+    (bill : s.used + 26*ops.length + (Flow.build fs (.failed k n)).loads.sum ≤ (execute m s ops).1.budget) :
+    (dispatch s m ops (Flow.build fs (.failed k n))).saved = if ops.contains 1 then 1 else s.saved := by
+  have h : (Flow.build fs (.failed k n)).code = if n then 7 else 2 := by
+    rw [Flow.failure];rfl
+  rw [(successfulBill _ _ _ _ ok bill (by rw [h];split <;> decide)).2.2.2,h]
+  cases n <;> simp
+
+theorem exhaustedBody (s : State) (m : Nat) (ops : List Nat) (body : Flow.Trail)
+    (cap : s.budget ≤ m) (initial : s.used ≤ s.budget)
+    (ok : (execute m s ops).2)
+    (bill : (execute m s ops).1.budget < s.used + 26*ops.length + body.loads.sum) :
+    let r := dispatch s m ops body
+    ∃ a k b, body.loads = a++k::b ∧
+      s.used + 26*ops.length + a.sum ≤ r.budget ∧ r.budget < r.spent ∧
+      r.spent = s.used + 26*ops.length + a.sum + k ∧ r.code = 14 ∧ r.stack = [r.spent] ∧
+      r.saved = if ops.contains 1 then 1 else s.saved := by
+  have enough := (preserved ops s m cap initial).2 ok
+  rw [←counted ops s m ok] at bill
+  obtain ⟨a,k,b,shape,lo,hi,e⟩ := bodyShort _ _ enough bill
+  rw [paidBody _ _ _ _ ok,e,←counted ops s m ok]
+  exact ⟨a,k,b,shape,lo,hi,rfl,rfl,rfl,allSaved ops s m ok⟩
+
+theorem compositionFields (s : State) (m : Nat) (ops : List Nat) (body : Flow.Trail)
+    (cap : s.budget ≤ m) :
+    let r := dispatch s m ops body
+    let g := meterRun m (fields s) ops
+    r.credit = g.1.credit ∧ r.budget = g.1.base ∧
+      (g.1.remaining < body.loads.sum ↔ r.budget < (execute m s ops).1.used + body.loads.sum) := by
+  rw [meterTrace _ _ _ cap]
+  obtain ⟨h,c⟩ := exitFields s m ops body
+  simp only [fields,h,c]
+  refine ⟨trivial,trivial,?_⟩
+  omega
+
+theorem withBody (s : State) (body : Flow.Trail) :
+    ∃ g ∈ Digests.witnesses (Flow.meter body),
+      let (k,n,xs) := Flow.execute body g
+      settleBody s body =
+        ⟨k,s.used+n,s.credit,s.budget,if k ≤ 1 then 1 else s.saved,
+          if k = 14 then [s.used+n] else xs⟩ := by
+  obtain ⟨g,m,_,e⟩ := Flow.traceBudget body (s.budget-s.used)
+  exact ⟨g,m,by rw [settleBody,e]⟩
+
+-- Use a trailing throw after GAS setup as an observable probe of the
+-- two prefix instructions. This preserves saved instead of forcing it.
+def probe (a b c m : Nat) := run a b 1 c m
+
+def fromProbe (q : Receipt) (body : Flow.Trail) : Exit :=
+  let (code,n,values) := q
+  match values with
+  | [saved,c,budget,_] =>
+    if n ≤ 52 then ⟨code,n,c,budget,saved,[n]⟩
+    else settleBody ⟨budget,c,saved,52⟩ body
+  | _ => ⟨0,0,0,0,0,[]⟩
+
+theorem probeShape (a b c m : Nat) (body : Flow.Trail) :
+    fromProbe (probe a b c m) body = dispatch ⟨c,c,0,0⟩ m [a,b] body := by
+  have count := counted [a,b] ⟨c,c,0,0⟩ m
+  have small : (execute m ⟨c,c,0,0⟩ [a,b]).1.used ≤ 52 := by
+    simp [execute]
+    split <;> simp [update]
+    split <;> simp
+  unfold probe run dispatch
+  cases h : execute m ⟨c,c,0,0⟩ [a,b] with
+  | mk t ok =>
+    rw [h] at count small
+    cases ok
+    · simp [report,fromProbe,refused,small]
+    rcases t with ⟨g,left,saved,n⟩
+    simp at count
+    subst n
+    by_cases short : g < 78 <;> by_cases under : g < 128 <;> simp [report,fromProbe,short,under]
+
+theorem twoPrefix (a b c m : Nat) (fs : List Flow.Frame) (z : Flow.Leaf) :
+    creditRun c m [a,b] fs z = fromProbe (probe a b c m) (Flow.build fs z) :=
+  (probeShape _ _ _ _ _).symm
+
+theorem probeDenial (a b c m : Nat) (h : (execute m ⟨c,c,0,0⟩ [a,b]).2 = false) :
+    (probe a b c m).1 = 14 := by simp [probe,run,h,report]
+
+theorem twoEntries (a b c m : Nat) (fs : List Flow.Frame) (z : Flow.Leaf)
+    (low : c < 26) : creditRun c m [a,b] fs z = ⟨14,26,c,c,0,[26]⟩ := by
+  exact priorTooSmall ⟨c,c,0,0⟩ m a [b] (Flow.build fs z) low
+
+theorem deniedAccept (c m : Nat) (fs : List Flow.Frame) (z : Flow.Leaf)
+    (lo : 26 ≤ c) (hi : c < 52) :
+    creditRun c m [1,0] fs z = ⟨14,52,c,c,1,[52]⟩ := by
+  rw [creditRun,creditCommit _ _ _ _ lo]
+  exact priorTooSmall ⟨c,c,1,26⟩ m 0 [] (Flow.build fs z) hi
+
+theorem saveAccept (c m : Nat) (fs : List Flow.Frame) (z : Flow.Leaf)
+    (h : c ≤ m) (funds : 52 ≤ c) :
+    creditRun c m [1,0] fs z =
+      settleBody ⟨m,0,1,52⟩ (Flow.build fs z) := by
+  rw [creditRun,creditCommit _ _ _ _ (show 26 ≤ c by omega),creditAccept _ _ _ _ h funds]
+  rfl
+
+theorem acceptSave (c m : Nat) (fs : List Flow.Frame) (z : Flow.Leaf)
+    (h : c ≤ m) (lo : 26 ≤ c) (funds : 52 ≤ m) :
+    creditRun c m [0,1] fs z =
+      settleBody ⟨m,0,1,52⟩ (Flow.build fs z) := by
+  rw [creditRun,creditAccept _ _ _ _ h lo,creditCommit _ _ _ _ funds]
+  rfl
+
+theorem commuteReady (c m : Nat) (fs : List Flow.Frame) (z : Flow.Leaf)
+    (h : c ≤ m) (funds : 52 ≤ c) :
+    creditRun c m [0,1] fs z = creditRun c m [1,0] fs z := by
+  rw [saveAccept c m fs z h funds,acceptSave c m fs z h (by omega) (by omega)]
+
+theorem orderMatters (c m : Nat) (fs : List Flow.Frame) (z : Flow.Leaf)
+    (h : 52 ≤ m) (lo : 26 ≤ c) (hi : c < 52) :
+    creditRun c m [0,1] fs z ≠ creditRun c m [1,0] fs z := by
+  rw [acceptSave c m fs z (by omega) lo h,deniedAccept c m fs z lo hi]
+  intro e
+  have := congrArg Exit.credit e
+  change 0 = c at this
+  omega
+
+theorem paySet (c m n : Nat) (fs : List Flow.Frame) (z : Flow.Leaf)
+    (h : c ≤ m) (lo : 26 ≤ c) (funds : 52 ≤ m) (req : 52 ≤ n) :
+    creditRun c m [0,n+2] fs z =
+      settleBody ⟨min n m,0,0,52⟩ (Flow.build fs z) := by
+  rw [creditRun,creditAccept _ _ _ _ h lo,creditSet _ _ _ _ _ (Nat.le_refl m) funds req]
+  rfl
+
+theorem setDenied (c m n : Nat) (fs : List Flow.Frame) (z : Flow.Leaf)
+    (h : c ≤ m) (lo : 26 ≤ c) (low : n < 52) :
+    creditRun c m [0,n+2] fs z = ⟨14,52,0,m,0,[52]⟩ := by
+  rw [creditRun,creditAccept _ _ _ _ h lo,lowSet _ _ _ _ _ (Nat.le_refl m) low]
+  rfl
+
+theorem saveSetDenied (c m n : Nat) (fs : List Flow.Frame) (z : Flow.Leaf)
+    (h : c ≤ m) (lo : 26 ≤ c) (low : n < 52) :
+    creditRun c m [1,n+2] fs z = ⟨14,52,c,c,1,[52]⟩ := by
+  rw [creditRun,creditCommit _ _ _ _ lo,lowSet _ _ _ _ _ h low]
+  rfl
+
+theorem cappedOffer (c m n : Nat) (fs : List Flow.Frame) (z : Flow.Leaf)
+    (h : c ≤ m) (lo : 26 ≤ c) (funds : 52 ≤ m) (req : m ≤ n) :
+    creditRun c m [0,n+2] fs z = creditRun c m [0,0] fs z := by
+  rw [paySet _ _ _ _ _ h lo funds (by omega),Nat.min_eq_right req]
+  rw [creditRun,creditAccept _ _ _ _ h lo,creditAccept _ _ _ _ (Nat.le_refl m) funds]
+  rfl
+
+theorem saveError (c m : Nat) (fs : List Flow.Frame) (k : Nat) (n : Bool)
+    (h : c ≤ m) (lo : 26 ≤ c) (funds : 52 ≤ m) :
+    (creditRun c m [0,1] fs (.failed k n)).saved = 1 := by
+  rw [acceptSave _ _ _ _ h lo funds]
+  simp [settleBody]
+
+theorem paidError (c m : Nat) (fs : List Flow.Frame) (k : Nat) (n : Bool)
+    (h : c ≤ m) (lo : 26 ≤ c)
+    (funds : 52 + 36*fs.length + (if n then 18 else 0) + Flow.width k + 50 ≤ m) :
+    creditRun c m [0,1] fs (.failed k n) =
+      ⟨if n then 7 else 2,52 + 36*fs.length + (if n then 18 else 0) + Flow.width k + 50,
+         0,m,1,[0]⟩ := by
+  rw [acceptSave _ _ _ _ h lo (by omega),bodyReady]
+  · rw [Flow.failureAmount,Flow.failure]
+    cases n <;> simp [Flow.attach,Flow.leaf,Nat.add_assoc]
+  · rw [Flow.failureAmount]
+    simpa [Nat.add_assoc] using funds
+  · rw [Flow.failure]
+    cases n <;> simp [Flow.attach,Flow.leaf]
+
+theorem overAtEntry (c m : Nat) (fs : List Flow.Frame) (z : Flow.Leaf)
+    (h : c ≤ m) (lo : 26 ≤ c) (funds : 52 ≤ m) (short : m < 52 + 36*fs.length) :
+    let n := 52+18*((m-52)/18+1)
+    creditRun c m [0,1] fs z = ⟨14,n,0,m,1,[n]⟩ := by
+  rw [acceptSave _ _ _ _ h lo funds]
+  simp [settleBody,Flow.entryExhausted fs z (m-52) (by omega)]
+
+theorem exhaustedError (c m : Nat) (fs : List Flow.Frame) (k : Nat) (b : Bool)
+    (h : c ≤ m) (lo : 26 ≤ c) (funds : 52 ≤ m)
+    (low : m < 52+36*fs.length+(if b then 18 else 0)+Flow.width k+50) :
+    let r := creditRun c m [0,1] fs (.failed k b)
+    r.code = 14 ∧ r.saved = 1 ∧ m < r.spent ∧ r.stack = [r.spent] := by
+  rw [acceptSave _ _ _ _ h lo funds]
+  obtain ⟨a,n,l,_,_,upper,failed⟩ := bodyShort ⟨m,0,1,52⟩ (Flow.build fs (.failed k b))
+    funds (by rw [Flow.failureAmount];simpa [Nat.add_assoc] using low)
+  rw [failed]
+  exact ⟨rfl,rfl,upper,rfl⟩
+
+theorem readyIff (s : State) (x : Flow.Trail) (h : s.used ≤ s.budget) :
+    (settleBody s x).spent ≤ s.budget ↔ s.used + x.loads.sum ≤ s.budget := by
+  by_cases ok : s.used + x.loads.sum ≤ s.budget
+  · simp [settleBody,Flow.funded x (s.budget-s.used) (by omega),ok]
+  obtain ⟨_,_,_,_,_,hi,e⟩ := bodyShort s x h (by omega)
+  rw [e]
+  exact iff_of_false (Nat.not_le.mpr hi) ok
+
+theorem fullCharge (s : State) (x : Flow.Trail) (h : s.used ≤ s.budget)
+    (code : x.code ≠ 14) :
+    (settleBody s x).code ≠ 14 ↔ s.used + x.loads.sum ≤ s.budget := by
+  by_cases ok : s.used + x.loads.sum ≤ s.budget
+  · rw [bodyReady s x ok code]
+    exact iff_of_true code ok
+  obtain ⟨_,_,_,_,_,_,e⟩ := bodyShort s x h (by omega)
+  rw [e]
+  exact iff_of_false (by simp [refused]) ok
+
+theorem enoughAfterAcceptance (c m : Nat) (fs : List Flow.Frame) (a : Flow.Guard)
+    (h : c ≤ m) (lo : 26 ≤ c) (funds : 52 ≤ m) :
+    (creditRun c m [0,1] fs (.normal a)).code ≠ 14 ↔
+      52+(Flow.build fs (.normal a)).loads.sum ≤ m := by
+  rw [acceptSave _ _ _ _ h lo funds]
+  exact fullCharge _ _ funds (by have := Flow.normalCodes fs a;omega)
+
+theorem withoutPurchase (c m : Nat) (fs : List Flow.Frame) (z : Flow.Leaf) (funds : 52 ≤ c) :
+    creditRun c m [1,1] fs z = settleBody ⟨c,c,1,52⟩ (Flow.build fs z) := by
+  rw [creditRun,creditCommit _ _ _ _ (show 26 ≤ c by omega),creditCommit _ _ _ _ funds]
+  rfl
+
+theorem acceptFirst (c m : Nat) (fs : List Flow.Frame) (z : Flow.Leaf)
+    (h : c ≤ m) (lo : 26 ≤ c) (funds : 52 ≤ m) :
+    creditRun c m [0,0] fs z = settleBody ⟨m,0,0,52⟩ (Flow.build fs z) := by
+  rw [creditRun,creditAccept _ _ _ _ h lo,creditAccept _ _ _ _ (Nat.le_refl m) funds]
+  rfl
+
+theorem noSnapshotFailure (c m : Nat) (fs : List Flow.Frame) (k : Nat) (n : Bool)
+    (h : c ≤ m) (lo : 26 ≤ c) (funds : 52 ≤ m) :
+    (creditRun c m [0,0] fs (.failed k n)).saved = 0 := by
+  rw [acceptFirst _ _ _ _ h lo funds]
+  rw [Flow.failure]
+  cases n <;> simp [settleBody,Flow.execute,Flow.attach,Flow.leaf] <;> split <;> simp
+
+theorem snapshotChangesReceipt (c m : Nat) (fs : List Flow.Frame) (k : Nat) (n : Bool)
+    (h : c ≤ m) (lo : 26 ≤ c) (funds : 52 ≤ m) :
+    creditRun c m [0,0] fs (.failed k n) ≠ creditRun c m [0,1] fs (.failed k n) := by
+  intro e
+  have q := congrArg Exit.saved e
+  rw [noSnapshotFailure _ _ _ _ _ h lo funds,saveError _ _ _ _ _ h lo funds] at q
+  contradiction
+
+theorem acceptedError (c m : Nat) (fs : List Flow.Frame) (k : Nat) (b : Bool)
+    (h : c ≤ m) (lo : 26 ≤ c) (funds : 52 ≤ m) :
+    let x := creditRun c m [0,0] fs (.failed k b)
+    let y := creditRun c m [0,1] fs (.failed k b)
+    {x with saved := 1} = y := by
+  rw [acceptFirst _ _ _ _ h lo funds,acceptSave _ _ _ _ h lo funds]
+  simp [settleBody]
+
+theorem creditOnlyDifference (c m : Nat) (fs : List Flow.Frame) (z : Flow.Leaf)
+    (lo : 52 ≤ c) :
+    let x := creditRun c m [1,1] fs z
+    let y := creditRun c c [0,1] fs z
+    {x with credit := 0} = y := by
+  rw [withoutPurchase _ _ _ _ lo,acceptSave _ _ _ _ (Nat.le_refl c) (by omega) lo]
+  simp [settleBody]
+
+theorem equalFunds (c m n : Nat) (fs : List Flow.Frame) (z : Flow.Leaf)
+    (h : c ≤ m) (lo : 26 ≤ c) (funds : 52 ≤ m) (req : 52 ≤ n) :
+    creditRun c m [0,n+2] fs z =
+      creditRun 26 (min n m) [0,0] fs z := by
+  rw [paySet _ _ _ _ _ h lo funds req,acceptFirst _ _ _ _ (by omega) (by omega) (by omega)]
+
+theorem exactNormal (c m : Nat) (fs : List Flow.Frame) (a : Flow.Guard)
+    (h : c ≤ m) (lo : 26 ≤ c)
+    (bill : 52+(Flow.build fs (.normal a)).loads.sum ≤ m) :
+    let body := Flow.build fs (.normal a)
+    creditRun c m [0,0] fs (.normal a) =
+      ⟨body.code,52+body.loads.sum,0,m,1,body.stack⟩ := by
+  have r := Flow.normalCodes fs a
+  rw [acceptFirst _ _ _ _ h lo (by omega),bodyReady _ _ bill (by omega)]
+  simp [r]
+
+theorem shortNormal (c m : Nat) (fs : List Flow.Frame) (a : Flow.Guard)
+    (h : c ≤ m) (lo : 26 ≤ c) (funds : 52 ≤ m)
+    (bill : m < 52+(Flow.build fs (.normal a)).loads.sum) :
+    let q := creditRun c m [0,0] fs (.normal a)
+    q.code = 14 ∧ q.saved = 0 ∧ q.spent > m ∧ q.stack = [q.spent] := by
+  rw [acceptFirst _ _ _ _ h lo funds]
+  obtain ⟨_,_,_,_,_,hi,e⟩ := bodyShort ⟨m,0,0,52⟩ _ funds bill
+  rw [e]
+  exact ⟨rfl,rfl,hi,rfl⟩
+
+end Machine.Credit
+
+#print axioms Machine.Credit.bodyReady
+#print axioms Machine.Credit.bodyShort
+#print axioms Machine.Credit.appendDispatch
+#print axioms Machine.Credit.unpayable
+#print axioms Machine.Credit.advance
+#print axioms Machine.Credit.creditAccept
+#print axioms Machine.Credit.creditCommit
+#print axioms Machine.Credit.creditSet
+#print axioms Machine.Credit.lowSet
+#print axioms Machine.Credit.priorTooSmall
+#print axioms Machine.Credit.allSaved
+#print axioms Machine.Credit.deniedBody
+#print axioms Machine.Credit.paidBody
+#print axioms Machine.Credit.exitFields
+#print axioms Machine.Credit.clearedByPrefix
+#print axioms Machine.Credit.successfulBill
+#print axioms Machine.Credit.approvedReturn
+#print axioms Machine.Credit.failedReturn
+#print axioms Machine.Credit.exhaustedBody
+#print axioms Machine.Credit.compositionFields
+#print axioms Machine.Credit.withBody
+#print axioms Machine.Credit.probeShape
+#print axioms Machine.Credit.twoPrefix
+#print axioms Machine.Credit.probeDenial
+#print axioms Machine.Credit.twoEntries
+#print axioms Machine.Credit.deniedAccept
+#print axioms Machine.Credit.saveAccept
+#print axioms Machine.Credit.acceptSave
+#print axioms Machine.Credit.commuteReady
+#print axioms Machine.Credit.orderMatters
+#print axioms Machine.Credit.paySet
+#print axioms Machine.Credit.setDenied
+#print axioms Machine.Credit.saveSetDenied
+#print axioms Machine.Credit.cappedOffer
+#print axioms Machine.Credit.saveError
+#print axioms Machine.Credit.paidError
+#print axioms Machine.Credit.overAtEntry
+#print axioms Machine.Credit.exhaustedError
+#print axioms Machine.Credit.readyIff
+#print axioms Machine.Credit.fullCharge
+#print axioms Machine.Credit.enoughAfterAcceptance
+#print axioms Machine.Credit.withoutPurchase
+#print axioms Machine.Credit.acceptFirst
+#print axioms Machine.Credit.noSnapshotFailure
+#print axioms Machine.Credit.snapshotChangesReceipt
+#print axioms Machine.Credit.acceptedError
+#print axioms Machine.Credit.creditOnlyDifference
+#print axioms Machine.Credit.equalFunds
+#print axioms Machine.Credit.exactNormal
+#print axioms Machine.Credit.shortNormal

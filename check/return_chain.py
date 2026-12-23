@@ -106,6 +106,11 @@ def verify(d, tips, binary):
     for case, out in zip(cases, expected, strict=True):
         if compose(table, case) != out:
             raise ValueError(("return composition", case, out, compose(table, case)))
+    check_clients(d, tips, cases, request, expected)
+    print(RECEIPT)
+
+
+def check_clients(d, tips, cases, make_request, expected):
     rust = Path(os.environ["RATOS_MAIN_TOOLS"]) / TREE / "conformance"
     if hashlib.sha256(rust.read_bytes()).hexdigest() != VM:
         raise ValueError(rust)
@@ -115,7 +120,7 @@ def verify(d, tips, binary):
         seen = set()
         for offset in range(0, len(cases), 1024):
             block = cases[offset : offset + 1024]
-            payload = [request(row, v) for row in block]
+            payload = [make_request(row, v) for row in block]
             seen.update(payload)
             data = "".join(payload).encode()
             base = None
@@ -127,7 +132,6 @@ def verify(d, tips, binary):
                 base = cpp
         if len(seen) != len(cases):
             raise ValueError("return request collision")
-    print(RECEIPT)
 
 
 def collect(source, results):
