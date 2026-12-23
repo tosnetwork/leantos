@@ -61,9 +61,10 @@ excluded on an assumption that its body is unreachable.
   hashing are tested. The native continuation string exposes metadata
   but omits code. To observe code and reference order, 548 inputs per
   version append CALLX, using small integers and PUSHREF in the saved
-  body. Of those, 516 complete and 32 run out of gas. This does not
-  establish arbitrary continuation semantics. The CALLX interval stays
-  open. Across the eight push intervals each client executes 10,605
+  body. Of those, 516 complete and 32 run out of gas. The D8 (CALLX) model
+  above covers short continuations with the initial return registers.
+  Arbitrary continuation semantics remain open. Across the eight push
+  intervals each client executes 10,605
   distinct requests per version, 21,210 in total.
 
 * CF23 (ENDXC) finalizes a builder. [SpecialEnd](check/vm/SpecialEnd.lean)
