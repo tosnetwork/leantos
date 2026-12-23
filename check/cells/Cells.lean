@@ -9479,3 +9479,256 @@ end Cells.Mixed
 #print axioms Cells.Mixed.reverse
 #print axioms Cells.Mixed.compose
 #print axioms Cells.Mixed.extraRow
+
+
+namespace Cells.Index
+open Visit Reindex Import
+
+variable {cs : List Record} {rs xs : List Nat} {i j : Nat}
+
+theorem own (a : i < cs.length) : row cs id i = cs[i] := by
+  simp [row,changeRefs,cell,a]
+
+theorem noneLater (nd : cs.Nodup) (a : i < cs.length) (b : j < cs.length) :
+    matchesLater cs id i j = false := by
+  rw [matchesLater,own a,own b]
+  simp only [decide_eq_false_iff_not]
+  rintro ⟨lt,eq⟩
+  have same := congrArg cs.idxOf eq
+  rw [nd.idxOf_getElem _ a,nd.idxOf_getElem _ b] at same
+  omega
+
+theorem keep (nd : cs.Nodup) (a : i < cs.length) : pick cs id i = i := by
+  have e : (List.range cs.length).find? (matchesLater cs id i) = none := by
+    apply List.find?_eq_none.mpr
+    exact fun _ h => by simp [noneLater nd a (List.mem_range.mp h)]
+  simp [pick,e]
+
+theorem singleton (nd : cs.Nodup) (a : i < cs.length) : assignKey cs i id = id := by
+  funext x
+  simp [assignKey,Weight.put,keep nd a]
+  exact Eq.symm
+
+theorem fold (nd : cs.Nodup) (b : ∀ i ∈ xs, i < cs.length) :
+    xs.foldr (assignKey cs) id = id := by
+  induction xs with
+  | nil => rfl
+  | cons i xs ih =>
+    simp only [List.foldr_cons,ih (fun x hx => b x (by simp [hx])),singleton nd (b i (by simp))]
+
+theorem identity (nd : cs.Nodup) : keys cs = id := by
+  rw [keys,Weight.rightEq,Weight.readCache]
+  exact fold nd fun _ h => List.mem_range.mp h
+
+theorem allKept (nd : cs.Nodup) : kept cs = List.range cs.length := by
+  simp [kept,identity nd]
+
+theorem position (nd : cs.Nodup) (a : i < cs.length) : slot (table cs) i = i := by
+  rw [(entry a).2,index,allKept nd,identity nd]
+  exact (Fixed.indexed (n := cs.length) (f := id) (by simp) (List.mem_range.mpr a)).symm
+
+theorem moved (v : Depth.Valid cs) (nd : cs.Nodup) (a : i < cs.length) :
+    move (table cs) (cell cs i) = cs[i] := by
+  have e : (edges cs i).map (slot (table cs)) = (edges cs i).map id := by
+    exact List.map_congr_left fun j hj => position nd (Visit.forward v a hj).2
+  unfold edges at e
+  rw [move,e]
+  simpa [row,changeRefs] using own a
+
+theorem noMerge (v : Depth.Valid cs) (nd : cs.Nodup) : compact cs = cs := by
+  rw [compact,allKept nd]
+  apply List.ext_getElem
+  · simp
+  intro i _ hi
+  simp [moved v nd hi]
+
+theorem unchanged (v : Depth.Valid cs) (nd : cs.Nodup) (r : starts cs rs) :
+    merge cs rs = (rs,cs) := by
+  have e : rs.map (slot (table cs)) = rs.map id :=
+    List.map_congr_left fun i a => position nd (r i a)
+  simp [merge,noMerge v nd,e]
+
+theorem bypass (v : Depth.Valid cs) (p : Depth.Plain cs) (r : starts cs rs)
+    (ne : rs ≠ []) (nd : (post cs rs).2.Nodup) : load cs rs = post cs rs := by
+  have h := postValid v p r ne
+  exact unchanged h.dst nd (Graph.rootedIff.mp (Graph.targetRoots h)).2
+
+def reduced (cs : List Record) (rs : List Nat) (k : Frames.Kind) (crc : Bool) :=
+  let (ps,ds) := post cs rs
+  if ds.Nodup then
+    let (_,_,weights) := Weight.stages ds
+    Visit.encode ds ps (fun i => weights i == 0) k crc
+  else Fixed.fast cs rs k crc
+
+theorem reducedEq (v : Depth.Valid cs) (p : Depth.Plain cs) (r : starts cs rs)
+    (ne : rs ≠ []) (k : Frames.Kind) (crc : Bool) :
+    reduced cs rs k crc = Import.encode cs rs k crc := by
+  by_cases nd : (post cs rs).2.Nodup
+  · simp only [reduced,ite_eq_left nd,Import.encode,bypass v p r ne nd,Weight.stagesEq]
+    rfl
+  simp [reduced,nd,Fixed.fastEq]
+
+-- Materialize every weight update, keeping a total fallback function so
+-- the equivalence also covers out-of-range reads in the reference model.
+structure Store where
+  values : Array Nat
+  other : Weight.Weights
+
+def empty (n : Nat) : Store := ⟨Array.replicate n 0, fun _ => 0⟩
+
+def get (s : Store) (i : Nat) := match s.values[i]? with | some x => x | none => s.other i
+
+def set (s : Store) (i x : Nat) : Store :=
+  ⟨s.values.setIfInBounds i x,Weight.put s.other i x⟩
+
+theorem init (n : Nat) : get (empty n) = (fun _ => 0) := by
+  funext i
+  by_cases h : i < n <;> simp [empty,get,h]
+
+theorem update (s : Store) (i x : Nat) :
+    get (set s i x) = Weight.put (get s) i x := by
+  funext j
+  by_cases e : j = i
+  · subst j
+    by_cases a : i < s.values.size <;> simp [get,set,Weight.put,Array.setIfInBounds,a]
+  by_cases a : i < s.values.size <;>
+    simp [get,set,Weight.put,Array.setIfInBounds,a,e,Ne.symm e]
+
+def trim (d : Nat) : Store → Nat → List Nat → Store
+  | s, _, [] => s
+  | s, a, i::xs => trim d (set s i (min (get s i) (a/d))) (a+1) xs
+
+theorem trimmed (d : Nat) (s : Store) (a : Nat) (xs : List Nat) :
+    get (trim d s a xs) = Weight.trim d (get s) a xs := by
+  induction xs generalizing s a with
+  | nil => rfl
+  | cons i xs ih => rw [trim,Weight.trim,ih,update]
+
+def limit (s : Store) (xs : List Nat) :=
+  let (cost,heavy) := Weight.partition (get s) xs.length 63 xs
+  trim heavy.length s (63-cost) heavy
+
+theorem limited (s : Store) (xs : List Nat) :
+    get (limit s xs) = Weight.limit (get s) xs := by
+  simp only [limit,Weight.limit,trimmed]
+
+def first (cs : List Record) (i : Nat) (s : Store) :=
+  set s i (min 255 (1 + Weight.total (get s) (edges cs i)))
+
+def second (cs : List Record) (s : Store) (i : Nat) := limit s (edges cs i)
+
+def third (cs : List Record) (i : Nat) (s : Store) :=
+  let sum := 1 + Weight.total (get s) (edges cs i)
+  set s i (if sum ≤ get s i then sum else 0)
+
+theorem seeded (cs : List Record) (xs : List Nat) (s : Store) :
+    get (xs.foldr (first cs) s) = xs.foldr (Weight.seed cs) (get s) := by
+  induction xs with
+  | nil => rfl
+  | cons i xs ih => simp only [List.foldr_cons,first,update,Weight.seed,ih]
+
+theorem capped (cs : List Record) (xs : List Nat) (s : Store) :
+    get (xs.foldl (second cs) s) = xs.foldl (Weight.restrict cs) (get s) := by
+  induction xs generalizing s with
+  | nil => rfl
+  | cons i xs ih => rw [List.foldl_cons,List.foldl_cons,ih,second,limited];rfl
+
+theorem settled (cs : List Record) (xs : List Nat) (s : Store) :
+    get (xs.foldr (third cs) s) = xs.foldr (Weight.settle cs) (get s) := by
+  induction xs with
+  | nil => rfl
+  | cons i xs ih => simp only [List.foldr_cons,third,update,Weight.settle,ih]
+
+def assemble (cs : List Record) :=
+  let indices := List.range cs.length
+  let a := indices.foldr (first cs) (empty cs.length)
+  let b := indices.foldl (second cs) a
+  let c := indices.foldr (third cs) b
+  c
+
+def computed (cs : List Record) := fun i => get (assemble cs) i == 0
+
+theorem weights (cs : List Record) : computed cs = Weight.labels cs := by
+  unfold computed
+  simp only [assemble,settled,capped,seeded,init]
+  rfl
+
+def encode (cs : List Record) (rs : List Nat) (k : Frames.Kind) (crc : Bool) :=
+  let (ps,ds) := post cs rs
+  if ds.Nodup then
+    let c := assemble ds
+    Visit.encode ds ps (fun i => get c i == 0) k crc
+  else Fixed.fast cs rs k crc
+
+theorem correct (v : Depth.Valid cs) (p : Depth.Plain cs) (r : starts cs rs)
+    (ne : rs ≠ []) (k : Frames.Kind) (crc : Bool) :
+    encode cs rs k crc = Import.encode cs rs k crc := by
+  rw [←reducedEq v p r ne]
+  simp only [encode,reduced,Weight.stagesEq]
+  have eq := weights (post cs rs).2
+  unfold computed at eq
+  rw [eq]
+  rfl
+
+theorem active (h : Forest.Good cs rs) :
+    Forest.Good (Fixed.canonical cs rs).2 (Fixed.canonical cs rs).1 ∧
+    Mixed.Live (Fixed.canonical cs rs).2 (Fixed.canonical cs rs).1 := by
+  have q := Import.loaded (Forest.initial h)
+  have a := Graph.rootedIff.mp (Graph.targetRoots q)
+  have v := Visit.certificate q.dst q.dstPlain a.2 a.1 (Weight.labels (load cs rs).2)
+  have b := Graph.rootedIff.mp (Graph.targetRoots v)
+  exact ⟨⟨v.dst,v.dstPlain,b.2,b.1⟩,fun _ i => Reindex.noDead v i⟩
+
+theorem readBack (h : Forest.Good cs rs) (k : Frames.Kind) (crc : Bool)
+    (w z : Nat) (f : Frames.fits k w z rs cs) :
+    let a := Fixed.widths k cs rs
+    Frames.read k crc a.1 a.2 (encode cs rs k crc) = some (Fixed.canonical cs rs) := by
+  rw [correct h.valid h.plain h.starts h.nonempty]
+  exact Fixed.readBack h.valid h.plain h.starts h.nonempty k crc w z f
+
+theorem preserved {hash : Roots.Hash} {limit : Nat} (h : Forest.Good cs rs) (k : Frames.Kind) (crc : Bool)
+    (w z : Nat) (f : Frames.fits k w z rs cs)
+    (src : Frames.read m a u l raw = some (rs,cs))
+    (ok : Derived.decode hash m a u l limit raw = some ys) :
+    let widths := Fixed.widths k cs rs
+    Derived.decode hash k crc widths.1 widths.2 limit (encode cs rs k crc) = some ys := by
+  obtain ⟨g,live⟩ := active h
+  exact Mixed.compact src (readBack h k crc w z f) g.valid g.starts (Forest.canonical h) live ok
+
+theorem equivalent (h : Forest.Good cs rs) (live : Mixed.Live cs rs) (k : Frames.Kind)
+    (crc : Bool) (w z : Nat) (f : Frames.fits k w z rs cs)
+    (src : Frames.read m a u l raw = some (rs,cs)) (hash : Roots.Hash) (limit : Nat) :
+    let widths := Fixed.widths k cs rs
+    Derived.decode hash m a u l limit raw =
+      Derived.decode hash k crc widths.1 widths.2 limit (encode cs rs k crc) := by
+  obtain ⟨g,lives⟩ := active h
+  exact Mixed.sharing hash limit src (readBack h k crc w z f) h.valid g.valid h.starts g.starts
+    (Forest.canonical h) live lives
+end Cells.Index
+
+#print axioms Cells.Index.own
+#print axioms Cells.Index.noneLater
+#print axioms Cells.Index.keep
+#print axioms Cells.Index.singleton
+#print axioms Cells.Index.fold
+#print axioms Cells.Index.identity
+#print axioms Cells.Index.allKept
+#print axioms Cells.Index.position
+#print axioms Cells.Index.moved
+#print axioms Cells.Index.noMerge
+#print axioms Cells.Index.unchanged
+#print axioms Cells.Index.bypass
+#print axioms Cells.Index.reducedEq
+#print axioms Cells.Index.init
+#print axioms Cells.Index.update
+#print axioms Cells.Index.trimmed
+#print axioms Cells.Index.limited
+#print axioms Cells.Index.seeded
+#print axioms Cells.Index.capped
+#print axioms Cells.Index.settled
+#print axioms Cells.Index.weights
+#print axioms Cells.Index.correct
+#print axioms Cells.Index.active
+#print axioms Cells.Index.readBack
+#print axioms Cells.Index.preserved
+#print axioms Cells.Index.equivalent
