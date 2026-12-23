@@ -12,6 +12,8 @@ from compare import ROOT, SEND_TREES, tos_tree
 from native_scope import cpp_receipt
 from recovery_store import marker as storage_marker
 
+from cells import readers
+
 GROUPS = {
     "proofs": [
         "RATOS 94 PASS",
@@ -1171,6 +1173,7 @@ GROUPS = {
         "PASS corpus conformance 10290",
         "PASS cache reserialization 128 per engine",
         "PASS cells native 24153 cases and 5040 fixtures per engine",
+        *readers.MARKERS,
         *recovery_boot.tool_marks(),
         *recovery_boot.MARKERS,
         *recovery_history.MARKERS,

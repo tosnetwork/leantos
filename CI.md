@@ -239,7 +239,12 @@ the three binaries only after comparing the six formal-only files above.
 Build codec_conformance alongside the executor examples. Both reviewed
 codec entries must yield zero differences across all 24,153 inputs,
 including the legacy width and Merkle child cases. The pinned historical
-disagreements are described in [CELLS.md](CELLS.md).
+disagreements are described in [CELLS.md](CELLS.md). The additional
+[reader adapters](CELLS.md#storage-and-compressed-reads) live in
+`$CODEC_TOOLS/readers`. The native gate requires both binary digests,
+1,170 ordered root comparisons, 1,170 matching improved packet pairs
+and 9,360 decompressions. Hosted controls check source pins and reject
+changes to receipt counts, root order, depth, digest and packet tags.
 
 For the RTOS series based on d5215f22, verify the first five candidates with
 `git merge-tree --write-tree d5215f22 <commit>`. The keys in both
