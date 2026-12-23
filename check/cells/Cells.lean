@@ -11279,3 +11279,312 @@ end Cells.Recompute
 #print axioms Cells.Recompute.fileIff
 #print axioms Cells.Recompute.restore
 #print axioms Cells.Recompute.formats
+
+namespace Cells.Direct
+open Envelope
+
+structure Shape where
+  update : Bool
+  middle : Nat
+  top : List Nat
+  proof : List Nat
+  library : List Nat
+
+def width (u : Bool) := if u then 69 else 35
+
+def Valid (x : Shape) :=
+  x.top.length = width x.update ∧ x.proof.length = 35 ∧ x.library.length = 33
+
+def tags (u : Bool) (m : Nat) :=
+  [if u then 18 else 17,width u+1,17,36] ++
+    (List.replicate m [1,128]).flatten ++ [16,34]
+
+def edgeBytes (n : Nat) :=
+  List.replicate (n/8) 255 ++ (if n%8 = 0 then [] else [256-2^(8-n%8)])
+
+def layout (u : Bool) (m : Nat) :=
+  tags u m ++ edgeBytes (m+2+u.toNat)
+
+def body (x : Shape) := layout x.update x.middle ++
+  (1 :: (x.top ++ (1 :: (x.proof ++ (1 :: x.library)))))
+
+def plain (x : Shape) := headBytes [0] (x.middle+3) (body x)
+def pack (x : Shape) := packet 1 (plain x).length (plain x)
+
+def graph (x : Shape) : List Record :=
+  ⟨true,false,x.top,if x.update then [1,1] else [1]⟩ ::
+  ⟨true,false,x.proof,[2]⟩ ::
+  ((List.range x.middle).map (fun i => ⟨false,false,[],[i+3]⟩)) ++
+  [⟨true,false,x.library,[]⟩]
+
+def field (n : Nat) : List Nat → Option (List Nat × List Nat)
+  | 1::xs => if n ≤ xs.length then some (xs.take n,xs.drop n) else none
+  | _ => none
+
+def splitFields (u : Bool) (m : Nat) (xs : List Nat) : Option Shape := do
+  let (a,rest) ← field (width u) xs
+  let (b,tail) ← field 35 rest
+  let (c,last) ← field 33 tail
+  if last.isEmpty then some ⟨u,m,a,b,c⟩ else none
+
+def project : Header → Option Shape
+  | ([0],n,rest) => do
+    let u := rest.head? == some 18
+    let head := layout u (n-3)
+    if n < 3 || rest.take head.length != head then none
+    else splitFields u (n-3) (rest.drop head.length)
+  | _ => none
+
+def unpack (bs : List Nat) : Option Shape := do
+  let .improved h ← openWith inflate bs | none
+  project h
+
+def read (hash : Roots.Hash) (bs : List Nat) := do
+  let x ← unpack bs
+  Derived.admit hash [0] (graph x) 1024
+
+variable {x : Shape} {n m : Nat} {a b c rest bs : List Nat} {u : Bool}
+
+theorem takeField (h : a.length = n) :
+    field n (1::(a++rest)) = some (a,rest) := by
+  subst n
+  simp [field]
+
+theorem fieldIff : field n bs = some (a,rest) ↔ a.length = n ∧ bs = 1::(a++rest) := by
+  constructor
+  · intro e
+    unfold field at e
+    split at e
+    · split at e
+      · cases e
+        simp
+        omega
+      contradiction
+    contradiction
+  rintro ⟨h,rfl⟩
+  exact takeField h
+
+theorem splitOk (h : Valid x) :
+    splitFields x.update x.middle (1::(x.top++(1::(x.proof++(1::x.library))))) = some x := by
+  have final : field 33 (1::x.library) = some (x.library,[]) := by
+    simpa using takeField (rest:=[]) h.2.2
+  simp [splitFields,takeField h.1,takeField h.2.1,final]
+
+theorem projectOk (h : Valid x) : project ([0],x.middle+3,body x) = some x := by
+  have flag : ((body x).head? == some 18) = x.update := by
+    cases x with
+    | mk u m a b c => cases u <;> rfl
+  simp only [project,flag,Nat.add_sub_cancel]
+  simp [body,splitOk h]
+
+theorem unpacked (ok : splitFields u m bs = some x) :
+    Valid x ∧ x.update = u ∧ x.middle = m ∧
+    bs = 1::(x.top++(1::(x.proof++(1::x.library)))) := by
+  unfold splitFields at ok
+  obtain ⟨⟨a,s⟩,e,r⟩ := Option.bind_eq_some_iff.mp ok
+  obtain ⟨⟨b,t⟩,f,r⟩ := Option.bind_eq_some_iff.mp r
+  obtain ⟨⟨c,last⟩,g,r⟩ := Option.bind_eq_some_iff.mp r
+  dsimp only at r
+  split at r
+  · rename_i empty
+    cases r
+    obtain ⟨ha,eq⟩ := fieldIff.mp e
+    obtain ⟨hb,rel⟩ := fieldIff.mp f
+    obtain ⟨hc,fin⟩ := fieldIff.mp g
+    simp only [List.isEmpty_iff] at empty
+    exact ⟨⟨ha,hb,hc⟩,rfl,rfl,by simp [eq,rel,fin,empty]⟩
+  contradiction
+
+theorem inverse {h : Header} (ok : project h = some x) :
+    Valid x ∧ h = ([0],x.middle+3,body x) := by
+  unfold project at ok
+  split at ok
+  · rename_i n rest
+    dsimp only at ok
+    split at ok
+    · contradiction
+    rename_i flag
+    simp at flag
+    obtain ⟨v,tag,k,f⟩ := unpacked ok
+    refine ⟨v,?_⟩
+    rw [body,tag,k,Nat.sub_add_cancel flag.1,← f]
+    have get := List.take_append_drop (layout (rest.head? == some 18) (n - 3)).length rest
+    rw [flag.2] at get
+    rw [get]
+  contradiction
+
+theorem metaLength (u : Bool) (m : Nat) : (tags u m).length = 6+2*m := by
+  simp [tags]
+  omega
+
+theorem edgeLength (n : Nat) : (edgeBytes n).length = (n+7)/8 := by
+  unfold edgeBytes
+  split <;> simp <;> omega
+
+theorem size (h : Valid x) :
+    (plain x).length = 89+width x.update+2*x.middle+(x.middle+2+x.update.toNat+7)/8 := by
+  simp only [plain,headBytes,List.length_append,Frame.emitLength,Frames.manyLength,
+    body,layout,metaLength,edgeLength,List.length_cons,List.length_nil,h.1,h.2.1,h.2.2]
+  omega
+
+theorem domain (h : Valid x) (small : (plain x).length < 270) :
+    Envelope.Fits (plain x).length [0] (x.middle+3) := by
+  rw [size h] at *
+  simp [Envelope.Fits]
+  omega
+
+theorem decode (h : Valid x) (small : (plain x).length < 270) :
+    unpack (pack x) = some x := by
+  have z : 0 < (plain x).length := by rw [size h];omega
+  have head := parse (domain h small) (tail:=body x) rfl
+  have tag := dispatch (mode:=1) (bound:=(plain x).length) (by omega) small
+  simp [unpack,pack,tag,accept,z,show (plain x).length ≤ 65536 by omega,head,projectOk h]
+
+theorem byteTail (h : Inverse.Bytes (literal bs)) : Inverse.Bytes bs := by
+  unfold literal at h
+  split at h <;> intro item hi <;> apply h <;> simp [hi]
+
+theorem recover (wire : Inverse.Bytes bs) (ok : unpack bs = some x) :
+    Valid x ∧ (plain x).length < 270 ∧ bs = pack x := by
+  unfold unpack at ok
+  obtain ⟨stage,t,ok⟩ := Option.bind_eq_some_iff.mp ok
+  cases stage with
+  | baseline => contradiction
+  | improved h =>
+    obtain ⟨v,rfl⟩ := inverse ok
+    cases bs with
+    | nil => contradiction
+    | cons mode raw =>
+      have valid : Inverse.Bytes raw := fun b mem => wire _ (by simp [mem])
+      obtain ⟨rfl,block,body,r,dec,_,good⟩ := exactSize inflate valid t
+      obtain ⟨small,rfl⟩ := canonical dec
+      have bytes : Inverse.Bytes (literal body) := by
+        intro b mem
+        apply valid
+        rw [r]
+        exact List.mem_append_right _ mem
+      have eq : body = plain x := (extract (byteTail bytes) good).2
+      exact ⟨v,eq ▸ small,by rw [r,eq];rfl⟩
+
+theorem protocol (wire : Inverse.Bytes bs) :
+    unpack bs = some x ↔ Valid x ∧ (plain x).length < 270 ∧ bs = pack x :=
+  ⟨recover wire,fun ⟨h,small,e⟩ => e.symm ▸ decode h small⟩
+
+theorem sizeIff (h : Valid x) :
+    (plain x).length < 270 ↔ x.middle ≤ (if x.update then 52 else 68) := by
+  rw [size h]
+  cases x.update <;> simp [width] <;> omega
+
+variable {hash : Roots.Hash} {roots : List Roots.Observation}
+
+theorem admission (h : Valid x) (small : (plain x).length < 270) (hash : Roots.Hash) :
+    read hash (pack x) = Derived.admit hash [0] (graph x) 1024 := by
+  simp [read,decode h small]
+
+def obs (hash : Roots.Hash) (x : Shape) := Derived.build hash 0 (graph x)
+
+theorem success (ok : read hash bs = some roots) (e : unpack bs = some x) :
+    Admit.Consistent hash (graph x) (obs hash x) ∧
+    Admit.allowed [0] (graph x) (obs hash x) 1024 = true ∧
+    roots = [Admit.view (obs hash x) 0] := by
+  simp [read,e,Derived.checked,Admit.verifyIff] at ok
+  exact ⟨ok.1.1,ok.1.2,ok.2.symm⟩
+
+theorem inner (ok : read hash bs = some roots) (e : unpack bs = some x)
+    (tag : x.proof = 3::a) :
+    a = Special.entry (Admit.view (obs hash x) 2) := by
+  obtain ⟨v,k,_⟩ := success ok e
+  exact Admit.proofAt v k (by simp [graph,tag])
+
+theorem outer (ok : read hash bs = some roots) (e : unpack bs = some x)
+    (u : x.update = false) (tag : x.top = 3::a) :
+    a = Special.entry (Admit.view (obs hash x) 1) := by
+  obtain ⟨v,k,_⟩ := success ok e
+  exact Admit.proofAt v k (by simp [graph,tag,u])
+
+theorem repeated (ok : read hash bs = some roots) (e : unpack bs = some x)
+    (u : x.update = true) (tag : x.top = 4::a) :
+    a = Special.fields [Admit.view (obs hash x) 1,Admit.view (obs hash x) 1] := by
+  obtain ⟨v,k,_⟩ := success ok e
+  exact Admit.updateAt v k (by simp [graph,tag,u])
+
+
+def bits (byte : Nat) := (List.range 8).map fun i => byte.testBit (7-i)
+
+theorem combineBits (i j : Nat) : List.replicate (i+j) true =
+    List.replicate i true ++ List.replicate j true := by
+  induction i with
+  | zero => simp
+  | succ i ih => rw [Nat.succ_add,List.replicate_succ,ih,List.replicate_succ,List.cons_append]
+
+theorem fullEdges (n : Nat) :
+    (List.replicate n 255).flatMap bits = List.replicate (8*n) true := by
+  induction n with
+  | zero => rfl
+  | succ n ih =>
+    rw [List.replicate_succ,List.flatMap_cons,ih,Nat.mul_succ,Nat.add_comm,combineBits]
+    rfl
+
+theorem partialEdges (k : Nat) (small : k < 8) :
+    (if k = 0 then [] else [256-2^(8-k)]).flatMap bits =
+      List.replicate k true ++ List.replicate ((8-k)%8) false := by
+  have h : ∀ i : Fin 8, (if i.val = 0 then [] else [256-2^(8-i.val)]).flatMap bits =
+      List.replicate i.val true ++ List.replicate ((8-i.val)%8) false := by decide
+  exact h ⟨k,small⟩
+
+theorem allEdges (n : Nat) :
+    (edgeBytes n).flatMap bits =
+      List.replicate n true ++ List.replicate ((8-n%8)%8) false := by
+  rw [edgeBytes,List.flatMap_append,fullEdges,partialEdges _ (by omega),
+    ← List.append_assoc,← combineBits,show 8*(n/8)+n%8=n by omega]
+
+theorem edgeCount (x : Shape) :
+    ((graph x).map (fun c => c.refs.length)).sum = x.middle+2+x.update.toNat := by
+  unfold graph
+  have ones (ns : List Nat) : (ns.map (fun _ => 1)).sum = ns.length := by
+    induction ns <;> simp [*,Nat.add_comm]
+  cases x.update <;> simp [List.map_map,Function.comp_def,ones] <;> omega
+
+
+theorem descriptor (h : Valid x) :
+    (tags x.update x.middle).take 4 =
+      [if x.update then 18 else 17,x.top.length+1,17,x.proof.length+1] ∧
+    x.top.length = 1+34*(1+x.update.toNat) ∧ x.library.length+1 = 34 := by
+  rw [h.1,h.2.1,h.2.2]
+  cases x.update <;> exact ⟨rfl,rfl,rfl⟩
+
+theorem directFlags (x : Shape) :
+    let n := ((graph x).map (fun c => c.refs.length)).sum
+    ((layout x.update x.middle).drop (tags x.update x.middle).length).flatMap bits =
+      List.replicate n true ++ List.replicate ((8-n%8)%8) false := by
+  simp [edgeCount,layout,allEdges]
+
+end Cells.Direct
+
+#print axioms Cells.Direct.takeField
+#print axioms Cells.Direct.fieldIff
+#print axioms Cells.Direct.splitOk
+#print axioms Cells.Direct.projectOk
+#print axioms Cells.Direct.unpacked
+#print axioms Cells.Direct.inverse
+#print axioms Cells.Direct.metaLength
+#print axioms Cells.Direct.edgeLength
+#print axioms Cells.Direct.size
+#print axioms Cells.Direct.domain
+#print axioms Cells.Direct.decode
+#print axioms Cells.Direct.byteTail
+#print axioms Cells.Direct.recover
+#print axioms Cells.Direct.protocol
+#print axioms Cells.Direct.sizeIff
+#print axioms Cells.Direct.admission
+#print axioms Cells.Direct.success
+#print axioms Cells.Direct.inner
+#print axioms Cells.Direct.outer
+#print axioms Cells.Direct.repeated
+#print axioms Cells.Direct.combineBits
+#print axioms Cells.Direct.fullEdges
+#print axioms Cells.Direct.partialEdges
+#print axioms Cells.Direct.allEdges
+#print axioms Cells.Direct.edgeCount
+#print axioms Cells.Direct.descriptor
+#print axioms Cells.Direct.directFlags
