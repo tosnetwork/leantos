@@ -220,12 +220,13 @@ resulting source trees, regardless of eventual merge commit IDs.
 | 967f5001 | 81824d2f | rebuild with production sends |
 | 148d15d9 | 27aa7b25 | same native sources as 81824d2f |
 | 5f79d012 | 3a04e68b | same native sources as 81824d2f |
+| d127bbd3 | b110b5aa | same native sources as 81824d2f |
 
 For each row check the full tree using `git merge-tree --write-tree`
 with the preceding merge as first parent. Check every digest in both
 manifests. A different resolution or unrelated change requires another
 review. The four fresh release builds used separate target directories,
-Rust 1.94.1, Clang 21 and all three locked examples. The last two merges
+Rust 1.94.1, Clang 21 and all three locked examples. The last three merges
 add only formal files and change the formal workflow. Verify this
 before copying the 81824d2f tools under their full tree IDs. The
 standalone 0b518fd3 tools cannot serve as the combined 5459531e build.
