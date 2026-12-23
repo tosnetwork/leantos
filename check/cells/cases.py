@@ -366,8 +366,8 @@ def marked_plain():
     return wide(1, 1, [0], [(b"Z", [1, 1]), (b"X", [])])
 
 
-def marked_frames():
-    """All generic widths and four frame modes, root, child or both marked."""
+def marked_frames(*, cache=False, reserved=0):
+    """Shared leaf, with the root, the child or both carrying metadata."""
     from hashlib import sha256
 
     leaf = b"\x00\x02X"
@@ -375,9 +375,14 @@ def marked_frames():
     root = sha256(b"\x02\x02Z" + bytes(4) + child * 2).digest()
     for w in range(1, 5):
         for z in range(1, 9):
-            for mode in range(4):
+            if reserved and (w, z) != (1, 1):
+                continue
+            for mode in (1, 3) if cache else range(4):
                 for mask in (1, 2, 3):
-                    key = f"marked-{w}-{z}-{mode}-{mask}"
+                    prefix = f"marked-{w}-{z}-{mode}"
+                    if cache or reserved:
+                        prefix += f"-flags-{32 * cache + reserved}"
+                    key = f"{prefix}-{mask}"
                     records = []
                     edits = []
                     for i, (data, digest) in enumerate(
@@ -399,12 +404,23 @@ def marked_frames():
                     body = b"".join(records)
                     index = b""
                     if mode & 1:
-                        index = len(records[0]).to_bytes(z, "big") + len(body).to_bytes(
-                            z, "big"
-                        )
+                        # The sole root occurs once. Both edges refer to the leaf.
+                        first, last = len(records[0]), len(body)
+                        if cache:
+                            first, last = 2 * first, 2 * last + 1
+                        index = first.to_bytes(z, "big") + last.to_bytes(z, "big")
                     header = (
                         bytes.fromhex("b5ee9c72")
-                        + bytes([w + (mode & 1) * 128 + (mode >> 1) * 64, z])
+                        + bytes(
+                            [
+                                w
+                                + (mode & 1) * 128
+                                + (mode >> 1) * 64
+                                + 32 * cache
+                                + reserved,
+                                z,
+                            ]
+                        )
                         + (2).to_bytes(w, "big")
                         + (1).to_bytes(w, "big")
                         + bytes(w)
@@ -426,11 +442,27 @@ def marked_frames():
                         )
                     if index:
                         wrong = bytearray(core)
-                        wrong[len(header) - z - 1] ^= 1
+                        wrong[len(header) - z - 1] ^= 2 if cache else 1
                         yield (
                             key + "-offset",
                             bytes(wrong) + (checksum(wrong) if crc else b""),
                             False,
                         )
+                    if cache:
+                        for j in (0, 1):
+                            wrong = bytearray(core)
+                            wrong[len(header) - 1 - j * z] ^= 1
+                            yield (
+                                f"{key}-cache-{j}",
+                                bytes(wrong) + (checksum(wrong) if crc else b""),
+                                False,
+                            )
                     if crc:
                         yield key + "-crc", raw[:-1] + bytes([raw[-1] ^ 1]), False
+
+
+def marked_flags():
+    yield from marked_frames(cache=True)
+    for reserved in (8, 16, 24):
+        for cache in (False, True):
+            yield from marked_frames(cache=cache, reserved=reserved)

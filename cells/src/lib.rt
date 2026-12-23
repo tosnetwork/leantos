@@ -61,6 +61,14 @@ pub fn cache_entry(end: u32, uses: u32) -> u64
 }
 
 #[total]
+pub fn cache_matches(end: u32, uses: u32, stored: u64) -> u8
+    ensures exact { result ≡ specs.cacheMatches end uses stored }
+    ensures position { result ≡ 1 → stored / 2 ≡ end }
+{
+    if cache_entry(end, uses) == stored { 1 } else { 0 }
+}
+
+#[total]
 pub fn root_count(legacy: bool, n: u32) -> u8
     ensures admitted { result ≡ specs.rootCount legacy n }
 {

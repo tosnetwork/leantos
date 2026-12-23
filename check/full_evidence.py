@@ -191,8 +191,16 @@ GROUPS = {
         "Cells.Frame.exactFrame",
         "Cells.semantic",
         "Cells.Legacy.decodeFrame",
-        "PASS cells 7853 structural rows",
-        "PASS cell observation controls 1656",
+        "'Cells.MarkedCache.fields'",
+        "'Cells.MarkedCache.entriesLength'",
+        "'Cells.MarkedCache.indexLength'",
+        "'Cells.MarkedCache.readBody'",
+        "'Cells.MarkedCache.roundtrip'",
+        "'Cells.MarkedCache.byteRange'",
+        "'Cells.MarkedCache.byteRoundtrip'",
+        "'Cells.MarkedCache.accepted'",
+        "PASS cells 10182 structural rows",
+        "PASS cell observation controls 2640",
         "PASS recovery transition rows 2330",
         "PASS CP0 756 ranges 9072 dispatches 96 arithmetic 8928 shuffle 19086 compound 2694 dynamic 3884 tuple rows",
         "Elector.conservation",
@@ -330,7 +338,7 @@ GROUPS = {
         "PASS corpus conformance-ref-cli 10290",
         "PASS corpus conformance 10290",
         "PASS cache reserialization 128 per engine",
-        "PASS cells native 7853 cases and 5040 fixtures per engine",
+        "PASS cells native 10182 cases and 5040 fixtures per engine",
         "PASS recovery 366 blocks 47 segments 576 transactions 112 messages 6 cuts per engine",
     ],
     "controls": [
@@ -391,7 +399,7 @@ def validate(group, text):
     for marker in GROUPS[group]:
         if marker not in text:
             raise ValueError(marker)
-    if group == "controls" and len(re.findall("^Rejected ", text, re.MULTILINE)) != 132:
+    if group == "controls" and len(re.findall("^Rejected ", text, re.MULTILINE)) != 133:
         raise ValueError("mutation count")
     if group == "proofs":
         for name in TARGETS:
