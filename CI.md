@@ -302,19 +302,33 @@ They do not establish validator session recovery correctness.
 
 ## Integrated C++ sends
 
-Three TOS trees require a second C++ execution. The send call site in
-cea0b0ad (4f3de5f2) uses the checked arithmetic in production. The
-publication proof in 88437114 (9f9ce031) and the entry proof in 23041c90
-(0871288c) change only formal files and the formal workflow relative to
-cea0b0ad. The three trees share the transfer definitions, case files,
-generated rules and native sources. Only the exact tree IDs in
-`check/compare.py` are eligible. Use a reviewed RTOS executor tree from
-`check/executor-builds.json` for the second run.
+Seven TOS trees require a second C++ execution. Select the build by
+the exact Git tree in `check/compare.py` and use a reviewed RTOS executor
+tree from `check/executor-builds.json`. Each row below shares native code
+within the row. The other changes in the row affect proofs and their
+workflow. All seven trees share transfer definitions, case files and
+generated rules.
 
-Build the Release targets `emulator` and `conformance-ref-cli` from
-cea0b0ad with Clang and a shared emulator. Retain these three artifacts
-together under
-`$RATOS_MAIN_TOOLS/4f3de5f22944951002d7ed47c5b0878ff4d79bc9/`.
+| TOS source | Build directory under `$RATOS_MAIN_TOOLS` | Other eligible trees (abbreviated) |
+|---|---|---|
+| Integrated send at cea0b0ad | `4f3de5f22944951002d7ed47c5b0878ff4d79bc9` | publication 9f9ce031, entry 0871288c, trial 0197d2db |
+| Publication at 21637339 with the gas readers from abae576e | `a1e2acdb4474326448e66e673a0425509f8066aa` | entry 8a527622, trial d764eeef |
+
+To reproduce the second source tree before the changes land, check
+`git merge-tree --write-tree 21637339 abae576e` against the build directory
+name. The other two previews use d36fe1e0 and dc02af31 respectively as
+the first parent with the same gas changes. Check the resulting tree
+before building. A preview does not certify a later merge.
+
+Build each source separately with Clang in a clean directory.
+
+```sh
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DEMULATOR_STATIC=OFF
+cmake --build build --target emulator conformance-ref-cli
+```
+
+Retain these three artifacts from the build directory together.
 
 * `test/conformance/conformance-ref-cli`
 * `test/conformance/libconformance-ref.so`
@@ -330,7 +344,8 @@ Keep the frozen binaries and corpus for the first run. The second
 execution covers transfers, pool admission and payments, blocks and
 offline recovery. Each of the three stages (transfer, pool-block and
 recovery) emits one receipt with the TOS commit and all three digests.
-The evidence checker requires each receipt exactly once and compares
+The evidence checker rejects missing, duplicate and foreign C++ receipts.
+It compares
 all 158 C++ transfer rows to the frozen execution. Only a nonnegative
 finite elapsed_time value in an emulator response may differ. Inputs,
 transactions, accounts, actions, error results, VM logs and the presence

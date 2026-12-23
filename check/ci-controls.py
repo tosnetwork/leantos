@@ -505,57 +505,90 @@ with patch.object(compare, "source", return_value=b"import Transfer.Printed\n"):
             ]:
                 raise ValueError("wrong printed-rule dependencies")
 
-# A successful frozen replay cannot replace a production send replay.
-with patch("full_evidence.tos_tree", return_value=compare.SEND_TREES[0]):
-    receipts = [
-        native_scope.cpp_receipt(stage, revs[2])
-        for stage in ("transfer", "pool-block", "recovery")
-    ]
-    log = "\n".join(receipts)
-    for line in receipts:
-        fails(check_cpp, log.replace(line, ""), revs[2])
-        fails(check_cpp, log + "\n" + line, revs[2])
-    fails(check_cpp, log, revs[1])
-    check_cpp(log, revs[2])
 
-with (
-    tempfile.TemporaryDirectory() as d,
-    patch.dict(os.environ, RATOS_MAIN_TOOLS=d),
-    patch.object(native_scope, "tos_tree", return_value=compare.SEND_TREES[-1]),
-):
-    base = Path(d).resolve() / compare.SEND_TREES[0]
-    base.mkdir()
-    fake = {
-        name: hashlib.sha256(name.encode()).hexdigest() for name in native_scope.CPP
-    }
-    links = "".join(
-        f"{name} => {base / name} (0x1)\n" for name in fake if name.endswith(".so")
-    )
-    for name in fake:
-        (base / name).write_bytes(name.encode())
-    with (
-        patch.object(native_scope, "CPP", fake),
-        patch.object(native_scope, "run") as loader,
-    ):
-        for name in fake:
-            (base / name).write_bytes(b"wrong")
-            fails(native_scope.cpp_engines, "tip")
-            (base / name).write_bytes(name.encode())
-        loader.assert_not_called()
-        for lib in ("libconformance-ref.so", "libemulator.so"):
-            loader.return_value = links.replace(
-                str(base / lib), "/other/" + lib
-            ).encode()
-            fails(native_scope.cpp_engines, "tip")
-        loader.return_value = links.encode()
-        if native_scope.cpp_engines("tip") != fake or any(
-            os.environ[var] != str(base / name)
-            for var, name in (
-                ("TRANSFER_CLI", "conformance-ref-cli"),
-                ("TRANSFER_EMULATOR", "libemulator.so"),
-            )
+# Distinguish proof-only revisions from revisions with new native code.
+def check_cpp_groups():
+    groups = (compare.SEND_BASE, compare.SEND_GAS)
+    if len(set(compare.SEND_TREES)) != len(compare.SEND_TREES):
+        raise ValueError("overlapping production trees")
+    for group in groups:
+        for key in group:
+            build, pins = native_scope.cpp_build(key)
+            if build != group[0] or any(
+                not re.fullmatch("[0-9a-f]{64}", h) for h in pins.values()
+            ):
+                raise ValueError("incorrect C++ build mapping")
+    fails(native_scope.cpp_build, "0" * 40)
+    with patch.dict(native_scope.CPP, {compare.SEND_GAS[0]: {}}):
+        fails(native_scope.cpp_build, compare.SEND_GAS[-1])
+
+    for group, other in (groups, groups[::-1]):
+        with (
+            patch("full_evidence.tos_tree", return_value=group[-1]),
+            patch.object(native_scope, "tos_tree", return_value=group[-1]),
         ):
-            raise ValueError("main C++ selection")
+            receipts = [
+                native_scope.cpp_receipt(stage, revs[2])
+                for stage in ("transfer", "pool-block", "recovery")
+            ]
+            log = "\n".join(receipts)
+            for line in receipts:
+                fails(check_cpp, log.replace(line, ""), revs[2])
+                fails(check_cpp, log + "\n" + line, revs[2])
+            fails(check_cpp, log, revs[1])
+            if not check_cpp(log, revs[2]):
+                raise ValueError("missing integrated C++ check")
+            with patch.object(native_scope, "tos_tree", return_value=other[-1]):
+                foreign = native_scope.cpp_receipt("transfer", revs[2])
+            fails(check_cpp, log.replace(receipts[0], foreign), revs[2])
+            fails(check_cpp, log + "\n" + foreign, revs[2])
+        check_cpp_loader(group)
+    print("PASS C++ build selection and cross-build receipt controls")
+
+
+def check_cpp_loader(group):
+    with (
+        tempfile.TemporaryDirectory() as d,
+        patch.dict(os.environ, RATOS_MAIN_TOOLS=d),
+        patch.object(native_scope, "tos_tree", return_value=group[-1]),
+    ):
+        base = Path(d).resolve() / group[0]
+        base.mkdir()
+        fake = {
+            name: hashlib.sha256(name.encode()).hexdigest()
+            for name in native_scope.CPP_FILES
+        }
+        links = "".join(
+            f"{name} => {base / name} (0x1)\n" for name in fake if name.endswith(".so")
+        )
+        for name in fake:
+            (base / name).write_bytes(name.encode())
+        with (
+            patch.dict(native_scope.CPP, {group[0]: fake}),
+            patch.object(native_scope, "run") as loader,
+        ):
+            for name in fake:
+                (base / name).write_bytes(b"wrong")
+                fails(native_scope.cpp_engines, "tip")
+                (base / name).write_bytes(name.encode())
+            loader.assert_not_called()
+            for lib in ("libconformance-ref.so", "libemulator.so"):
+                loader.return_value = links.replace(
+                    str(base / lib), "/other/" + lib
+                ).encode()
+                fails(native_scope.cpp_engines, "tip")
+            loader.return_value = links.encode()
+            if native_scope.cpp_engines("tip") != fake or any(
+                os.environ[var] != str(base / name)
+                for var, name in (
+                    ("TRANSFER_CLI", "conformance-ref-cli"),
+                    ("TRANSFER_EMULATOR", "libemulator.so"),
+                )
+            ):
+                raise ValueError("main C++ selection")
+
+
+check_cpp_groups()
 
 # Ignore only the time measurement of an otherwise identical emulator result.
 with tempfile.TemporaryDirectory() as d:
