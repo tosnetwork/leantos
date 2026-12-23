@@ -728,3 +728,35 @@ abbrev pub wireCost : ℕ → ℕ → ℕ → ℕ
 wireCost b e g = cond (eqb b 1)
   (cond (ltb g 18) 18 (cond (ltb g 36) 36 (cond (ltb g 62) 62 (cond (eqb e 0) 67 112))))
   (cond (ltb g 26) 26 (cond (eqb e 0) 31 76))
+
+-- A9/B7A9. The dynamic shift is encoded as distance plus one.
+abbrev pub divisionEntry : ℕ → ℕ → ℕ → ℕ → ℕ
+divisionEntry k f t s =
+  cond (eqb (f % 4) 3) 6 (cond (eqb t 0) 2 (cond (eqb t 1) 7
+    (cond (ltb k 8) (cond (eqb s 0) 5 (cond (ltb s 258) (cond (eqb t 3) 0 7) 5))
+      (cond (eqb t 3) 0 7))))
+
+abbrev pub divisionWidth : ℕ → ℕ
+divisionWidth k = cond (ltb k 7) (cond (eqb k 2) 34 (cond (eqb k 5) 34 26)) 34
+
+abbrev pub divisionProduct : ℕ → Bool
+divisionProduct k = cond (ltb k 3) false (cond (ltb k 6) true (cond (eqb k 10) true (eqb k 11)))
+
+abbrev pub divisionPower : ℕ → ℕ
+divisionPower k = cond (eqb k 0) 0 (cond (eqb k 3) 0 (cond (eqb k 8) 0 (cond (eqb k 10) 0
+  (cond (eqb k 6) 2 (cond (eqb k 7) 2 (cond (eqb k 12) 2 1))))))
+
+abbrev pub divisionSelect : ℕ → ℕ
+divisionSelect f = cond (ltb f 4) 3 (f / 4)
+
+abbrev pub divisionDiff : ℕ → ℕ → Bool → ℕ
+divisionDiff x y borrow = (256 + x) - (y + cond borrow 1 0)
+
+abbrev pub divisionRound : ℕ → Bool → Bool → ℕ → Bool
+divisionRound f neg exact cmp = cond exact false
+  (cond (eqb (f % 4) 0) neg
+    (cond (eqb (f % 4) 1) (cond (eqb cmp 1) (cond neg false true) (ltb 1 cmp))
+      (cond neg false true)))
+
+abbrev pub divisionStatus : ℕ → Bool → Bool → ℕ
+divisionStatus k q r = cond (ltb k 8) (cond q (cond r 0 4) 4) 0

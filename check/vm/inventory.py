@@ -159,6 +159,22 @@ for i, (start, assigned, bits, version) in enumerate(rows):
             status += " (native tail discrepancy)"
     if 0xF400 <= prefix <= 0xF407:
         status = "dictionary wrapper (tag and reference)"
+    if int(start, 16) in {
+        0xA90000,
+        0xA92000,
+        0xA93000,
+        0xA98000,
+        0xA9A000,
+        0xA9B000,
+        0xA9C000,
+        0xA9D000,
+        0xB7A900,
+        0xB7A920,
+        0xB7A980,
+        0xB7A9A0,
+        0xB7A9C0,
+    }:
+        status = "signed division (integer inputs)"
     if assigned == "0":
         status = "unassigned"
     print(start, end, version, bits, "dispatch", status, sep="\t")

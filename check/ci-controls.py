@@ -19,6 +19,7 @@ import compare
 import data_size_cases
 import decision_map
 import dict_wire_cases
+import division_cases
 import exit_cases
 import flow_cases
 import gas_cases
@@ -875,6 +876,34 @@ def check_dict_wires():
 
 check_dict_wires()
 
+
+def check_divisions():
+    obs = division_cases.observation
+    limit = division_cases.L
+
+    def word(x):
+        return list(x.to_bytes(33, "little", signed=True))
+
+    fails(obs, (0, 3, 0, 0, 0, 0, 0, 0, 76), 2, 76, [0])
+    fails(obs, (1, 4, 3, 7, 0, 1, 0, 257, 76), 4, 76, [0])
+    fails(obs, (1, 4, 2, 7, 0, 1, 0, 257, 76), 7, 76, [0])
+    fails(obs, (9, 4, 2, 7, 0, 1, 0, 257, 84), 5, 84, [0])
+    fails(obs, (3, 8, 3, -limit, -limit, 1, 0, 0, 76), 4, 76, [0])
+    fails(obs, (5, 4, 3, 7, 3, 0, 0, 1, 39), 0, 31, word(10))
+    fails(obs, (7, 4, 3, 1, 0, 1, 0, 256, 84), 0, 39, word(limit))
+    fails(obs, (8, 12, 3, 1, 1, 0, 0, 0, 39), 0, 39, word(limit))
+    fails(obs, (10, 12, 3, -limit, -limit, 1, 0, 0, 39), 0, 39, word(limit) * 2)
+    fails(obs, (12, 12, 3, 1, 0, -1, 0, -1, 39), 5, 84, [0])
+    tie = (0, 13, 3, -7, 1, 2, 0, 0, 31)
+    fails(obs, tie, 0, 31, word(-4) + word(1))
+    fails(obs, tie, 0, 31, word(-3) + word(1))
+    if obs(tie, 0, 31, word(-3) + word(-1))[3] != ["-3", "-1"]:
+        raise ValueError("division tie")
+    print("PASS division comparator restored")
+
+
+check_divisions()
+
 with tempfile.TemporaryDirectory() as d:
     p = Path(d) / "inputs"
     fails(count_rows, p, 1)
@@ -883,7 +912,7 @@ with tempfile.TemporaryDirectory() as d:
     p.write_text('{"key":1}\n')
     count_rows(p, 1)
 for group, markers in GROUPS.items():
-    data = "Exit status: 0\n" + "\n".join(markers) + "\n" + "Rejected edit\n" * 266
+    data = "Exit status: 0\n" + "\n".join(markers) + "\n" + "Rejected edit\n" * 274
     data += "".join("0" * 64 + f"  bazel-bin/{n}/{n}.theorem\n" for n in TARGETS)
     for bad in (
         data.replace(markers[0], "WRONG"),
@@ -922,6 +951,7 @@ for group, markers in GROUPS.items():
             ("Machine.GlobalReg", 20),
             ("Machine.Address", 20),
             ("Machine.DictWire", 20),
+            ("Machine.Division", 20),
             ("Cells.MarkedCache", 8),
             ("Cells.MarkedLegacy", 8),
             ("Cells.Order", 9),
@@ -941,7 +971,7 @@ for group, markers in GROUPS.items():
                 for script in scripts
                 for line in script.read_text().splitlines()
             )
-            != 266
+            != 274
         ):
             raise ValueError("update mutation evidence count and documentation")
 records = (

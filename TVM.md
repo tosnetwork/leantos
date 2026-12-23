@@ -33,13 +33,32 @@ Thirty cover parameter reads through c7 and the incoming message tuple.
 Four cover global variable access and c7 readback.
 Sixteen cover message address loads, parsing, rewrites and stores.
 Eight cover dictionary wrappers.
-The remaining 130 need body models. CLEVEL, XLOADQ,
+Thirteen cover signed division and remainder.
+The remaining 117 need body models. CLEVEL, XLOADQ,
 STBREFQ, STBREFRQ, integer stores, STZEROES, STONES, ENDXC and
 FA52–FA55 have open native discrepancies.
 An interval can describe many parameterized instructions. No interval is
 excluded on an assumption that its body is unreachable.
 
 ## Evidence
+
+* [Division](check/division_cases.py) covers the eight A9 and five
+  B7A9 intervals. Each client executes 27,328 cases per version on
+  v16 and v17. The corpus includes every immediate shift encoding
+  and result selector, signed 257-bit endpoints, a full-width
+  product and addend, zero divisors, dynamic shift errors, quiet
+  overflow, missing and null operands and gas boundaries.
+  The 20 Lean properties include signed reconstruction, remainder
+  bounds after normalizing the divisor, nearest ties toward positive
+  infinity and projections where only the quotient overflows.
+  Eight AnTT contracts cover fault selection, instruction width,
+  product and shift selection, output choice, digit subtraction,
+  magnitude rounding and overflow handling.
+  The Rattle driver implements binary long division in 65 bytes.
+  Python checks the signed results independently with integer
+  arithmetic. Adapters, byte loops, NaN input propagation and
+  arbitrary stacks are outside these proofs. A 33-byte output
+  representing positive 2^256 denotes NaN in the replay format.
 
 * [Dictionary wrappers](check/dict_wire_cases.py) cover F400–F407.
   STDICT appends a tag and an optional root reference. SKIPDICT,

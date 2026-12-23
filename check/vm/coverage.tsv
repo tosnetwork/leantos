@@ -114,17 +114,17 @@ a50000	a60000	0	8	dispatch	signed arithmetic
 a60000	a70000	0	16	dispatch	signed arithmetic
 a70000	a80000	0	16	dispatch	signed arithmetic
 a80000	a90000	0	8	dispatch	signed arithmetic
-a90000	a91000	0	16	dispatch	open
+a90000	a91000	0	16	dispatch	signed division (integer inputs)
 a91000	a92000	0	0	dispatch	unassigned
-a92000	a93000	0	16	dispatch	open
-a93000	a94000	0	24	dispatch	open
+a92000	a93000	0	16	dispatch	signed division (integer inputs)
+a93000	a94000	0	24	dispatch	signed division (integer inputs)
 a94000	a98000	0	0	dispatch	unassigned
-a98000	a99000	0	16	dispatch	open
+a98000	a99000	0	16	dispatch	signed division (integer inputs)
 a99000	a9a000	0	0	dispatch	unassigned
-a9a000	a9b000	0	16	dispatch	open
-a9b000	a9c000	0	24	dispatch	open
-a9c000	a9d000	0	16	dispatch	open
-a9d000	a9e000	0	24	dispatch	open
+a9a000	a9b000	0	16	dispatch	signed division (integer inputs)
+a9b000	a9c000	0	24	dispatch	signed division (integer inputs)
+a9c000	a9d000	0	16	dispatch	signed division (integer inputs)
+a9d000	a9e000	0	24	dispatch	signed division (integer inputs)
 a9e000	aa0000	0	0	dispatch	unassigned
 aa0000	ab0000	0	16	dispatch	shifts and powers
 ab0000	ac0000	0	16	dispatch	shifts and powers
@@ -157,15 +157,15 @@ b7a500	b7a600	0	16	dispatch	signed arithmetic
 b7a600	b7a700	0	24	dispatch	signed arithmetic
 b7a700	b7a800	0	24	dispatch	signed arithmetic
 b7a800	b7a900	0	16	dispatch	signed arithmetic
-b7a900	b7a910	0	24	dispatch	open
+b7a900	b7a910	0	24	dispatch	signed division (integer inputs)
 b7a910	b7a920	0	0	dispatch	unassigned
-b7a920	b7a930	0	24	dispatch	open
+b7a920	b7a930	0	24	dispatch	signed division (integer inputs)
 b7a930	b7a980	0	0	dispatch	unassigned
-b7a980	b7a990	0	24	dispatch	open
+b7a980	b7a990	0	24	dispatch	signed division (integer inputs)
 b7a990	b7a9a0	0	0	dispatch	unassigned
-b7a9a0	b7a9b0	0	24	dispatch	open
+b7a9a0	b7a9b0	0	24	dispatch	signed division (integer inputs)
 b7a9b0	b7a9c0	0	0	dispatch	unassigned
-b7a9c0	b7a9d0	0	24	dispatch	open
+b7a9c0	b7a9d0	0	24	dispatch	signed division (integer inputs)
 b7a9d0	b7aa00	0	0	dispatch	unassigned
 b7aa00	b7ab00	0	24	dispatch	shifts and powers
 b7ab00	b7ac00	0	24	dispatch	shifts and powers

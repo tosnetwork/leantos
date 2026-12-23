@@ -1588,3 +1588,71 @@ pub fn wire_cost(b: u8, e: u8, g: u16) -> u16
     if g < 26 { return 26; }
     if e == 0 { 31 } else { 76 }
 }
+
+// A9 and B7A9. Tags are empty, wrong top, wrong first or all integers.
+#[total]
+pub fn div_entry(k: u8, f: u8, t: u8, s: u16) -> u8
+    ensures div_entry { result ≡ specs.divisionEntry k f t s }
+{
+    if f % 4 == 3 { return 6; }
+    if t == 0 { return 2; }
+    if t == 1 { return 7; }
+    if k < 8 && (s == 0 || s > 257) { return 5; }
+    if t == 3 { 0 } else { 7 }
+}
+
+#[total]
+pub fn div_width(k: u8) -> u8
+    ensures div_width { result ≡ specs.divisionWidth k }
+{
+    if k >= 7 || k == 2 || k == 5 { 34 } else { 26 }
+}
+
+#[total]
+pub fn div_product(k: u8) -> bool
+    ensures div_product { result ≡ specs.divisionProduct k }
+{
+    (3 <= k && k <= 5) || k == 10 || k == 11
+}
+
+#[total]
+pub fn div_power(k: u8) -> u8
+    ensures div_power { result ≡ specs.divisionPower k }
+{
+    if k == 6 || k == 7 || k == 12 { return 2; }
+    if k == 0 || k == 3 || k == 8 || k == 10 { 0 } else { 1 }
+}
+
+#[total]
+pub fn div_select(f: u8) -> u8
+    ensures div_select { result ≡ specs.divisionSelect f }
+{
+    let d = f / 4;
+    if d == 0 { 3 } else { d }
+}
+
+#[total]
+pub fn div_diff(x: u8, y: u8, borrow: bool) -> u16
+    ensures div_diff { result ≡ specs.divisionDiff x y borrow }
+{
+    x as u16 + 256 - y as u16 - if borrow { 1 } else { 0 }
+}
+
+// Increment the magnitude for floor of a negative or ceiling of a
+// positive noninteger. Nearest rounds exact ties toward positive infinity.
+#[total]
+pub fn div_round(f: u8, neg: bool, exact: bool, cmp: u8) -> bool
+    ensures div_round { result ≡ specs.divisionRound f neg exact cmp }
+{
+    if exact { return false; }
+    if f % 4 == 0 { return neg; }
+    if f % 4 == 1 { return cmp > 1 || (cmp == 1 && !neg); }
+    !neg
+}
+
+#[total]
+pub fn div_status(k: u8, q: bool, r: bool) -> u8
+    ensures div_status { result ≡ specs.divisionStatus k q r }
+{
+    if k < 8 && (!q || !r) { 4 } else { 0 }
+}

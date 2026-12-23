@@ -1707,11 +1707,139 @@ fn dict_wire(key: u64, k: u8, t: u8, n: u16, r: u8, bit: u8, b: u8, g: u16) {
     }
 }
 
+// Divide two magnitudes using binary long division. The 65-byte
+// temporary includes the sign and the full 257-bit product plus addend.
+fn div_compare(x: &Vec<u8>, y: &Vec<u8>) -> u8 {
+    let mut c = 1u8;
+    for i in 0..65 { c = tvm::refine(c,x[i],y[i]); }
+    c
+}
+
+fn div_subtract(x: &mut Vec<u8>, y: &Vec<u8>) {
+    let mut borrow = false;
+    for i in 0..65 {
+        let v = tvm::div_diff(x[i],y[i],borrow);
+        x[i] = v as u8;
+        borrow = v < 256;
+    }
+}
+
+fn div_step(x: &mut Vec<u8>, bit: u8) {
+    let mut carry = bit;
+    for i in 0..65 {
+        let v = tvm::limb(x[i],2,0,carry);
+        x[i] = v as u8;
+        carry = (v >> 8) as u8;
+    }
+}
+
+fn div_fits(x: &Vec<u8>) -> bool {
+    if x[32] != 0 && x[32] != 255 { return false; }
+    for i in 33..65 { if x[i] != x[32] { return false; } }
+    true
+}
+
+fn div_output(x: &Vec<u8>, valid: bool) {
+    for i in 0..33 {
+        let a = if valid { x[i] } else if i == 32 { 1 } else { 0 };
+        print!(" {}",a);
+    }
+}
+
+fn division(key: u64, k: u8, f: u8, t: u8, s: u16, g: u32,
+            x: Vec<u8>, mut y: Vec<u8>, mut z: Vec<u8>, w: Vec<u8>) {
+    let mut err = tvm::div_entry(k,f,t,s);
+    let mode = tvm::div_select(f);
+    let mut q = vec![0u8;65];
+    let mut r = vec![0u8;65];
+    let mut valid = false;
+    if err == 0 && s > 0 && s <= 257 {
+        let power = tvm::div_power(k);
+        let j = (s-1) as usize;
+        if power == 1 { z = vec![0u8;65]; z[j/8] = 1u8 << (j%8); }
+        if !tvm::div_product(k) {
+            y = vec![0u8;65];
+            if power == 2 { y[j/8] = 1u8 << (j%8); }
+            else { y[0] = 1; }
+        }
+        let mut n = if f < 4 { w } else { vec![0u8;65] };
+        for i in 0..65 {
+            let mut carry = 0u8;
+            for h in 0..65-i {
+                let v = tvm::limb(x[i],y[h],n[h+i],carry);
+                n[h+i] = v as u8;
+                carry = (v >> 8) as u8;
+            }
+        }
+        let a_neg = n[64] == 255;
+        let b_neg = z[64] == 255;
+        if a_neg { negate(&mut n); }
+        if b_neg { negate(&mut z); }
+        let zero = vec![0u8;65];
+        valid = div_compare(&z,&zero) != 1;
+        if valid {
+            for i in 0..520 {
+                let b = 519-i;
+                div_step(&mut r,(n[b/8] >> (b%8)) & 1);
+                if div_compare(&r,&z) != 0 {
+                    div_subtract(&mut r,&z);
+                    q[b/8] = q[b/8] | (1u8 << (b%8));
+                }
+            }
+            let mut twice = vec![0u8;65];
+            for i in 0..65 { twice[i] = r[i]; }
+            div_step(&mut twice,0);
+            let up = tvm::div_round(f,a_neg != b_neg,div_compare(&r,&zero) == 1,div_compare(&twice,&z));
+            if up {
+                let mut carry = 1u8;
+                for i in 0..65 {
+                    let v = tvm::limb(q[i],1,0,carry);
+                    q[i] = v as u8;
+                    carry = (v >> 8) as u8;
+                }
+                div_subtract(&mut r,&z);
+            }
+            if a_neg != b_neg { negate(&mut q); }
+            if a_neg { negate(&mut r); }
+        }
+    }
+    let q_ok = valid && div_fits(&q);
+    let r_ok = valid && div_fits(&r);
+    if err == 0 { err = tvm::div_status(k,mode == 2 || q_ok,mode == 1 || r_ok); }
+    let (status,gas) = tvm::meter(tvm::div_width(k),g,err);
+    print!("{} {} {}",key,status,gas);
+    if status != 0 { print!(" {}",if status == 14 { gas } else { 0 }); }
+    else {
+        if mode != 2 { div_output(&q,q_ok); }
+        if mode != 1 { div_output(&r,r_ok); }
+    }
+    println!();
+}
+
 fn main() {
     let mut args = std::env::args().skip(1);
     while let Some(key) = args.next() {
         let mut next = || args.next().unwrap().parse::<u32>().unwrap();
         let op = next();
+        if op == 2034 {
+            let k = next();
+            let f = next();
+            let t = next();
+            let s = next();
+            let g = next();
+            assert!(k <= 12 && f <= 15 && t <= 3 && s <= 258 && g <= 200);
+            if k == 2 || k == 5 || k == 7 { assert!(s >= 2 && s <= 257); }
+            if k == 0 || k == 3 || k == 8 || k == 10 { assert!(s == 1); }
+            let mut word = || {
+                let mut x = vec![0u8;65];
+                for i in 0..33 { let v = next(); assert!(v <= 255); x[i] = v as u8; }
+                assert!(x[32] == 0 || x[32] == 255);
+                for i in 33..65 { x[i] = x[32]; }
+                x
+            };
+            division(key.parse().unwrap(),k as u8,f as u8,t as u8,s as u16,g,word(),word(),word(),word());
+            continue;
+        }
         if op == 2033 {
             let k = next();
             let t = next();
