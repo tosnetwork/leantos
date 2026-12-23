@@ -5037,3 +5037,385 @@ end Composition
 #print axioms Composition.supply
 #print axioms Composition.adjacent
 #print axioms Composition.twoSteps
+
+namespace Delivery
+open QueueDelta
+
+-- Served-state evidence for a neighbor's processed cursor and the sender
+-- cutoff selected from the cursor's masterchain reference. In these
+-- fixtures the processed range coincides with the owner shard.
+structure Cursor where
+  current : Nat
+  dest : Nat
+  envelope : Nat
+  chain : Nat
+  base : Nat
+  span : Nat
+  shard : Nat
+  master : Nat
+  sourceMaster : Nat
+  lastLt : Nat
+  lastHash : Nat
+  sourceEnd : Nat
+  neighborEnd : Nat
+  deriving DecidableEq
+
+structure Receipt where
+  msg : Nat
+  tag : Nat
+  claimed : Nat
+  cursor : Cursor
+  deriving DecidableEq
+
+def inside (c : Cursor) (address : Nat) :=
+  address / 2^64 = c.chain ∧ c.base ≤ address % 2^64 ∧ address % 2^64 < c.base + c.span
+
+instance (c : Cursor) (a : Nat) : Decidable (inside c a) := by unfold inside;infer_instance
+
+def seen (c : Cursor) (i : Item) := decide (
+  0 < c.span ∧ c.base + c.span ≤ 2^64 ∧ c.shard = c.base + c.span / 2 ∧
+  c.dest = i.destination ∧ c.envelope = i.envelope ∧ inside c i.destination ∧
+  (i.emitted < c.lastLt ∨ (i.emitted = c.lastLt ∧ i.msg ≤ c.lastHash)) ∧
+  (inside c c.current ∨ i.stored < c.sourceEnd) ∧ c.master = c.sourceMaster)
+
+def delayed (x : Change) := x.notes.filter (fun n => n.tag == 12 || n.tag == 13)
+
+def confirm (x : Change) (n : Note) (p : Receipt) :=
+  decide (p.msg = n.msg ∧ p.tag = n.tag ∧ p.claimed = p.cursor.neighborEnd) &&
+    (left x n).any (seen p.cursor)
+
+def cover (x : Change) : List Note → List Receipt → Bool
+  | [],[] => true
+  | n::ns,p::ps => confirm x n p && cover x ns ps
+  | _,_ => false
+
+def certified (x : Change) (ps : List Receipt) := accept x && cover x (delayed x) ps
+
+variable {x : Change} {n : Note} {p : Receipt} {ps : List Receipt} {ns : List Note}
+  {c : Cursor} {i : Item}
+
+theorem owns (a : seen c i) : inside c i.destination := by
+  simp only [seen,decide_eq_true_eq] at a
+  exact a.2.2.2.2.2.1
+
+theorem identity (a : seen c i) : c.dest = i.destination ∧ c.envelope = i.envelope := by
+  simp only [seen,decide_eq_true_eq] at a
+  exact ⟨a.2.2.2.1,a.2.2.2.2.1⟩
+
+theorem timed (a : seen c i) :
+    i.emitted < c.lastLt ∨ (i.emitted = c.lastLt ∧ i.msg ≤ c.lastHash) := by
+  simp only [seen,decide_eq_true_eq] at a
+  exact a.2.2.2.2.2.2.1
+
+theorem notLater (a : seen c i) : i.emitted ≤ c.lastLt := by
+  rcases timed a with h|⟨h,_⟩ <;> omega
+
+theorem tie (a : seen c i) (t : i.emitted = c.lastLt) : i.msg ≤ c.lastHash := by
+  rcases timed a with h|⟨_,h⟩ <;> omega
+
+theorem cutoff (a : seen c i) (outside : ¬inside c c.current) : i.stored < c.sourceEnd := by
+  simp only [seen,decide_eq_true_eq] at a
+  exact a.2.2.2.2.2.2.2.1.resolve_left outside
+
+theorem masterReference (a : seen c i) : c.master = c.sourceMaster := by
+  simp only [seen,decide_eq_true_eq] at a
+  exact a.2.2.2.2.2.2.2.2
+
+theorem differentChain (a : seen c i) (remote : c.current / 2^64 ≠ c.chain) :
+    i.stored < c.sourceEnd := cutoff a (fun h => remote h.1)
+
+theorem identifiers (a : confirm x n p) :
+    p.msg = n.msg ∧ p.tag = n.tag ∧ p.claimed = p.cursor.neighborEnd := by
+  simp only [confirm,Bool.and_eq_true,decide_eq_true_eq] at a
+  exact a.1
+
+theorem witness (a : confirm x n p) :
+    ∃ i, left x n = some i ∧ seen p.cursor i := by
+  cases h : left x n with
+  | none => simp [confirm,h] at a
+  | some i => exact ⟨i,rfl,by simpa [confirm,h] using (Bool.and_eq_true _ _).mp a |>.2⟩
+
+theorem removal (ok : accept x) (member : n ∈ x.notes) (a : confirm x n p) :
+    ∃ i ∈ x.prior.rows, i ∉ x.post.rows ∧ i.stored < x.start ∧
+      i.msg = p.msg ∧ i.envelope = p.cursor.envelope ∧ i.destination = p.cursor.dest ∧
+      seen p.cursor i := by
+  obtain ⟨i,l,h⟩ := witness a
+  obtain ⟨old,fresh,lt⟩ := removedAt x n i ok member l
+  exact ⟨i,old,fresh,lt,(leftKey x n i l).trans (identifiers a).1.symm,
+    (identity h).2.symm,(identity h).1.symm,h⟩
+
+theorem exactOrder (h : cover x ns ps) :
+    ps.map (fun r => (r.msg,r.tag)) = ns.map (fun d => (d.msg,d.tag)) := by
+  induction ns generalizing ps with
+  | nil => cases ps <;> simp [cover] at *
+  | cons n ns ih =>
+    cases ps with
+    | nil => simp [cover] at h
+    | cons p ps =>
+      simp only [cover,Bool.and_eq_true] at h
+      simp only [List.map_cons,(identifiers h.1).1,(identifiers h.1).2.1,ih h.2]
+
+theorem count (h : cover x ns ps) : ps.length = ns.length := by
+  simpa using congrArg List.length (exactOrder h)
+
+theorem required (h : cover x ns ps) (member : n ∈ ns) :
+    ∃ p ∈ ps, confirm x n p := by
+  induction ns generalizing ps with
+  | nil => simp at member
+  | cons d ds ih =>
+    cases ps with
+    | nil => simp [cover] at h
+    | cons p ps =>
+      simp only [cover,Bool.and_eq_true] at h
+      rcases List.mem_cons.mp member with rfl|m
+      · exact ⟨p,by simp,h.1⟩
+      obtain ⟨q,mq,a⟩ := ih h.2 m
+      exact ⟨q,List.mem_cons_of_mem _ mq,a⟩
+
+theorem sufficient (h : cover x ns ps) (member : p ∈ ps) :
+    ∃ n ∈ ns, confirm x n p := by
+  induction ps generalizing ns with
+  | nil => simp at member
+  | cons q qs ih =>
+    cases ns with
+    | nil => simp [cover] at h
+    | cons n ns =>
+      simp only [cover,Bool.and_eq_true] at h
+      rcases List.mem_cons.mp member with rfl|m
+      · exact ⟨n,by simp,h.1⟩
+      obtain ⟨d,md,a⟩ := ih h.2 m
+      exact ⟨d,List.mem_cons_of_mem _ md,a⟩
+
+theorem delayedIff : n ∈ delayed x ↔ n ∈ x.notes ∧ (n.tag = 12 ∨ n.tag = 13) := by
+  simp [delayed]
+
+theorem delivery (ok : certified x ps) (member : n ∈ x.notes)
+    (tag : n.tag = 12 ∨ n.tag = 13) :
+    ∃ p ∈ ps, p.msg = n.msg ∧ p.tag = n.tag ∧ p.claimed = p.cursor.neighborEnd ∧
+      ∃ i ∈ x.prior.rows, i ∉ x.post.rows ∧ i.stored < x.start ∧
+        i.msg = p.msg ∧ i.envelope = p.cursor.envelope ∧ i.destination = p.cursor.dest ∧
+        seen p.cursor i := by
+  simp only [certified,Bool.and_eq_true] at ok
+  obtain ⟨p,m,h⟩ := required ok.2 (delayedIff.mpr ⟨member,tag⟩)
+  obtain ⟨u,v,w⟩ := identifiers h
+  exact ⟨p,m,u,v,w,removal ok.1 member h⟩
+
+def authorize (op : Attempt) (ps : List Receipt) :=
+  { op with approved := op.approved && certified op.candidate.change ps }
+
+variable (plan : List Snapshot) (op : Attempt) (cursor : Nat) (r : List Receipt)
+
+theorem refuses (bad : ¬certified op.candidate.change r) :
+    advance plan (authorize op r) cursor = cursor :=
+  refused _ _ _ (Or.inl (by simp [authorize,bad]))
+
+theorem unchanged (bad : ¬certified op.candidate.change r) :
+    pending plan (advance plan (authorize op r) cursor) = pending plan cursor ∧
+    installed plan (advance plan (authorize op r) cursor) = installed plan cursor :=
+  QueueDelta.unchanged _ _ _ (refuses plan op cursor r bad)
+
+theorem retains (ok : certified op.candidate.change r) : authorize op r = op := by
+  simp [authorize,ok]
+
+theorem authorized (progress : advance plan (authorize op r) cursor ≠ cursor) :
+    certified op.candidate.change r :=
+  Classical.byContradiction (fun bad => progress (refuses plan op cursor r bad))
+
+theorem noRetry (progress : advance plan (authorize op r) cursor ≠ cursor)
+    (later : List Attempt) (other : List Receipt) :
+    let t := finish plan later (advance plan (authorize op r) cursor)
+    advance plan (authorize op other) t = t := by
+  exact Recovery.once (e:=event plan (authorize op r)) progress (later.map (event plan))
+    (event plan (authorize op other)) rfl
+
+end Delivery
+namespace Delivery
+open QueueDelta
+
+-- Four independently observed blocks can refer to the same message
+-- without having consecutive shard heights or a common queue root.
+structure Relay where
+  msg : Nat
+  first : Nat
+  second : Nat
+  via : Nat
+  dest : Nat
+  emitted : Nat
+  sent : Nat
+  received : Nat
+  amount : Nat
+  original : Nat
+  initial : Nat
+  remaining : Nat
+  offered : Nat
+  imported : Nat
+  exported : Nat
+  delivered : Nat
+  transit : Nat
+  collected : Nat
+  fraction : Nat
+
+variable (r : Relay) (a b f d : Change) (p : Receipt)
+
+def source : Item := ⟨r.via,r.msg,r.first,r.emitted,r.emitted⟩
+def onward : Item := ⟨r.dest,r.msg,r.second,r.emitted,b.start⟩
+
+def priced := decide (
+  r.fraction < 2^16 ∧ r.original = r.initial ∧
+  r.transit = r.initial*r.fraction / 2^16 ∧ r.remaining + r.transit = r.initial ∧
+  r.collected = r.remaining ∧ r.offered = r.amount + r.initial ∧
+  r.imported = r.offered ∧ r.exported = r.amount + r.remaining ∧
+  r.delivered = r.exported)
+
+def chronology := decide (
+  a.start ≤ r.sent ∧ r.sent < r.emitted ∧ r.emitted < a.stop ∧
+  a.stop ≤ b.start ∧ b.stop ≤ f.start ∧ f.start ≤ r.received ∧ r.received < f.stop ∧
+  b.stop ≤ p.claimed ∧ p.claimed < d.start)
+
+def origin : Note := ⟨r.msg,1,r.first,0,0⟩
+def transitNote : Note := ⟨r.msg,3,r.second,0,0⟩
+
+def relay :=
+  priced r && chronology r a b f d p &&
+    decide (source r ∈ ins a ∧ onward r b ∈ ins b ∧ source r ∈ out d ∧
+      r.first ≠ r.second ∧ r.via ≠ r.dest ∧
+      p.msg = r.msg ∧ p.cursor.envelope = r.first ∧ p.cursor.dest = r.via ∧
+      p.tag = 13 ∧ origin r ∈ a.notes ∧ transitNote r ∈ b.notes) && certified d [p] && accept a && accept b && accept f
+
+variable (ok : relay r a b f d p)
+include ok
+
+theorem prices : priced r := by
+  simp only [relay,Bool.and_eq_true] at ok
+  exact ok.1.1.1.1.1.1
+
+theorem times : chronology r a b f d p := by
+  simp only [relay,Bool.and_eq_true] at ok
+  exact ok.1.1.1.1.1.2
+
+theorem route :
+    source r ∈ ins a ∧ onward r b ∈ ins b ∧ source r ∈ out d ∧
+      r.first ≠ r.second ∧ r.via ≠ r.dest ∧
+      p.msg = r.msg ∧ p.cursor.envelope = r.first ∧ p.cursor.dest = r.via ∧
+      p.tag = 13 ∧ origin r ∈ a.notes ∧ transitNote r ∈ b.notes := by
+  simp only [relay,Bool.and_eq_true,decide_eq_true_eq] at ok
+  exact ok.1.1.1.1.2
+
+theorem checks : certified d [p] ∧ accept a ∧ accept b ∧ accept f := by
+  simp only [relay,Bool.and_eq_true] at ok
+  exact ⟨ok.1.1.1.2,ok.1.1.2,ok.1.2,ok.2⟩
+
+theorem splitFee :
+    r.original = r.transit + r.collected ∧
+      r.transit = r.original * r.fraction / 2^16 ∧ r.fraction < 2^16 := by
+  have h := prices r a b f d p ok
+  simp only [priced,decide_eq_true_eq] at h
+  rw [h.2.1]
+  refine ⟨?_,h.2.2.1,h.1⟩
+  omega
+
+theorem charge :
+    r.imported = r.exported + r.transit ∧ r.delivered = r.amount + r.collected ∧
+    r.offered = r.amount + r.transit + r.collected := by
+  have h := prices r a b f d p ok
+  simp only [priced,decide_eq_true_eq] at h
+  omega
+
+theorem balance :
+    r.offered - r.transit - r.collected = r.amount ∧
+    r.transit ≤ r.imported ∧ r.collected ≤ r.delivered := by
+  have h := charge r a b f d p ok
+  omega
+
+theorem order :
+    r.sent < r.emitted ∧ r.emitted < b.start ∧ b.start < r.received ∧
+    b.start < p.claimed ∧ p.claimed < d.start := by
+  have h := times r a b f d p ok
+  simp only [chronology,decide_eq_true_eq] at h
+  have t := during b _ (checks r a b f d p ok).2.2.1 (route r a b f d p ok).2.1
+  omega
+
+theorem exported :
+    source r ∈ a.post.rows ∧ source r ∉ a.prior.rows ∧
+    onward r b ∈ b.post.rows ∧ onward r b ∉ b.prior.rows := by
+  obtain ⟨x,y,_⟩ := route r a b f d p ok
+  exact ⟨((added a _).mp x).1,((added a _).mp x).2,(added b _).mp y⟩
+
+theorem removedLater :
+    source r ∈ d.prior.rows ∧ source r ∉ d.post.rows :=
+  (removed d _).mp (route r a b f d p ok).2.2.1
+
+theorem acknowledged :
+    ∃ n ∈ d.notes, n.tag = 13 ∧ n.msg = r.msg ∧ confirm d n p := by
+  have h := (checks r a b f d p ok).1
+  simp only [certified,Bool.and_eq_true] at h
+  obtain ⟨n,m,v⟩ := sufficient h.2 (p:=p) (by simp)
+  obtain ⟨u,w,_⟩ := identifiers v
+  obtain ⟨_,_,_,_,_,eq,_,_,tag,_,_⟩ := route r a b f d p ok
+  exact ⟨n,(delayedIff.mp m).1,w.symm.trans tag,u.symm.trans eq,v⟩
+
+theorem stable :
+    p.claimed = p.cursor.neighborEnd ∧ p.msg = r.msg ∧
+      p.cursor.dest = r.via ∧ p.cursor.envelope = r.first := by
+  obtain ⟨_,_,_,_,_,eq,env,via,_⟩ := route r a b f d p ok
+  obtain ⟨n,_,_,_,v⟩ := acknowledged r a b f d p ok
+  exact ⟨(identifiers v).2.2,eq,via,env⟩
+
+theorem originQueue :
+    ∃ i ∈ a.post.rows, right a (origin r) = some i ∧ i.msg = r.msg ∧
+      i.envelope = r.first ∧ i.stored = i.emitted := by
+  obtain ⟨_,_,_,_,_,_,_,_,_,mem,_⟩ := route r a b f d p ok
+  simpa [origin] using (queued a (origin r) (checks r a b f d p ok).2.1 mem (Or.inl rfl)).2
+
+theorem transitQueue :
+    ∃ i ∈ b.post.rows, right b (transitNote r) = some i ∧ i.msg = r.msg ∧
+      i.envelope = r.second ∧ i.stored = b.start := by
+  obtain ⟨_,_,_,_,_,_,_,_,_,_,mem⟩ := route r a b f d p ok
+  simpa [transitNote] using
+    (queued b (transitNote r) (checks r a b f d p ok).2.2.1 mem (Or.inr rfl)).2
+
+theorem changedHop :
+    (source r).msg = (onward r b).msg ∧ (source r).emitted = (onward r b).emitted ∧
+      (source r).envelope ≠ (onward r b).envelope ∧
+      (source r).destination ≠ (onward r b).destination := by
+  obtain ⟨_,_,_,a,b,_⟩ := route r a b f d p ok
+  exact ⟨rfl,rfl,a,b⟩
+
+end Delivery
+#print axioms Delivery.owns
+#print axioms Delivery.identity
+#print axioms Delivery.timed
+#print axioms Delivery.notLater
+#print axioms Delivery.tie
+#print axioms Delivery.cutoff
+#print axioms Delivery.masterReference
+#print axioms Delivery.differentChain
+#print axioms Delivery.identifiers
+#print axioms Delivery.witness
+#print axioms Delivery.removal
+#print axioms Delivery.exactOrder
+#print axioms Delivery.count
+#print axioms Delivery.required
+#print axioms Delivery.sufficient
+#print axioms Delivery.delayedIff
+#print axioms Delivery.delivery
+#print axioms Delivery.refuses
+#print axioms Delivery.unchanged
+#print axioms Delivery.retains
+#print axioms Delivery.authorized
+#print axioms Delivery.noRetry
+#print axioms Delivery.prices
+#print axioms Delivery.times
+#print axioms Delivery.route
+#print axioms Delivery.checks
+#print axioms Delivery.splitFee
+#print axioms Delivery.charge
+#print axioms Delivery.balance
+#print axioms Delivery.order
+#print axioms Delivery.exported
+#print axioms Delivery.removedLater
+#print axioms Delivery.acknowledged
+#print axioms Delivery.stable
+#print axioms Delivery.originQueue
+#print axioms Delivery.transitQueue
+#print axioms Delivery.changedHop

@@ -384,9 +384,9 @@ keys. Each key must use the route interpolated from the message
 endpoints and the next address, followed by the message hash.
 The fixture family uses regular intermediate addresses and empty
 dispatch dictionaries. The reader extracts the descriptor fields
-needed for queue changes. It leaves broader validity, including the
-dequeue import time and other descriptor augmentations, to the
-native validators.
+needed for queue changes. The separate delivery check below covers
+dequeue times and two relay paths. Other descriptor augmentations
+remain with the native validators.
 
 A separate capacity fixture supplies three dictionaries from the
 C++ collator. It has two entries before and after a transit requeue.
@@ -435,6 +435,47 @@ half follow the additional flush. The guards, queue encoding and
 ordinal belong to this single-writer test. This establishes recovery
 of the projected records with those RocksDB APIs. It leaves live
 validator restart and cross-database atomicity outside this result.
+
+### Neighbor receipts and transit fees
+
+The [delivery reader](check/block/queue_delivery.py) selects witnesses
+from the served states in those same fifteen accepted contexts. For
+five short and two long dequeues it finds the original envelope and
+the next shard's processed cursor. The cursor key gives a shard and
+masterchain reference. Lean requires the same height in the referenced
+state header. That state supplies the current
+sender's cutoff, using its own logical time for the masterchain or
+the matching workchain and shard descriptor otherwise. The two sparse
+shard paths are followed only as far as the required leaf.
+
+The [Delivery results](check/recovery/Successor.lean) check ownership
+of the next address and compare the emission time and message ID
+lexicographically against the processed cursor. A message from outside
+that range must have been enqueued strictly before the sender cutoff.
+The descriptor must name the neighbor's end time. Receipt coverage is
+ordered, including the empty list. Missing or invalid receipts prevent
+the queue installation. A valid set leaves the previous cursor rules
+intact, including duplicate suppression.
+
+Two four-block fixture groups expose the original export, relay,
+destination transaction and delayed removal of the original queue
+entry. The reader matches both transactions to the message, both
+envelopes to the import and export records, and the relay price to
+configuration 25. Lean checks the two queue insertions and original
+deletion, message and time preservation across the changed hop, and
+the source, relay, destination and acknowledgment time constraints.
+Each example carries 100,000,000 units of principal. The fee of 6,054
+splits into 2,017 in transit and 4,037 at delivery. The transit share
+uses the observed fraction of 21,845 divided by 65,536 with truncation.
+
+All seven witnesses have equal cursor and message positions, and the
+processed range equals the owner shard. The driver adds 28 positive
+boundary cases and rejects 112 receipt edits and 40 relay edits. The
+four-codec gate checks 41 cells per codec including the original proof
+wrappers, envelopes and price records. The reference model assumes
+the supplied observations. It does not authenticate the neighbor set,
+establish uninterrupted ancestry between the selected blocks, prove
+the route generator or cover all cursor layouts.
 
 ## Block value and validator fees
 

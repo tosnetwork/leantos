@@ -12,6 +12,7 @@ import causal
 import composition
 import credit_native
 import credit_return
+import delivery
 import footprint
 import immediate
 import meter_cases
@@ -3583,6 +3584,43 @@ GROUPS = {
         "'Composition.supply'",
         "'Composition.adjacent'",
         "'Composition.twoSteps'",
+        "'Delivery.owns'",
+        "'Delivery.identity'",
+        "'Delivery.timed'",
+        "'Delivery.notLater'",
+        "'Delivery.tie'",
+        "'Delivery.cutoff'",
+        "'Delivery.masterReference'",
+        "'Delivery.differentChain'",
+        "'Delivery.identifiers'",
+        "'Delivery.witness'",
+        "'Delivery.removal'",
+        "'Delivery.exactOrder'",
+        "'Delivery.count'",
+        "'Delivery.required'",
+        "'Delivery.sufficient'",
+        "'Delivery.delayedIff'",
+        "'Delivery.delivery'",
+        "'Delivery.refuses'",
+        "'Delivery.unchanged'",
+        "'Delivery.retains'",
+        "'Delivery.authorized'",
+        "'Delivery.noRetry'",
+        "'Delivery.prices'",
+        "'Delivery.times'",
+        "'Delivery.route'",
+        "'Delivery.checks'",
+        "'Delivery.splitFee'",
+        "'Delivery.charge'",
+        "'Delivery.balance'",
+        "'Delivery.order'",
+        "'Delivery.exported'",
+        "'Delivery.removedLater'",
+        "'Delivery.acknowledged'",
+        "'Delivery.stable'",
+        "'Delivery.originQueue'",
+        "'Delivery.transitQueue'",
+        "'Delivery.changedHop'",
         "'Causal.stopped'",
         "'Causal.goodStep'",
         "'Causal.goodPrefix'",
@@ -4273,6 +4311,7 @@ def audit(d):
     refusal.validate(log, paired)
     immediate.validate(log, paired)
     queue_delta.validate(log, paired)
+    delivery.validate(log, paired)
     if check_cpp(log, revisions[-2]):
         compare_transfers(d / "transfer/cpp.jsonl", d / "transfer-main/cpp.jsonl")
     counts = dict(COUNTS)

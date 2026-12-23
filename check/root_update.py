@@ -9,6 +9,7 @@ from pathlib import Path
 
 import account_path
 import causal
+import delivery
 import footprint
 import immediate
 import queue_delta
@@ -124,6 +125,7 @@ def check(
     diagnosis,
     deliveries,
     deltas,
+    reports,
     binary,
     label,
     digest,
@@ -183,6 +185,7 @@ def check(
     refusal.check(d, diagnosis, binary, label, digest, pin)
     immediate.check(d, deliveries, binary, label, digest, pin)
     queue_delta.check(d, deltas, binary, label, digest, pin)
+    delivery.check(d, reports, binary, label, digest, pin)
 
 
 def marker(label, digest, pin):
