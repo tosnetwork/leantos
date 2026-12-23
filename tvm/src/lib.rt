@@ -607,3 +607,59 @@ pub fn flow_path(k: u8, yes: bool) -> u8
     if yes == (k % 2 == 0) { return 0; }
     if k <= 6 { 1 } else if k <= 8 { 2 } else if k <= 10 { 3 } else { 4 }
 }
+
+#[total]
+pub fn target_refs(k: u8) -> u8
+    ensures reference_arity { result ≡ specs.targetRefs k }
+{
+    if k == 11 { 2 } else if k == 0 || k == 4 || k == 12 { 0 } else { 1 }
+}
+
+#[total]
+pub fn target_stack(k: u8) -> u8
+    ensures stack_arity { result ≡ specs.targetStack k }
+{
+    if k == 0 || k == 9 || k == 10 || k == 12 { 1 } else { 0 }
+}
+
+#[total]
+pub fn target_fault(refs: u8, need: u8, n: u8, c: u8, a: u8, r: u8, bad: bool) -> u8
+    ensures reference_priority { result ≡ specs.targetFault refs need n c a r bad }
+{
+    if refs < need { return 6; }
+    flow_fault(n,c,a,r,bad,false)
+}
+
+// 0 returns, 1 resumes the suffix, 2/3 call the first/second child,
+// 4 jumps to the child, 5/6 call or jump to a stack continuation.
+#[total]
+pub fn target_path(k: u8, yes: bool) -> u8
+    ensures target_choice { result ≡ specs.targetPath k yes }
+{
+    if k == 0 { return 6; }
+    if k == 1 { return 2; }
+    if k <= 3 { return 4; }
+    if k == 4 { return 0; }
+    if k == 11 { return if yes { 2 } else { 3 }; }
+    if k >= 12 {
+        if !yes { return 1; }
+        return if k == 12 { 6 } else { 4 };
+    }
+    if yes == (k % 2 == 0) { return if k >= 9 { 5 } else { 1 }; }
+    if k == 7 || k == 8 { 4 } else { 2 }
+}
+
+#[total]
+pub fn target_cold(path: u8) -> bool
+    ensures selected_load { result ≡ specs.targetCold path }
+{
+    path >= 2 && path <= 4
+}
+
+#[total]
+pub fn target_view(k: u8) -> (u8,u8)
+    ensures residual_bits { result.0 ≡ specs.targetView k }
+    ensures residual_refs { result.1 ≡ specs.targetCursor k }
+{
+    if k == 0 { (32,0) } else if k == 3 { (16,1) } else if k == 4 { (16,0) } else { (0,0) }
+}

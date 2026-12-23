@@ -283,3 +283,32 @@ flowPath k b = cond (eqb k 0) 3 (cond (eqb k 1) 4
   (cond (eqb k 9) (cond b 3 0) (cond (eqb k 10) (cond b 0 3)
   (cond (eqb k 11) (cond b 4 0) (cond (eqb k 12) (cond b 0 4)
   (cond (eqb k 13) (cond b 3 5) (cond b 6 7))))))))))))))
+
+abbrev pub targetRefs : ℕ → ℕ
+targetRefs k = cond (eqb k 0) 0 (cond (eqb k 4) 0
+  (cond (eqb k 11) 2 (cond (eqb k 12) 0 1)))
+
+abbrev pub targetStack : ℕ → ℕ
+targetStack k = cond (eqb k 0) 1 (cond (eqb k 9) 1
+  (cond (eqb k 10) 1 (cond (eqb k 12) 1 0)))
+
+abbrev pub targetFault : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → Bool → ℕ
+targetFault refs need n c a r bad = cond (ltb refs need) 6
+  (flowFault n c a r bad false)
+
+abbrev pub targetPath : ℕ → Bool → ℕ
+targetPath k b = cond (eqb k 0) 6 (cond (eqb k 1) 2
+  (cond (eqb k 2) 4 (cond (eqb k 3) 4 (cond (eqb k 4) 0
+  (cond (eqb k 5) (cond b 2 1) (cond (eqb k 6) (cond b 1 2)
+  (cond (eqb k 7) (cond b 4 1) (cond (eqb k 8) (cond b 1 4)
+  (cond (eqb k 9) (cond b 2 5) (cond (eqb k 10) (cond b 5 2)
+  (cond (eqb k 11) (cond b 2 3) (cond (eqb k 12) (cond b 6 1) (cond b 4 1)))))))))))))
+
+abbrev pub targetCold : ℕ → Bool
+targetCold p = cond (eqb p 2) true (cond (eqb p 3) true (eqb p 4))
+
+abbrev pub targetView : ℕ → ℕ
+targetView k = cond (eqb k 0) 32 (cond (eqb k 3) 16 (cond (eqb k 4) 16 0))
+
+abbrev pub targetCursor : ℕ → ℕ
+targetCursor k = cond (eqb k 3) 1 0

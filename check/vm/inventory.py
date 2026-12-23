@@ -96,6 +96,17 @@ for i, (start, assigned, bits, version) in enumerate(rows):
         0xE309,
     ):
         status = "control flow (initial returns, short continuations)"
+    if prefix in (
+        0xDB35,
+        *range(0xDB3C, 0xDB40),
+        *range(0xE300, 0xE304),
+        0xE30D,
+        0xE30E,
+        0xE30F,
+        0xE380,
+        0xE3C0,
+    ):
+        status = "reference flow (cold children and residual code)"
     if assigned == "0":
         status = "unassigned"
     print(start, end, version, bits, "dispatch", status, sep="\t")

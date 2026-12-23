@@ -101,6 +101,13 @@ mutate '/if k >= 14 { 3 } else if k >= 4/s/k >= 4/k > 4/' flow_arguments
 mutate '/k == 7 || k == 8 || (k >= 2/s/k == 8/k == 9/' flow_charge
 mutate '/n as u16 + c as u16/s/) </) <=/' flow_priority
 mutate '/if k == 13 { return if yes/s/{ 3 } else { 5 }/{ 5 } else { 3 }/' flow_branch
+mutate '/if k == 11 { 2 } else if k == 0/s/k == 11/k == 10/' reference_arity
+mutate '/if k == 0 || k == 9 || k == 10/s/k == 9/k == 8/' stack_arity
+mutate '/if refs < need { return 6; }/s/refs < need/refs <= need/' reference_priority
+mutate '/if k == 11 { return if yes/s/{ 2 } else { 3 }/{ 3 } else { 2 }/' target_choice
+mutate 's/path >= 2 \&\& path <= 4/path >= 2 \&\& path < 4/' selected_load
+mutate '/if k == 0 { (32,0) }/s/(32,0)/(16,0)/' residual_bits
+mutate '/if k == 0 { (32,0) }/s/(16,1)/(16,0)/' residual_refs
 cp tvm/src/lib.rt "$sandbox/tvm/src/"
 build
 echo 'PASS: tvm mutants rejected, original restored'

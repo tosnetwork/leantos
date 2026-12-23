@@ -368,17 +368,17 @@ db3100	db3200	0	16	dispatch	control flow (initial returns, short continuations)
 db3200	db3300	0	16	dispatch	control flow (initial returns, short continuations)
 db3300	db3400	0	0	dispatch	unassigned
 db3400	db3500	0	16	dispatch	open
-db3500	db3600	0	16	dispatch	open
+db3500	db3600	0	16	dispatch	reference flow (cold children and residual code)
 db3600	db3700	0	24	dispatch	open
 db3700	db3800	0	0	dispatch	unassigned
 db3800	db3900	0	16	dispatch	open
 db3900	db3a00	0	16	dispatch	open
 db3a00	db3b00	0	16	dispatch	open
 db3b00	db3c00	0	16	dispatch	open
-db3c00	db3d00	0	16	dispatch	open
-db3d00	db3e00	0	16	dispatch	open
-db3e00	db3f00	0	16	dispatch	open
-db3f00	db4000	0	16	dispatch	open
+db3c00	db3d00	0	16	dispatch	reference flow (cold children and residual code)
+db3d00	db3e00	0	16	dispatch	reference flow (cold children and residual code)
+db3e00	db3f00	0	16	dispatch	reference flow (cold children and residual code)
+db3f00	db4000	0	16	dispatch	reference flow (cold children and residual code)
 db4000	db5000	4	24	dispatch	open
 db5000	db5100	4	16	dispatch	open
 db5100	dc0000	0	0	dispatch	unassigned
@@ -389,19 +389,19 @@ df0000	e00000	0	8	dispatch	control flow (initial returns, short continuations)
 e00000	e10000	0	8	dispatch	control flow (initial returns, short continuations)
 e10000	e20000	0	8	dispatch	control flow (initial returns, short continuations)
 e20000	e30000	0	8	dispatch	control flow (initial returns, short continuations)
-e30000	e30100	0	16	dispatch	open
-e30100	e30200	0	16	dispatch	open
-e30200	e30300	0	16	dispatch	open
-e30300	e30400	0	16	dispatch	open
+e30000	e30100	0	16	dispatch	reference flow (cold children and residual code)
+e30100	e30200	0	16	dispatch	reference flow (cold children and residual code)
+e30200	e30300	0	16	dispatch	reference flow (cold children and residual code)
+e30300	e30400	0	16	dispatch	reference flow (cold children and residual code)
 e30400	e30500	0	16	dispatch	control flow (initial returns, short continuations)
 e30500	e30600	0	16	dispatch	control flow (initial returns, short continuations)
 e30600	e30800	0	0	dispatch	unassigned
 e30800	e30900	0	16	dispatch	control flow (initial returns, short continuations)
 e30900	e30a00	0	16	dispatch	control flow (initial returns, short continuations)
 e30a00	e30d00	0	0	dispatch	unassigned
-e30d00	e30e00	0	16	dispatch	open
-e30e00	e30f00	0	16	dispatch	open
-e30f00	e31000	0	16	dispatch	open
+e30d00	e30e00	0	16	dispatch	reference flow (cold children and residual code)
+e30e00	e30f00	0	16	dispatch	reference flow (cold children and residual code)
+e30f00	e31000	0	16	dispatch	reference flow (cold children and residual code)
 e31000	e31400	0	0	dispatch	unassigned
 e31400	e31500	0	16	dispatch	open
 e31500	e31600	0	16	dispatch	open
@@ -412,8 +412,8 @@ e31900	e31a00	0	16	dispatch	open
 e31a00	e31b00	0	16	dispatch	open
 e31b00	e31c00	0	16	dispatch	open
 e31c00	e38000	0	0	dispatch	unassigned
-e38000	e3c000	0	16	dispatch	open
-e3c000	e40000	0	16	dispatch	open
+e38000	e3c000	0	16	dispatch	reference flow (cold children and residual code)
+e3c000	e40000	0	16	dispatch	reference flow (cold children and residual code)
 e40000	e50000	0	8	dispatch	open
 e50000	e60000	0	8	dispatch	open
 e60000	e70000	0	8	dispatch	open
