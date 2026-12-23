@@ -12,6 +12,7 @@ import causal
 import footprint
 import rebind
 import refund
+import refusal
 import settlement
 import state_roots
 import value_flow
@@ -118,6 +119,7 @@ def check(
     subtrees,
     anchors,
     rebuilt,
+    diagnosis,
     binary,
     label,
     digest,
@@ -174,6 +176,7 @@ def check(
     footprint.check(d, subtrees, binary, label, digest, pin)
     state_roots.check(d, anchors, binary, label, digest, pin)
     rebind.check(d, rebuilt, binary, label, digest, pin)
+    refusal.check(d, diagnosis, binary, label, digest, pin)
 
 
 def marker(label, digest, pin):

@@ -468,6 +468,51 @@ def stateRoots (stdin : IO.FS.Stream) (n : Nat) (trace : Bool) : IO Unit := do
     s := StateRoots.submit table slots chain s i b e true
     IO.println s!"{s.q.done} {s.ledger.root}"
 
+def pairs (n : Nat) (fields : List Nat) : IO (List RootUpdate.Root × List Nat) := do
+  let mut items := []
+  let mut rest := fields
+  for _ in [:n] do
+    let a::b::tail := rest | throw (IO.userError "missing pair")
+    if a >= 256^32 || b > 1024 then throw (IO.userError "pair width")
+    items := (⟨a,b⟩ : RootUpdate.Root) :: items
+    rest := tail
+  return (items.reverse,rest)
+
+def refusal (fields : List Nat) : IO Refusal.Input := do
+  let n::body := fields | throw (IO.userError "old count")
+  let (known,k::tail) ← pairs n body | throw (IO.userError "new count")
+  let (needed,p::a::mode::u::v::h::time::start::count::events) ← pairs k tail
+    | throw (IO.userError "refusal header")
+  if mode > 2 || h > 1 then throw (IO.userError "master context")
+  let mut txs := []
+  let mut rest := events
+  for _ in [:count] do
+    let visible::now::lt::x::y::more := rest | throw (IO.userError "missing transaction")
+    if visible > 1 then throw (IO.userError "account visibility")
+    txs := (⟨visible==1,now,lt,x,y⟩ : Refusal.Transaction) :: txs
+    rest := more
+  unless rest.isEmpty do throw (IO.userError "extra transaction")
+  return ⟨known,needed,p,a,mode,u,v,h==1,time,start,txs.reverse⟩
+
+def refusals (stdin : IO.FS.Stream) (n : Nat) : IO Unit := do
+  for _ in [:n] do
+    let x ← refusal (← parse (← stdin.getLine))
+    let t : Refusal.Transaction := ⟨true,x.timestamp,x.start,0,1⟩
+    let y := {x with known := x.known++x.needed, previous := x.before, master := 0, history := true, transactions := []}
+    for (bad,code) in [
+      ({y with known := [], needed := [⟨0,0⟩],previous := x.before+1},1),
+      ({y with previous := x.before+1,master := 1},2),
+      ({y with transactions := [t]},3),
+      ({y with transactions := [{t with timestamp := x.timestamp+1}]},4),
+      ({y with history := false,transactions := [t]},5),
+      ({y with master := 2,declared := 1,actual := 0,history := false},6),
+      ({y with transactions := [{t with available := false}]},7),
+      ({y with master := 1},6)
+    ] do
+      if Refusal.reason bad != code then throw (IO.userError "refusal precedence")
+    IO.println s!"{Refusal.reason x} {(Refusal.missing x).length}"
+  unless (← stdin.getLine).isEmpty do throw (IO.userError "trailing refusals")
+
 def main (args : List String) : IO Unit := do
   let stdin ← IO.getStdin
   let [n] ← parse (← stdin.getLine) | throw (IO.userError "size")
@@ -477,6 +522,7 @@ def main (args : List String) : IO Unit := do
   if args == ["settlements"] then return ← settlements stdin n
   if args == ["footprints"] then return ← footprints stdin n
   if args == ["state-roots"] then return ← stateRoots stdin n false
+  if args == ["refusals"] then return ← refusals stdin n
   if args == ["history"] then return ← stateRoots stdin n true
   if args == ["flows"] then return ← flows stdin n
   if args == ["roots"] then return ← roots stdin n

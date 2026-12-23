@@ -17,6 +17,9 @@ account hashes against the applied state. The collector requires their
 full effects to agree, and compares each accepted block root, post-state
 root and ordered transaction and account hashes with the corpus manifest.
 For negative fixtures the entire outcome and reason must match.
+The [refusal replay](RECOVERY.md#refusal-order-from-projected-fields)
+derives the seven observed classes from selected fields and accepted
+control transactions before comparing the reasons with both engines.
 
 The original transaction cell authenticated by each matching hash
 supplies fees, exit code, abort flag and ordered message references. Read

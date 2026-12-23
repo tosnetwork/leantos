@@ -60,6 +60,7 @@ import recovery_receipts
 import recovery_store
 import ref_flow_cases
 import refund
+import refusal
 import register_cases
 import repeat_cases
 import root_update
@@ -498,6 +499,19 @@ def check_recovery_snapshots():
             ):
                 fails(rebind.validate, "\n".join(bad), paired)
             rebind.validate("\n".join(rebuilt), paired)
+            diagnosed = [refusal.marker(*entry) for entry in paired]
+            for bad in (
+                diagnosed[:-1],
+                diagnosed + [diagnosed[-1]],
+                diagnosed[::-1],
+                [
+                    diagnosed[0].replace("164 cells", "163 cells"),
+                    *diagnosed[1:],
+                ],
+                [*diagnosed[:-1], diagnosed[-1] + "0"],
+            ):
+                fails(refusal.validate, "\n".join(bad), paired)
+            refusal.validate("\n".join(diagnosed), paired)
     fails(receipts.publish, "frozen-cpp", frozen[0][1], ["wrong", *checkpoints[1:]])
     print("PASS recovery snapshot manifest controls restored")
 
@@ -1759,6 +1773,7 @@ for group, markers in GROUPS.items():
             ("StateRoots", 15),
             ("Rebind", 25),
             ("History", 24),
+            ("Refusal", 18),
         ]:
             prefix = (
                 f"'{namespace}"

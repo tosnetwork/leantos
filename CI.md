@@ -619,6 +619,9 @@ state proofs per codec.
 The [tree history](RECOVERY.md#restarting-the-reconstructed-tree)
 requires 506 ordered observations per executor, including ten model
 restores and 319 predecessor checks with changed payloads.
+The [refusal checker](RECOVERY.md#refusal-order-from-projected-fields)
+requires 26 rejected contexts, four accepted controls, 240 extra cases
+and 164 cell results for each paired codec.
 Round 14 reuses CODEC_TOOLS and the frozen
 FEE_TOS Python environment prepared by round 7.
 VM instruction and codec tests retain their own pins. This replay does
