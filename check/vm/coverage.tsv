@@ -299,14 +299,14 @@ cf5100	cf8000	0	0	dispatch	unassigned
 cf8000	d00000	0	14	dispatch	open
 d00000	d10000	0	8	dispatch	open
 d10000	d20000	0	8	dispatch	open
-d20000	d30000	0	16	dispatch	open
-d30000	d40000	0	16	dispatch	open
+d20000	d30000	0	16	dispatch	integer loads
+d30000	d40000	0	16	dispatch	integer loads
 d40000	d50000	0	8	dispatch	slice reads
 d50000	d60000	0	8	dispatch	open
 d60000	d70000	0	16	dispatch	slice loads
-d70000	d70800	0	16	dispatch	open
-d70800	d71000	0	24	dispatch	open
-d71000	d71800	0	16	dispatch	open
+d70000	d70800	0	16	dispatch	integer loads
+d70800	d71000	0	24	dispatch	integer loads
+d71000	d71800	0	16	dispatch	integer loads
 d71800	d71c00	0	16	dispatch	slice loads
 d71c00	d72000	0	24	dispatch	slice loads
 d72000	d72100	0	16	dispatch	slice windows
@@ -343,7 +343,7 @@ d74900	d74a00	0	16	dispatch	slice capacity
 d74a00	d74b00	0	16	dispatch	slice capacity
 d74b00	d74c00	0	16	dispatch	slice capacity
 d74c00	d75000	0	16	dispatch	slice reads
-d75000	d76000	0	16	dispatch	open
+d75000	d76000	0	16	dispatch	integer loads
 d76000	d76100	0	16	dispatch	slice reads
 d76100	d76200	0	16	dispatch	slice reads
 d76200	d76300	0	16	dispatch	slice reads

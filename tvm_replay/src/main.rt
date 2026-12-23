@@ -560,6 +560,78 @@ fn main() {
     while let Some(key) = args.next() {
         let mut next = || args.next().unwrap().parse::<u32>().unwrap();
         let op = next();
+        if op == 2008 {
+            let k = next();
+            let budget = next();
+            let tag = next();
+            let refs = next();
+            let t = next();
+            let n = next();
+            assert!(k < 24 || (80 <= k && k < 96) || k == 0xd2 || k == 0xd3);
+            assert!(n <= 1023 && refs <= 4 && tag <= 2);
+            let mut bits = Vec::new();
+            for _ in 0..n {
+                let bit = next();
+                assert!(bit <= 1);
+                bits.push(bit as u8);
+            }
+            let le = 80 <= k && k < 96;
+            let pad = 16 <= k && k < 24;
+            let extended = 8 <= k && k < 16;
+            let fixed = extended || k >= 0xd2;
+            let signed = !pad && k%2 == 0;
+            let pre = if le { k & 4 != 0 } else { k < 16 && k & 2 != 0 };
+            let quiet = if le { k & 8 != 0 } else { k < 16 && k & 4 != 0 };
+            let mut fault = 0u8;
+            if fixed && t == 260 { fault = 6; }
+            else if tag == 0 || (k < 8 && t == 0) { fault = 2; }
+            else if k < 8 { fault = slice_arg(t,tvm::integer_limit(signed) as u32); }
+            let mut width = 0u32;
+            if fault == 0 {
+                if tag != 2 { fault = 7; }
+                else {
+                    if le { width = if k & 2 == 0 { 32 } else { 64 }; }
+                    else if pad { width = tvm::padded_width((k-16) as u8) as u32; }
+                    else if fixed {
+                        assert!(4 <= t && t < 260);
+                        width = tvm::load_width((t-4) as u8) as u32;
+                    } else { width = t-3; }
+                    if !pad { fault = tvm::slice_fault(quiet,width <= n); }
+                }
+            }
+            let (status,gas) = tvm::meter(if extended { 34 } else { 26 },budget,fault);
+            if status != 0 {
+                println!("{} {} {} {}",key,status,gas,if status == 14 { gas } else { 0 });
+                continue;
+            }
+            print!("{} 0 {}",key,gas);
+            if pad { print!(" 0 {} 0 {}",n,refs); }
+            if !pad && width > n {
+                if !pre { print!(" 0 {} 0 {}",n,refs); }
+                println!(" 0");
+                continue;
+            }
+            // Build the 264-bit representation from most significant bit to least.
+            let sign = if le { width-8 } else { 0 };
+            let fill = if signed && width != 0 { bits[sign as usize] } else { 0 };
+            let mut byte = 0u8;
+            for pos in 0..264u32 {
+                let mut digit = fill;
+                if pos >= 264-width {
+                    let i = pos-(264-width);
+                    let src = if le {
+                        tvm::little_source(width as u16,(i/8) as u8,(i%8) as u8) as u32
+                    } else { i };
+                    digit = if src < n { bits[src as usize] } else { 0 };
+                }
+                byte = (byte << 1) | digit;
+                if pos%8 == 7 { print!(" {}",byte); byte = 0; }
+            }
+            if !pre && !pad { print!(" {} {} 0 {}",width,n,refs); }
+            if quiet { print!(" -1"); }
+            println!();
+            continue;
+        }
         if op == 2007 {
             let k = next();
             let budget = next();

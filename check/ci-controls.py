@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 import begins_cases
 import compare
+import integer_load_cases
 import load_cases
 import native_scope
 import read_cases
@@ -121,6 +122,26 @@ def check_loads():
 
 
 check_loads()
+
+
+def check_integer_loads():
+    row = (0x10, 31, ("1", 4), 0)
+    observe = integer_load_cases.observation
+    window = [0, 1, 0, 4]
+    digits = [0] * 29 + [128, 0, 0, 0]
+    expected = observe(row, 0, 31, window + digits)
+    if expected[3][1] != "2147483648":
+        raise ValueError("zero fill")
+    for bad in (window + digits[1:], digits + window, window + digits + [0]):
+        fails(observe, row, 0, 31, bad)
+    for other in (digits[::-1], [0] * 33):
+        stack = observe(row, 0, 31, window + other)[3]
+        wrong = {"exit_code": 0, "gas_used": 31, "committed": True, "stack": stack}
+        fails(slice_replay.check_results, 17, [row], [wrong], [wrong], [expected])
+    print("PASS integer load comparator restored")
+
+
+check_integer_loads()
 with tempfile.TemporaryDirectory() as d:
     p = Path(d) / "inputs"
     fails(count_rows, p, 1)
@@ -129,7 +150,7 @@ with tempfile.TemporaryDirectory() as d:
     p.write_text('{"key":1}\n')
     count_rows(p, 1)
 for group, markers in GROUPS.items():
-    data = "Exit status: 0\n" + "\n".join(markers) + "\n" + "Rejected edit\n" * 95
+    data = "Exit status: 0\n" + "\n".join(markers) + "\n" + "Rejected edit\n" * 98
     data += "".join("0" * 64 + f"  bazel-bin/{n}/{n}.theorem\n" for n in TARGETS)
     for bad in (
         data.replace(markers[0], "WRONG"),
@@ -151,7 +172,7 @@ for group, markers in GROUPS.items():
                 for script in scripts
                 for line in script.read_text().splitlines()
             )
-            != 95
+            != 98
         ):
             raise ValueError("update mutation evidence count and documentation")
 records = (

@@ -143,3 +143,12 @@ loadWidth field = field + 1
 
 abbrev pub loadSlices : Bool → Bool → ℕ
 loadSlices preload fits = cond fits (cond preload 1 2) (cond preload 0 1)
+
+abbrev pub integerLimit : Bool → ℕ
+integerLimit signed = cond signed 257 256
+
+abbrev pub paddedWidth : ℕ → ℕ
+paddedWidth field = 32 * (field + 1)
+
+abbrev pub littleSource : ℕ → ℕ → ℕ → ℕ
+littleSource width byte bit = width - 8 * (byte + 1) + bit
