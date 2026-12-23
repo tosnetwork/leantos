@@ -1660,3 +1660,113 @@ end Machine.Builder
 #print axioms Machine.Builder.finalize
 #print axioms Machine.Builder.finalizeShort
 #print axioms Machine.Builder.noFinalize
+
+namespace Machine.Store
+open Builder
+
+-- Kinds 0..3 consume a cell, a builder by reference, a slice or an inline builder.
+def room (kind n r x y : Nat) : Prop :=
+  if kind < 2 then r < 4 else fits n r x y
+
+instance (k n r x y : Nat) : Decidable (room k n r x y) := by
+  unfold room
+  split <;> infer_instance
+
+def rollback (rev : Bool) : List Int := if rev then [1,0,-1] else [0,1,-1]
+
+def store (kind : Nat) (rev q : Bool) (n r x y : Nat) : Nat × List Int :=
+  if room kind n r x y then
+    let result := if kind < 2 then [3,Int.ofNat n,Int.ofNat (r+1)]
+      else [2,Int.ofNat (n+x),Int.ofNat (r+y)]
+    (0, result ++ if q then [0] else [])
+  else if q then (0,rollback rev) else (8,[])
+
+def allocation (kind tag n r x y : Nat) : List Nat :=
+  if tag = 3 ∧ kind = 1 ∧ room kind n r x y then [500] else []
+
+def setup (tag kind : Nat) (rev : Bool) : Nat :=
+  if tag ≤ 2 then 0 else if tag = 6 then 2 else
+  let dest := if tag = 5 then 0 else 2
+  if kind % 2 = 1 ∧ tag ≠ 4 then dest + (if rev then 3 else 4)
+  else dest + (if rev then 1 else 0)
+
+def step (tag kind : Nat) (rev q : Bool) (n r x y : Nat) : Nat × List Int :=
+  if tag < 2 ∨ tag = 6 then (2,[])
+  else if tag = 3 then store kind rev q n r x y else (7,[])
+
+def run (k budget tag n r x y : Nat) : Nat × Nat × List Int :=
+  let op := if k = 0xcc then 0 else if k = 0xcd then 5 else k-16
+  let kind := op%4
+  let rev := decide (op%8 ≥ 4)
+  let s := step tag kind rev (decide (op ≥ 8)) n r x y
+  let prior := List.replicate (setup tag kind rev) 18
+  let cost := if k < 0xcc then 26 else 18
+  let gas := spend budget 0 (prior ++ [cost] ++ allocation kind tag n r x y ++ [if s.1 = 0 then 5 else 50])
+  if budget < gas then (14,gas,[Int.ofNat gas])
+  else (s.1,gas,if s.1 = 0 then s.2 else [0])
+
+theorem linked (k n r x y : Nat) (h : k < 2) (hn : n ≤ 1023) :
+    room k n r x y ↔ fits n r 0 1 := by
+  simp [room,h,fits,hn]
+  omega
+
+theorem inline (k n r x y : Nat) (h : 2 ≤ k) :
+    room k n r x y ↔ fits n r x y := by simp [room,Nat.not_lt.mpr h]
+
+theorem linkIndependent (k n r x y a b : Nat) (rev q : Bool) (h : k < 2) :
+    store k rev q n r x y = store k rev q n r a b := by simp [store,room,h]
+
+theorem linkSpace (k n r x y : Nat) (rev q : Bool) (h : k < 2) (hr : r < 4) :
+    store k rev q n r x y = (0,[3,Int.ofNat n,Int.ofNat (r+1)] ++ if q then [0] else []) := by
+  simp [store,room,h,hr]
+
+theorem inlineSpace (k n r x y : Nat) (rev q : Bool) (h : 2 ≤ k) (ok : fits n r x y) :
+    store k rev q n r x y = (0,[2,Int.ofNat (n+x),Int.ofNat (r+y)] ++ if q then [0] else []) := by
+  simp [store,room,Nat.not_lt.mpr h,ok]
+
+theorem hardFailure (k n r x y : Nat) (rev : Bool) (h : ¬room k n r x y) :
+    store k rev false n r x y = (8,[]) := by simp [store,h]
+
+theorem quietFailure (k n r x y : Nat) (rev : Bool) (h : ¬room k n r x y) :
+    store k rev true n r x y = (0,rollback rev) := by simp [store,h]
+
+theorem restoreOrder (rev : Bool) :
+    (rollback rev).take 2 = (if rev then [1,0] else [0,1]) ∧
+    (rollback rev).drop 2 = [-1] := by cases rev <;> decide
+
+theorem allocationIff (k t n r x y : Nat) :
+    allocation k t n r x y = [500] ↔ t = 3 ∧ k = 1 ∧ r < 4 := by
+  by_cases hk : k = 1
+  · subst k; simp [allocation,room]
+  · simp [allocation,hk]
+
+theorem overflowFree (k n r x y : Nat) (h : ¬room k n r x y) :
+    allocation k 3 n r x y = [] := by simp [allocation,h]
+
+theorem underflow (t k n r x y : Nat) (rev q : Bool) (h : t < 2 ∨ t = 6) :
+    step t k rev q n r x y = (2,[]) := by simp [step,h]
+
+theorem badType (t k n r x y : Nat) (rev q : Bool) (h : t = 2 ∨ t = 4 ∨ t = 5) :
+    step t k rev q n r x y = (7,[]) := by rcases h with rfl|rfl|rfl <;> simp [step]
+
+theorem setupBound (t k : Nat) (rev : Bool) : setup t k rev ≤ 6 := by
+  unfold setup
+  split <;> try omega
+  split <;> try omega
+  dsimp only
+  split <;> split <;> split <;> omega
+
+end Machine.Store
+#print axioms Machine.Store.linked
+#print axioms Machine.Store.inline
+#print axioms Machine.Store.linkIndependent
+#print axioms Machine.Store.linkSpace
+#print axioms Machine.Store.inlineSpace
+#print axioms Machine.Store.hardFailure
+#print axioms Machine.Store.quietFailure
+#print axioms Machine.Store.restoreOrder
+#print axioms Machine.Store.allocationIff
+#print axioms Machine.Store.overflowFree
+#print axioms Machine.Store.underflow
+#print axioms Machine.Store.badType
+#print axioms Machine.Store.setupBound

@@ -184,3 +184,15 @@ builderFree limit used = limit - used
 
 abbrev pub allocate : ℕ → Bool → ℕ
 allocate cost finish = cond finish (cost + 500) cost
+
+abbrev pub storeBits : ℕ → ℕ → ℕ
+storeBits kind n = cond (ltb kind 2) 0 n
+
+abbrev pub storeRefs : ℕ → ℕ → ℕ
+storeRefs kind r = cond (ltb kind 2) 1 r
+
+abbrev pub storeAlloc : ℕ → Bool → Bool
+storeAlloc kind fits = cond fits (eqb kind 1) false
+
+abbrev pub restoreIndex : Bool → Bool → ℕ
+restoreIndex rev top = cond rev (cond top 0 1) (cond top 1 0)

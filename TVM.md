@@ -13,12 +13,34 @@ nine inspect slice capacity, twelve cut or split slices, three remove a
 prefix, six read references or runs of equal bits and three load slices.
 Six more cover integer loads and eight inspect cell metadata. Six cover
 cell loading and slice completion. Nineteen cover builder capacity,
-appends and conversion. The remaining 370 need body models.
-CLEVEL and XLOADQ have open native discrepancies.
+appends and conversion. Eighteen cover reference, slice and builder
+stores. The remaining 352 need body models. CLEVEL, XLOADQ, STBREFQ
+and STBREFRQ have open native discrepancies.
 An interval can describe many parameterized instructions. No interval is
 excluded on an assumption that its body is unreachable.
 
 ## Evidence
+
+* CC, CD and CF10–CF1F store a cell, builder or slice, in either
+  operand order where supported. The [replay](check/store_cases.py)
+  compares 24,938 distinct inputs per version. Across v16 and v17,
+  48,912 calls per client agree. The other 964 reproduce a source
+  builder mismatch on quiet overflow. Those calls are reported separately.
+* Lean proves when a link fits, when an inline append fits, the order
+  of the two restored operands, and when to charge 500 for finalizing
+  the source builder. AnTT checks the added bits and references,
+  allocation predicate and rollback indices. The replay checks
+  metering through setup, type and arity faults, gas exhaustion and
+  representation hashes using ordinary inputs with leaf children.
+  The digest calculation and native memory layout are outside the proof.
+* On CF19 and CF1D with four destination references, the stack effect in
+  TOS d9fb7f3d doc/tvm.tex lines 1683 and 1687 preserves the source on
+  failure. C++ restores it. RTOS c696d0a3 and 8db0f1bb instead return
+  an empty source with the same destination, flag and gas. In
+  vm/src/executor/serialization.rs, store_br takes the builder before
+  store_data checks available space. The comparison requires exactly
+  that difference on the recorded rows. A change in either client
+  requires reviewing those rows again.
 
 * C8, C9, CE, CF30–CF33, CF35–CF3F and CF50 cover builder creation,
   slice appends, conversion, occupied and free space, depth and capacity

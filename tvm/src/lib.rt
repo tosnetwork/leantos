@@ -389,3 +389,31 @@ pub fn builder_charge(cost: u8, finish: bool) -> u16
 {
     if finish { cost as u16 + 500 } else { cost as u16 }
 }
+
+#[total]
+pub fn store_bits(kind: u8, n: u16) -> u16
+    ensures stored_bits { result ≡ specs.storeBits kind n }
+{
+    if kind < 2 { 0 } else { n }
+}
+
+#[total]
+pub fn store_refs(kind: u8, r: u8) -> u8
+    ensures stored_refs { result ≡ specs.storeRefs kind r }
+{
+    if kind < 2 { 1 } else { r }
+}
+
+#[total]
+pub fn store_alloc(kind: u8, fits: bool) -> bool
+    ensures stored_cell { result ≡ specs.storeAlloc kind fits }
+{
+    kind == 1 && fits
+}
+
+#[total]
+pub fn restore_index(rev: bool, top: bool) -> u8
+    ensures operand_order { result ≡ specs.restoreIndex rev top }
+{
+    if rev == top { 0 } else { 1 }
+}
