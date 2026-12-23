@@ -344,3 +344,26 @@ argTail capture t = cond capture t (t - 1)
 
 abbrev pub argMarker : Bool → ℕ → Bool
 argMarker capture t = cond capture false (ltb 0 t)
+
+abbrev pub throwPrice : ℕ → ℕ
+throwPrice k = cond (ltb k 3) 26 (cond (ltb k 9) 34 26)
+
+abbrev pub throwArg : ℕ → Bool
+throwArg k = cond (ltb k 4) false (eqb (k % 2) 0)
+
+abbrev pub throwFault : ℕ → ℕ → ℕ
+throwFault x f = cond (eqb f 65539) 2 (cond (eqb f 65538) 7
+  (cond (eqb x 65538) 7 (cond (ltb 65535 x) 5 0)))
+
+abbrev pub throwTaken : ℕ → ℕ → Bool
+throwTaken k f = cond (ltb k 3)
+  (cond (eqb k 0) true (cond (eqb k 1) (ltb 0 f) (eqb f 0)))
+  (cond (ltb ((k - 3) % 6) 2) true
+    (cond (ltb ((k - 3) % 6) 4) (ltb 0 f) (eqb f 0)))
+
+abbrev pub throwGas : ℕ → ℕ → Bool → ℕ
+throwGas b a stop = cond (ltb b a) a (cond stop (a + 50)
+  (cond (ltb b (a + 18)) (a + 18) (a + 23)))
+
+abbrev pub throwExit : ℕ → ℕ → ℕ → ℕ → ℕ
+throwExit b g err x = cond (ltb b g) 65536 (cond (eqb err 0) x err)

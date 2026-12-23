@@ -34,6 +34,7 @@ from round11 import VM
 from slice_cases import slices
 from special_end_cases import special_ends
 from store_cases import stores
+from throw_flow_cases import throw_flows
 from tuple_cases import tuple_context, tuple_rows, tuple_text
 from window_cases import windows
 
@@ -393,7 +394,7 @@ def main(d):
     os.environ["LEAN_PATH"] = str(d)
     (d / "Machine.lean").write_bytes((HERE / "Machine.lean").read_bytes())
     log = run(d, "lean", "-DwarningAsError=true", "-o", "Machine.olean", "Machine.lean")
-    if b"sorryAx" in log or log.count(b"'Machine.") != 304:
+    if b"sorryAx" in log or log.count(b"'Machine.") != 318:
         raise ValueError(log)
     print(log.decode())
     inputs = list(rows())
@@ -459,6 +460,7 @@ def main(d):
     flows(d, binary, "ELECTOR_VM" in os.environ)
     ref_flows(d, binary, "ELECTOR_VM" in os.environ)
     arg_flows(d, binary, "ELECTOR_VM" in os.environ)
+    throw_flows(d, binary, "ELECTOR_VM" in os.environ)
 
 
 if __name__ == "__main__":

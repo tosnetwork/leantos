@@ -502,16 +502,16 @@ f10000	f14000	0	24	dispatch	open
 f14000	f18000	0	24	dispatch	open
 f18000	f1c000	0	24	dispatch	open
 f1c000	f20000	0	0	dispatch	unassigned
-f20000	f24000	0	16	dispatch	open
-f24000	f28000	0	16	dispatch	open
-f28000	f2c000	0	16	dispatch	open
-f2c000	f2c800	0	24	dispatch	open
-f2c800	f2d000	0	24	dispatch	open
-f2d000	f2d800	0	24	dispatch	open
-f2d800	f2e000	0	24	dispatch	open
-f2e000	f2e800	0	24	dispatch	open
-f2e800	f2f000	0	24	dispatch	open
-f2f000	f2f600	0	16	dispatch	open
+f20000	f24000	0	16	dispatch	throw flow (initial exception continuation)
+f24000	f28000	0	16	dispatch	throw flow (initial exception continuation)
+f28000	f2c000	0	16	dispatch	throw flow (initial exception continuation)
+f2c000	f2c800	0	24	dispatch	throw flow (initial exception continuation)
+f2c800	f2d000	0	24	dispatch	throw flow (initial exception continuation)
+f2d000	f2d800	0	24	dispatch	throw flow (initial exception continuation)
+f2d800	f2e000	0	24	dispatch	throw flow (initial exception continuation)
+f2e000	f2e800	0	24	dispatch	throw flow (initial exception continuation)
+f2e800	f2f000	0	24	dispatch	throw flow (initial exception continuation)
+f2f000	f2f600	0	16	dispatch	throw flow (initial exception continuation)
 f2f600	f2ff00	0	0	dispatch	unassigned
 f2ff00	f30000	0	16	dispatch	open
 f30000	f40000	0	16	dispatch	open

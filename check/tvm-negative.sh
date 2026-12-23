@@ -117,6 +117,13 @@ mutate '/if p != 256 .* p > 32/s/p - 32/p - 31/' split_price
 mutate '/if depth > 32 .* wanted < available/s/depth - 32/depth - 31/' restore_price
 mutate '/if !capture .* t > 0/s/(t-1,true)/(t,true)/' argument_suffix
 mutate '/if !capture .* t > 0/s/(t-1,true)/(t-1,false)/' callee_marker
+mutate '/if k >= 3 .* k < 9/s/k < 9/k < 8/' throw_price
+mutate '/k >= 4 .* k % 2/s/k >= 4/k > 4/' throw_argument
+mutate '/if f == 65539/s/return 2/return 7/' throw_fault_order
+mutate '/if x >= 65536/s/65536/65535/' throw_fault_order
+mutate '/mode < 2 || ((mode < 4)/s/mode < 4/mode < 3/' throw_condition
+mutate '/else if b < start + 18/s/start + 23/start + 22/' throw_charges
+mutate '/if g > b { 65536 }/s/65536/14/' throw_status
 cp tvm/src/lib.rt "$sandbox/tvm/src/"
 build
 echo 'PASS: tvm mutants rejected, original restored'

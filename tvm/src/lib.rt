@@ -729,3 +729,46 @@ pub fn arg_tail(capture: bool, t: u32) -> (u32,bool)
 {
     if !capture && t > 0 { (t-1,true) } else { (t,false) }
 }
+
+// THROW family, with the initial exception continuation. The six
+// dynamic forms repeat the six long immediate layouts.
+#[total]
+pub fn throw_form(k: u8) -> (u8,bool)
+    ensures throw_price { result.0 ≡ specs.throwPrice k }
+    ensures throw_argument { result.1 ≡ specs.throwArg k }
+{
+    (if k >= 3 && k < 9 { 34 } else { 26 }, k >= 4 && k % 2 == 0)
+}
+
+// 65536 and 65537 encode -1 and 65536. Null is 65538. An absent
+// operand takes priority over a type error and is tagged by 65539.
+#[total]
+pub fn throw_fault(x: u32, f: u32) -> u32
+    ensures throw_fault_order { result ≡ specs.throwFault x f }
+{
+    if f == 65539 { return 2; }
+    if f == 65538 || x == 65538 { return 7; }
+    if x >= 65536 { 5 } else { 0 }
+}
+
+#[total]
+pub fn throw_taken(k: u8, f: u32) -> bool
+    ensures throw_condition { result ≡ specs.throwTaken k f }
+{
+    if k < 3 { return k == 0 || ((k == 1) == (f != 0)); }
+    let mode = (k - 3) % 6;
+    mode < 2 || ((mode < 4) == (f != 0))
+}
+
+// Return a separate exhaustion code outside the entire u16 domain.
+// A skipped throw continues with PUSHINT 9 and the implicit return.
+#[total]
+pub fn throw_finish(b: u32, a: u8, stop: bool, err: u32, code: u32) -> (u32,u32)
+    ensures throw_charges { result.0 ≡ specs.throwGas b a stop }
+    ensures throw_status { result.1 ≡ specs.throwExit b result.0 err code }
+{
+    let start = a as u32;
+    let g = if b < start { start } else if stop { start + 50 }
+        else if b < start + 18 { start + 18 } else { start + 23 };
+    (g, if g > b { 65536 } else if err != 0 { err } else { code })
+}

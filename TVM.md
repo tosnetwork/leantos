@@ -19,13 +19,33 @@ inline constants. One covers ENDXC. Eight push code constants.
 Sixteen model initial returns, conditional selection, calls and jumps.
 Fourteen cover referenced control flow, residual code and bit jumps.
 Ten cover argument counts and captured continuations.
-The remaining 293 need body models. CLEVEL, XLOADQ,
+Ten cover uncaught exceptions.
+The remaining 283 need body models. CLEVEL, XLOADQ,
 STBREFQ, STBREFRQ, integer stores, STZEROES, STONES and ENDXC have open
 native discrepancies.
 An interval can describe many parameterized instructions. No interval is
 excluded on an assumption that its body is unreachable.
 
 ## Evidence
+
+* [Exception flow](check/throw_flow_cases.py) covers the nine immediate
+  THROW intervals F200–F2EF and the six dynamic operations F2F0–F2F5
+  in a single additional interval. We exercise every 6-bit and 11-bit
+  immediate and sample dynamic numbers at their boundaries. The
+  initial exception continuation replaces the stack with zero or the
+  argument 42. A skipped throw consumes its operands and continues
+  with PUSHINT 9 and implicit return. We test missing operands, null,
+  dynamic numbers outside 0–65535, zero and signed conditions, and
+  exhaustion on each charge. Explicit exits 0 and 1 commit. THROW 14
+  exits with 14, while exhaustion exits with -14 and the consumed gas.
+* Each native VM runs 24,940 distinct requests per version, 49,880 in
+  total. Fourteen Lean properties check error order, branch behavior,
+  gas boundaries and outcome examples. Six Rattle postconditions cover
+  instruction cost, argument presence, fault order, branch choice,
+  gas and exit selection. The driver combines them and renders the
+  projected stack. Replay checks the driver and encoding. Custom
+  handlers, arbitrary exception values and nested continuations remain
+  open.
 
 * [Argument flow](check/arg_flow_cases.py) covers DA, DB0, DB1, DB2,
   DB34, DB36 and DB38–DB3B. It exercises every immediate encoding,
