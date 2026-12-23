@@ -5,6 +5,7 @@ import os
 import subprocess
 from pathlib import Path
 
+from cells.cases import bag
 from compare import run, source
 from round2 import TOS
 
@@ -68,8 +69,17 @@ def programs():
     return cxx, rust
 
 
-def expected():
+def length(d, x):
     # Locate the least significant set bit using the isolated low bit.
+    bits = (d + 1) // 2 * 8
+    if not d % 2:
+        return bits
+    if x in (0, 128):
+        return None
+    return bits - (x & -x).bit_length()
+
+
+def expected():
     result = bytearray()
     classes = refused = 0
     for d in range(256):
@@ -77,13 +87,10 @@ def expected():
         for fill in range(2 if n > 1 else 1):
             for x in range(256 if n else 1):
                 classes += fill == 0
-                bits = n * 8
-                if d % 2:
-                    if x in (0, 128):
-                        bits = 65535
-                        refused += 1
-                    else:
-                        bits -= (x & -x).bit_length()
+                bits = length(d, x)
+                if bits is None:
+                    bits = 65535
+                    refused += 1
                 result.append(n)
                 result.extend(bits.to_bytes(2, "little"))
     if (classes, refused, len(result)) != (65281, 510, 130049 * 3):
@@ -140,3 +147,25 @@ def replay(d):
         raise ValueError("native payload lengths")
     for marker in MARKERS:
         print(marker)
+
+
+def compare_lengths(actual):
+    rows = ((d, x) for d in range(256) for x in range(256))
+    for (d, x), value in zip(rows, actual, strict=True):
+        bits = length(d, x)
+        if value != (1024 if bits is None else bits):
+            raise ValueError(("payload bits", d, x, bits, value))
+
+
+def frames():
+    # Short odd, longest aligned and longest partial records.
+    for d in (1, 254, 255):
+        for x in range(256):
+            data = bytes([85]) * ((d + 1) // 2 - 1) + bytes([x])
+            raw = bag([bytes([0, d]) + data])
+            yield "payload", raw, length(d, x) is not None
+
+
+def rattle(d, binary):
+    compare_lengths(map(int, run(d, binary, "261").splitlines()))
+    print("PASS Rattle payload decisions 65536 inputs and 768 ordinary frames")

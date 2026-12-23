@@ -90,16 +90,8 @@ fn decode(bytes: &[u32], observations: &[u32]) -> Option<Vec<u32>> {
             at += 34;
         }
         if m > 4 || cells::complete(at as u32, n + m*w as u32, body_end as u32) == 0 { return None; }
-        let mut bits = n * 8;
-        if b % 2 != 0 {
-            let mut last = bytes[at+n as usize-1];
-            if last == 0 || last == 128 { return None; }
-            bits -= 1;
-            while last % 2 == 0 {
-                last /= 2;
-                bits -= 1;
-            }
-        }
+        let last = if n == 0 { 0 } else { bytes[at+n as usize-1] };
+        let bits = cells::payload_bits(b as u8, last as u8);
         if bits > 1023 { return None; }
         if a >= 8 && (bits < 8 || cells::layout(bytes[at] as u8, bits as u16, m as u8) == 0) { return None; }
         let (tag, size) = cells::descriptor(m as u8, a >= 8, bits as u16);
@@ -347,6 +339,14 @@ fn main() {
     let mut order = 0u32;
     for arg in std::env::args().skip(1) {
         let x = arg.parse::<u32>().unwrap();
+        if x == 261 && order == 0 && bytes.is_empty() && !table {
+            for d in 0u32..256 {
+                for last in 0u32..256 {
+                    println!("{}", cells::payload_bits(d as u8, last as u8));
+                }
+            }
+            return;
+        }
         if (x == 258 || x == 259 || x == 260) && order == 0 && bytes.is_empty() && !table {
             order = x;
         } else if x == 257 && !table && order == 0 {

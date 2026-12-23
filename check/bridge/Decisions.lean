@@ -305,6 +305,97 @@ theorem cellDepthStep (parent prior : Nat) :
     cell_depthStep parent prior = Cells.Depth.nextHeight parent prior := by
   simp [cell_depthStep, Cells.Depth.nextHeight]
 
+set_option maxRecDepth 4096 in
+set_option maxHeartbeats 800000 in
+theorem cellPayload (d x : Nat) (hx : x < 256) :
+    cell_payloadBits d x = (Cells.Payload.decode d x).getD 1024 := by
+  by_cases even : d%2 = 0
+  · simp [cell_payloadBits,Cells.Payload.decode,even]
+  by_cases bad : x%128 = 0
+  · have a : x = 0 ∨ x = 128 := by omega
+    rcases a with rfl|rfl <;> simp [cell_payloadBits,Cells.Payload.decode,even] <;> grind
+  have eq : ∀ y : Fin 256, y.val%128 ≠ 0 →
+      cell_payloadBits 1 y.val = 7 - Cells.Payload.zeros 8 y.val := by decide
+  have rem := eq ⟨x,hx⟩ bad
+  simp only [cell_payloadBits] at rem
+  simp [cell_payloadBits,Cells.Payload.decode,even,bad]
+  simp [bad] at rem
+  grind
+
+
+theorem cellPayloadGuard (c : Cells.Record) (v : c.valid) :
+    let x := Cells.Payload.finalByte c.payload
+    let bits := cell_payloadBits (Cells.Payload.d2 c) x
+    (bits < 1024 ↔ Cells.Graph.complete c = true) ∧
+      (bits = 1024 ↔ Cells.Graph.complete c = false) := by
+  have hx := Cells.Payload.byteBound (xs := c.payload) v.2.2.2
+  dsimp only
+  rw [cellPayload _ _ hx]
+  cases good : Cells.Graph.complete c
+  · have h := (Cells.Payload.refusedRecord v good).2
+    rw [Cells.Payload.cppEq hx] at h
+    simp [h]
+  obtain ⟨b,_,ok,bound,_⟩ := Cells.Payload.record v good
+  rw [Cells.Payload.cppEq hx] at ok
+  simp [ok,bound,show b ≠ 1024 by omega]
+
+theorem cellPayloadHeader (c : Cells.Record) (v : c.valid) (good : Cells.Graph.complete c = true) :
+    let bits := cell_payloadBits (Cells.Payload.d2 c) (Cells.Payload.finalByte c.payload)
+    bits < 1024 ∧ cell_lengthByte bits = Cells.Payload.d2 c ∧
+    c.payload.length = (bits+7)/8 ∧
+    Cells.Payload.cpp (Cells.Payload.d2 c) (Cells.Payload.finalByte c.payload) = some bits ∧
+    Cells.Payload.rust (Cells.Payload.d2 c) c.payload = some bits := by
+  have hx := Cells.Payload.byteBound (xs := c.payload) v.2.2.2
+  obtain ⟨b,rust,cpp,bound,d2,len⟩ := Cells.Payload.record v good
+  have ok := cpp
+  rw [Cells.Payload.cppEq hx] at ok
+  dsimp only
+  rw [cellPayload _ _ hx,ok]
+  refine ⟨bound,?_,len.symm,cpp,rust⟩
+  change cell_lengthByte b = _
+  rw [← d2]
+  unfold cell_lengthByte Cells.Payload.descriptor
+  split <;> omega
+
+theorem cellPayloadWire (w : Nat) (c : Cells.Record) (v : c.valid)
+    (good : Cells.Graph.complete c = true) :
+    let bits := cell_payloadBits (Cells.Payload.d2 c) (Cells.Payload.finalByte c.payload)
+    Cells.Wide.wire w c = cell_flags c.refs.length c.special :: cell_lengthByte bits ::
+      (c.payload ++ Cells.Wide.many w c.refs) := by
+  have h := (cellPayloadHeader c v good).2.1
+  dsimp only
+  rw [h]
+  cases flag : c.special <;> simp [Cells.Wide.wire,flag,cell_flags,Cells.Payload.d2,Nat.add_comm]
+
+theorem cellPayloadMove {cs ds : List Cells.Record} {rs ss : List Nat}
+    {t : Cells.Reindex.Table} {i : Nat} (h : Cells.Reindex.Valid cs ds rs ss t)
+    (reach : Cells.Reindex.Reach cs rs i) :
+    ∃ c d, cs[i]? = some c ∧ ds[Cells.Reindex.slot t i]? = some d ∧
+      cell_payloadBits (Cells.Payload.d2 c) (Cells.Payload.finalByte c.payload) =
+        cell_payloadBits (Cells.Payload.d2 d) (Cells.Payload.finalByte d.payload) ∧
+      cell_flags c.refs.length c.special = cell_flags d.refs.length d.special ∧
+      d.payload = c.payload ∧ d.refs = c.refs.map (Cells.Reindex.slot t) := by
+  obtain ⟨c,hc,hd,_⟩ := Cells.Reindex.assigned h (Cells.Reindex.retained h reach)
+  exact ⟨c,_,hc,hd,rfl,by simp [Cells.Reindex.move],rfl,rfl⟩
+
+theorem cellPayloadGraph {n : Nat} {raw rs : List Nat} {cs : List Cells.Record}
+    (bytes : Cells.Inverse.Bytes raw) (ok : Cells.Graph.read n raw = some (rs,cs)) :
+    ∃ w z, raw = Cells.Wide.pack w z rs cs ∧
+    ∀ c ∈ cs, let bits := cell_payloadBits (Cells.Payload.d2 c) (Cells.Payload.finalByte c.payload)
+      c.refs.length ≤ 4 ∧ bits ≤ 1023 ∧
+      Cells.Wide.wire w c = cell_flags c.refs.length c.special :: cell_lengthByte bits ::
+        (c.payload ++ Cells.Wide.many w c.refs) := by
+  obtain ⟨w,z,fit,eq,s⟩ := Cells.Payload.reconstructed bytes ok
+  obtain ⟨_,_,_,_,_,_,_,_,all⟩ := fit
+  refine ⟨w,z,eq,?_⟩
+  intro c hc
+  have v := (all _ hc).1
+  have good : Cells.Graph.complete c = true := by
+    simp only [Cells.Graph.structural,Bool.and_eq_true,List.all_eq_true] at s
+    obtain ⟨i,hi,rfl⟩ := List.mem_iff_getElem.mp hc
+    exact (s.2 _ (Cells.Depth.listed (c := cs[i]) (i := i) (by simp))).2
+  exact ⟨v.1,Nat.le_of_lt_succ ((cellPayloadHeader c v good).1),cellPayloadWire w c v good⟩
+
 theorem cellChainCut (a b : Nat) (h : Cells.Chains.domain a b) :
     cell_chainCut a b = (if Cells.Chains.unary (a-1) + 1 > Cells.Chains.budget a b then 0
       else if a ≤ 64 then a - 1 else a - 64) := Cells.Chains.cutWeight a b h
@@ -559,6 +650,12 @@ end DecisionMap
 #print axioms DecisionMap.cellReverseSlot
 #print axioms DecisionMap.cellBranchKey
 #print axioms DecisionMap.cellDepthStep
+#print axioms DecisionMap.cellPayload
+#print axioms DecisionMap.cellPayloadGuard
+#print axioms DecisionMap.cellPayloadHeader
+#print axioms DecisionMap.cellPayloadWire
+#print axioms DecisionMap.cellPayloadMove
+#print axioms DecisionMap.cellPayloadGraph
 #print axioms DecisionMap.cellChainCut
 #print axioms DecisionMap.cellRoots
 #print axioms DecisionMap.cellShape

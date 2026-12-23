@@ -48,6 +48,10 @@ mutate '/pub fn chain_cut/,/^}/s/a - 64/a - 63/' cut
 mutate '/pub fn depth_step/,/^}/s/parent >= 1024/parent >= 1023/' height
 mutate '/pub fn depth_step/,/^}/s/parent + 1/parent + 0/' height
 mutate '/pub fn depth_step/,/^}/s/next > prior/next < prior/' height
+mutate '/pub fn payload_bits/,/^}/s/d % 2 == 0/d % 2 != 0/' payload
+mutate '/pub fn payload_bits/,/^}/s/base + 7/base + 6/' payload
+mutate '/pub fn payload_bits/,/^}/s/last % 128/last % 64/' payload
+mutate '/pub fn payload_bits/,/^}/s/else { 1024 }/else { 1023 }/' payload
 cp cells/src/lib.rt "$sandbox/cells/src/"
 build
 echo 'PASS: cells mutants rejected, original restored'

@@ -165,3 +165,21 @@ pub fn depth_step(parent: u32, prior: u32) -> u32
     let next = parent + 1;
     if next > prior { next } else { prior }
 }
+
+// The descriptor is a byte. No valid cell has 1,024 payload bits.
+// The caller passes zero for the empty payload, where last is ignored.
+#[total]
+pub fn payload_bits(d: u8, last: u8) -> u16
+    ensures payload { result ≡ specs.payloadBits d last }
+    ensures maxbits { result ≤ 1024 }
+{
+    let base = (d as u16 / 2) * 8;
+    if d % 2 == 0 { return base; }
+    if last % 2 != 0 { return base + 7; }
+    if last % 4 != 0 { return base + 6; }
+    if last % 8 != 0 { return base + 5; }
+    if last % 16 != 0 { return base + 4; }
+    if last % 32 != 0 { return base + 3; }
+    if last % 64 != 0 { return base + 2; }
+    if last % 128 != 0 { base + 1 } else { 1024 }
+}

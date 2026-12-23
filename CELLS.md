@@ -33,13 +33,14 @@ Rattle checks the descriptor, forward index, available byte predicate
 and big-endian accumulator against AnTT. The byte update also proves
 that division and remainder recover its two arguments.
 
-The [cell controls](check/cells-negative.sh) make 26 temporary edits.
+The [cell controls](check/cells-negative.sh) make 30 temporary edits.
 Fourteen target the exotic flag, forward links, available bytes, byte
 accumulation, index offsets, cache entries, legacy roots, exotic layouts
 and stored metadata. Nine change the metadata stride, two
 slot calculations, three branch-key operations and three chain-weight
 decisions. Three change the depth threshold, increment and selection
-of the longest incoming path. Each edit must fail its named postcondition before the
+of the longest incoming path. Four change parity, the length of the
+longest partial byte, the final mask or the refusal value. Each edit must fail its named postcondition before the
 original implementation builds again.
 
 ## Structural depth
@@ -604,6 +605,33 @@ evidence about the excerpts. They do not prove a production parser,
 offset computation, metadata handling, error text or truncation logic.
 The excerpt replay uses the existing FEE_TOS and FEE_RTOS histories,
 g++ with C++20 and rustc.
+
+## Payload decisions in Rattle
+
+After checking the available space the [Rattle reader](cells_replay/src/main.rt)
+passes the second descriptor and last payload byte to
+[payload_bits](cells/src/lib.rt). It supplies zero for an empty
+payload. The verified function returns 1,024 on refusal. Lengths
+from zero through 1,023 feed both the special-cell layout test and
+descriptor emission. The [AnTT specification](cells/specs/Lib.antt)
+uses successively larger powers of two to locate the completion bit.
+
+The [decision proofs](check/bridge/Decisions.lean) connect that
+expression to Cells.Payload.decode and both length projections.
+For a record of valid size the refusal value coincides with a failed
+completion check. For every record returned by Graph.read the accepted
+bit length meets the descriptor preconditions and yields the exact
+wire header. Under Reindex.Valid each reachable source record and its
+destination have the same length decision, first descriptor and payload.
+The child slots follow the checked translation. These results do not
+establish that the Rattle driver chooses the right byte offset or
+constructs a valid translation for every graph.
+
+Round 13 compares the compiled decision on all 65,536 byte pairs with
+the low-bit oracle, including the unused second argument at length
+zero. The complete Lean and Rattle readers also check all final bytes
+for descriptors 1, 254 and 255. Of those 768 frames four must fail.
+These checks are separate from the pinned native excerpt replay.
 
 ## Storage and compressed reads
 
