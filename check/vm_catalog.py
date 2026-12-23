@@ -7,6 +7,7 @@ import sys
 from collections import Counter, defaultdict
 from pathlib import Path
 
+import vm_profiles
 from compare import ROOT
 from vm_map import PROOFS
 
@@ -162,6 +163,7 @@ def receipts(markers, log=None):
             or "sorryAx" in log
         ):
             raise ValueError("incomplete VM replay")
+        vm_profiles.validate(log)
         wanted = set(records)
         actual = [
             s
@@ -318,6 +320,11 @@ def catalog(markers, log=None, table=None, coverage=None):
         or seen != {s for _, values in OPEN.values() for s in values.split()}
     ):
         raise ValueError("interval or difference count")
+    restricted = {r[0]: r[11].removesuffix(".py") for r in result if r[15] or r[16]}
+    if len(restricted) != 75 or sorted(restricted.items()) != [
+        (r[0], r[1]) for r in vm_profiles.profiles()
+    ]:
+        raise ValueError("restricted profile inventory")
     return result
 
 

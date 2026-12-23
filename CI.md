@@ -664,3 +664,26 @@ Kani quorum harness. No settlement harness result is inferred from it.
 The standalone fee, quorum and signing logic is unchanged by these
 account and executor revisions. Native tests of the journal exercise
 the pinned storage interfaces, without executing transactions.
+
+## CP0 public fixtures and known differences on main
+
+The R12 native run with `--main` preserves the original 8db0f1bb VM
+and requires a second pair on the [75 restricted intervals](TVM.md#public-fixtures-and-historical-differences).
+The C++ loader checks the selected executable and both libraries.
+The second Rust VM was built from ce2b5d61 with
+`cargo build --release --locked -p rtos_vm --example conformance`.
+Retain `target/release/examples/conformance` under
+`$RATOS_MAIN_TOOLS/62d1f112d2238f95b84e258e5fd40767204e8db7/`.
+The checker pins its digest and requires the selected source tree to
+match that build outside `formal/` and `.github/workflows/formal.yml`.
+A production change requires a new reviewed build. The original pair
+can still run without `--main`. Only the main replay provides the extra
+receipts required by the full suite.
+
+The checker keeps a temporary file of the original requests and results
+until the second run finishes. Batches contain at most 1,024 rows.
+The 75 transcript digests in `check/vm/profiles.tsv` commit to ordered
+JSON arrays of the request without its version, the two original results
+and the two main results. Each line uses sorted keys, compact separators
+and a trailing newline. The profile comparison independently checks both
+protocol versions and the exact set of restored rows.

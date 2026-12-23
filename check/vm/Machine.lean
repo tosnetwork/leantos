@@ -16232,3 +16232,203 @@ end Machine.RefFlow
 #print axioms Machine.RefFlow.skippedGas
 #print axioms Machine.RefFlow.shortReload
 #print axioms Machine.RefFlow.exactReload
+
+namespace Machine.SpecialEnd
+
+-- Compare the two field checks after tag and shape validation. Hashes
+-- are opaque bytes. All reference children in this projection are leaves.
+def readZero : Nat → List Nat → Bool
+  | 0, ds => ds.isEmpty
+  | k+1, hi::lo::tail => decide (hi*256+lo = 0) && readZero k tail
+  | _+1, _ => false
+
+def fieldCheck (strict : Bool) (arity : Nat) (body hashes : List Nat) : Bool :=
+  decide (body.length = 34*arity ∧ body.take (32*arity) = hashes) &&
+    (!strict || readZero arity (body.drop (32*arity)))
+
+theorem readZeroIff (n : Nat) (ds : List Nat) :
+    readZero n ds = true ↔ ds = List.replicate (2*n) 0 := by
+  induction n generalizing ds with
+  | zero => simp [readZero]
+  | succ n ih =>
+    rw [show 2*(n+1)=2*n+2 by omega]
+    match ds with
+    | [] | [_] => simp [readZero,List.replicate]
+    | h::l::rest =>
+      simp [readZero,ih,List.replicate,Nat.mul_eq_zero,and_assoc]
+
+theorem readZeroLength (n : Nat) (ds : List Nat) (ok : readZero n ds) :
+    ds.length = 2*n := by rw [(readZeroIff n ds).mp ok,List.length_replicate]
+
+theorem readBoth (n : Nat) (head tail : List Nat) (ok : head.length = 2*n) (k : Nat) :
+    readZero (n+k) (head++tail) = (readZero n head && readZero k tail) := by
+  induction n generalizing head with
+  | zero => simp at ok; subst head; simp [readZero]
+  | succ n ih =>
+    match head with
+    | [] | [_] => simp at ok <;> omega
+    | h::l::rest =>
+      simp at ok
+      rw [Nat.succ_add]
+      simp only [List.cons_append, readZero,ih rest (by omega),Bool.and_assoc]
+
+theorem splitFields (n : Nat) (hs ds : List Nat)
+    (hh : hs.length = 32*n) (hd : ds.length = 2*n) (strict : Bool) :
+    fieldCheck strict n (hs++ds) hs = (!strict || readZero n ds) := by
+  have length : (hs++ds).length=34*n := by rw [List.length_append];omega
+  have h₁ : (hs++ds).take (32*n) = hs := by rw [← hh]; simp
+  have h₂ : (hs++ds).drop (32*n) = ds := by rw [← hh]; simp
+  simp [fieldCheck,length,h₁,h₂]
+
+theorem fieldExact (n : Nat) (xs hs : List Nat) (hh : hs.length = 32*n) :
+    fieldCheck true n xs hs = true ↔ xs = hs ++ List.replicate (2*n) 0 := by
+  constructor
+  · simp [fieldCheck,readZeroIff]
+    intro _ a b
+    rw [←a,←b,List.take_append_drop]
+  · rintro rfl
+    simp [splitFields n hs _ hh, readZeroIff]
+
+theorem matchModel (n refs arity : Nat) (xs hs : List Nat) (hh : hs.length = 32*arity) :
+    (decide (refs = arity ∧ n = 8+272*arity) && fieldCheck true arity xs hs)
+    = merkle n refs arity xs hs := by
+  rw [Bool.eq_iff_iff]
+  simp [fieldExact _ _ _ hh,merkle,and_assoc]
+
+theorem rejectsSomeByte (n : Nat) (ds : List Nat) (b : Nat) (mem : b ∈ ds) (nonzero : b ≠ 0) :
+    readZero n ds = false := by
+  apply Bool.eq_false_iff.mpr
+  intro h
+  have r := (readZeroIff n ds).mp h
+  rw [r,List.mem_replicate] at mem
+  exact nonzero mem.2
+
+theorem acceptsSubset (n : Nat) (xs hs : List Nat) (ok : fieldCheck true n xs hs) :
+    fieldCheck false n xs hs = true := by
+  simp [fieldCheck] at ok ⊢
+  exact ok.1
+
+theorem differsExactly (n : Nat) (hs ds : List Nat)
+    (hh : hs.length = 32*n) (hd : ds.length = 2*n) :
+    fieldCheck false n (hs++ds) hs ≠ fieldCheck true n (hs++ds) hs ↔ ds ≠ List.replicate (2*n) 0 := by
+  rw [splitFields _ _ _ hh hd,splitFields _ _ _ hh hd]
+  simp only [Bool.not_false,Bool.not_true,Bool.true_or,Bool.false_or,ne_eq,eq_comm (a:=true),readZeroIff]
+
+def finish (strict : Bool) (g flag n : Nat) (body hashes : List Nat) :=
+  run g 4 flag (if fieldCheck strict n body hashes then some 0 else none)
+
+theorem proofBody (n refs : Nat) (xs hs : List Nat) (hh : hs.length = 32) :
+    validate n refs (3::xs) hs =
+      (if refs = 1 ∧ n = 280 ∧ fieldCheck true 1 xs hs then some 0 else none) := by
+  simp [validate,merkle,fieldExact 1 _ _ hh]
+
+theorem updateBody (n refs : Nat) (xs hs : List Nat) (hh : hs.length = 64) :
+    validate n refs (4::xs) hs =
+      (if refs = 2 ∧ n = 552 ∧ fieldCheck true 2 xs hs then some 0 else none) := by
+  simp [validate,merkle,fieldExact 2 _ _ hh]
+
+theorem allocationUnchanged (g flag n : Nat) (body hashes : List Nat)
+    (f : flag ≥ 2) (low : 80 ≤ g) (high : g < 580) :
+    finish false g flag n body hashes = finish true g flag n body hashes := by
+  simp only [finish,allocationFirst g flag _ (by omega) low high]
+
+theorem oldPass (g flag n : Nat) (hs ds : List Nat)
+    (f : flag ≥ 2) (paid : 585 ≤ g) (hh : hs.length = 32*n) (hd : ds.length = 2*n) :
+    finish false g flag n (hs++ds) hs = (0,585,0) := by
+  simp [finish,splitFields n hs ds hh hd,completed _ _ _ f paid]
+
+theorem newFail (g flag n : Nat) (body hs : List Nat)
+    (f : flag ≥ 2) (paid : 630 ≤ g) (hh : hs.length = 32*n)
+    (bad : body ≠ hs++List.replicate (2*n) 0) :
+    finish true g flag n body hs = (8,630,0) := by
+  simp [finish,fieldExact _ _ _ hh,bad,exoticFailure g flag f (by omega),Nat.not_lt.mpr paid]
+
+theorem newPass (g flag n : Nat) (hs : List Nat) (f : flag ≥ 2)
+    (paid : 585 ≤ g) (hh : hs.length = 32*n) :
+    finish true g flag n (hs++List.replicate (2*n) 0) hs = (0,585,0) := by
+  simp [finish,fieldExact _ _ _ hh,completed _ _ _ f paid]
+
+theorem pairAgrees (g flag n : Nat) (hs ds : List Nat)
+    (f : flag ≥ 2) (paid : 630 ≤ g) (hh : hs.length = 32*n) (hd : ds.length = 2*n) :
+    finish false g flag n (hs++ds) hs = finish true g flag n (hs++ds) hs ↔
+      ds = List.replicate (2*n) 0 := by
+  rw [oldPass _ _ _ _ _ f (by omega) hh hd]
+  by_cases h : ds = List.replicate (2*n) 0
+  · rw [h,newPass _ _ _ _ f (by omega) hh]
+    simp
+  · rw [newFail _ _ _ _ _ f paid hh (by simpa using h)]
+    simp [h]
+
+theorem oneDepth (g flag : Nat) (hs : List Nat) (hi lo : Nat)
+    (f : flag ≥ 2) (paid : 630 ≤ g) (hh : hs.length = 32) :
+    finish false g flag 1 (hs++[hi,lo]) hs = finish true g flag 1 (hs++[hi,lo]) hs ↔
+      hi = 0 ∧ lo = 0 := by
+  rw [pairAgrees _ _ _ _ _ f paid hh rfl]
+  simp [List.replicate]
+
+theorem twoDepths (g flag : Nat) (hs : List Nat) (a b c d : Nat)
+    (f : flag ≥ 2) (paid : 630 ≤ g) (hh : hs.length = 64) :
+    finish false g flag 2 (hs++[a,b,c,d]) hs = finish true g flag 2 (hs++[a,b,c,d]) hs ↔
+      a = 0 ∧ b = 0 ∧ c = 0 ∧ d = 0 := by
+  rw [pairAgrees _ _ _ _ _ f paid hh rfl]
+  simp [List.replicate]
+
+-- For the invalid cell-type fixtures, one policy checks the charge at
+-- allocation and the other after the exception surcharge. Start after
+-- dispatch and argument setup, at 80. This is a receipt projection.
+def delayed (g : Nat) : Nat × Nat × Nat :=
+  if g < 630 then (14,630,630) else (8,630,0)
+
+theorem delayChanges (g flag : Nat) (f : flag ≥ 2)
+    (ready : 80 ≤ g) (low : g < 580) :
+    run g 4 flag none = (14,580,580) ∧ delayed g = (14,630,630) := by
+  rw [allocationFirst g flag _ (by omega) ready low]
+  simp [delayed,show g < 630 by omega]
+
+theorem delayExact (g flag : Nat) (f : flag ≥ 2) (ready : 80 ≤ g) :
+    run g 4 flag none = delayed g ↔ 580 ≤ g := by
+  by_cases h : g < 580
+  · obtain ⟨a,b⟩ := delayChanges g flag f ready h
+    simp [a,b,Nat.not_le.mpr h]
+  · rw [exoticFailure g flag f (by omega)]
+    simp [delayed,Nat.le_of_not_lt h]
+
+theorem delayCode (g flag : Nat) (f : flag ≥ 2) (ready : 80 ≤ g) :
+    (run g 4 flag none).1 = (delayed g).1 := by
+  by_cases h : g < 580
+  · obtain ⟨a,b⟩ := delayChanges g flag f ready h
+    rw [a,b]
+  · rw [(delayExact g flag f ready).mpr (by omega)]
+
+theorem delayCharge (g flag : Nat) (f : flag ≥ 2) (ready : 80 ≤ g) :
+    (delayed g).2.1 = (run g 4 flag none).2.1 + if g < 580 then 50 else 0 := by
+  by_cases h : g < 580
+  · obtain ⟨a,b⟩ := delayChanges g flag f ready h
+    simp [a,b,h]
+  · rw [(delayExact g flag f ready).mpr (by omega)]
+    simp [h]
+
+end Machine.SpecialEnd
+
+#print axioms Machine.SpecialEnd.readZeroIff
+#print axioms Machine.SpecialEnd.readZeroLength
+#print axioms Machine.SpecialEnd.readBoth
+#print axioms Machine.SpecialEnd.splitFields
+#print axioms Machine.SpecialEnd.fieldExact
+#print axioms Machine.SpecialEnd.matchModel
+#print axioms Machine.SpecialEnd.rejectsSomeByte
+#print axioms Machine.SpecialEnd.acceptsSubset
+#print axioms Machine.SpecialEnd.differsExactly
+#print axioms Machine.SpecialEnd.proofBody
+#print axioms Machine.SpecialEnd.updateBody
+#print axioms Machine.SpecialEnd.allocationUnchanged
+#print axioms Machine.SpecialEnd.oldPass
+#print axioms Machine.SpecialEnd.newFail
+#print axioms Machine.SpecialEnd.newPass
+#print axioms Machine.SpecialEnd.pairAgrees
+#print axioms Machine.SpecialEnd.oneDepth
+#print axioms Machine.SpecialEnd.twoDepths
+#print axioms Machine.SpecialEnd.delayChanges
+#print axioms Machine.SpecialEnd.delayExact
+#print axioms Machine.SpecialEnd.delayCode
+#print axioms Machine.SpecialEnd.delayCharge
