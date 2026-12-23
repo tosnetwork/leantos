@@ -282,6 +282,12 @@ theorem cellReverseSlot (first other i : Nat) (pair : Bool) (f : Nat → Cells.R
       some (f i) :=
   Cells.Order.lookup first other i pair f mem
 
+theorem cellBranchKey (a b : Cells.Sharing.Branch)
+    (ha : Cells.Sharing.valid a) (hb : Cells.Sharing.valid b) :
+    cell_branchKey a.1 a.2.1 a.2.2 = cell_branchKey b.1 b.2.1 b.2.2 ↔
+      a.1 = b.1 ∧ Cells.Sharing.children a = Cells.Sharing.children b := by
+  exact (Cells.Sharing.keyEq a b ha hb).trans (Cells.Sharing.content a b)
+
 theorem cellRoots (legacy : Bool) (roots : List Nat) :
     cell_rootCount legacy roots.length = 1 ↔
     (if legacy then roots.length = 1 else roots ≠ []) := by
@@ -520,6 +526,7 @@ end DecisionMap
 #print axioms DecisionMap.cellMarkedEntry
 #print axioms DecisionMap.cellMetadataSlot
 #print axioms DecisionMap.cellReverseSlot
+#print axioms DecisionMap.cellBranchKey
 #print axioms DecisionMap.cellRoots
 #print axioms DecisionMap.cellShape
 #print axioms DecisionMap.cellChild

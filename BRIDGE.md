@@ -71,7 +71,7 @@ the accepted native executable hashes.
 
 [LLVM translation validation](OPT.md) checks the three numeric threshold implementations on both sides of an O3 pipeline.
 
-## Forty-five protocol decisions
+## Forty-six protocol decisions
 
 Run `python3 check/decision_map.py` with the controlled toolchain. This
 additional check runs in check/verify.sh. It needs the Rattle checkout
@@ -113,6 +113,7 @@ to argument order, widths, preconditions or clauses requires review.
 | cells.child_byte | agrees | Cells.childMatches for full fields with byte-sized depth suffixes | exact comparison of all 32 bytes and two depth bytes |
 | cells.metadata_slot | metadataSlot | Cells.Marked.metadataOk on an observed record with stored fields | the 34-byte slot starts at the computed offset and ends within the table |
 | cells.reverse_slot | reverseSlot | Cells.Order.layer for one or two distinct indices in discovery order | indexing the reversed layer retrieves the original record |
+| cells.branch_key | branchKey | Cells.Sharing.keyEq and content for a binary label and one or two binary leaf labels | equal keys identify the same label and ordered children |
 | cells.stored_tag | rootTag | Cells.Stored.insertRoot | tag and surrounding compact record |
 | transfer.fund | rent, least, protected | Transfer.fund using the inbound kind, actual external fee and credit | funded balance, paid rent and outstanding debt |
 | transfer.fine | fine, penalty | Transfer.MsgPrices.fine with the route price, cell count and available funds | inspection charge |
@@ -148,7 +149,7 @@ primitive operations are trusted. The separate Rattle proofs establish
 the implementation contracts. Storage, network delivery and production
 callers are outside these equalities.
 
-For the sum, ratio, descriptor length, byte append and metadata offset,
+For the sum, ratio, descriptor length, byte append, metadata offset and branch key,
 the runner reads the arithmetic result clause
 directly from the pinned Rattle declaration. It generates the matching
 AnTT definition before checking the shared term. Multiplication and

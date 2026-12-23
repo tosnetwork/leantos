@@ -211,16 +211,92 @@ fn ordered(b: &[u32]) -> Option<Vec<u32>> {
     out[9] = (out.len()-10-n) as u32;
     Some(out)
 }
+
+// Normalize a validated three-layer graph. Keys retain content rather than
+// physical indices, so parents sharing equal leaves can also coalesce.
+fn sharing(b: &[u32]) -> Option<Vec<u32>> {
+    if b.len() < 16 || b[..6] != [181,238,156,114,1,1] || b[7] != 1 || b[10] != 0 { return None; }
+    let count = b[6] as usize;
+    if count < 3 || count > 5 || b[13] != 82 || b[12] != 2 || b[11] < 2 || b[11] > 4 { return None; }
+    let roots = &b[14..14+b[11] as usize];
+    if !roots.contains(&1) || roots.iter().any(|&i| i < 1 || i > 2) { return None; }
+    let branches = if roots.contains(&2) { 2 } else { 1 };
+    let start = 1+branches;
+    if count <= start || count > start+2 { return None; }
+    let mut at = 14+roots.len();
+    let mut labels = [0u8; 5];
+    let mut edges = [Vec::new(),Vec::new()];
+    for i in 1..count {
+        let n = b[at] as usize;
+        if b[at+1] != 2 { return None; }
+        let low = if i < start { 65 } else { 67 };
+        if b[at+2] < low || b[at+2] > low+1 { return None; }
+        labels[i] = (b[at+2]-low) as u8;
+        if i < start {
+            if n == 0 || n > 2 { return None; }
+            for j in 0..n {
+                let target = b[at+3+j] as usize;
+                if target < start || target >= count { return None; }
+                edges[i-1].push(target);
+            }
+        } else if n != 0 { return None; }
+        at += 3+n;
+    }
+    let mut keys = Vec::new();
+    let mut unique = Vec::new();
+    let mut leaves = Vec::new();
+    for &r in roots.iter().rev() {
+        let ids = &edges[r as usize-1];
+        let label = labels[r as usize];
+        let first = labels[ids[0]];
+        let tail = if ids.len() == 1 { 0 } else { 1+labels[ids[1]] };
+        assert!(label <= 1 && first <= 1 && tail <= 2);
+        let key = cells::branch_key(label,first,tail);
+        keys.push(key);
+        if !unique.contains(&key) {
+            unique.push(key);
+            for &child in ids.iter().rev() {
+                if !leaves.contains(&labels[child]) { leaves.push(labels[child]); }
+            }
+        }
+    }
+    let size = 1+unique.len()+leaves.len();
+    let mut out = vec![181,238,156,114,1,1,size as u32,1,0,0,0,roots.len() as u32,2,82];
+    for key in keys.iter().rev() {
+        let pos = unique.iter().position(|v| v == key)?;
+        out.push((unique.len()-pos) as u32);
+    }
+    for &key in unique.iter().rev() {
+        let tail = key % 3;
+        out.push(if tail == 0 { 1 } else { 2 });
+        out.push(2);
+        out.push(65 + (key / 6) as u32);
+        let pos = leaves.iter().position(|&x| x == (key / 3) % 2)?;
+        out.push((size-1-pos) as u32);
+        if tail != 0 {
+            let other = leaves.iter().position(|&x| x == tail-1)?;
+            out.push((size-1-other) as u32);
+        }
+    }
+    for &leaf in leaves.iter().rev() {
+        out.push(0);
+        out.push(2);
+        out.push(67+leaf as u32);
+    }
+    out[9] = (out.len()-11) as u32;
+    Some(out)
+}
+
 fn main() {
     let mut bytes = Vec::new();
     let mut observations = Vec::new();
     let mut table = false;
-    let mut order = false;
+    let mut order = 0u32;
     for arg in std::env::args().skip(1) {
         let x = arg.parse::<u32>().unwrap();
-        if x == 258 && !order && bytes.is_empty() && !table {
-            order = true;
-        } else if x == 257 && !table && !order {
+        if (x == 258 || x == 259) && order == 0 && bytes.is_empty() && !table {
+            order = x;
+        } else if x == 257 && !table && order == 0 {
             table = true;
         } else {
             assert!(x <= 255);
@@ -228,7 +304,10 @@ fn main() {
         }
     }
     let mut result = decode(&bytes, &observations);
-    if order && result.is_some() { result = ordered(&bytes); }
+    if result.is_some() {
+        if order == 258 { result = ordered(&bytes); }
+        if order == 259 { result = sharing(&bytes); }
+    }
     match result {
         Some(out) => { for v in out { println!("{}",v); } }
         None => println!("256"),

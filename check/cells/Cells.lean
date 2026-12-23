@@ -1688,3 +1688,191 @@ end Cells.Order
 #print axioms Cells.Order.rootOrder
 #print axioms Cells.Order.sameTarget
 #print axioms Cells.Order.serialized
+
+namespace Cells.Sharing
+
+-- Content is a branch label, a leaf label and an optional second leaf.
+-- Labels are bits. A second label k is encoded by k+1, absence by zero.
+abbrev Branch := Nat × Nat × Nat
+def valid (b : Branch) := b.1 ≤ 1 ∧ b.2.1 ≤ 1 ∧ b.2.2 ≤ 2
+def key (b : Branch) := b.1*6 + b.2.1*3 + b.2.2
+def children (b : Branch) :=
+  if b.2.2 = 0 then [b.2.1] else [b.2.1,b.2.2-1]
+
+theorem fields (b : Branch) (h : valid b) :
+    key b < 12 ∧ (key b / 6,key b / 3 % 2,key b % 3) = b := by
+  obtain ⟨x,y,z⟩ := b
+  simp [valid,key] at *
+  omega
+
+theorem keyEq (a b : Branch) (ha : valid a) (hb : valid b) :
+    key a = key b ↔ a = b := by
+  constructor
+  · intro eq
+    have h := (fields a ha).2
+    rw [eq,(fields b hb).2] at h
+    exact h.symm
+  · rintro rfl; rfl
+
+theorem content (a b : Branch) :
+    a = b ↔ a.1 = b.1 ∧ children a = children b := by
+  obtain ⟨x,y,z⟩ := a
+  obtain ⟨u,v,w⟩ := b
+  simp [children]
+  split <;> split <;> simp <;> omega
+
+-- Put a newly discovered record at the front. Already allocated records
+-- keep their relative order when a second reference reaches them.
+variable {α : Type} [BEq α] [LawfulBEq α]
+
+def insertFresh (acc : List α) (x : α) :=
+  if acc.contains x then acc else x::acc
+
+def slots (xs : List α) := xs.foldl insertFresh []
+
+theorem members (xs acc : List α) (x : α) :
+    x ∈ xs.foldl insertFresh acc ↔ x ∈ xs ∨ x ∈ acc := by
+  induction xs generalizing acc with
+  | nil => simp
+  | cons a xs ih =>
+    rw [List.foldl_cons,ih]
+    simp [insertFresh]
+    split <;> grind
+
+theorem distinct (xs acc : List α) (h : acc.Nodup) :
+    (xs.foldl insertFresh acc).Nodup := by
+  induction xs generalizing acc with
+  | nil => exact h
+  | cons a xs ih =>
+    rw [List.foldl_cons]
+    apply ih
+    simp [insertFresh]
+    split <;> simp_all
+
+theorem unique (xs : List α) : (slots xs).Nodup := distinct xs [] (by simp)
+
+theorem reachable (x : α) (xs : List α) : x ∈ slots xs ↔ x ∈ xs := by
+  simp [slots,members]
+
+theorem lookup (x : α) (xs : List α) (mem : x ∈ xs) :
+    xs[xs.idxOf x]? = some x := by
+  have h := List.idxOf_lt_length_iff.mpr mem
+  rw [List.getElem?_eq_getElem h,List.getElem_idxOf h]
+
+theorem sameSlot (a b : α) (xs : List α) (ha : a ∈ xs) (hb : b ∈ xs) :
+    xs.idxOf a = xs.idxOf b ↔ a = b := by
+  constructor
+  · intro eq
+    have h := lookup a xs ha
+    rw [eq,lookup b xs hb] at h
+    exact (Option.some.inj h).symm
+  · rintro rfl; rfl
+
+def branches (xs : List Branch) := slots xs.reverse
+def leaves (xs : List Branch) :=
+  slots ((branches xs).reverse.flatMap (fun b => (children b).reverse))
+
+theorem branchMem (xs : List Branch) (b : Branch) : b ∈ branches xs ↔ b ∈ xs := by
+  simp [branches,reachable]
+
+theorem leafMem (xs : List Branch) (x : Nat) :
+    x ∈ leaves xs ↔ ∃ b ∈ xs, x ∈ children b := by
+  simp only [leaves,reachable,List.mem_flatMap,List.mem_reverse,branchMem]
+
+def parent (xs : List Branch) (b : Branch) : Record :=
+  ⟨false,false,[65+b.1],(children b).map (fun x => (leaves xs).idxOf x + (branches xs).length + 1)⟩
+
+def leaf (x : Nat) : Record := ⟨false,false,[67+x],[]⟩
+
+def root (xs : List Branch) : Record :=
+  ⟨false,false,[82],xs.map (fun b => (branches xs).idxOf b + 1)⟩
+
+def graph (xs : List Branch) :=
+  root xs :: ((branches xs).map (parent xs) ++ (leaves xs).map leaf)
+
+theorem branchOrder (xs : List Branch) :
+    (root xs).refs.map (fun i => (graph xs)[i]?) =
+      xs.map (fun b => some (parent xs b)) := by
+  simp only [root,List.map_map]
+  apply List.map_congr_left
+  intro b hb
+  have h := (branchMem xs b).mpr hb
+  simp only [Function.comp_apply,graph,List.getElem?_cons_succ]
+  rw [List.getElem?_append_left (by simpa using List.idxOf_lt_length_iff.mpr h),
+    List.getElem?_map,lookup b _ h]
+  rfl
+
+theorem childOrder (xs : List Branch) (b : Branch) (hb : b ∈ xs) :
+    (parent xs b).refs.map (fun i => (graph xs)[i]?) =
+      (children b).map (fun x => some (leaf x)) := by
+  simp only [parent,List.map_map]
+  apply List.map_congr_left
+  intro x hx
+  have h := (leafMem xs x).mpr ⟨b,hb,hx⟩
+  simp only [Function.comp_apply,graph,List.getElem?_cons_succ]
+  rw [List.getElem?_append_right (by simp),List.length_map,Nat.add_sub_cancel,
+    List.getElem?_map,lookup x _ h]
+  rfl
+
+theorem merged (xs : List Branch) (a b : Branch) (ha : a ∈ xs) (hb : b ∈ xs) :
+    (branches xs).idxOf a + 1 = (branches xs).idxOf b + 1 ↔
+    a.1 = b.1 ∧ children a = children b := by
+  rw [Nat.add_right_cancel_iff,sameSlot a b _ ((branchMem _ _).mpr ha) ((branchMem _ _).mpr hb),
+    content]
+
+def readBranch (cs : List Record) (start i : Nat) : Option Branch := do
+  let c ← cs[i]?
+  let [label] := c.payload | none
+  guard (65 ≤ label && label ≤ 66)
+  let labels ← c.refs.mapM fun j => do
+    guard (start ≤ j)
+    let child ← cs[j]?
+    let [x] := child.payload | none
+    guard (67 ≤ x && x ≤ 68)
+    return x-67
+  match labels with
+  | [x] => return (label-65,x,0)
+  | [x,y] => return (label-65,x,y+1)
+  | _ => none
+
+def read (cs : List Record) : Option (List Branch) := do
+  guard (3 ≤ cs.length && cs.length ≤ 5)
+  let c ← cs[0]?
+  guard (c.payload == [82] && 2 ≤ c.refs.length && c.refs.length ≤ 4)
+  guard (c.refs.contains 1 && c.refs.all (fun i => i == 1 || i == 2))
+  let start := if c.refs.contains 2 then 3 else 2
+  guard (start < cs.length && cs.length ≤ start+2)
+  for (r,i) in cs.zipIdx do
+    guard (!r.special && !r.odd)
+    if i ≥ start then
+      guard (r.refs.isEmpty && (r.payload == [67] || r.payload == [68]))
+  c.refs.mapM (readBranch cs start)
+
+def canonical (raw : List Nat) : Option (List Nat) := do
+  guard (raw.take 6 == [181,238,156,114,1,1])
+  let ([0],cs) ← Wide.unpack raw | none
+  let xs ← read cs
+  return Wide.pack 1 1 [0] (graph xs)
+
+theorem serialized (cs : List Record) (xs : List Branch)
+    (valid : Wide.fits 1 1 [0] cs) (ok : read cs = some xs) :
+    canonical (Wide.pack 1 1 [0] cs) = some (Wide.pack 1 1 [0] (graph xs)) := by
+  have head : (Wide.pack 1 1 [0] cs).take 6 = [181,238,156,114,1,1] := by rfl
+  simp [canonical,head,Wide.roundtrip 1 1 [0] cs valid,ok,guard]
+
+end Cells.Sharing
+#print axioms Cells.Sharing.fields
+#print axioms Cells.Sharing.keyEq
+#print axioms Cells.Sharing.content
+#print axioms Cells.Sharing.members
+#print axioms Cells.Sharing.distinct
+#print axioms Cells.Sharing.unique
+#print axioms Cells.Sharing.reachable
+#print axioms Cells.Sharing.lookup
+#print axioms Cells.Sharing.sameSlot
+#print axioms Cells.Sharing.branchMem
+#print axioms Cells.Sharing.leafMem
+#print axioms Cells.Sharing.branchOrder
+#print axioms Cells.Sharing.childOrder
+#print axioms Cells.Sharing.merged
+#print axioms Cells.Sharing.serialized

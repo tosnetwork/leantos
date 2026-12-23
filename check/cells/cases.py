@@ -551,3 +551,75 @@ def outside_order():
         parents + [(b"CC", []), leaves[1]],
     ]:
         yield wide(1, 1, [0, 1], records)
+
+
+def shared_graphs():
+    """Mode-zero graphs. Nested tuples define equality without digest comparisons."""
+    from itertools import product
+
+    def lists(a, b, limit):
+        return [w for n in range(1, limit + 1) for w in product((a, b), repeat=n)]
+
+    def project(labels, refs):
+        def record(i):
+            return labels[i], tuple(record(j) for j in refs[i])
+
+        root = record(0)
+        branches = list(dict.fromkeys(reversed(root[1])))
+        leaves = list(dict.fromkeys(t for b in branches for t in reversed(b[1])))
+        order = [root] + branches[::-1] + leaves[::-1]
+        return wide(
+            1,
+            1,
+            [0],
+            [(bytes([t]), [order.index(j) for j in edges]) for t, edges in order],
+        )
+
+    out = {}
+    top = [r for r in lists(1, 2, 4) if len(set(r)) == 2]
+    edges = lists(3, 4, 2)
+    for branches, leaves in product((b"AB", b"AA"), (b"CD", b"CC")):
+        labels = b"R" + branches + leaves
+        for root, x, y in product(top, edges, edges):
+            refs = (root, x, y, (), ())
+            raw = wide(
+                1,
+                1,
+                [0],
+                [(bytes([k]), e) for k, e in zip(labels, refs, strict=True)],
+            )
+            out[raw] = project(labels, refs)
+    if len(out) != 3168 or [
+        sum(b[6] == n for b in out.values()) for n in (3, 4, 5)
+    ] != [528, 1452, 1188]:
+        raise ValueError("shared content inventory")
+    for output in sorted(set(out.values())):
+        if out.setdefault(output, output) != output:
+            raise ValueError("unstable sharing projection")
+    return out
+
+
+def outside_sharing():
+    # Profile failures include otherwise valid BOCs.
+    base = [(b"R", [1, 2]), (b"A", [3]), (b"B", [4]), (b"C", []), (b"D", [])]
+    for w, z in ((2, 1), (1, 2)):
+        yield wide(w, z, [0], base)
+    for roots in ([0, 0], [1]):
+        yield wide(1, 1, roots, base)
+    for index, entry in [
+        (0, (b"S", [1, 2])),
+        (0, (b"R", [1])),
+        (0, (b"R", [2, 2])),
+        (0, (b"R", [1, 3])),
+        (1, (b"A", [])),
+        (1, (b"A", [2])),
+        (1, (b"A", [3, 4, 3])),
+        (1, (b"E", [3])),
+        (2, (b"BB", [4])),
+        (2, (b"B", [5])),
+        (3, (b"C", [4])),
+        (4, (b"F", [])),
+    ]:
+        rows = base.copy()
+        rows[index] = entry
+        yield wide(1, 1, [0], rows)

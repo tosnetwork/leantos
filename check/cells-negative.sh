@@ -39,6 +39,9 @@ mutate 's/^    tag + 16$/    tag + 15/' marked
 mutate 's/index as u64 [*] 34/index as u64 * 32/' slot
 mutate 's/if value == first { last } else { 0 }/if value == first { 0 } else { last }/' reverse
 mutate 's/if value == first { last } else { 0 }/if value == first { 1 } else { 0 }/' reverse
+mutate 's/^    label [*] 6 + first [*] 3 + tail$/    first * 3 + tail/' packed
+mutate 's/^    label [*] 6 + first [*] 3 + tail$/    label * 6 + tail * 2 + first/' packed
+mutate 's/^    label [*] 6 + first [*] 3 + tail$/    label * 6 + first * 3/' packed
 cp cells/src/lib.rt "$sandbox/cells/src/"
 build
 echo 'PASS: cells mutants rejected, original restored'
