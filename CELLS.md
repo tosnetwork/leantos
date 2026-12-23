@@ -31,10 +31,11 @@ not imply that a client should accept every table that fits.
 
 Rattle checks the descriptor, forward index, available byte predicate
 and big-endian accumulator against AnTT. The byte update also proves
-that division and remainder recover its two arguments. Thirteen mutations
+that division and remainder recover its two arguments. Fourteen mutations
 change the exotic flag, allow self-reference, reject an exact fit,
 change the accumulator radix, accept a later index offset or mark a
-single use as cached. The seventh admits the wrong legacy root count. Three more change the
+single use as cached. Two accept a larger cache entry or the wrong
+legacy root count. Three more change the
 library and proof lengths and the update reference count. Two weaken
 byte and depth comparisons and one changes the stored hash flag. Driver traversal, encoding and depth
 checks are tested. The harness takes at most 65,535 input bytes.
@@ -200,10 +201,27 @@ corrupt checksums. Recompute CRC after changing a field or offset.
 Another 1,536 model refusals check absent, short, long or altered tables.
 The Rattle loop uses the proved tag and byte checks at each position.
 Its indexing and the observer supplying the table still require review.
-Stored metadata with cache flags, reserved flags or legacy framing and
-nonzero level masks remains outside this extension.
+Legacy framing with stored metadata and nonzero level masks remain open.
 
-Compare 7,853 keyed
+## Cache flags on marked records
+
+Cells.MarkedCache counts roots and edges by cell index. The byte offset
+includes the stored fields even when only one record is marked. Lean
+proves that the low bit records repeated use, that byte serialization
+round trips when each doubled offset plus its flag fits, and that a
+successful check reproduces the frame and matches the observations.
+AnTT checks the full 64-bit index comparison in Rattle. The loop that
+collects the reference counts is tested separately.
+
+The shared-child graph adds 246 valid inputs. For cache frames, vary
+both widths and toggle CRC32C. At widths (1, 1) also exercise all three
+nonzero combinations of reserved bits, with and without caching.
+The drivers restore the received flags before checking CRC32C. This
+normalization is tested outside the Lean frame theorem. The negative
+cases change 1,312 metadata fields, 420 cache bits, 228 offsets and
+123 checksums. Each valid frame adds four observation refusals.
+
+Compare 10,182 keyed
 cases across Lean, Rattle and both native clients, including the original
 compact examples. Compare complete native results, ordered root hashes,
 canonical flags and digests of the expected reserialization. For single

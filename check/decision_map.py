@@ -15,7 +15,7 @@ from round2 import TOS
 # Pin the reviewed widths, preconditions and result clauses, including order.
 PINS = {
     "transfer": "dad3076edfdea69aa6236a540c7a1d92045c4ceeea35303715a9ff89699e8136",
-    "cells": "d438dea3c293bea2d9c8643a86c2b710f8d67b5a424a48d75ed7390243f23620",
+    "cells": "eb2f42ead0197c5496b7094c3d6a195e6d72cd59067385a19c52d64bcf58101c",
     "pool": "34d6101c2e7fbf6a55126e5f20eb8041af7a7846bef357f2f9bf888af73ac8c2",
     "certificates": "7c71f489a7bfb6e8901d1c1eb72a9d156c73bee67e92905c43ed6f2ebf6baf43",
     "finality": "efcc6bce058e4175391e6fdaab1664e44670ab5943417169540eb160b830c63e",
@@ -47,6 +47,7 @@ FUNCTIONS = {
         "complete",
         "indexOk",
         "cached",
+        "cacheMatches",
         "rootCount",
         "shape",
         "agrees",
@@ -195,6 +196,8 @@ def programs(module, mutant=None):
             raise ValueError(decl)
         tree = term("(" + rhs + ")", args, previous)
         previous[name] = len(args)
+        if mutant == "cache" and name == "cacheMatches":
+            tree = term(rhs.replace("eqb (cached", "ltb (cached"), args, previous)
         if mutant == "cells" and name == "link":
             tree = term(rhs.replace("ltb i j", "ltb j i"), args, previous)
         if mutant == "pool" and name == "reserve":
@@ -263,7 +266,7 @@ def check(d, mutant):
                 }
             )
         )
-        if mutant and module != mutant:
+        if mutant and module != ("cells" if mutant == "cache" else mutant):
             continue
         proc = subprocess.run(
             [ANTT, "check", "--no-cache", "src"],
@@ -275,7 +278,12 @@ def check(d, mutant):
         )
         extra = {"pool": 1, "certificates": 2, "transfer": 2}.get(module, 0)
         if mutant:
-            target = {"cells": "link", "pool": "reserve", "recovery": "next"}[mutant]
+            target = {
+                "cache": "cacheMatches",
+                "cells": "link",
+                "pool": "reserve",
+                "recovery": "next",
+            }[mutant]
             if (
                 proc.returncode != 1
                 or f"TypeMismatch: in `map_{target}`" not in proc.stdout
@@ -299,6 +307,7 @@ def check(d, mutant):
     )
     if mutant:
         expected = {
+            "cache": "'DecisionMap.cellCacheMatches' depends on axioms: [propext, sorryAx]",
             "cells": "'DecisionMap.cellLink' depends on axioms: [propext, sorryAx]",
             "pool": "'DecisionMap.poolApply' depends on axioms: [propext, sorryAx, Classical.choice, Quot.sound]",
             "recovery": "'DecisionMap.advance' depends on axioms: [sorryAx]",
@@ -309,6 +318,7 @@ def check(d, mutant):
             or expected not in proc.stdout.splitlines()
         ):
             raise ValueError(proc.stdout)
+        print(f"Refuted shared {mutant} edit in AnTT and Lean")
     elif (
         proc.returncode
         or "sorryAx" in proc.stdout
@@ -338,6 +348,8 @@ def check(d, mutant):
             "txProcess",
             "cellIndex",
             "cellCache",
+            "cellCacheMatches",
+            "cellMarkedEntry",
             "cellRoots",
             "cellShape",
             "cellChild",
@@ -426,10 +438,10 @@ def main(d):
         )
         if b"sorryAx" in log:
             raise ValueError(mod)
-    for mutant in [None, "recovery", "pool", "cells", None]:
+    for mutant in [None, "recovery", "pool", "cells", "cache", None]:
         check(d, mutant)
     print(
-        "PASS forty-one decision maps, advance, reserve and link mutants rejected and restored"
+        "PASS forty-two decision maps, advance, reserve, link and cache mutants rejected and restored"
     )
 
 

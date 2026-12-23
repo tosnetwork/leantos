@@ -18,6 +18,12 @@ def bounded (cs : List Record) : Bool := Id.run do
     depths := depths.push depth
   return true
 
+def restore (core : List Nat) (flags : Nat) (reserved crc : Bool) (bytes : List Nat)
+    (good : Bool) : List Nat :=
+  let raw := core.set 4 flags
+  let regenerated := if reserved && crc then raw ++ Frame.checksum raw else raw
+  if good && regenerated == bytes then regenerated else [256]
+
 def main : IO Unit := do
   let stdin ← IO.getStdin
   repeat
@@ -59,13 +65,17 @@ def main : IO Unit := do
       else none
     -- Generic level-zero records carrying explicit metadata. Check offsets
     -- and CRC over the marked representation, then inspect the plain graph.
-    if parsed.isNone && !legacy && !cache && !reserved && !table.isEmpty &&
+    if parsed.isNone && !legacy && (!cache || idx) && !table.isEmpty &&
         0 < w && w ≤ 4 && 0 < z && z ≤ 8 then
-      if let some (roots,items) := Marked.checked idx crc w z table bytes then
+      let marked := if cache then MarkedCache.checked (crc && !reserved) w z table encoded
+        else Marked.checked idx (crc && !reserved) w z table encoded
+      if let some (roots,items) := marked then
         let cs := items.map Prod.fst
         let good := !roots.isEmpty && roots.all (· < cs.length) &&
           structural table cs && bounded cs
-        let result := if good then Marked.frame idx crc w z roots items else [256]
+        let core := if cache then MarkedCache.frame (crc && !reserved) w z roots items
+          else Marked.frame idx (crc && !reserved) w z roots items
+        let result := restore core flags reserved crc bytes good
         IO.println (String.intercalate " " (result.map toString))
         continue
     let out := match parsed with
@@ -76,9 +86,7 @@ def main : IO Unit := do
           else
             let core := if cache then Cache.frame (crc && !reserved) w z roots cs
               else Frame.frame idx (crc && !reserved) w z roots cs
-            let raw := core.set 4 flags
-            let regenerated := if reserved && crc then raw ++ Frame.checksum raw else raw
-            if regenerated = bytes then regenerated else [256]
+            restore core flags reserved crc bytes true
         else [256]
       | none => [256]
     if let some cs := unpack bytes then

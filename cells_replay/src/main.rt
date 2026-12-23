@@ -80,8 +80,7 @@ fn decode(bytes: &[u32], observations: &[u32]) -> Option<Vec<u32>> {
         if raw_tag >= 32 { return None; }
         let stored = raw_tag >= 16;
         if stored {
-            if legacy || cache || bytes[4] & 24 != 0 ||
-                observations.is_empty() || at + 34 > body_end { return None; }
+            if legacy || observations.is_empty() || at + 34 > body_end { return None; }
             let dep = word(bytes,at+32,2) as u16;
             let base = i as usize * 34;
             let expected = word(observations,base+32,2) as u16;
@@ -140,7 +139,7 @@ fn decode(bytes: &[u32], observations: &[u32]) -> Option<Vec<u32>> {
         if indexed {
             let raw = word(bytes,index_start+i as usize*z,z);
             if cache {
-                if raw != cells::cache_entry((at-start) as u32, uses[i as usize]) { return None; }
+                if cells::cache_matches((at-start) as u32, uses[i as usize], raw) == 0 { return None; }
             } else if cells::index_ok(start as u32, at as u32, raw) == 0 {
                 return None;
             }

@@ -12,6 +12,7 @@ import begins_cases
 import bit_store_cases
 import builder_cases
 import compare
+import decision_map
 import integer_load_cases
 import integer_store_cases
 import load_cases
@@ -43,6 +44,21 @@ def fails(fn, *args):
         print("EXPECTED REJECTION", e)
         return
     raise RuntimeError("unexpected success")
+
+
+def check_decisions():
+    # Run the source and declaration checks before the controlled kernel run.
+    for module in decision_map.FUNCTIONS:
+        decision_map.programs(module)
+    with patch.dict(decision_map.PINS, cells="0" * 64):
+        fails(decision_map.programs, "cells")
+    with patch.dict(decision_map.FUNCTIONS, cells=decision_map.FUNCTIONS["cells"][:-1]):
+        fails(decision_map.programs, "cells")
+    decision_map.programs("cells")
+    print("PASS decision sources and declarations restored")
+
+
+check_decisions()
 
 
 def check_windows():
@@ -406,7 +422,7 @@ with tempfile.TemporaryDirectory() as d:
     p.write_text('{"key":1}\n')
     count_rows(p, 1)
 for group, markers in GROUPS.items():
-    data = "Exit status: 0\n" + "\n".join(markers) + "\n" + "Rejected edit\n" * 132
+    data = "Exit status: 0\n" + "\n".join(markers) + "\n" + "Rejected edit\n" * 133
     data += "".join("0" * 64 + f"  bazel-bin/{n}/{n}.theorem\n" for n in TARGETS)
     for bad in (
         data.replace(markers[0], "WRONG"),
@@ -420,13 +436,14 @@ for group, markers in GROUPS.items():
     validate(group, data)
     if group == "proofs":
         for namespace, count in [
-            ("Store", 13),
-            ("IntegerStore", 15),
-            ("BitStore", 16),
-            ("SpecialEnd", 16),
-            ("DataPush", 16),
+            ("Machine.Store", 13),
+            ("Machine.IntegerStore", 15),
+            ("Machine.BitStore", 16),
+            ("Machine.SpecialEnd", 16),
+            ("Machine.DataPush", 16),
+            ("Cells.MarkedCache", 8),
         ]:
-            names = [m for m in markers if m.startswith(f"'Machine.{namespace}.")]
+            names = [m for m in markers if m.startswith(f"'{namespace}.")]
             if len(set(names)) != count:
                 raise ValueError(f"missing {namespace} theorem names")
             for name in names:
@@ -441,7 +458,7 @@ for group, markers in GROUPS.items():
                 for script in scripts
                 for line in script.read_text().splitlines()
             )
-            != 132
+            != 133
         ):
             raise ValueError("update mutation evidence count and documentation")
 records = (

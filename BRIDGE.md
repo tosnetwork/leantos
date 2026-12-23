@@ -71,12 +71,13 @@ the accepted native executable hashes.
 
 [LLVM translation validation](OPT.md) checks the three numeric threshold implementations on both sides of an O3 pipeline.
 
-## Forty-one protocol decisions
+## Forty-two protocol decisions
 
 Run `python3 check/decision_map.py` with the controlled toolchain. This
 additional check runs in check/verify.sh. It needs the Rattle checkout
 and the TOS source at f076bc6d. It is separate from the hosted Lean
-inventory. The runner pins all eleven Rattle source files so a change
+inventory. The hosted evidence controls parse the pinned sources and check
+the declaration inventory without running the two kernels. The runner pins all eleven Rattle source files so a change
 to argument order, widths, preconditions or clauses requires review.
 
 | Rattle function | AnTT | Lean target and input relation | Result |
@@ -105,6 +106,7 @@ to argument order, widths, preconditions or clauses requires review.
 | cells.append_byte | encoded clause | Cells.Wide.consume after a successful prefix | next value and unread tail |
 | cells.index_ok | indexOk | Cells.Frame.offsets with absolute cursor and cumulative raw offset | exact acceptance condition, emitted entry and next base |
 | cells.cache_entry | cached | Cells.Cache.entry | doubled end with use bit |
+| cells.cache_matches | cacheMatches | Cells.Cache.entry and the head of Cells.MarkedCache.entries given the cumulative cursor, record width and occurrence count | accepts exactly the stored u64 entry including its low bit |
 | cells.root_count | rootCount | replay root list policy | one legacy root or nonempty generic list |
 | cells.layout | shape | Cells.shape | special tag, bit count and arity |
 | cells.child_byte | agrees | Cells.childMatches for full fields with byte-sized depth suffixes | exact comparison of all 32 bytes and two depth bytes |
@@ -136,7 +138,8 @@ both renderings from one tree. AnTT checks definitional equality of each
 rendering to the original in that module. [Lean](check/bridge/Decisions.lean)
 checks the other rendering against the actual imported definitions.
 Changing the shared recovery increment to two, turning the pool
-reservation decrement into an increment, or reversing the cell link must fail both checks independently
+reservation decrement into an increment, reversing the cell link, or
+comparing a cache entry with strict inequality must fail both checks independently
 before the original passes again. The parser, renderers and interpretation of the
 primitive operations are trusted. The separate Rattle proofs establish
 the implementation contracts. Storage, network delivery and production

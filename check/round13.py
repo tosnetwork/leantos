@@ -17,6 +17,7 @@ from cells.cases import (
     framed,
     frames,
     legacy_flags,
+    marked_flags,
     marked_frames,
     marked_plain,
     merkle_children,
@@ -132,7 +133,7 @@ def model(d, rows):
     os.environ["LEAN_PATH"] = str(d)
     (d / "Cells.lean").write_bytes((HERE / "Cells.lean").read_bytes())
     audit = run(d, "lean", "-DwarningAsError=true", "-o", "Cells.olean", "Cells.lean")
-    if b"sorryAx" in audit or audit.count(b"'Cells.") != 70:
+    if b"sorryAx" in audit or audit.count(b"'Cells.") != 78:
         raise ValueError(audit)
     print(audit.decode())
     inputs = [model_input(k, b) for k, b, _ in rows]
@@ -145,7 +146,7 @@ def model(d, rows):
                 target = 0
             changed[len(raw) + 1 + 34 * target] ^= 1
             controls.extend([list(raw), args[:-1], args + [0], changed])
-    if len(controls) != 1656:
+    if len(controls) != 2640:
         raise ValueError("cell observation controls")
     inputs.extend(controls)
     rows = rows + [("observation-control", b"", False)] * len(controls)
@@ -337,11 +338,12 @@ if __name__ == "__main__":
         + list(merkle_children())
         + list(stored_roots())
         + list(marked_frames())
+        + list(marked_flags())
     )
     if (
-        len({k for k, _, _ in rows}) != 7853
-        or len({raw for _, raw, _ in rows}) != 7853
-        or len(rows) != 7853
+        len({k for k, _, _ in rows}) != 10182
+        or len({raw for _, raw, _ in rows}) != 10182
+        or len(rows) != 10182
     ):
         raise ValueError("coverage")
     with tempfile.TemporaryDirectory() as tmp:
