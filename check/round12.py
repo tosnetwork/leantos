@@ -53,6 +53,7 @@ from push_cases import pushes
 from read_cases import reads
 from ref_flow_cases import ref_flows
 from register_cases import registers
+from repeat_cases import repeats
 from round2 import RTOS, TOS
 from round5 import BINARIES
 from round11 import VM
@@ -423,7 +424,7 @@ def main(d):
     os.environ["LEAN_PATH"] = str(d)
     (d / "Machine.lean").write_bytes((HERE / "Machine.lean").read_bytes())
     log = run(d, "lean", "-DwarningAsError=true", "-o", "Machine.olean", "Machine.lean")
-    if b"sorryAx" in log or log.count(b"'Machine.") != 858:
+    if b"sorryAx" in log or log.count(b"'Machine.") != 878:
         raise ValueError(log)
     print(log.decode())
     verify_maps(d)
@@ -515,6 +516,7 @@ def main(d):
     bls_calls(d, binary, "ELECTOR_VM" in os.environ)
     extension_calls(d, binary, "ELECTOR_VM" in os.environ)
     checkpoints(d, binary, "ELECTOR_VM" in os.environ)
+    repeats(d, binary, "ELECTOR_VM" in os.environ)
     credits(d, binary, "ELECTOR_VM" in os.environ)
     nested(d, binary, "ELECTOR_VM" in os.environ)
     digests(d, binary, "ELECTOR_VM" in os.environ)

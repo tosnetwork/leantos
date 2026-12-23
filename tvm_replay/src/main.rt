@@ -2251,11 +2251,62 @@ fn credit_flow(key: u64, a: u16, b: u16, fault: bool, credit: u16, cap: u16) {
     else { println!("{} 0 {} 1 {} {} 78",key,used,left,budget); }
 }
 
+fn repeat_pair(key: u64, a: bool, b: bool, k: u8, m: u8, n: u32, g: u32) {
+    assert!(g <= 4096 && m <= 10);
+    let mut used = 18+tvm::loop_price(if a { 8 } else { 0 });
+    if g < 18 { used = 18; }
+    let r = if n == 0 { 0 } else { tvm::repeat_route(k,m,b) };
+    let status = tvm::repeat_status(r,a);
+    let mut value = 42u32;
+    let mut count = tvm::repeat_visits(r,n);
+    while count > 0 && used <= g {
+        count -= 1;
+        used = tvm::loop_step(g,used,18);
+        used = tvm::loop_step(g,used,18);
+        used = tvm::loop_step(g,used,tvm::loop_price(if b { 8 } else { 0 }) as u8);
+        if r == 0 {
+            for _ in 0..m {
+                used = tvm::loop_step(g,used,18);
+                used = tvm::loop_step(g,used,5);
+            }
+        } else {
+            if k == 3 { used = tvm::loop_step(g,used,18); }
+            used = tvm::loop_step(g,used,26);
+            if r == 3 { used = tvm::loop_step(g,used,50); }
+        }
+        value += tvm::repeat_delta(k,m) as u32;
+        if r < 2 {
+            used = tvm::loop_step(g,used,18);
+            used = tvm::loop_step(g,used,5);
+            value += 1;
+        }
+    }
+    if status == 0 {
+        used = tvm::loop_step(g,used,18);
+        used = tvm::loop_step(g,used,5);
+    }
+    if used > g { println!("{} 14 {} {}",key,used,used); }
+    else if status == 11 { println!("{} 11 {} 0",key,used); }
+    else if status == 1 { println!("{} 1 {} 100 {}",key,used,value); }
+    else { println!("{} 0 {} 100 {} 9",key,used,value); }
+}
+
 fn main() {
     let mut args = std::env::args().skip(1);
     while let Some(key) = args.next() {
         let mut next = || args.next().unwrap().parse::<u32>().unwrap();
         let op = next();
+        if op == 2048 {
+            let outer = next();
+            let inner = next();
+            let mode = next();
+            let m = next();
+            let n = next();
+            let gas = next();
+            assert!(outer < 2 && inner < 2 && mode < 4 && m <= 10 && n <= 2147483647 && gas <= 4096);
+            repeat_pair(key.parse().unwrap(),outer == 1,inner == 1,mode as u8,m as u8,n as u32,gas as u32);
+            continue;
+        }
         if op == 2047 {
             let a = next();
             let b = next();

@@ -55,6 +55,7 @@ import recovery_history
 import recovery_store
 import ref_flow_cases
 import register_cases
+import repeat_cases
 import runvm_cases
 import signature_cases
 import slice_replay
@@ -231,6 +232,22 @@ def check_credit():
 
 
 check_credit()
+
+
+def check_repeats():
+    obs = repeat_cases.observation
+    obs((0, 0, 3, 1, 2, 4096), 1, 134, [100, 43])
+    fails(obs, (0, 0, 3, 1, 2, 4096), 0, 134, [100, 43, 9])
+    fails(obs, (0, 1, 3, 1, 2, 4096), 0, 317, [100, 43, 9])
+    fails(obs, (1, 0, 3, 1, 2, 4096), 0, 165, [100, 46, 9])
+    fails(obs, (1, 1, 2, 2, 2, 4096), 0, 182, [100, 42, 9])
+    fails(obs, (0, 1, 2, 0, 1, 4096), 11, 144, [0])
+    fails(obs, (1, 1, 2, 5, 0, 4096), 0, 67, [100, 43, 9])
+    fails(obs, (0, 1, 0, 10, 2**31 - 1, 4096), 14, 4097, [4097])
+    print("PASS repeat pair comparison controls restored")
+
+
+check_repeats()
 
 
 def check_gas_fields():
@@ -1383,7 +1400,7 @@ with tempfile.TemporaryDirectory() as d:
     p.write_text('{"key":1}\n')
     count_rows(p, 1)
 for group, markers in GROUPS.items():
-    data = "Exit status: 0\n" + "\n".join(markers) + "\n" + "Rejected edit\n" * 387
+    data = "Exit status: 0\n" + "\n".join(markers) + "\n" + "Rejected edit\n" * 391
     data += "".join("0" * 64 + f"  bazel-bin/{n}/{n}.theorem\n" for n in TARGETS)
     for bad in (
         data.replace(markers[0], "WRONG"),
@@ -1458,6 +1475,7 @@ for group, markers in GROUPS.items():
             ("Machine.Checkpoint", 20),
             ("Machine.Nested", 22),
             ("Machine.Credit", 34),
+            ("Machine.RepeatPair", 20),
             ("Cells.MarkedCache", 8),
             ("Cells.MarkedLegacy", 8),
             ("Cells.Order", 24),
@@ -1496,7 +1514,7 @@ for group, markers in GROUPS.items():
                 for script in scripts
                 for line in script.read_text().splitlines()
             )
-            != 387
+            != 391
         ):
             raise ValueError("update mutation evidence count and documentation")
 records = (

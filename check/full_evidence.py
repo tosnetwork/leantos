@@ -22,10 +22,10 @@ GROUPS = {
     "proofs": [
         "RATOS 94 PASS",
         "RATOS 5714 PASS",
-        "PASS mapping inventory 348 public decisions 82 driver functions and methods",
+        "PASS mapping inventory 352 public decisions 83 driver functions and methods",
         "PASS seven fee terms, both rounding mutants rejected and restored",
         "PASS fifty-three decision maps, advance, reserve, link, cache and payload mutants rejected and restored",
-        "PASS 287 VM decision maps, thirty shared mutants rejected and restored",
+        "PASS 291 VM decision maps, thirty-one shared mutants rejected and restored",
         "Refuted shared VM decode edit in AnTT and Lean",
         "Refuted shared VM operand edit in AnTT and Lean",
         "Refuted shared VM fits_width edit in AnTT and Lean",
@@ -56,6 +56,7 @@ GROUPS = {
         "Refuted shared VM checkpoint_save edit in AnTT and Lean",
         "Refuted shared VM nested_width edit in AnTT and Lean",
         "Refuted shared VM credit_left edit in AnTT and Lean",
+        "Refuted shared VM repeat_delta edit in AnTT and Lean",
         "Lean/RATOS 982 fixed + 67 extra",
         "certificate 6536 PASS",
         "bounds 367 PASS",
@@ -806,6 +807,27 @@ GROUPS = {
         "'Machine.Credit.creditWithin'",
         "'Machine.Credit.terminalRange'",
         "PASS slice credit rows 13824",
+        "'Machine.RepeatPair.repeatAppend'",
+        "'Machine.RepeatPair.cycleBound'",
+        "'Machine.RepeatPair.paidPrefix'",
+        "'Machine.RepeatPair.unpaidPrefix'",
+        "'Machine.RepeatPair.boundedOutcome'",
+        "'Machine.RepeatPair.exactRun'",
+        "'Machine.RepeatPair.affordable'",
+        "'Machine.RepeatPair.normalCost'",
+        "'Machine.RepeatPair.innerBreak'",
+        "'Machine.RepeatPair.innerEscape'",
+        "'Machine.RepeatPair.noBody'",
+        "'Machine.RepeatPair.propagate'",
+        "'Machine.RepeatPair.handled'",
+        "'Machine.RepeatPair.outerBreak'",
+        "'Machine.RepeatPair.alternate'",
+        "'Machine.RepeatPair.thrown'",
+        "'Machine.RepeatPair.zeroOuter'",
+        "'Machine.RepeatPair.double'",
+        "'Machine.RepeatPair.early'",
+        "'Machine.RepeatPair.maximum'",
+        "PASS slice repeat pair rows 14454",
         "PASS slice BLS API rows 770",
         "PASS slice public operations rows 5248",
         "PASS slice digest API rows 3298",
@@ -1430,6 +1452,11 @@ GROUPS = {
             "2a8bc571a73739d7c1d5fb78eaa70f5faf1d2cb161847721b645464a828f6991"
         ),
         (
+            "PASS slice repeat pair calls per client 28908 "
+            "ebf3863464e4dc1a63bab9ef06ea2c3bae2c5df9 "
+            "2a8bc571a73739d7c1d5fb78eaa70f5faf1d2cb161847721b645464a828f6991"
+        ),
+        (
             "OPEN FA52-55 address tail discrepancies 648 v16 v17 "
             "ebf3863464e4dc1a63bab9ef06ea2c3bae2c5df9 "
             "2a8bc571a73739d7c1d5fb78eaa70f5faf1d2cb161847721b645464a828f6991"
@@ -1618,7 +1645,7 @@ def validate(group, text):
     for marker in GROUPS[group]:
         if marker not in text:
             raise ValueError(marker)
-    if group == "controls" and len(re.findall("^Rejected ", text, re.MULTILINE)) != 387:
+    if group == "controls" and len(re.findall("^Rejected ", text, re.MULTILINE)) != 391:
         raise ValueError("mutation count")
     if group == "proofs":
         for name in TARGETS:

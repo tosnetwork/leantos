@@ -1,6 +1,6 @@
 # Round 12 · Codepage zero and selected instruction bodies
 
-[TVM decision maps](BRIDGE.md#tvm-decisions) connect all 287 public Rattle functions in tvm/src/lib.rt to Lean. Run `python3 check/vm_map.py --inventory` for the complete list of checked correspondences.
+[TVM decision maps](BRIDGE.md#tvm-decisions) connect all 291 public Rattle functions in tvm/src/lib.rt to Lean. Run `python3 check/vm_map.py --inventory` for the complete list of checked correspondences.
 
 **Partial.** The [interval inventory](check/vm/coverage.tsv) covers codepage
 zero as initialized without debugging. Columns give hexadecimal start,
@@ -479,8 +479,9 @@ remaining proof, build and tool provenance records.
   count decoding and faults, opcode price, skipped bodies, c1 selection,
   suffix resumption and the first over-budget charge. Loop execution in
   the replay driver is tested against Lean and both native VMs. General
-  bodies, invalid continuation operands, saved registers and nested
-  loops remain open.
+  bodies, invalid continuation operands, saved registers and arbitrary
+  nested loops remain open. The two-layer REPEAT cases below cover
+  the nearest break handler.
 
 * [Exception flow](check/throw_flow_cases.py) covers the nine immediate
   THROW intervals F200–F2EF and the six dynamic operations F2F0–F2F5
@@ -1161,6 +1162,33 @@ of at most 10,000 and charges of at most 50. The source-to-equation
 translation is reviewed manually. These checks omit logging, instruction
 loading, stack decoding, early exit on acceptance and the transaction
 executor. They do not establish compiled-client equivalence.
+
+## Nested REPEAT and REPEATBRK
+
+[Two-loop programs](check/repeat_cases.py) combine REPEAT and REPEATBRK
+at each layer. The inner body increments a value, returns through c1,
+throws 11 or increments before returning through c1. The outer body
+adds one after the inner loop. The caller pushes 9 on resumption. The
+nearest active break handler determines which increments and suffixes
+execute. For two outer visits and one inner increment before RETALT,
+the result starting at 42 is 46 with an inner handler, or 43 if only
+the outer handler is active. With neither, exit 1 omits the caller's 9.
+
+Each version uses 14,454 distinct rows. Inner counts are 0, 1, 2, 5 and
+10. Outer counts are 0, 1, 2, 5, 32 and 2³¹−1. The replay checks all
+charge boundaries through 4,096 on the short counts up to two, the
+early boundaries through 180 for larger counts and budgets 0 and 4,096.
+Native clients each execute 28,908 programs.
+
+`Machine.RepeatPair` proves that each projected outer visit costs at
+least 77 gas and that the first unpaid charge determines the result
+regardless of the remaining suffix. For every count the complete
+projected result agrees with a trace limited to one visit beyond the
+affordable bound. The replay thus needs at most 54 visits. Four Rattle
+contracts check routing, the inner increment count, outer visits and
+funded exit. Bytecode selection and the translation to that trace
+remain differential checks. The programs omit END variants, captured
+registers, depths beyond two and arbitrary bodies.
 
 ## Reproduce
 

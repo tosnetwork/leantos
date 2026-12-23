@@ -57,3 +57,4 @@ VMExtensions	extension API	7	ext_ml,ext_falcon,ext_lms,ext_poseidon,ext_width,ex
 Checkpoint	700000,880000,900000,d80000,d90000,db3000,db3100,ed5400,f20000,f80f00	10	checkpoint_save,checkpoint_publish,checkpoint_resume,checkpoint_status	commit_cases	checkpoint	paired roots across one call or jump	nested calls and arbitrary root graphs
 Nested	700000,8e0000,900000,f20000,f2ff00	5	nested_width,nested_dispatch,nested_exit,nested_finish	nested_cases	nested try	two to four nested TRY scopes	captured continuations and TRYARGS
 Credit	f20000,f80000,f80100,f80700,f80f00	5	credit_limit,credit_pay,credit_left,credit_snapshot	credit_cases	credit	zero initial limit and positive credit	transaction acceptance and settlement
+RepeatPair	700000,900000,a40000,db3100,e31400,e40000,f20000	7	repeat_route,repeat_delta,repeat_visits,repeat_status	repeat_cases	repeat pair	two REPEAT layers and nearest break	arbitrary bodies and deeper loops
