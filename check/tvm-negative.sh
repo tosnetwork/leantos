@@ -131,6 +131,12 @@ mutate '/n == 0 .* (f == 0 || f == 2)/s/f == 2/f == 1/' loop_skip
 mutate '/let quit = alt .* k < 8/s/k < 8/k < 7/' loop_alt
 mutate '/(quit, !quit .* k % 2/s/== 0/== 1/' loop_tail
 mutate '/if g <= b { g + a as u32 }/s/g <= b/g < b/' loop_charge
+mutate '/i <= 5 || i == 7/s/i <= 5/i <= 6/' reg_valid
+mutate '/else if i == 6 { 64 } else { 128 }/s/64/32/' reg_saved
+mutate '/if short .* k != 12/s/k != 12/k != 13/' reg_priority
+mutate '/if live { base + 1 }/s/base + 1/base + 2/' reg_marker
+mutate '/if k == 4 || k == 7 { 1 } else if k == 8/s/k == 7/k == 6/' reg_dest
+mutate '/if x > 10 { 34 } else { 18 }/s/x > 10/x >= 10/' reg_literal
 cp tvm/src/lib.rt "$sandbox/tvm/src/"
 build
 echo 'PASS: tvm mutants rejected, original restored'

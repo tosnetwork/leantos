@@ -2925,3 +2925,108 @@ end Machine.LoopFlow
 #print axioms Machine.LoopFlow.rollback
 #print axioms Machine.LoopFlow.exhausted
 #print axioms Machine.LoopFlow.rangeCheck
+
+namespace Machine.Register
+
+-- A fresh reader continuation exposes its saved register after the live
+-- register has been replaced. A set bit retains the original value.
+def saved (mask i : Nat) : Bool := (mask / 2^i) % 2 == 1
+def legal (i : Nat) : Bool := i < 6 || i == 7
+def reader (i : Nat) : List Nat :=
+  if i < 4 then [18,18,18,18] else if i = 7 then [26,18,18] else [18,18]
+def value (i : Nat) (alt : Bool) : List Nat :=
+  if i ≠ 7 then [18] else if alt then [18,26,1] else [26]
+def tag (i : Nat) (alt : Bool) : Nat :=
+  (if i < 4 then 7 else if i = 7 then 0 else 10) + (if alt then 1 else 0)
+
+def op (k i x : Nat) : List Nat :=
+  if k < 9 then [26] else if k = 12 then [34] else
+    [if (if k = 13 then x else i) ≤ 10 then 18 else 34,26]
+
+-- Mode 2 lacks the value or destination, mode 3 supplies a non-continuation.
+-- The dynamic mask form checks stack depth before rejecting bit six.
+def fault (k i x m : Nat) : Nat :=
+  if m = 2 ∧ k ≠ 12 then 2
+  else if (9 ≤ k ∧ k ≤ 11 ∧ !legal i) ∨ (12 ≤ k ∧ saved x 6) then 5
+  else if m = 2 then 2 else if m = 3 ∨ (m = 1 ∧ k ≠ 8) then 7 else 0
+
+def selfSave (k i m : Nat) : Bool :=
+  (k == 6 && i == 0) || (k == 7 && i == 1) || (k == 8 && i == m)
+
+def before (k i m : Nat) : List Nat :=
+  if m = 4 then List.replicate (k-9) 18
+  else if m = 2 then []
+  else if m = 3 then (if k ≥ 12 then [18] else [18,18])
+  else if m = 1 ∧ k ≠ 8 then (if k = 2 ∨ k = 11 then [18,18] else [18])
+  else if selfSave k i m then []
+  else if k = 0 ∨ k = 9 then [26] ++ value i true ++ [26]
+  else if k = 1 ∨ k = 10 ∨ (k = 5 ∧ i = 0) then [26] ++ value i false
+  else if k = 2 ∨ k = 11 then [26] ++ value i false ++ [18]
+  else if k ≥ 12 then [26] ++ value i false ++ [26,18]
+  else [26,18,26] ++ value i false ++
+    (if k = 5 then [26] ++ value i true else if 6 ≤ k then [26] else [])
+
+def after (k i : Nat) : List Nat :=
+  let read := [26] ++ reader i
+  if k = 0 ∨ k = 9 then reader i
+  else if k = 1 ∨ k = 10 ∨ (k = 5 ∧ i = 0) then read
+  else if k = 5 then [26,18] ++ read
+  else (if 3 ≤ k ∧ k ≤ 8 then [26] else []) ++ value i true ++ [26,18] ++ read
+
+def plan (g k i x m : Nat) : Nat × List Nat × List Nat :=
+  let a := before k i m ++ op k i x
+  let e := fault k i x m
+  if e ≠ 0 then
+    -- The installed c2 marker attempts JMPX on an integer, reentering c2.
+    let recur := k ≥ 12 ∧ i = 2 ∧ m = 0
+    (e,a ++ [50] ++ (if recur then LoopFlow.cycles (g/104+1) [18,18,18,50] else []),[0])
+  else if selfSave k i m then (i,a ++ [26,18],[])
+  else
+    let alt := k == 0 || k == 9 || (k ≥ 12 && !saved x i)
+    (0,a ++ after k i,[tag i alt])
+
+def run (g k i x m : Nat) : Nat × Nat × List Nat :=
+  let (code,charges,values) := plan g k i x m
+  let used := Builder.spend g 0 charges
+  if g < used then (14,used,[used]) else (code,used,values)
+
+theorem savedBit (x i : Nat) : saved x i = true ↔ x / 2^i % 2 = 1 := by simp [saved]
+theorem validIndex (i : Nat) : legal i = true ↔ i < 6 ∨ i = 7 := by simp [legal]
+theorem missingVar (i x : Nat) : fault 13 i x 2 = 2 := by rfl
+theorem missingImm (i x : Nat) (h : saved x 6 = true) : fault 12 i x 2 = 5 := by
+  simp [fault,h]
+theorem badIndex (i : Nat) (h : legal i = false) : fault 11 i 0 4 = 5 := by
+  simp [fault,h]
+theorem maskCost (i x : Nat) : op 12 i x = [34] := by rfl
+theorem longMask (i x : Nat) (h : 10 < x) : op 13 i x = [34,26] := by
+  simp [op,Nat.not_le.mpr h]
+theorem tupleSize : value 7 true = [18,26,1] := by rfl
+theorem reentryBound (g : Nat) : g < (LoopFlow.cycles (g/104+1) [18,18,18,50]).sum := by
+  rw [LoopFlow.cycleSum]
+  simp
+  omega
+theorem popSave : run 300 5 3 0 0 = (0,300,[7]) := by rfl
+theorem selfAlt : run 70 8 1 0 1 = (1,70,[]) := by rfl
+theorem oldCell : run 246 12 4 16 0 = (0,246,[10]) := by rfl
+theorem newCell : run 246 12 4 32 0 = (0,246,[11]) := by rfl
+theorem tupleGas : run 70 0 7 0 0 = (14,71,[71]) := by rfl
+theorem reentry : run 252 13 2 64 0 = (14,302,[302]) := by rfl
+theorem typeError : run 112 2 4 0 3 = (7,112,[0]) := by rfl
+
+end Machine.Register
+#print axioms Machine.Register.savedBit
+#print axioms Machine.Register.validIndex
+#print axioms Machine.Register.missingVar
+#print axioms Machine.Register.missingImm
+#print axioms Machine.Register.badIndex
+#print axioms Machine.Register.maskCost
+#print axioms Machine.Register.longMask
+#print axioms Machine.Register.tupleSize
+#print axioms Machine.Register.reentryBound
+#print axioms Machine.Register.popSave
+#print axioms Machine.Register.selfAlt
+#print axioms Machine.Register.oldCell
+#print axioms Machine.Register.newCell
+#print axioms Machine.Register.tupleGas
+#print axioms Machine.Register.reentry
+#print axioms Machine.Register.typeError

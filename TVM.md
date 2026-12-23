@@ -21,13 +21,41 @@ Fourteen cover referenced control flow, residual code and bit jumps.
 Ten cover argument counts and captured continuations.
 Ten cover uncaught exceptions.
 Sixteen cover projected loop bodies.
-The remaining 267 need body models. CLEVEL, XLOADQ,
+Thirty-two cover selected control register operations.
+The remaining 235 need body models. CLEVEL, XLOADQ,
 STBREFQ, STBREFRQ, integer stores, STZEROES, STONES and ENDXC have open
 native discrepancies.
 An interval can describe many parameterized instructions. No interval is
 excluded on an assumption that its body is unreachable.
 
 ## Evidence
+
+* [Register cases](check/register_cases.py) exercise PUSH, POP,
+  SETCONTCTR, SETRETCTR, SETALTCTR, POPSAVE, SAVECTR, SAVEALTCTR and
+  SAVEBOTHCTR over c0–c3, c4–c5 and c7. Those are the 27 assigned
+  intervals in ED40–EDC7. EDE0–EDE4 add the three dynamic selectors
+  and two mask forms. Each client receives 48,926 distinct requests
+  at each of versions 16 and 17, or 97,852 per client.
+* A reader distinguishes the original register from a replacement.
+  Continuations leave 7 or 8, cells are empty or contain AB, and
+  tuples have length zero or one. For the mask forms each of the 256
+  masks is tested against each of the seven registers and against
+  missing and mistyped destinations. With bit six set, EDE3 rejects
+  the mask before reading a continuation. EDE4 checks first that two
+  operands exist. If a probe has replaced c2 with the marker, an
+  invalid mask enters that continuation, and its jump to an integer
+  reenters the handler. Each further cycle consumes 104 gas until
+  exhaustion. The cases include selected unit-step budget sweeps.
+* The comparator verifies the committed c4 and c5 hashes as well as
+  the stack, exit status, gas and commit flag. The 16 Lean properties
+  include mask selection and charge bounds, error precedence and
+  concrete execution witnesses. AnTT checks valid indices, selected
+  bits, fault order, destination, markers and literal cost. The
+  reader and replay driver are tested. For SAVECTR, SAVEALTCTR and
+  SAVEBOTHCTR saving the destination itself, the probe checks the
+  initial quit and its price. POPSAVE c0 checks the new target.
+  Arbitrary continuations, previously filled save slots and general
+  register aliasing remain open.
 
 * [Loop flow](check/loop_flow_cases.py) covers REPEAT, UNTIL, WHILE and
   AGAIN with their END and BRK forms (E4–EB and E314–E31B). The REPEAT

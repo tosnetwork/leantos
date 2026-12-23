@@ -816,3 +816,56 @@ pub fn loop_step(b: u32, g: u32, a: u8) -> u32
 {
     if g <= b { g + a as u32 } else { g }
 }
+
+// Caller supplies the register number or bit position of a mask.
+#[total]
+pub fn register_valid(i: u8) -> bool
+    ensures reg_valid { result ≡ specs.regValid i }
+{
+    i <= 5 || i == 7
+}
+
+#[total]
+pub fn register_saved(x: u8, i: u8) -> bool
+    requires { i ≤ 7 }
+    ensures reg_saved { result ≡ specs.regSaved x i }
+{
+    let weight = if i == 0 { 1u8 } else if i == 1 { 2 } else if i == 2 { 4 }
+        else if i == 3 { 8 } else if i == 4 { 16 } else if i == 5 { 32 }
+        else if i == 6 { 64 } else { 128 };
+    (x / weight) % 2 != 0
+}
+
+// Immediate masks reject c6 even on an empty stack. Variable masks
+// require the continuation and index before inspecting the index.
+#[total]
+pub fn register_fault(k: u8, short: bool, invalid: bool, bad: bool) -> u32
+    ensures reg_priority { result ≡ specs.regFault k short invalid bad }
+{
+    if short && k != 12 { return 2; }
+    if invalid { return 5; }
+    if short { return 2; }
+    if bad { 7 } else { 0 }
+}
+
+#[total]
+pub fn register_marker(i: u8, live: bool) -> u32
+    ensures reg_marker { result ≡ specs.regMarker i live }
+{
+    let base = if i == 7 { 0u32 } else if i < 4 { 7 } else { 10 };
+    if live { base + 1 } else { base }
+}
+
+#[total]
+pub fn register_destination(k: u8, m: u8) -> u8
+    ensures reg_dest { result ≡ specs.regDestination k m }
+{
+    if k == 4 || k == 7 { 1 } else if k == 8 { m } else { 0 }
+}
+
+#[total]
+pub fn register_literal(x: u8) -> u32
+    ensures reg_literal { result ≡ specs.regLiteral x }
+{
+    if x > 10 { 34 } else { 18 }
+}

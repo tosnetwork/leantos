@@ -1148,11 +1148,103 @@ fn loop_flow(key: u64, b: u32, k: u8, m: u32, n: u32, p: u32) {
     }
 }
 
+fn register_value(steps: &mut Vec<u32>, i: u8, live: bool) {
+    if i != 7 { steps.push(18); return; }
+    if live { steps.push(18); }
+    steps.push(26);
+    if live { steps.push(1); }
+}
+
+fn registers(key: u64, budget: u32, k: u8, i: u8, mask: u8, m: u8) {
+    let many = k >= 12;
+    let load = k == 0 || k == 9;
+    let direct = load || k == 1 || k == 10 || (k == 5 && i == 0);
+    let set = k == 2 || k == 11;
+    let self_save = (k >= 6 && k <= 8) && i == tvm::register_destination(k,m);
+    let invalid = if many { tvm::register_saved(mask,6) } else { !tvm::register_valid(i) };
+    let bad = (m == 1 && k != 8) || m == 3;
+    let err = tvm::register_fault(k,m == 2,invalid,bad);
+    let mut steps = Vec::new();
+    if m == 4 {
+        for _ in 9..k { steps.push(18u32); }
+    } else if bad {
+        steps.push(18);
+        if set { steps.push(18); }
+    } else if m != 2 && !self_save {
+        steps.push(26); // keep the initial quit continuation
+        if !direct && !set && !many {
+            steps.push(18);
+            steps.push(26);
+        }
+        register_value(&mut steps,i,load);
+        if load || many || (k >= 5 && k <= 8 && !direct) { steps.push(26); }
+        if many || set { steps.push(18); }
+        if k == 5 && i != 0 { register_value(&mut steps,i,true); }
+    }
+    if k >= 9 && k != 12 {
+        steps.push(tvm::register_literal(if many { mask } else { i }));
+    }
+    steps.push(if k == 12 { 34 } else { 26 });
+    if err != 0 {
+        steps.push(50);
+    } else if self_save {
+        steps.push(26);
+        steps.push(18);
+    } else {
+        if !direct {
+            if !set && !many { steps.push(26); }
+            if k != 5 {
+                register_value(&mut steps,i,true);
+                steps.push(26);
+            }
+            steps.push(18);
+        }
+        if !load { steps.push(26); }
+        if i < 4 { steps.push(18); steps.push(18); }
+        if i == 7 { steps.push(26); }
+        steps.push(18);
+        steps.push(18);
+    }
+    let mut used = 0u32;
+    for j in 0..steps.len() {
+        used += steps[j];
+        if used > budget { println!("{} 14 {} {}",key,used,used); return; }
+    }
+    if err != 0 && many && i == 2 && m == 0 {
+        // The replacement exception handler jumps to a non-continuation.
+        while used <= budget {
+            used += 18;
+            if used <= budget { used += 18; }
+            if used <= budget { used += 18; }
+            if used <= budget { used += 50; }
+        }
+        println!("{} 14 {} {}",key,used,used);
+    } else if err != 0 {
+        println!("{} {} {} 0",key,err,used);
+    } else if self_save {
+        println!("{} {} {}",key,i,used);
+    } else {
+        assert!(i <= 7);
+        let live = load || (many && !tvm::register_saved(mask,i));
+        println!("{} 0 {} {}",key,used,tvm::register_marker(i,live));
+    }
+}
+
 fn main() {
     let mut args = std::env::args().skip(1);
     while let Some(key) = args.next() {
         let mut next = || args.next().unwrap().parse::<u32>().unwrap();
         let op = next();
+        if op == 2022 {
+            let b = next();
+            let k = next();
+            let i = next();
+            let x = next();
+            let m = next();
+            assert!(b <= 1000 && k <= 13 && i <= 17 && x <= 255 && m <= 4);
+            registers(key.parse().unwrap(),b,k as u8,i as u8,x as u8,m as u8);
+            continue;
+        }
         if op == 2021 {
             let b = next();
             let k = next();
