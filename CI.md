@@ -626,6 +626,9 @@ and 164 cell results for each paired codec.
 The [repair lease checks](RECOVERY.md#persistent-repair-leases) require
 ten named frozen Rust tests, 78,650 paired traces, one cold retry and
 36 projected Rattle transitions.
+The [cleanup check](RECOVERY.md#cleanup-of-a-retired-namespace) adds
+seven Rust manager fixtures, 33,614 paired traces, six cuts, one retry
+and 138 Rattle counter transitions.
 Round 14 reuses CODEC_TOOLS and the frozen
 FEE_TOS Python environment prepared by round 7.
 VM instruction and codec tests retain their own pins. This replay does

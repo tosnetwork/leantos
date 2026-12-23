@@ -2738,3 +2738,340 @@ end Lease
 #print axioms Lease.fresh
 #print axioms Lease.allocated
 #print axioms Lease.reopened
+
+namespace Cleanup
+
+-- One retired namespace, one matching close and one dependency lease.
+-- The five boundaries are B0, B1, B1', B2 and B3. The manager's final
+-- deletion of the cleanup journal and candidate claim are a separate batch.
+inductive Gate where
+  | ready | confirm (before : Nat) | poisoned
+  deriving DecidableEq
+
+structure State where
+  pos : Nat
+  gate : Gate
+  deriving DecidableEq
+
+structure Request where
+  pos : Nat
+  admitted : Bool
+  result : Recovery.Close.Result
+
+inductive Action where
+  | write (q : Request)
+  | sync (observed : Nat) (accepted : Bool)
+  | reopen
+
+-- Directory removal has no journal sync of its own. Advance there only
+-- when absence has been confirmed. Otherwise the old position can retry.
+def linked (s : State) (q : Request) :=
+  s.gate == .ready && q.admitted && (q.pos != 1 || q.result == .ok)
+
+def event (s : State) : Action → Recovery.Event
+  | .write q => ⟨q.pos,linked s q,q.result != .missed⟩
+  | _ => ⟨0,false,false⟩
+
+def fence (q : Request) : Gate :=
+  if q.result = .ok then .ready
+  else if q.pos = 4 then .poisoned else .confirm q.pos
+
+-- Admission includes ownership, custody, drain and floor checks. A sync
+-- supplies equality of the full record plus a successful synced rewrite.
+-- Cold recovery supplies a validated disk image and resets volatile gates.
+def step (s : State) : Action → State
+  | .reopen => ⟨s.pos,.ready⟩
+  | .sync observed accepted =>
+    match s.gate with
+    | .confirm p =>
+      if accepted ∧ observed = s.pos ∧ (observed = p ∨ observed = p+1) then
+        ⟨s.pos,.ready⟩ else s
+    | _ => s
+  | .write q =>
+    if linked s q ∧ q.pos = s.pos ∧ s.pos < 5 then
+      ⟨if q.result = .missed then s.pos else s.pos+1, fence q⟩
+    else s
+
+def run := List.foldl step
+
+def valid (s : State) :=
+  s.pos ≤ 5 ∧ match s.gate with
+    | .ready => True
+    | .confirm p => (p = 0 ∨ p = 2 ∨ p = 3) ∧ (s.pos = p ∨ s.pos = p+1)
+    | .poisoned => s.pos = 4 ∨ s.pos = 5
+
+inductive Record where
+  | pending | deleting | deleted | releasing
+  deriving DecidableEq
+
+def journal (s : State) : Record :=
+  if s.pos = 0 then .pending
+  else if s.pos < 3 then .deleting
+  else if s.pos = 3 then .deleted else .releasing
+
+def directory (s : State) := decide (s.pos < 2)
+def close (s : State) := decide (s.pos < 4)
+def custody (s : State) := decide (s.pos < 5)
+def finished (s : State) := s.pos == 5 && s.gate == .ready
+
+theorem projection (s : State) (a : Action) :
+    (step s a).pos = Recovery.advance 5 s.pos (event s a) := by
+  cases a with
+  | reopen => simp [step,event,Recovery.advance]
+  | sync i b =>
+    simp [step,event,Recovery.advance]
+    split <;> try rfl
+    split <;> rfl
+  | write q =>
+    simp [step,event,Recovery.advance]
+    split <;> split <;> grind
+
+theorem monotone (s : State) (a : Action) : s.pos ≤ (step s a).pos := by
+  rw [projection]
+  have := Recovery.single 5 s.pos (event s a)
+  omega
+
+theorem preserved (s : State) (h : valid s) (a : Action) : valid (step s a) := by
+  cases a with
+  | reopen => exact ⟨h.1,trivial⟩
+  | sync i b =>
+    simp only [step]
+    split
+    · split
+      · exact ⟨h.1,trivial⟩
+      · exact h
+    · exact h
+  | write q =>
+    simp only [step]
+    split
+    · rename_i w
+      simp [linked] at w
+      simp [valid,fence]
+      grind
+    · exact h
+
+theorem bounds (s : State) (xs : List Action) (h : valid s) :
+    valid (run s xs) ∧ s.pos ≤ (run s xs).pos := by
+  induction xs generalizing s with
+  | nil => exact ⟨h,Nat.le_refl _⟩
+  | cons a rest ih =>
+    have t := ih _ (preserved s h a)
+    exact ⟨t.1,Nat.le_trans (monotone s a) t.2⟩
+
+theorem veto (s : State) (q : Request) (no : q.admitted = false) :
+    step s (.write q) = s := by simp [step,linked,no]
+
+theorem blocked (s : State) (q : Request) (stop : s.gate ≠ .ready) :
+    step s (.write q) = s := by simp [step,linked,stop]
+
+theorem stale (s : State) (q : Request) (old : q.pos < s.pos) :
+    step s (.write q) = s := by simp [step,Nat.ne_of_lt old]
+
+theorem once (s : State) (q r : Request) (xs : List Action) (h : valid s)
+    (moved : (step s (.write q)).pos ≠ s.pos) (same : r.pos = q.pos) :
+    let t := run (step s (.write q)) xs
+    step t (.write r) = t := by
+  have inc := ((Recovery.single 5 s.pos (event s (.write q))).resolve_left
+    (by rwa [← projection])).2.1
+  have later := (bounds _ xs (preserved s h (.write q))).2
+  have early := monotone s (.write q)
+  change s.pos = q.pos at inc
+  apply stale
+  omega
+
+theorem syncOnly (s : State) (p i : Nat) (b : Bool) (h : s.gate = .confirm p) :
+    (step s (.sync i b)).gate = .ready ↔ b ∧ i = s.pos ∧ (i = p ∨ i = p+1) := by
+  simp [step,h]
+  split <;> grind
+
+theorem poisoned (s : State) (i : Nat) (b : Bool) (h : s.gate = .poisoned) :
+    step s (.sync i b) = s := by simp [step,h]
+
+theorem reopened (s : State) :
+    (step s .reopen).pos = s.pos ∧ (step s .reopen).gate = .ready := by
+  exact ⟨rfl,rfl⟩
+
+theorem ordering (s : State) :
+    (directory s → close s) ∧ (close s → custody s) ∧
+    (journal s = .releasing ↔ close s = false) ∧
+    (journal s = .deleted → directory s = false ∧ close s) := by
+  simp [directory,close,custody,journal]
+  grind
+
+theorem completed (s : State) (done : finished s) (xs : List Action) :
+    run s xs = s ∧ journal s = .releasing ∧ !directory s ∧ !close s ∧ !custody s := by
+  simp [finished] at done
+  have stable (a : Action) : step s a = s := by
+    cases s; cases a <;> simp_all [step]
+  refine ⟨?_,by simp [journal,directory,close,custody,done]⟩
+  induction xs with
+  | nil => rfl
+  | cons a xs ih => simpa [run,stable] using ih
+
+-- Project the B2 close removal and B3 custody release, including failures.
+def closeState (s : State) : Recovery.Close.State :=
+  ⟨Recovery.Close.layout (if close s then 2 else 3),s.gate == .confirm 3⟩
+
+def leaseState (s : State) : Lease.State :=
+  ⟨⟨1,fun g => if g = 0 ∧ custody s then some true else none⟩,s.gate == .poisoned⟩
+
+theorem releaseClose (b : Bool) (e : Recovery.Close.Result) :
+    closeState (step ⟨3,.ready⟩ (.write ⟨3,b,e⟩)) =
+      Recovery.Close.step (closeState ⟨3,.ready⟩) (.write ⟨2,b,e⟩) := by
+  cases b <;> cases e <;> rfl
+
+theorem releaseLease (b : Bool) (e : Recovery.Close.Result) :
+    leaseState (step ⟨4,.ready⟩ (.write ⟨4,b,e⟩)) =
+      Lease.step 1 (leaseState ⟨4,.ready⟩) (.write ⟨.release,0,b,e⟩) := by
+  cases b <;> cases e <;> simp [leaseState,step,linked,custody,fence,Lease.step,
+    Lease.enabled,Lease.install,Lease.value]
+
+  all_goals funext g; split <;> simp_all
+
+theorem directoryProof (a : Bool) (e : Recovery.Close.Result) :
+    let t := step ⟨1,.ready⟩ (.write ⟨1,a,e⟩)
+    journal t = .deleting ∧ (directory t = false ↔ a ∧ e = .ok) := by
+  cases a <;> cases e <;> decide
+
+theorem uncertain (q : Request) (s : State) (ok : linked s q)
+    (eq : q.pos = s.pos) (live : s.pos < 5) (failed : q.result ≠ .ok) :
+    let t := step s (.write q)
+    t.gate ≠ .ready ∧ (t.pos = s.pos ∨ t.pos = s.pos+1) := by
+  simp [step,ok,eq,live,fence,failed]
+  grind
+
+theorem custodyUntilJournal (s : State) (x : Action) (present : close s) :
+    custody (step s x) = true := by
+  simp [close] at present
+  have inc := Recovery.single 5 s.pos (event s x)
+  rw [← projection] at inc
+  simp [custody]
+  omega
+
+theorem cleanupOnly (s : State) (ok : valid s) (xs : List Action)
+    (gone : close s = false) :
+    journal (run s xs) = .releasing ∧ close (run s xs) = false := by
+  have h := (bounds s xs ok).2
+  have retained : close (run s xs) = false := by
+    simp [close] at gone ⊢
+    omega
+  exact ⟨(ordering _).2.2.1.mpr retained,retained⟩
+
+def retry : List Action :=
+  .reopen :: (List.range 5).map (fun p => .write ⟨p,true,.ok⟩)
+
+theorem restart (s : State) (ok : valid s) :
+    run s retry = ⟨5,.ready⟩ := by
+  obtain ⟨p,g⟩ := s
+  have le : p ≤ 5 := ok.1
+  have cases : p = 0 ∨ p = 1 ∨ p = 2 ∨ p = 3 ∨ p = 4 ∨ p = 5 := by omega
+  rcases cases with rfl|rfl|rfl|rfl|rfl|rfl <;> rfl
+
+theorem arbitraryCut (s : State) (h : valid s) (xs ys : List Action) :
+    run s (xs ++ retry ++ ys) = ⟨5,.ready⟩ := by
+  rw [show run s (xs ++ retry ++ ys) = run (run (run s xs) retry) ys by
+    simp [run,List.foldl_append],restart _ (bounds _ _ h).1]
+  exact (completed _ (by rfl) ys).1
+
+theorem beforeB2 (s : State) (early : s.pos < 3) (x : Action) :
+    close (step s x) = true := by
+  have inc := Recovery.single 5 s.pos (event s x)
+  rw [← projection] at inc
+  simp [close]
+  omega
+
+theorem afterB2 (b : Bool) (e : Recovery.Close.Result) :
+    let t := step ⟨3,.ready⟩ (.write ⟨3,b,e⟩)
+    (journal t = .releasing ↔ b ∧ e ≠ .missed) ∧ custody t ∧
+      (t.gate = .confirm 3 ↔ b ∧ e ≠ .ok) := by
+  cases b <;> cases e <;> decide
+
+theorem afterB3 (b : Bool) (e : Recovery.Close.Result) :
+    let t := step ⟨4,.ready⟩ (.write ⟨4,b,e⟩)
+    (custody t = false ↔ b ∧ e ≠ .missed) ∧
+    (finished t ↔ b ∧ e = .ok) ∧
+    (t.gate = .poisoned ↔ b ∧ e ≠ .ok) := by
+  cases b <;> cases e <;> decide
+
+theorem durableB3 (s : State) (ok : valid s) (xs : List Action) (gone : custody s = false) :
+    finished (step (run s xs) .reopen) = true := by
+  have h := bounds s xs ok
+  have lim := h.1.1
+  simp [custody] at gone
+  simp [finished,step]
+  omega
+
+theorem closeSource :
+    closeState ⟨3,.ready⟩ = ⟨⟨false,false,true,false⟩,false⟩ := rfl
+
+theorem leaseSource :
+    (leaseState ⟨4,.ready⟩).disk.owner 0 = some true ∧
+    (leaseState ⟨4,.ready⟩).disk.high = 1 ∧
+    (leaseState ⟨4,.ready⟩).blocked = false := by
+  exact ⟨rfl,rfl,rfl⟩
+
+theorem closingValid (s : State) : Recovery.Close.valid (closeState s) := by
+  unfold closeState
+  split <;> rfl
+
+theorem leaseValid (s : State) : Lease.valid 1 (leaseState s) := by
+  simp [Lease.valid,leaseState]
+
+theorem releasedLedger (s : State) :
+    Lease.clear (leaseState s) ↔ s.gate ≠ .poisoned ∧ custody s = false := by
+  simp [Lease.clear,leaseState]
+
+theorem stages (s : State) :
+    (journal s = .pending ↔ s.pos = 0) ∧
+    (journal s = .deleting ↔ s.pos = 1 ∨ s.pos = 2) ∧
+    (journal s = .deleted ↔ s.pos = 3) ∧
+    (journal s = .releasing ↔ 4 ≤ s.pos) := by
+  simp [journal]
+  grind
+
+theorem marked (b : Bool) (e : Recovery.Close.Result) :
+    let t := step ⟨0,.ready⟩ (.write ⟨0,b,e⟩)
+    (journal t = .deleting ↔ b ∧ e ≠ .missed) ∧ directory t ∧
+    (t.gate = .confirm 0 ↔ b ∧ e ≠ .ok) := by
+  cases b <;> cases e <;> decide
+
+theorem markedGone (b : Bool) (e : Recovery.Close.Result) :
+    let t := step ⟨2,.ready⟩ (.write ⟨2,b,e⟩)
+    (journal t = .deleted ↔ b ∧ e ≠ .missed) ∧ !directory t ∧ close t ∧
+    (t.gate = .confirm 2 ↔ b ∧ e ≠ .ok) := by
+  cases b <;> cases e <;> decide
+
+end Cleanup
+#print axioms Cleanup.projection
+#print axioms Cleanup.monotone
+#print axioms Cleanup.preserved
+#print axioms Cleanup.bounds
+#print axioms Cleanup.veto
+#print axioms Cleanup.blocked
+#print axioms Cleanup.stale
+#print axioms Cleanup.once
+#print axioms Cleanup.syncOnly
+#print axioms Cleanup.poisoned
+#print axioms Cleanup.reopened
+#print axioms Cleanup.ordering
+#print axioms Cleanup.completed
+#print axioms Cleanup.releaseClose
+#print axioms Cleanup.releaseLease
+#print axioms Cleanup.directoryProof
+#print axioms Cleanup.uncertain
+#print axioms Cleanup.custodyUntilJournal
+#print axioms Cleanup.cleanupOnly
+#print axioms Cleanup.restart
+#print axioms Cleanup.arbitraryCut
+#print axioms Cleanup.beforeB2
+#print axioms Cleanup.afterB2
+#print axioms Cleanup.afterB3
+#print axioms Cleanup.durableB3
+#print axioms Cleanup.closeSource
+#print axioms Cleanup.leaseSource
+#print axioms Cleanup.closingValid
+#print axioms Cleanup.leaseValid
+#print axioms Cleanup.releasedLedger
+#print axioms Cleanup.stages
+#print axioms Cleanup.marked
+#print axioms Cleanup.markedGone

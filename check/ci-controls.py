@@ -54,6 +54,7 @@ import read_cases
 import rebind
 import recovery_archive
 import recovery_boot
+import recovery_cleanup
 import recovery_close
 import recovery_history
 import recovery_lease
@@ -560,6 +561,34 @@ def check_lease():
 
 
 check_lease()
+
+
+def check_cleanup():
+    compare = recovery_cleanup.compare
+    rows = [row for _, row in recovery_cleanup.outcomes(*recovery_cleanup.RETRY)]
+    expected = [
+        (0, 3, 1, 0, 1, 7),
+        (1, 3, 2, 0, 1, 6),
+        (2, 3, 3, 0, 2, 6),
+        (3, 3, 4, 5, 3, 4),
+        (0, 0, 4, 0, 3, 4),
+        (4, 3, 5, 1, 3, 0),
+        (0, 0, 5, 1, 3, 0),
+        (0, 0, 5, 0, 3, 8),
+    ]
+    compare(expected, rows)
+    for i, row in enumerate(rows):
+        for j in range(len(row)):
+            changed = rows.copy()
+            changed[i] = (*row[:j], row[j] + 1, *row[j + 1 :])
+            fails(compare, expected, changed)
+    fails(compare, expected, rows[:-1])
+    fails(compare, expected, rows + [rows[-1]])
+    compare(expected, rows)
+    print("PASS cleanup 50 controls rejected and restored")
+
+
+check_cleanup()
 
 
 def check_joint():
@@ -1693,6 +1722,7 @@ for group, markers in GROUPS.items():
             *recovery_archive.MARKERS,
             *recovery_close.MARKERS,
             *recovery_lease.MARKERS,
+            *recovery_cleanup.MARKERS,
         ):
             fails(validate, group, data.replace(mark, ""))
         for tool in recovery_store.TOOLS:
@@ -1705,6 +1735,7 @@ for group, markers in GROUPS.items():
             "PASS recovery padded selectors 2 archive 2 queue",
             recovery_close.PROFILE,
             recovery_lease.PROFILE,
+            recovery_cleanup.PROFILE,
             "PASS recovery unsigned fields 2 plus signs 8 refusals",
         ):
             fails(validate, group, data.replace(marker, ""))
@@ -1809,6 +1840,7 @@ for group, markers in GROUPS.items():
             ("History", 24),
             ("Refusal", 18),
             ("Lease", 25),
+            ("Cleanup", 33),
         ]:
             prefix = (
                 f"'{namespace}"
