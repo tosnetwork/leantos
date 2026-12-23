@@ -31,6 +31,12 @@ def main : IO Unit := do
     if line.isEmpty then break
     let some fields := (line.trimAscii.toString.splitOn " ").mapM String.toNat?
       | throw (IO.userError "input")
+    if fields.head? == some 258 then
+      let raw := fields.drop 1
+      if raw.length > 65535 || raw.any (· > 255) then throw (IO.userError "profile")
+      let out := (Order.canonical raw).getD [256]
+      IO.println (String.intercalate " " (out.map toString))
+      continue
     let bytes := fields.takeWhile (· != 257)
     let table := fields.drop (bytes.length+1)
     if table.any (· > 255) then throw (IO.userError "observation")

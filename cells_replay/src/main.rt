@@ -156,20 +156,80 @@ fn decode(bytes: &[u32], observations: &[u32]) -> Option<Vec<u32>> {
     }
     Some(out)
 }
+// A separate replay operation on validated, one-byte generic BOCs.
+// Two distinct parent labels, one or two distinct leaves, no other levels.
+fn ordered(b: &[u32]) -> Option<Vec<u32>> {
+    if b.len() < 13 || b[..6] != [181,238,156,114,1,1] { return None; }
+    let count = b[6] as usize;
+    let n = b[7] as usize;
+    if count < 3 || count > 4 || n < 2 || n > 3 { return None; }
+    let first = b[10] as usize;
+    if first > 1 || b[11] != (1-first) as u32 || (n == 3 && b[12] != b[10]) { return None; }
+    let mut at = 10+n;
+    let mut labels = [0u32; 4];
+    let mut edges = [Vec::new(), Vec::new()];
+    for i in 0..count {
+        let k = b[at] as usize;
+        if b[at+1] != 2 || (i < 2 && (k < 1 || k > 4)) || (i >= 2 && k != 0) { return None; }
+        let tag = b[at+2];
+        let low = if i < 2 { 65 } else { 67 };
+        if tag < low || tag > low+1 || (i % 2 == 1 && labels[i-1] == tag) { return None; }
+        labels[i] = tag;
+        for j in 0..k {
+            let target = b[at+3+j];
+            if target < 2 || target >= count as u32 { return None; }
+            edges[i].push(target);
+        }
+        at += 3+k;
+    }
+    let mut leaves = Vec::new();
+    for r in [first, 1-first] {
+        for &child in edges[r].iter().rev() {
+            if !leaves.contains(&child) { leaves.push(child); }
+        }
+    }
+    if leaves.is_empty() || leaves.len() > 2 { return None; }
+    let last = if leaves.len() == 2 { 1u8 } else { 0u8 };
+    let mut out = vec![181,238,156,114,1,1,2+leaves.len() as u32,n as u32,0,0];
+    for i in 0..n {
+        out.push(cells::reverse_slot(first as u8,1,b[10+i] as u8) as u32);
+    }
+    for r in [1-first, first] {
+        out.push(edges[r].len() as u32);
+        out.push(2);
+        out.push(labels[r]);
+        for &child in &edges[r] {
+            assert!(last <= 1);
+            out.push(2 + cells::reverse_slot(leaves[0] as u8,last,child as u8) as u32);
+        }
+    }
+    for &child in leaves.iter().rev() {
+        out.push(0);
+        out.push(2);
+        out.push(labels[child as usize]);
+    }
+    out[9] = (out.len()-10-n) as u32;
+    Some(out)
+}
 fn main() {
     let mut bytes = Vec::new();
     let mut observations = Vec::new();
     let mut table = false;
+    let mut order = false;
     for arg in std::env::args().skip(1) {
         let x = arg.parse::<u32>().unwrap();
-        if x == 257 && !table {
+        if x == 258 && !order && bytes.is_empty() && !table {
+            order = true;
+        } else if x == 257 && !table && !order {
             table = true;
         } else {
             assert!(x <= 255);
             if table { observations.push(x); } else { bytes.push(x); }
         }
     }
-    match decode(&bytes, &observations) {
+    let mut result = decode(&bytes, &observations);
+    if order && result.is_some() { result = ordered(&bytes); }
+    match result {
         Some(out) => { for v in out { println!("{}",v); } }
         None => println!("256"),
     }

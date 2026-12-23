@@ -1562,3 +1562,129 @@ end Cells.MarkedLegacy
 #print axioms Cells.MarkedLegacy.exactFrame
 #print axioms Cells.MarkedLegacy.checkedRoundtrip
 #print axioms Cells.MarkedLegacy.accepted
+
+namespace Cells.Order
+
+-- One depth-one graph with two distinct parents and at most two reachable leaves.
+-- "last" is the highest zero-based slot within the layer.
+def reverseSlot (first last value : Nat) := if first = value then last else 0
+
+def layer (first other : Nat) (pair : Bool) (f : Nat → Record) :=
+  if pair then [f other, f first] else [f first]
+
+theorem lookup (first other i : Nat) (pair : Bool) (f : Nat → Record)
+    (mem : i = first ∨ (pair = true ∧ i = other)) :
+    (layer first other pair f)[reverseSlot first pair.toNat i]? = some (f i) := by
+  rcases mem with rfl | ⟨rfl,rfl⟩
+  · cases pair <;> simp [layer,reverseSlot]
+  · by_cases eq : first = i <;> simp [layer,reverseSlot,eq]
+
+def link (leaf : Nat) (both : Bool) (i : Nat) :=
+  2 + reverseSlot leaf both.toNat i
+
+def parent (leaf : Nat) (both : Bool) (c : Record) : Record :=
+  {c with refs := c.refs.map (link leaf both)}
+
+def cells (p leaf : Nat) (both : Bool) (f : Nat → Record) :=
+  layer p (1-p) true (fun i => parent leaf both (f i)) ++ layer leaf (5-leaf) both f
+
+theorem parentLookup (p leaf i : Nat) (both : Bool) (f : Nat → Record)
+    (hp : p ≤ 1) (hi : i ≤ 1) :
+    (cells p leaf both f)[reverseSlot p 1 i]? = some (parent leaf both (f i)) := by
+  have h : i = p ∨ (true = true ∧ i = 1-p) := by simp; omega
+  unfold cells
+  rw [List.getElem?_append_left (by simp [layer,reverseSlot]; split <;> decide)]
+  exact lookup p (1-p) i true _ h
+
+theorem leafLookup (p leaf i : Nat) (both : Bool) (f : Nat → Record)
+    (mem : i = leaf ∨ (both = true ∧ i = 5-leaf)) :
+    (cells p leaf both f)[link leaf both i]? = some (f i) := by
+  unfold cells link
+  rw [List.getElem?_append_right (by simp [layer])]
+  simpa [layer] using lookup leaf (5-leaf) i both f mem
+
+def different (leaf : Nat) (edges : List Nat) :=
+  edges.any (fun i => i != leaf)
+
+theorem discovered (leaf i : Nat) (edges : List Nat) (mem : i ∈ edges)
+    (h : 2 ≤ leaf ∧ leaf ≤ 3) (valid : ∀ x ∈ edges, 2 ≤ x ∧ x ≤ 3) :
+    i = leaf ∨ (different leaf edges = true ∧ i = 5-leaf) := by
+  by_cases eq : i = leaf
+  · exact .inl eq
+  · have := valid i mem
+    exact .inr ⟨List.any_eq_true.mpr ⟨i,mem,by simp [eq]⟩,by omega⟩
+
+theorem remaining (leaf : Nat) (edges : List Nat) :
+    different leaf edges = false ↔ ∀ i ∈ edges, i = leaf := by
+  simp [different]
+
+-- Reference order and multiplicity are observable even when the parents share a child.
+theorem children (p leaf : Nat) (edges : List Nat) (f : Nat → Record) (c : Record)
+    (h : 2 ≤ leaf ∧ leaf ≤ 3) (valid : ∀ x ∈ edges, 2 ≤ x ∧ x ≤ 3)
+    (mem : ∀ x ∈ c.refs, x ∈ edges) :
+    let both := different leaf edges
+    (parent leaf both c).refs.map (fun i => (cells p leaf both f)[i]?) =
+      c.refs.map (fun i => some (f i)) := by
+  simp only [parent,List.map_map]
+  apply List.map_congr_left
+  intro i hi
+  exact leafLookup p leaf i _ f (discovered leaf i edges (mem i hi) h valid)
+
+theorem rootOrder (p leaf : Nat) (roots : List Nat) (both : Bool) (f : Nat → Record)
+    (hp : p ≤ 1) (valid : ∀ i ∈ roots, i ≤ 1) :
+    (roots.map (reverseSlot p 1)).map (fun i => (cells p leaf both f)[i]?) =
+      roots.map (fun i => some (parent leaf both (f i))) := by
+  rw [List.map_map]
+  apply List.map_congr_left
+  intro i hi
+  exact parentLookup p leaf i both f hp (valid i hi)
+
+theorem sameTarget (leaf i j : Nat) (both : Bool)
+    (hi : i = leaf ∨ (both = true ∧ i = 5-leaf))
+    (hj : j = leaf ∨ (both = true ∧ j = 5-leaf)) :
+    link leaf both i = link leaf both j ↔ i = j := by
+  unfold link reverseSlot
+  cases both <;> simp at * <;> grind
+
+def reorder (roots : List Nat) (cs : List Record) : Option (List Nat × List Record) := do
+  let p :: q :: tail := roots | none
+  guard (p ≤ 1 && q == 1-p && (tail.isEmpty || tail == [p]))
+  guard (cs.length == 3 || cs.length == 4)
+  let f : Nat → Record := fun i => cs[i]?.getD ⟨false,false,[],[]⟩
+  for (c,i) in cs.zipIdx do
+    guard (!c.odd && !c.special && c.payload.length == 1)
+    let low := if i < 2 then 65 else 67
+    guard (c.payload[0]! == low || c.payload[0]! == low+1)
+    if i%2 == 1 then guard (c.payload != (f (i-1)).payload)
+    if i < 2 then
+      guard (!c.refs.isEmpty && c.refs.length ≤ 4)
+      guard (c.refs.all (fun j => 2 ≤ j && j < cs.length))
+    else guard c.refs.isEmpty
+  -- Both roots occur. Reverse discovery puts the first at slot one.
+  -- The reverse scan of its reference list discovers the last edge first.
+  let some leaf := (f p).refs.getLast? | none
+  let both := different leaf ((f p).refs ++ (f q).refs)
+  return (roots.map (reverseSlot p 1), cells p leaf both f)
+
+def canonical (raw : List Nat) : Option (List Nat) := do
+  guard (raw.take 6 == [181,238,156,114,1,1])
+  let (rs,cs) ← Wide.unpack raw
+  let (roots,out) ← reorder rs cs
+  return Wide.pack 1 1 roots out
+
+theorem serialized (rs roots : List Nat) (cs out : List Record)
+    (valid : Wide.fits 1 1 rs cs) (ok : reorder rs cs = some (roots,out)) :
+    canonical (Wide.pack 1 1 rs cs) = some (Wide.pack 1 1 roots out) := by
+  have head : (Wide.pack 1 1 rs cs).take 6 = [181,238,156,114,1,1] := by rfl
+  simp [canonical,head,Wide.roundtrip 1 1 rs cs valid,ok,guard]
+
+end Cells.Order
+#print axioms Cells.Order.lookup
+#print axioms Cells.Order.parentLookup
+#print axioms Cells.Order.leafLookup
+#print axioms Cells.Order.discovered
+#print axioms Cells.Order.remaining
+#print axioms Cells.Order.children
+#print axioms Cells.Order.rootOrder
+#print axioms Cells.Order.sameTarget
+#print axioms Cells.Order.serialized

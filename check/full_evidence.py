@@ -15,7 +15,7 @@ GROUPS = {
         "RATOS 94 PASS",
         "RATOS 5714 PASS",
         "PASS seven fee terms, both rounding mutants rejected and restored",
-        "PASS forty-four decision maps, advance, reserve, link and cache mutants rejected and restored",
+        "PASS forty-five decision maps, advance, reserve, link and cache mutants rejected and restored",
         "Lean/RATOS 982 fixed + 67 extra",
         "certificate 6536 PASS",
         "bounds 367 PASS",
@@ -516,7 +516,17 @@ GROUPS = {
         "'Cells.MarkedLegacy.exactFrame'",
         "'Cells.MarkedLegacy.checkedRoundtrip'",
         "'Cells.MarkedLegacy.accepted'",
-        "PASS cells 12070 structural rows",
+        "'Cells.Order.lookup'",
+        "'Cells.Order.parentLookup'",
+        "'Cells.Order.leafLookup'",
+        "'Cells.Order.discovered'",
+        "'Cells.Order.remaining'",
+        "'Cells.Order.children'",
+        "'Cells.Order.rootOrder'",
+        "'Cells.Order.sameTarget'",
+        "'Cells.Order.serialized'",
+        "PASS shared graph order 6332 domain refusals 15",
+        "PASS cells 18402 structural rows",
         "PASS cell observation controls 3408",
         "PASS recovery transition rows 2330",
         "PASS recovery outbox edge trace 8",
@@ -746,7 +756,7 @@ GROUPS = {
         "PASS corpus conformance-ref-cli 10290",
         "PASS corpus conformance 10290",
         "PASS cache reserialization 128 per engine",
-        "PASS cells native 12070 cases and 5040 fixtures per engine",
+        "PASS cells native 18402 cases and 5040 fixtures per engine",
         storage_marker("TRANSFER_CLI"),
         storage_marker("BLOCK_RUST"),
         "PASS recovery 366 blocks 47 segments 576 transactions 112 messages 6 cuts per engine",
@@ -809,7 +819,7 @@ def validate(group, text):
     for marker in GROUPS[group]:
         if marker not in text:
             raise ValueError(marker)
-    if group == "controls" and len(re.findall("^Rejected ", text, re.MULTILINE)) != 256:
+    if group == "controls" and len(re.findall("^Rejected ", text, re.MULTILINE)) != 258:
         raise ValueError("mutation count")
     if group == "proofs":
         for name in TARGETS:

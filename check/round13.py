@@ -22,6 +22,8 @@ from cells.cases import (
     marked_frames,
     marked_plain,
     merkle_children,
+    ordered_graphs,
+    outside_order,
     special_layouts,
     stored_roots,
     wide,
@@ -33,6 +35,7 @@ from round2 import RTOS, TOS
 from round5 import BINARIES
 
 HERE = ROOT / "check/cells"
+ORDER = ordered_graphs()
 
 
 def sha(data):
@@ -91,6 +94,8 @@ def roots(raw, *, observations=False):
 
 
 def canonical(key, raw):
+    if key.startswith("order-"):
+        return ORDER[raw]
     if key.startswith("marked-"):
         if "-library-" in key:
             return library_plain(5 if "-library-5-" in key else 2)
@@ -136,9 +141,10 @@ def model(d, rows):
     os.environ["LEAN_PATH"] = str(d)
     (d / "Cells.lean").write_bytes((HERE / "Cells.lean").read_bytes())
     audit = run(d, "lean", "-DwarningAsError=true", "-o", "Cells.olean", "Cells.lean")
-    if b"sorryAx" in audit or audit.count(b"'Cells.") != 86:
+    if b"sorryAx" in audit or audit.count(b"'Cells.") != 95:
         raise ValueError(audit)
     print(audit.decode())
+    total = len(rows)
     inputs = [model_input(k, b) for k, b, _ in rows]
     controls = []
     for (key, raw, good), args in zip(rows, inputs, strict=True):
@@ -153,6 +159,13 @@ def model(d, rows):
         raise ValueError("cell observation controls")
     inputs.extend(controls)
     rows = rows + [("observation-control", b"", False)] * len(controls)
+    inputs.extend([258, *raw] for raw in ORDER)
+    rows.extend(("project", raw, True) for raw in ORDER)
+    excluded = list(outside_order())
+    if len(set(excluded)) != 15 or set(excluded).intersection(ORDER):
+        raise ValueError("ordering scope")
+    inputs.extend([258, *raw] for raw in excluded)
+    rows.extend(("outside-order", raw, False) for raw in excluded)
     data = "".join(" ".join(map(str, b)) + "\n" for b in inputs).encode()
     results = subprocess.check_output(
         ["lean", "-DwarningAsError=true", "--run", HERE / "Oracle.lean"],
@@ -164,14 +177,18 @@ def model(d, rows):
         rows, inputs, results.splitlines(), strict=True
     ):
         expected = list(raw) if good else [256]
+        if key == "project":
+            expected = list(ORDER[raw])
         actual = run(d, binary, *map(str, args))
         if expected != list(map(int, line.split())) or expected != list(
             map(int, actual.split())
         ):
             raise ValueError((key, line, actual))
     print("PASS cell observation controls", len(controls))
+    print("PASS shared graph order", len(ORDER), "domain refusals", len(excluded))
     print(
-        f"PASS cells {len(rows) - len(controls)} structural rows", sha(data + results)
+        f"PASS cells {total} structural rows",
+        sha(data + results),
     )
 
 
@@ -344,13 +361,20 @@ if __name__ == "__main__":
         + list(marked_flags())
         + list(marked_frames(library=2))
         + list(marked_frames(library=5))
+        + [(f"order-{i}", raw, True) for i, raw in enumerate(ORDER)]
     )
     if (
-        len({k for k, _, _ in rows}) != 12070
-        or len({raw for _, raw, _ in rows}) != 12070
-        or len(rows) != 12070
+        len({k for k, _, _ in rows}) != 18402
+        or len({raw for _, raw, _ in rows}) != 18402
+        or len(rows) != 18402
     ):
         raise ValueError("coverage")
+    if (
+        len(ORDER) != 6332
+        or len(set(ORDER.values())) != 3600
+        or any(roots(b) != roots(c) or ORDER[c] != c for b, c in ORDER.items())
+    ):
+        raise ValueError("canonical graph order")
     with tempfile.TemporaryDirectory() as tmp:
         model(Path(tmp), rows)
         if "CODEC_TOOLS" in os.environ:

@@ -74,7 +74,7 @@ Three additional controls in the Lean job compile changed printers in
 a temporary directory. Reversing C++ branches, negating the Rust
 condition and changing addition to subtraction must break the matching
 proof. The original module is rebuilt before the final axiom audit.
-These checks run separately from 257 script mutations,
+These checks run separately from 259 script mutations,
 including the standalone quorum case.
 
 ### Attempt and finish
@@ -179,7 +179,7 @@ write permission. No logs, local paths or native material are posted.
 
 The runner requires the eighteen Lean modules, all fourteen theorem artifacts,
 the shared-expression and symbolic checks, native executions, comparator
-failures, the separate quorum failure, 256 other mutation failures and
+failures, the separate quorum failure, 258 other mutation failures and
 restoration. It checks
 the receipt counts and records their digests. See `manifest`, `revision`,
 `suite.log`, `controls.log` and `lean.log` in the output directory. Keep
@@ -229,7 +229,7 @@ The RTOS BOC reader at 3de95d49 requires rebuilt executors and codec.
 Its tree 4d487516 and the combined tree fc684c2c with 9caeffea share
 the three binaries only after comparing the six formal-only files above.
 Build codec_conformance alongside the executor examples. Both reviewed
-codec entries must yield zero differences across all 12,070 inputs,
+codec entries must yield zero differences across all 18,402 inputs,
 including the legacy width and Merkle child cases. The pinned historical
 disagreements are described in [CELLS.md](CELLS.md).
 

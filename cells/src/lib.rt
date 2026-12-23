@@ -113,3 +113,14 @@ pub fn metadata_slot(index: u32) -> u64
 {
     index as u64 * 34
 }
+
+// After visiting one or two distinct nodes, allocate in reverse discovery order.
+// A singleton layer uses slot zero even for its first node.
+#[total]
+pub fn reverse_slot(first: u8, last: u8, value: u8) -> u8
+    requires { last ≤ 1 }
+    ensures reverse { result ≡ specs.reverseSlot first last value }
+    ensures bounded { result ≤ last }
+{
+    if value == first { last } else { 0 }
+}

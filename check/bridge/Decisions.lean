@@ -276,6 +276,12 @@ theorem cellMetadataSlot (table : List Nat) (x : Cells.Marked.Item) (i : Nat)
   unfold cell_metadataSlot
   omega
 
+theorem cellReverseSlot (first other i : Nat) (pair : Bool) (f : Nat → Cells.Record)
+    (mem : i = first ∨ (pair = true ∧ i = other)) :
+    (Cells.Order.layer first other pair f)[cell_reverseSlot first pair.toNat i]? =
+      some (f i) :=
+  Cells.Order.lookup first other i pair f mem
+
 theorem cellRoots (legacy : Bool) (roots : List Nat) :
     cell_rootCount legacy roots.length = 1 ↔
     (if legacy then roots.length = 1 else roots ≠ []) := by
@@ -513,6 +519,7 @@ end DecisionMap
 #print axioms DecisionMap.cellCacheMatches
 #print axioms DecisionMap.cellMarkedEntry
 #print axioms DecisionMap.cellMetadataSlot
+#print axioms DecisionMap.cellReverseSlot
 #print axioms DecisionMap.cellRoots
 #print axioms DecisionMap.cellShape
 #print axioms DecisionMap.cellChild

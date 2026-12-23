@@ -37,6 +37,8 @@ mutate 's/stored != observed/stored < observed/' agrees
 mutate 's/depth != expected/depth > expected/' agrees
 mutate 's/^    tag + 16$/    tag + 15/' marked
 mutate 's/index as u64 [*] 34/index as u64 * 32/' slot
+mutate 's/if value == first { last } else { 0 }/if value == first { 0 } else { last }/' reverse
+mutate 's/if value == first { last } else { 0 }/if value == first { 1 } else { 0 }/' reverse
 cp cells/src/lib.rt "$sandbox/cells/src/"
 build
 echo 'PASS: cells mutants rejected, original restored'
