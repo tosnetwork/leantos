@@ -72,7 +72,9 @@ values in each block. [Unaffected account lookups](RECOVERY.md#unaffected-accoun
 are checked against the paired compressed dictionary paths. A separate
 [state table](RECOVERY.md#state-roots-from-child-observations) connects
 ordinary records and pruned observations to the published root.
-Equivalence of the full production transition remains M3.
+[Tree reconstruction](RECOVERY.md#rebuilding-the-post-state-tree)
+checks replacements from the previous state and all 319 consecutive
+state links. Equivalence of the full production transition remains M3.
 
 ## Reproduce
 

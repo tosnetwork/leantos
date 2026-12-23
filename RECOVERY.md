@@ -542,6 +542,46 @@ external digest operation and the stored observations for missing
 subtrees. They leave the native state decoder, higher levels and the
 derivation of the complete new state from transaction execution open.
 
+## Rebuilding the post-state tree
+
+For the updates in this corpus, every pruned reference in the new
+tree also occurs as a pruned reference in the old update tree. The
+[reconstruction](check/block/rebind_inputs.py) walks that old tree and
+the previous state in parallel. Their observations must agree along
+each visible path. Ordinary records must agree in payload, bit length
+and child order. At a pruned branch the reader records the corresponding
+previous subtree. A repeated hash and depth must lead to the same
+serialized subtree.
+
+For each new pruned branch, the reader substitutes the previous subtree
+selected by the hash and depth. It reconstructs ordinary parents and
+checks every resulting observation. Counted once per distinct pair in
+each block, 4,868 old entries provide 4,072 substitutions. In 2,940
+cases the replacement is an ordinary subtree. The other 1,132 remain
+pruned. Each of the 319 consecutive transitions matches the next
+previous state in both the Lean tree comparison and the reader's
+serialization. The 47 segment ends have no following comparison.
+
+The [Lean proofs](check/recovery/Successor.lean) characterize successful
+rebuilding after matching the old tree. It succeeds exactly when the
+new pruned observations are contained in the old pruned observations.
+For every substituted path, the entire selected subtree occurs at a
+corresponding path in the previous state. Every visible ordinary path
+retains the same payload, child observations and level-zero computation
+for any supplied digest function. An unknown branch prevents submission.
+The published root agrees with the rebuilt observation on a changed
+submission, and the successor invariant is preserved.
+
+The [driver](check/recovery/SuccessorOracle.lean) checks the same
+submission against the earlier state table. It refuses a changed old
+payload and invalid old or new anchors for all 366 updates. Each paired
+codec checks proof wrappers for all 366 reconstructed trees. The
+[receipt check](check/rebind.py) includes each codec and its paired
+block executor. This models the observed level-zero updates only.
+Production may also resolve a pruned reference from an ordinary old
+node. General update acceptance, lazy loading, physical graph sharing
+and hidden subtree contents remain outside the proof.
+
 ## Native startup
 
 The [startup checks](check/recovery_boot.py) run two different production

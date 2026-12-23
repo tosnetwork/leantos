@@ -356,8 +356,35 @@ def footprints (stdin : IO.FS.Stream) (n : Nat) : IO Unit := do
     IO.println s!"{(Footprint.keys tree).length} {(rows.filter (·.2.1.isNone)).length}"
   unless (← stdin.getLine).isEmpty do throw (IO.userError "trailing footprints")
 
+def hideAnchors : Rebind.Tree → Rebind.Tree
+  | .anchor r => .anchor {r with depth := 1025}
+  | .ordinary r o bs xs => .ordinary r o bs (xs.map hideAnchors)
+
+def changePayload : Rebind.Tree → Rebind.Tree
+  | .anchor r => .anchor {r with depth := 1025}
+  | .ordinary r o bs xs => .ordinary r o (0::bs) xs
+
+def checkRebuild (trees : Array Rebind.Tree) (table : StateRoots.Table) (prior : Option Rebind.Tree)
+    (slots : StateRoots.Slots) (chain : List Candidate) (s : State)
+    (i : Nat) (b : Candidate) (e : RootUpdate.Evidence) : IO Rebind.Tree := do
+  let some p := trees[slots.previous]? | throw (IO.userError "previous state")
+  let some a := trees[slots.old]? | throw (IO.userError "old state")
+  let some t := trees[slots.post]? | throw (IO.userError "post state")
+  if !b.first && prior != some p then throw (IO.userError "rebuilt predecessor")
+  for (before,post) in [(changePayload a,t),(hideAnchors a,t),(a,hideAnchors t)] do
+    if (Rebind.apply p before post).isSome ||
+        decide (Rebind.commit p before post chain s i b e true ≠ s) then
+      throw (IO.userError "changed update tree")
+  let some next := Rebind.apply p a t | throw (IO.userError "unknown pruned branch")
+  let result := Rebind.commit p a t chain s i b e true
+  if result.q.done != i+1 || (Rebind.root next).hash != result.ledger.root ||
+      decide (result ≠ StateRoots.submit table slots chain s i b e true) then
+    throw (IO.userError "different state submission")
+  return next
+
 def stateRoots (stdin : IO.FS.Stream) (n : Nat) : IO Unit := do
   let mut table : StateRoots.Table := #[]
+  let mut trees : Array Rebind.Tree := #[]
   for _ in [:n] do
     let h::depth::kind::odd::count::body ← parse (← stdin.getLine)
       | throw (IO.userError "state record")
@@ -373,6 +400,11 @@ def stateRoots (stdin : IO.FS.Stream) (n : Nat) : IO Unit := do
     -- The caller checks the exact preimage and runs SHA-256 on each ordinary row.
     if c.special then IO.println "1"
     else IO.println (String.intercalate " " ((Cells.Admit.inputAt table c).2.map toString))
+    let some children := c.refs.mapM fun j => trees[j]?
+      | throw (IO.userError "missing child")
+    let node := if c.special then Rebind.Tree.anchor r
+                else Rebind.Tree.ordinary r c.odd c.payload children
+    trees := trees.push node
     table := table.push (StateRoots.observed r)
   let [count] ← parse (← stdin.getLine) | throw (IO.userError "update count")
   let mut cases := []
@@ -384,10 +416,12 @@ def stateRoots (stdin : IO.FS.Stream) (n : Nat) : IO Unit := do
   let rows := cases.reverse
   let chain := rows.map (·.2.1)
   let mut s := initial 0
+  let mut prior := none
   for ((slots,b,e),i) in rows.zipIdx do
     for bad in [{slots with previous := n},{slots with old := n},{slots with post := n}] do
       if StateRoots.linked table bad e || decide (StateRoots.submit table bad chain s i b e true ≠ s) then
         throw (IO.userError "changed state slots")
+    prior := some (← checkRebuild trees table prior slots chain s i b e)
     s := StateRoots.submit table slots chain s i b e true
     IO.println s!"{s.q.done} {s.ledger.root}"
 

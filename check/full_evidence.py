@@ -10,6 +10,7 @@ import account_path
 import causal
 import credit_native
 import footprint
+import rebind
 import recovery_archive
 import recovery_boot
 import recovery_close
@@ -2216,6 +2217,31 @@ GROUPS = {
         "'StateRoots.preserved'",
         "'StateRoots.installed'",
         "'StateRoots.published'",
+        "'Rebind.before'",
+        "'Rebind.chosen'",
+        "'Rebind.after'",
+        "'Rebind.both'",
+        "'Rebind.sources'",
+        "'Rebind.sourcesAll'",
+        "'Rebind.present'",
+        "'Rebind.complete'",
+        "'Rebind.completeAll'",
+        "'Rebind.exactScope'",
+        "'Rebind.unknown'",
+        "'Rebind.mapped'",
+        "'Rebind.ordinary'",
+        "'Rebind.child'",
+        "'Rebind.route'",
+        "'Rebind.originating'",
+        "'Rebind.originatingAll'",
+        "'Rebind.fromPrevious'",
+        "'Rebind.aligned'",
+        "'Rebind.matched'",
+        "'Rebind.unchanged'",
+        "'Rebind.anywhere'",
+        "'Rebind.refused'",
+        "'Rebind.preserved'",
+        "'Rebind.installed'",
         "'Causal.stopped'",
         "'Causal.goodStep'",
         "'Causal.goodPrefix'",
@@ -2679,6 +2705,7 @@ GROUPS = {
         "PASS 366 closed blocks 144 empty 112 deliveries 11 returns 1908 edits",
         "PASS 491 existing leaves 6 insertions 1329 matching subtrees 1398 edits",
         "PASS 23228 ordinary records 2698 pruned anchors 1098 state slots 52950 edits",
+        "PASS 2940 restored branches 1132 retained anchors 319 structural links 1098 edits",
         "PASS 79 local 356 cross-block links 112 deliveries 55 receiver-first 659 edits",
         "PASS 366 root updates 319 state links 2196 rejected edits",
         "PASS recovery 366 blocks 47 segments 576 transactions 112 messages 6 cuts per engine",
@@ -2853,6 +2880,7 @@ def audit(d):
     settlement.validate(log, paired)
     footprint.validate(log, paired)
     state_roots.validate(log, paired)
+    rebind.validate(log, paired)
     if check_cpp(log, revisions[-2]):
         compare_transfers(d / "transfer/cpp.jsonl", d / "transfer-main/cpp.jsonl")
     counts = dict(COUNTS)
