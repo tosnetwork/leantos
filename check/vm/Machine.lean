@@ -900,3 +900,102 @@ end Machine.Capacity
 #print axioms Machine.Capacity.topFirst
 #print axioms Machine.Capacity.underflow
 #print axioms Machine.Capacity.exhausted
+
+namespace Machine.Windows
+
+-- Absolute half-open intervals. The replay starts with both origins zero.
+structure Span where
+  start : Nat
+  size : Nat
+  deriving DecidableEq, Repr
+
+def Span.stop (s : Span) := s.start + s.size
+
+def cut (mode : Nat) (s : Span) (x y : Nat) : Span :=
+  match mode with
+  | 0 => ⟨s.start, x⟩
+  | 1 => ⟨s.start + x, s.size - x⟩
+  | 2 => ⟨s.stop - x, x⟩
+  | 3 => ⟨s.start, s.size - x⟩
+  | _ => ⟨s.start + x, y⟩
+
+def frame (b r : Span) : List Int :=
+  [Int.ofNat b.start, Int.ofNat b.stop, Int.ofNat r.start, Int.ofNat r.stop]
+
+def applyCut (k : Nat) (b r : Span) (x y z w : Nat) : Nat × List Int :=
+  if x + z ≤ b.size ∧ y + w ≤ r.size then
+    if k = 0x36 ∨ k = 0x37 then
+      (0, frame (cut 0 b x 0) (cut 0 r y 0) ++ frame (cut 1 b x 0) (cut 1 r y 0) ++
+          (if k = 0x37 then [-1] else []))
+    else (0, frame (cut (k % 16) b x z) (cut (k % 16) r y w))
+  else if k = 0x37 then (0, frame b r ++ [0]) else (9, [])
+
+-- Four operand slots stand for the bit and reference offsets, then widths.
+-- Tags follow Capacity.arg. Unused slots have tag zero.
+def step (k tag bits refs a b c d : Nat) : Nat × List Int :=
+  let pair := k ≥ 0x30
+  let both := k = 0x34
+  if tag = 0 ∨ a = 0 ∨ (pair ∧ b = 0) ∨ ((both ∨ k = 0x24) ∧ c = 0) ∨ (both ∧ d = 0)
+    then (2, [])
+  else if both ∧ Capacity.arg d 4 ≠ 0 then (Capacity.arg d 4, [])
+  else if (both ∨ k = 0x24) ∧ Capacity.arg c 1023 ≠ 0 then (Capacity.arg c 1023, [])
+  else if pair ∧ Capacity.arg b 4 ≠ 0 then (Capacity.arg b 4, [])
+  else if Capacity.arg a 1023 ≠ 0 then (Capacity.arg a 1023, [])
+  else if tag ≠ 2 then (7, [])
+  else applyCut k ⟨0,bits⟩ ⟨0,refs⟩ (a-3) (if pair then b-3 else 0)
+         (if both ∨ k = 0x24 then c-3 else 0) (if both then d-3 else 0)
+
+theorem inside (s : Span) (m x y : Nat) (h : x + y ≤ s.size) :
+    s.start ≤ (cut m s x y).start ∧ (cut m s x y).stop ≤ s.stop := by
+  unfold cut
+  split <;> simp only [Span.stop] <;> omega
+
+theorem suffixAnchor (s : Span) : cut 2 s 0 0 = ⟨s.stop, 0⟩ := by rfl
+
+theorem suffixWindow (b r : Span) (x : Nat) (h : x ≤ b.size) :
+    applyCut 0x22 b r x 0 0 0 =
+      (0,[Int.ofNat (b.stop - x), Int.ofNat b.stop, Int.ofNat r.stop, Int.ofNat r.stop]) := by
+  simp [applyCut, h, frame, cut, Span.stop, Nat.sub_add_cancel (show x ≤ b.start + b.size by omega)]
+
+theorem splitAdjacent (s : Span) (x : Nat) :
+    (cut 0 s x 0).stop = (cut 1 s x 0).start := by rfl
+
+theorem splitConserves (s : Span) (x : Nat) (h : x ≤ s.size) :
+    (cut 0 s x 0).size + (cut 1 s x 0).size = s.size ∧
+    (cut 1 s x 0).stop = s.stop := by
+  simp only [cut, Span.stop]
+  omega
+
+theorem substring (s : Span) (x y : Nat) :
+    cut 4 s x y = cut 0 (cut 1 s x 0) y 0 := by rfl
+
+theorem subsliceFits (s : Span) (x y : Nat) :
+    x + y ≤ s.size ↔ x ≤ s.size ∧ y ≤ (cut 1 s x 0).size := by
+  simp only [cut]
+  omega
+
+theorem quietRestore (b r : Span) (x y : Nat) (h : b.size < x ∨ r.size < y) :
+    applyCut 0x37 b r x y 0 0 = (0, frame b r ++ [0]) := by
+  simp [applyCut, show ¬ (x ≤ b.size ∧ y ≤ r.size) by omega]
+
+theorem strictShortage (b r : Span) (k x y z w : Nat) (hk : k ≠ 0x37)
+    (h : b.size < x + z ∨ r.size < y + w) : applyCut k b r x y z w = (9, []) := by
+  simp [applyCut, hk, show ¬ (x + z ≤ b.size ∧ y + w ≤ r.size) by omega]
+
+theorem topFirst (b r : Nat) : step 0x34 1 b r 1 1 1 8 = (5, []) := by rfl
+
+theorem missingFirst (b r a c d : Nat) : step 0x34 2 b r a 0 c d = (2, []) := by
+  simp [step]
+
+end Machine.Windows
+#print axioms Machine.Windows.inside
+#print axioms Machine.Windows.suffixAnchor
+#print axioms Machine.Windows.suffixWindow
+#print axioms Machine.Windows.splitAdjacent
+#print axioms Machine.Windows.splitConserves
+#print axioms Machine.Windows.substring
+#print axioms Machine.Windows.subsliceFits
+#print axioms Machine.Windows.quietRestore
+#print axioms Machine.Windows.strictShortage
+#print axioms Machine.Windows.topFirst
+#print axioms Machine.Windows.missingFirst

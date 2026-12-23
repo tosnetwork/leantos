@@ -9,11 +9,38 @@ have signed arithmetic models, 50 have stack models, 34 have null or tuple
 models, eight have integer literal models, 26 have comparison or NaN
 models, 20 have bit logic or width models, ten have shifts or powers,
 eight have extrema or absolute value models, 18 have slice comparisons,
-nine inspect slice capacity and 433 still need body models.
+nine inspect slice capacity, twelve cut or split slices and 421 still
+need body models.
 An interval can describe many parameterized instructions. No interval is
 excluded on an assumption that its body is unreachable.
 
 ## Evidence
+
+* D720–D724, D730–D734 and D736–D737 select half-open bit and
+  reference intervals, including empty intervals. A bit-only suffix
+  retains an empty reference interval at the end of the input. SPLITQ
+  returns the original slice and zero on shortage. Its success result
+  is the prefix, the remainder and minus one.
+  [Lean](check/vm/Machine.lean) proves containment, the suffix anchor,
+  adjacency, conservation, substring composition, shortage behavior
+  and selected operand fault priorities. AnTT checks the two endpoints
+  and the capacity sum on each axis. The opcode mapping, stack decoding,
+  linking the precondition to the call and serializing the result rely
+  on [replay](check/window_cases.py).
+* Each version has 11,260 rows and 10,954 distinct native requests.
+  Missing tags can encode the same shorter stack. The model predicts the
+  cell hash from independent ordinary-cell descriptors, bits and empty
+  child hashes. Native clients must agree on the complete JSON result.
+  Lean and Rattle must agree on every row and match the native exit,
+  gas, commit and full stack, including both positions of each cut.
+  Inputs start at zero with up to 1,023 bits and four references to the
+  same empty child. General initial offsets and exotic cells remain open
+  for native replay.
+* The elector VM and the Rust build at c696d0a3 each disagreed with the
+  model on 88 D722 rows per version. [RTOS #344](https://github.com/tosnetwork/rtos/pull/344)
+  fixes the anchor. The window comparison requires the pinned build
+  below for all twelve operations, with zero differences allowed.
+  The previous VM stays pinned for the earlier corpora.
 
 * D741–D743 and D745–D747 check bits, references or both. D749–D74B
   report the remaining counts in stack order. A standalone reference
@@ -241,7 +268,15 @@ excluded on an assumption that its body is unreachable.
 
 In the [elector environment](ELECTOR.md) also build
 `ninja -C "$BUILD" test-vm-opcode-table`. Use the same build as
-TRANSFER_CLI. Run
+TRANSFER_CLI. For native windows build the conformance example in an
+RTOS checkout at 8db0f1bb66b7f867266a2f994a56fef40ca97a48 with
+`CC=clang CXX=clang++ cargo build --release --locked -p rtos_vm --example conformance`.
+Place the reviewed executable at
+`$RATOS_MAIN_TOOLS/ebf3863464e4dc1a63bab9ef06ea2c3bae2c5df9/conformance`.
+The expected SHA-256 is
+`2a8bc571a73739d7c1d5fb78eaa70f5faf1d2cb161847721b645464a828f6991`.
+As for the other native pins, a different build requires separate review.
+Run
 
 ```sh
 python3 check/vm/inventory.py | cmp - check/vm/coverage.tsv

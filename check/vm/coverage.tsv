@@ -309,23 +309,23 @@ d70800	d71000	0	24	dispatch	open
 d71000	d71800	0	16	dispatch	open
 d71800	d71c00	0	16	dispatch	open
 d71c00	d72000	0	24	dispatch	open
-d72000	d72100	0	16	dispatch	open
-d72100	d72200	0	16	dispatch	open
-d72200	d72300	0	16	dispatch	open
-d72300	d72400	0	16	dispatch	open
-d72400	d72500	0	16	dispatch	open
+d72000	d72100	0	16	dispatch	slice windows
+d72100	d72200	0	16	dispatch	slice windows
+d72200	d72300	0	16	dispatch	slice windows
+d72300	d72400	0	16	dispatch	slice windows
+d72400	d72500	0	16	dispatch	slice windows
 d72500	d72600	0	0	dispatch	unassigned
 d72600	d72700	0	16	dispatch	open
 d72700	d72800	0	16	dispatch	open
 d72800	d73000	0	21	dispatch	open
-d73000	d73100	0	16	dispatch	open
-d73100	d73200	0	16	dispatch	open
-d73200	d73300	0	16	dispatch	open
-d73300	d73400	0	16	dispatch	open
-d73400	d73500	0	16	dispatch	open
+d73000	d73100	0	16	dispatch	slice windows
+d73100	d73200	0	16	dispatch	slice windows
+d73200	d73300	0	16	dispatch	slice windows
+d73300	d73400	0	16	dispatch	slice windows
+d73400	d73500	0	16	dispatch	slice windows
 d73500	d73600	0	0	dispatch	unassigned
-d73600	d73700	0	16	dispatch	open
-d73700	d73800	0	16	dispatch	open
+d73600	d73700	0	16	dispatch	slice windows
+d73700	d73800	0	16	dispatch	slice windows
 d73800	d73900	0	0	dispatch	unassigned
 d73900	d73a00	0	16	dispatch	open
 d73a00	d73b00	0	16	dispatch	open

@@ -114,3 +114,14 @@ sliceCapacity bits refs need links =
 
 abbrev pub sliceFault : Bool → Bool → ℕ
 sliceFault quiet fits = cond fits 0 (cond quiet 0 9)
+
+abbrev pub windowStart : ℕ → ℕ → ℕ → ℕ
+windowStart mode n x =
+  cond (eqb mode 1) x (cond (eqb mode 2) (n - x) (cond (eqb mode 4) x 0))
+
+abbrev pub windowEnd : ℕ → ℕ → ℕ → ℕ → ℕ
+windowEnd mode n x y =
+  cond (eqb mode 0) x (cond (eqb mode 3) (n - x) (cond (eqb mode 4) (x + y) n))
+
+abbrev pub windowFits : ℕ → ℕ → ℕ → Bool
+windowFits n x y = cond (ltb n (x + y)) false true

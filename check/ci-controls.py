@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 import compare
 import native_scope
+import window_cases
 from full_evidence import (
     GROUPS,
     TARGETS,
@@ -31,6 +32,22 @@ def fails(fn, *args):
     raise RuntimeError("unexpected success")
 
 
+def check_windows():
+    row = (0x22, 1000, 2, 8, 3, 4, 0, 0, 0)
+    stack = window_cases.stack_values(row, 0, [7, 8, 3, 3])
+    obs = [(0, 31, True, stack)]
+    ok = {"exit_code": 0, "gas_used": 31, "committed": True, "stack": stack}
+    moved = dict(ok, stack=[stack[0].rsplit(":", 1)[0] + ":0-0"])
+    check = window_cases.check_results
+    for bad in ([moved], [], [ok, ok], [ok, moved]):
+        fails(check, 17, [row], [ok], bad, obs)
+    # Even identical VM errors must disagree with the independent model.
+    fails(check, 17, [row], [moved], [moved], obs)
+    check(17, [row], [ok], [ok], obs)
+    print("PASS window comparator restored")
+
+
+check_windows()
 with tempfile.TemporaryDirectory() as d:
     p = Path(d) / "inputs"
     fails(count_rows, p, 1)
@@ -39,7 +56,7 @@ with tempfile.TemporaryDirectory() as d:
     p.write_text('{"key":1}\n')
     count_rows(p, 1)
 for group, markers in GROUPS.items():
-    data = "Exit status: 0\n" + "\n".join(markers) + "\n" + "Rejected edit\n" * 86
+    data = "Exit status: 0\n" + "\n".join(markers) + "\n" + "Rejected edit\n" * 89
     data += "".join("0" * 64 + f"  bazel-bin/{n}/{n}.theorem\n" for n in TARGETS)
     for bad in (
         data.replace(markers[0], "WRONG"),
@@ -61,7 +78,7 @@ for group, markers in GROUPS.items():
                 for script in scripts
                 for line in script.read_text().splitlines()
             )
-            != 86
+            != 89
         ):
             raise ValueError("update mutation evidence count and documentation")
 records = (

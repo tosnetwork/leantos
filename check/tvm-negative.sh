@@ -50,6 +50,9 @@ mutate 's/order <= 1/order < 1/' extremum
 mutate '/if proper /s/a < b/a <= b/' relation
 mutate 's/links <= refs/links < refs/' capacity
 mutate '/if op == 2 { refs/s/refs == 0/refs != 0/' empty
+mutate '/if mode == 2 /s/size - a/0/' start_bound
+mutate '/if mode == 4 /s/a + y as u32/y as u32/' end_bound
+mutate 's/x as u32 + y as u32 <= n/(x as u32 + y as u32) < n/' span
 cp tvm/src/lib.rt "$sandbox/tvm/src/"
 build
 echo 'PASS: tvm mutants rejected, original restored'

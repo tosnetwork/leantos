@@ -223,3 +223,28 @@ pub fn slice_fault(quiet: bool, fits: bool) -> u8
 {
     if !quiet && !fits { 9 } else { 0 }
 }
+
+// One axis, relative to the start of the input. A zero-length suffix
+// still starts at the end. The caller checks capacity on both axes.
+#[total]
+pub fn window(mode: u8, n: u16, x: u16, y: u16) -> (u32, u32)
+    requires { x ≤ n }
+    ensures start_bound { result.0 ≡ specs.windowStart mode n x }
+    ensures end_bound { result.1 ≡ specs.windowEnd mode n x y }
+{
+    let size = n as u32;
+    let a = x as u32;
+    if mode == 0 { return (0, a); }
+    if mode == 1 { return (a, size); }
+    if mode == 2 { return (size - a, size); }
+    if mode == 3 { return (0, size - a); }
+    if mode == 4 { return (a, a + y as u32); }
+    (0, size)
+}
+
+#[total]
+pub fn window_fits(n: u16, x: u16, y: u16) -> bool
+    ensures span { result ≡ specs.windowFits n x y }
+{
+    x as u32 + y as u32 <= n as u32
+}
