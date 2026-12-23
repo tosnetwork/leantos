@@ -15,6 +15,7 @@ import recovery_close
 import recovery_history
 import recovery_receipts
 import recovery_store
+import successor
 from compare import ROOT, controls, run
 from native_scope import RUST_BASE, cpp_engines, cpp_receipt, engines, reviewed
 from round7 import PINS
@@ -77,7 +78,13 @@ def corpus(log):
     ids = [tx["transaction_hash"] for r in rows for tx in r[4]["transactions"]]
     if len(set(ids)) != 576 or sum(r[5][-1][2] for r in rows) != 635046055:
         raise ValueError("transaction identity or fee inventory")
-    return rows, chains
+    labels = json.loads(
+        pinned(
+            log / "labels.json",
+            "417e9ee5c3df599592dde5f224e78747bf6eb320a70e20ec3b13163cec3b07ce",
+        )
+    )
+    return rows, chains, expected, labels
 
 
 def compare_trace(d, args, cursors):
@@ -142,6 +149,7 @@ def model(d, sizes):
     if proofs.count(b"'Recovery.") != 92 or b"sorryAx" in proofs:
         raise ValueError(proofs)
     print(proofs.decode(), flush=True)
+    successor.model(d)
     check_reader(d)
     recovery_archive.model(d)
     recovery_close.model(d)
@@ -397,7 +405,7 @@ def recover(db, rows, engine):
 
 
 def replay(d, tips):
-    rows, sizes = corpus(Path(os.environ["BLOCK_LOG"]))
+    rows, sizes, commands, labels = corpus(Path(os.environ["BLOCK_LOG"]))
     model(d, sizes)
     tools = recovery_boot.replay(d)
     recovery_history.replay(d, tools)
@@ -408,8 +416,11 @@ def replay(d, tips):
         binary = Path(os.environ[name])
         pinned(binary, digest)
         recover(d / f"journal-{label}", rows, binary)
-        snapshots = recovery_store.replay(d / f"db-{label}", rows, binary, name)
+        snapshots = recovery_store.replay(
+            d / f"db-{label}", rows, binary, name, commands, labels
+        )
         recovery_receipts.publish(label, digest, snapshots)
+        print(successor.marker(label, digest), flush=True)
         print("PASS recovery engine", binary, flush=True)
 
     # Complete both frozen runs before changing the loader's library path.

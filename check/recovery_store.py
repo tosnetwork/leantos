@@ -7,6 +7,7 @@ import subprocess
 from pathlib import Path
 
 import recovery_receipts
+import successor
 from compare import ROOT, run
 
 HERE = ROOT / "check/recovery"
@@ -274,7 +275,7 @@ def mutations(path, tool, expected):
     verify(read(path, tool), expected)
 
 
-def replay(d, rows, engine, name):
+def replay(d, rows, engine, name, commands, labels):
     check_sources()
     filename, digest = TOOLS[name]
     tool = Path(os.environ["RECOVERY_TOOLS"]).resolve() / filename
@@ -312,6 +313,7 @@ def replay(d, rows, engine, name):
     snapshots.append(recovery_receipts.snapshot("initial", state))
     duplicate = None
     trace = []
+    reopens = {}
     # Each ack cut leaves further work. More outputs are appended before retry.
     for stop, target, cut in [
         (cuts[2], 15, "before"),
@@ -336,6 +338,7 @@ def replay(d, rows, engine, name):
         done = int(state["done"])
         for p in range(start, stop):
             trace.append(("block", p, 0, int(p < done), min(p + 1, done)))
+        reopens[len(trace)] = state
         # Wrong ID, out of order, and a retry of a previous acknowledgment.
         rejected = [(sent, 0), (sent + 1, ids[sent + 1])]
         if sent:
@@ -355,6 +358,12 @@ def replay(d, rows, engine, name):
         for p in range(sent, target):
             durable = int(p < observed)
             trace.append(("ack", p, ids[p], durable, p + durable))
+        reopens[len(trace)] = state
+        if cut == "before":
+            # Rejected inputs have no write request. Reopen the partially
+            # drained store after the native batch to check all keys.
+            refused = successor.refusals(engine, commands)
+            verify(read(path, tool), state)
     verify(state, reference)
     # Try the same ID outside the queue and a repeated final delivery.
     end = len(ids)
@@ -364,6 +373,8 @@ def replay(d, rows, engine, name):
     verify(stale, reference)
     snapshots.append(recovery_receipts.snapshot("stale", stale))
     joint_model(d, rows, ids, trace)
+    reopens[len(trace)] = stale
+    successor.replay(d, rows, commands, labels, trace, reopens, refused)
     mutations(path, tool, final)
     print(marker(name), flush=True)
     return snapshots

@@ -62,6 +62,7 @@ import signature_cases
 import slice_replay
 import special_end_cases
 import store_cases
+import successor
 import throw_flow_cases
 import var_cases
 import vm_catalog
@@ -344,6 +345,17 @@ def check_recovery_snapshots():
         ):
             fails(receipts.validate, "\n".join(bad), engines)
         receipts.validate(log, engines)
+        transcripts = [successor.marker(*engine) for engine in engines]
+        for bad in (
+            transcripts[:-1],
+            transcripts + [transcripts[-1]],
+            [transcripts[1], transcripts[0], *transcripts[2:]],
+            [transcripts[0].replace(frozen[0][1], frozen[1][1]), *transcripts[1:]],
+            [transcripts[0].replace("26 refusals", "25 refusals"), *transcripts[1:]],
+            [*transcripts[:-1], transcripts[-1] + "0"],
+        ):
+            fails(successor.validate, "\n".join(bad), engines)
+        successor.validate("\n".join(transcripts), engines)
     fails(receipts.publish, "frozen-cpp", frozen[0][1], ["wrong", *checkpoints[1:]])
     print("PASS recovery snapshot manifest controls restored")
 
@@ -1556,6 +1568,7 @@ for group, markers in GROUPS.items():
             ("Recovery.Archive", 15),
             ("Recovery.Joint", 17),
             ("Recovery.Close", 16),
+            ("Successor", 20),
         ]:
             prefix = (
                 f"'{namespace}"
