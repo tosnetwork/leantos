@@ -10417,3 +10417,309 @@ end Cells.Envelope
 #print axioms Cells.Envelope.bounded
 #print axioms Cells.Envelope.exactSize
 #print axioms Cells.Envelope.improvedBound
+
+
+namespace Cells.Window
+
+structure Span where
+  start : Nat
+  stop : Nat
+  deriving DecidableEq
+
+def Span.inside (s w : Span) := w.start ≤ s.start ∧ s.stop ≤ w.stop
+
+def Span.cut (s : Span) (source : List Nat) :=
+  (source.drop s.start).take (s.stop-s.start)
+
+def Span.localize (s w : Span) : Span := ⟨s.start-w.start,s.stop-w.start⟩
+
+def fresh (base cap : Nat) (s : Span) : Span :=
+  ⟨max (s.stop-cap) base,s.stop⟩
+
+def advance (base cap : Nat) (s w : Span) :=
+  if s.start < w.start ∨ w.stop < s.stop then fresh base cap s else w
+
+def Safe (base cap size : Nat) (s : Span) :=
+  base ≤ s.start ∧ s.start ≤ s.stop ∧ s.stop ≤ size ∧ s.stop-s.start ≤ cap
+
+variable {base cap size : Nat} {s w : Span} {source : List Nat}
+
+theorem refill (h : Safe base cap size s) :
+    s.inside (fresh base cap s) ∧ Safe base cap size (fresh base cap s) := by
+  simp only [fresh,Span.inside,Safe] at *
+  omega
+
+theorem cover (h : Safe base cap size s) : s.inside (advance base cap s w) := by
+  unfold advance
+  split
+  · exact (refill h).1
+  unfold Span.inside
+  omega
+
+theorem safe (h : Safe base cap size s) (hw : Safe base cap size w) :
+    Safe base cap size (advance base cap s w) := by
+  unfold advance
+  split
+  · exact (refill h).2
+  exact hw
+
+theorem slice (inside : s.inside w) :
+    (s.localize w).cut (w.cut source) = s.cut source := by
+  unfold Span.inside at inside
+  simp only [Span.cut,Span.localize,List.drop_take,List.drop_drop,List.take_take]
+  rw [show w.start+(s.start-w.start)=s.start by omega,
+    show s.stop-w.start-(s.start-w.start)=s.stop-s.start by omega]
+  congr 1
+  omega
+
+theorem length (h : Safe base cap source.length s) :
+    (s.cut source).length = s.stop-s.start := by
+  unfold Safe at h
+  simp only [Span.cut,List.length_take,List.length_drop]
+  omega
+
+theorem access (h : Safe base cap size s) :
+    (s.localize (advance base cap s w)).cut ((advance base cap s w).cut source) =
+      s.cut source :=
+  slice (cover h)
+
+theorem initial (positive : s.start < s.stop) :
+    advance base cap s ⟨0,0⟩ = fresh base cap s := by
+  simp [advance,show 0 < s.stop by omega]
+
+def scan (base cap : Nat) (data : List Nat) : Span → List Span → List (List Nat)
+  | _,[] => []
+  | cache,c::cs =>
+    let next := advance base cap c cache
+    (c.localize next).cut (next.cut data) :: scan base cap data next cs
+
+def spans (base : Nat) : List (List Nat) → List Span
+  | [] => []
+  | chunk::rest =>
+    let stop := base+chunk.length
+    ⟨base,stop⟩ :: spans stop rest
+
+variable {chunks : List (List Nat)} {xs : List Span} {before after : List Nat}
+
+theorem same (h : ∀ x ∈ xs, Safe base cap source.length x) :
+    scan base cap source w xs = xs.map (fun c => c.cut source) := by
+  induction xs generalizing w with
+  | nil => rfl
+  | cons c cs ih =>
+    simp only [scan,List.map_cons,access (h c (by simp)),ih (fun x hx => h x (by simp [hx]))]
+
+theorem offsets (h : ∀ c ∈ chunks, c.length ≤ cap)
+    (lo : base ≤ before.length) :
+    ∀ x ∈ spans before.length chunks,
+      Safe base cap (before ++ chunks.flatten ++ after).length x := by
+  induction chunks generalizing before with
+  | nil => simp [spans]
+  | cons c cs ih =>
+    intro x hx
+    simp only [spans,List.mem_cons] at hx
+    rcases hx with hx | hx
+    · subst x
+      have := h c (by simp)
+      simp only [Safe,List.length_append,List.flatten_cons]
+      omega
+    · have step := ih (fun t ht => h t (by simp [ht])) (before:=before++c)
+        (by simp;omega) x (by simpa using hx)
+      simpa only [List.flatten_cons,List.append_assoc] using step
+
+theorem readBack :
+    (spans before.length chunks).map
+      (fun c => c.cut (before ++ chunks.flatten ++ after)) = chunks := by
+  induction chunks generalizing before with
+  | nil => rfl
+  | cons c cs ih =>
+    have rest := ih (before:=before++c)
+    simp only [List.length_append,List.append_assoc] at rest
+    simp only [spans,List.flatten_cons,List.map_cons,List.append_assoc,rest]
+    simp [Span.cut]
+
+theorem reverse (h : ∀ c ∈ chunks, c.length ≤ cap) :
+    scan before.length cap (before ++ chunks.flatten ++ after) w
+      (spans before.length chunks).reverse = chunks.reverse := by
+  rw [same, List.map_reverse,readBack]
+  intro x hx
+  exact offsets h (after:=after) (Nat.le_refl _) x (by simpa using hx)
+
+variable {width : Nat} {item : Marked.Item} {items : List Marked.Item}
+
+theorem bound (fit : width ≤ 4) (ok : Marked.valid width item) :
+    (Marked.wire width item).length ≤ 180 := by
+  have refs := Nat.mul_le_mul ok.1.1.1 fit
+  have bytes := ok.1.1.2.2.1
+  have extra : item.2.length ≤ 34 := by
+    rcases ok.2.1 with h|h <;> simp [h]
+  simp only [Marked.wire,List.length_cons,List.length_append,Frames.manyLength]
+  have flag : item.1.odd.toNat ≤ 1 := by cases item.1.odd <;> decide
+  omega
+
+def readItems (width : Nat) (before after : List Nat) (chunks : List (List Nat)) :=
+  let source := before ++ chunks.flatten ++ after
+  (scan before.length 65536 source ⟨0,0⟩
+    (spans before.length chunks).reverse).map (Marked.read width)
+
+theorem records (fit : width ≤ 4) (ok : ∀ t ∈ items, Marked.valid width t) :
+    readItems width before after (items.map (Marked.wire width)) =
+      items.reverse.map (fun t => some (t,[])) := by
+  simp only [readItems]
+  rw [reverse,← List.map_reverse,List.map_map]
+  · apply List.map_congr_left
+    intro x h
+    simpa using Marked.record width x [] (ok x (by simpa using h))
+  intro c hc
+  obtain ⟨t,ht,rfl⟩ := List.mem_map.mp hc
+  exact Nat.le_trans (bound fit (ok t ht)) (by decide)
+
+-- File preflight, projected onto sizes returned by the descriptor parser.
+-- Indexed ends here are already stripped of any cache bit.
+def ends (off : Nat) : List Nat → List Nat
+  | [] => []
+  | n::ns => (off+n)::ends (off+n) ns
+
+def readEnd (indexed : Bool) (entries : List Nat) (total : Nat) := if indexed then entries.head? else some total
+
+def check (total : Nat) (indexed : Bool) (off : Nat) :
+    List Nat → List Nat → Option (List Nat)
+  | [],given => if off = total && given.isEmpty then some [] else none
+  | n::ns,given => do
+    let limit ← readEnd indexed given total
+    let next := off+n
+    if n < 2 || n > 282 || next > limit || (indexed && next != limit) then none else
+    let rest ← check total indexed next ns (if indexed then given.tail else given)
+    pure (next::rest)
+
+def Bounded (ns : List Nat) := ∀ n ∈ ns, 2 ≤ n ∧ n ≤ 282
+
+variable {off total : Nat} {ns given result : List Nat} {indexed : Bool}
+
+theorem required (e : check total indexed off ns given = some result) :
+    Bounded ns ∧ off + ns.sum = total ∧ result = ends off ns ∧
+    given = (if indexed then result else []) := by
+  induction ns generalizing given off result with
+  | nil =>
+    cases indexed <;> simp [check,Bounded,ends] at * <;> simp [e]
+  | cons n ns ih =>
+    simp only [check] at e
+    obtain ⟨limit,h,e⟩ := Option.bind_eq_some_iff.mp e
+    split at e
+    · contradiction
+    rename_i guard
+    obtain ⟨rest,r,v⟩ := Option.bind_eq_some_iff.mp e
+    cases v
+    obtain ⟨dom,len,exactEnds,eq⟩ := ih r
+    refine ⟨?_,?_,?_,?_⟩
+    · simp only [Bounded,List.mem_cons] at *
+      rintro x (rfl|hx)
+      · simp at *;omega
+      exact dom x hx
+    · simp only [List.sum_cons];omega
+    · rw [ends,exactEnds]
+    cases indexed
+    · exact eq
+    cases given with
+    | nil => contradiction
+    | cons j js =>
+      simp [readEnd] at h
+      simp only [ite_true,List.tail_cons] at eq
+      simp at guard
+      simp [eq,show j = off+n by omega]
+
+theorem sufficient (bounds : Bounded ns) (len : off + ns.sum = total) :
+    check total indexed off ns (if indexed then ends off ns else []) = some (ends off ns) := by
+  induction ns generalizing off with
+  | nil => simp [check,ends,← len]
+  | cons n ns ih =>
+    have hn := bounds n (by simp)
+    have ok := ih (off:=off+n) (fun t ht => bounds t (by simp [ht]))
+      (by simp only [List.sum_cons] at len;omega)
+    simp only [List.sum_cons] at len
+    cases indexed <;> simp [check,readEnd,ends,show ¬ n < 2 by omega,show ¬ 282 < n by omega,
+      show ¬ total < off+n by omega] at ok ⊢ <;> simp [ok]
+
+theorem criterion : check total indexed off ns given = some result ↔
+    Bounded ns ∧ off + ns.sum = total ∧ result = ends off ns ∧
+    given = (if indexed then result else []) := by
+  constructor
+  · exact required
+  rintro ⟨dom,len,rfl,rfl⟩
+  exact sufficient dom len
+
+theorem refused : check total indexed off ns given = none ↔
+    ¬ (Bounded ns ∧ off + ns.sum = total ∧ given = (if indexed then ends off ns else [])) := by
+  constructor
+  · rintro bad ⟨dom,len,rfl⟩
+    rw [sufficient dom len] at bad
+    contradiction
+  intro bad
+  cases e : check total indexed off ns given with
+  | none => rfl
+  | some xs =>
+    obtain ⟨dom,len,rfl,eq⟩ := required e
+    exact False.elim (bad ⟨dom,len,eq⟩)
+
+theorem stops : (spans off chunks).map Span.stop = ends off (chunks.map List.length) := by
+  induction chunks generalizing off with
+  | nil => rfl
+  | cons c cs ih => simp [spans,ends,ih]
+
+theorem rebased : ends (base+off) ns = (ends off ns).map (base+·) := by
+  induction ns generalizing off with
+  | nil => rfl
+  | cons n ns ih => simp only [ends,List.map_cons,Nat.add_assoc,ih]
+
+theorem complete (ok : check total indexed 0 (chunks.map List.length) given = some result) :
+    (spans before.length chunks).map Span.stop = result.map (before.length+·) ∧
+    scan before.length 65536 (before ++ chunks.flatten ++ after) ⟨0,0⟩
+      (spans before.length chunks).reverse = chunks.reverse := by
+  obtain ⟨dom,_,rfl,_⟩ := required ok
+  constructor
+  · rw [stops,← rebased,Nat.add_zero]
+  apply reverse
+  intro c hc
+  exact Nat.le_trans (dom c.length (List.mem_map_of_mem hc)).2 (by decide)
+
+
+theorem accessed (h : Safe base cap source.length s)
+    (old : Safe base cap source.length w ∨ (w = ⟨0,0⟩ ∧ s.start < s.stop)) :
+    let next := advance base cap s w
+    Safe base cap source.length next ∧
+      (next.cut source).length ≤ cap ∧
+      (s.localize next).stop ≤ (next.cut source).length := by
+  have hw : Safe base cap source.length (advance base cap s w) := by
+    rcases old with hw|⟨rfl,hpos⟩
+    · exact safe h hw
+    rw [initial hpos]
+    exact (refill h).2
+  have hs : s.inside (advance base cap s w) := cover h
+  dsimp only
+  refine ⟨hw,?_,?_⟩
+  · rw [length hw]
+    exact hw.2.2.2
+  · rw [length hw]
+    exact Nat.sub_le_sub_right hs.2 _
+end Cells.Window
+
+#print axioms Cells.Window.refill
+#print axioms Cells.Window.cover
+#print axioms Cells.Window.safe
+#print axioms Cells.Window.slice
+#print axioms Cells.Window.length
+#print axioms Cells.Window.access
+#print axioms Cells.Window.initial
+#print axioms Cells.Window.same
+#print axioms Cells.Window.offsets
+#print axioms Cells.Window.readBack
+#print axioms Cells.Window.reverse
+#print axioms Cells.Window.bound
+#print axioms Cells.Window.records
+#print axioms Cells.Window.required
+#print axioms Cells.Window.sufficient
+#print axioms Cells.Window.criterion
+#print axioms Cells.Window.refused
+#print axioms Cells.Window.stops
+#print axioms Cells.Window.rebased
+#print axioms Cells.Window.complete
+#print axioms Cells.Window.accessed

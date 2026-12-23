@@ -468,6 +468,34 @@ equating failure stages. Header acceptance alone leaves the graph
 unchecked. General LZ4 block equivalence, the separate precheck API and
 stateful decompression remain open.
 
+## Reverse storage windows
+
+The seekable Rust reader checks file layout before it loads cells from
+the last record to the first. [Window](check/cells/Cells.lean) models
+the size checks given the lengths computed by the descriptor parser and
+any index with the cache bit already removed. It characterizes acceptance
+by exact total size, lengths in 2–282 and matching cumulative ends. The
+282-byte ceiling includes two descriptors, four stored hash and depth
+pairs, 128 data bytes and four 4-byte references. It is a buffer bound.
+Some lengths and field combinations do not describe legal cells.
+
+For an immutable byte list and successful reads, the reverse pass recovers
+every original slice. The proof covers both a reused window and a refill
+clamped to the start of the cell area, with a 65,536-byte limit. It also
+recovers the level-zero `Marked` records, including stored metadata, in
+reverse order at reference widths up to four.
+
+[Replay](check/cells/window.py) extracts the constant, initial window,
+reverse loop and seek, read and slice expressions from bb4349ba
+`block/src/boc.rs`. It compares 19,905 windows and slice offsets on
+33 synthetic layouts against Lean. Rust additionally compares every byte
+with an independent direct slice of the generated source. Three edits
+must change the transcript and the original must pass. Lean checks
+indexed and unindexed sizes and four refusals per layout. This exercise
+omits interruption, mutable files, I/O errors, header and descriptor
+parsing, reachability, CRC and storage callbacks. The existing full
+reader tests cover valid small bags separately.
+
 ## Stored root metadata
 
 Cells.Stored extends the compact profile to a single level-zero root
