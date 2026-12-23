@@ -31,6 +31,7 @@ import slice_replay
 import special_end_cases
 import store_cases
 import throw_flow_cases
+import var_cases
 import window_cases
 from full_evidence import (
     GROUPS,
@@ -605,6 +606,32 @@ def check_exit_flows():
 
 check_exit_flows()
 
+
+def check_variables():
+    obs = var_cases.observation
+    load = (1, 1000, 2, 1, "000111111111", 0)
+    word = [255] * 33
+    fails(obs, load, 0, 31, word + [11, 12, 0, 1])
+    fails(obs, load, 0, 31, word + [12, 12, 0, 0])
+    fails(obs, load, 0, 31, [0] + word[1:] + [12, 12, 0, 1])
+    fails(obs, load, 0, 31, word + [12, 12, 0, 1, 0])
+    fails(obs, load, 14, 26, [26])
+    fails(obs, load, 0, 30, word + [12, 12, 0, 1])
+    fails(obs, (2, 1000, 2, 0, 1023, -1), 8, 130, [0])
+    fails(obs, (0, 25, 0, 0, "", 0), 14, 26, [0])
+    store = (3, 1000, 2, 1, 10, -1)
+    fails(obs, store, 0, 85, [0, 0, 0, 1] + [1] * 7)
+    fails(obs, store, 0, 85, [0, 0, 1, 0] + [1] * 16)
+    fails(obs, store, 0, 85, [0, 0, 0, 1] + [0] * 8)
+    if obs(load, 0, 31, word + [12, 12, 0, 1])[3][0] != "-1":
+        raise ValueError("load recovery")
+    if not obs(store, 0, 85, [0, 0, 0, 1] + [1] * 8)[3][0].startswith("builder:22:1:"):
+        raise ValueError("store recovery")
+    print("PASS variable integer comparator restored")
+
+
+check_variables()
+
 with tempfile.TemporaryDirectory() as d:
     p = Path(d) / "inputs"
     fails(count_rows, p, 1)
@@ -613,7 +640,7 @@ with tempfile.TemporaryDirectory() as d:
     p.write_text('{"key":1}\n')
     count_rows(p, 1)
 for group, markers in GROUPS.items():
-    data = "Exit status: 0\n" + "\n".join(markers) + "\n" + "Rejected edit\n" * 182
+    data = "Exit status: 0\n" + "\n".join(markers) + "\n" + "Rejected edit\n" * 189
     data += "".join("0" * 64 + f"  bazel-bin/{n}/{n}.theorem\n" for n in TARGETS)
     for bad in (
         data.replace(markers[0], "WRONG"),
@@ -639,6 +666,7 @@ for group, markers in GROUPS.items():
             ("Machine.LoopFlow", 16),
             ("Machine.Register", 16),
             ("Machine.ExitFlow", 20),
+            ("Machine.VarInteger", 16),
             ("Cells.MarkedCache", 8),
         ]:
             names = [m for m in markers if m.startswith(f"'{namespace}.")]
@@ -656,7 +684,7 @@ for group, markers in GROUPS.items():
                 for script in scripts
                 for line in script.read_text().splitlines()
             )
-            != 182
+            != 189
         ):
             raise ValueError("update mutation evidence count and documentation")
 records = (

@@ -930,3 +930,49 @@ pub fn exit_fault(k: u8, m: u8) -> u32
 {
     if m == 2 || (m == 3 && k <= 2) { 2 } else { 7 }
 }
+
+#[total]
+pub fn var_prefix(op: u8) -> u16
+    ensures var_prefix { result ≡ specs.varPrefix op }
+{
+    if op <= 3 { 4 } else { 5 }
+}
+
+#[total]
+pub fn var_bytes(width: u16) -> u16
+    requires { width ≤ 257 }
+    ensures var_bytes { result ≡ specs.varBytes width }
+    ensures count_limit { result ≤ 33 }
+{
+    (width + 7) / 8
+}
+
+#[total]
+pub fn var_span(op: u8, bytes: u16) -> u16
+    requires { bytes ≤ 33 }
+    ensures var_span { result ≡ specs.varSpan op bytes }
+{
+    bytes * 8 + var_prefix(op)
+}
+
+#[total]
+pub fn var_limit(op: u8) -> u16
+    ensures var_limit { result ≡ specs.varLimit op }
+{
+    if op < 4 { 120 } else { 248 }
+}
+
+#[total]
+pub fn var_read(n: u16, needed: u16) -> u8
+    ensures var_read { result ≡ specs.varRead n needed }
+{
+    if needed > n { 9 } else { 0 }
+}
+
+#[total]
+pub fn var_write(valid: bool, used: u16, field: u16) -> u8
+    ensures var_write { result ≡ specs.varWrite valid used field }
+{
+    if !valid { return 5; }
+    if used as u32 + field as u32 <= 1023 { 0 } else { 8 }
+}

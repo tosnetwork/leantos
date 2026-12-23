@@ -273,6 +273,23 @@ GROUPS = {
         "'Machine.ExitFlow.prepared'",
         "'Machine.ExitFlow.shortCall'",
         "'Machine.ExitFlow.longExhausted'",
+        "'Machine.VarInteger.shortest'",
+        "'Machine.VarInteger.impossible'",
+        "'Machine.VarInteger.minimalZero'",
+        "'Machine.VarInteger.limit'",
+        "'Machine.VarInteger.truncation'",
+        "'Machine.VarInteger.shortHeader'",
+        "'Machine.VarInteger.remainder'",
+        "'Machine.VarInteger.rangeFirst'",
+        "'Machine.VarInteger.noRoom'",
+        "'Machine.VarInteger.exactSize'",
+        "'Machine.VarInteger.prefixBits'",
+        "'Machine.VarInteger.payloadBits'",
+        "'Machine.VarInteger.nan'",
+        "'Machine.VarInteger.noOperands'",
+        "'Machine.VarInteger.loadBudget'",
+        "'Machine.VarInteger.storeBudget'",
+        "PASS slice variable integer rows 14488",
         "PASS slice exit flow rows 76204",
         "PASS slice control register rows 48926",
         "PASS slice loop flow rows 50364",
@@ -395,6 +412,11 @@ GROUPS = {
         ),
         (
             "PASS slice exit flow calls per client 152408 "
+            "ebf3863464e4dc1a63bab9ef06ea2c3bae2c5df9 "
+            "2a8bc571a73739d7c1d5fb78eaa70f5faf1d2cb161847721b645464a828f6991"
+        ),
+        (
+            "PASS slice variable integer calls per client 28976 "
             "ebf3863464e4dc1a63bab9ef06ea2c3bae2c5df9 "
             "2a8bc571a73739d7c1d5fb78eaa70f5faf1d2cb161847721b645464a828f6991"
         ),
@@ -560,7 +582,7 @@ def validate(group, text):
     for marker in GROUPS[group]:
         if marker not in text:
             raise ValueError(marker)
-    if group == "controls" and len(re.findall("^Rejected ", text, re.MULTILINE)) != 182:
+    if group == "controls" and len(re.findall("^Rejected ", text, re.MULTILINE)) != 189:
         raise ValueError("mutation count")
     if group == "proofs":
         for name in TARGETS:

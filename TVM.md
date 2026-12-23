@@ -23,13 +23,33 @@ Ten cover uncaught exceptions.
 Sixteen cover projected loop bodies.
 Thirty-two cover selected control register operations.
 Sixteen cover continuation composition, exit hooks and dictionary dispatch.
-The remaining 219 need body models. CLEVEL, XLOADQ,
+Eight cover variable integer loads and stores.
+The remaining 211 need body models. CLEVEL, XLOADQ,
 STBREFQ, STBREFRQ, integer stores, STZEROES, STONES and ENDXC have open
 native discrepancies.
 An interval can describe many parameterized instructions. No interval is
 excluded on an assumption that its body is unreachable.
 
 ## Evidence
+
+* [Variable integer cases](check/var_cases.py) cover FA00 through FA07
+  on ordinary slices and builders. Each client runs 14,488 distinct
+  requests per version, 28,976 in all. The cases exercise each 4-bit
+  and 5-bit length, every shorter payload length, signed and unsigned
+  byte boundaries, a trailing bit pattern, empty values, stack and
+  type errors, NaN, exact and insufficient capacity and Gas boundaries.
+  The comparison checks the complete integer and slice cursors on read,
+  the builder length, children and digest on write, and the exit code,
+  Gas and commitment flag. Each pair of native receipts must agree.
+* [Lean](check/vm/Machine.lean) selects the first representable length.
+  Its 16 theorems include minimality, bit positions in both fields,
+  rejection before capacity checking and the first unpaid step.
+  [Rattle](tvm_replay/src/main.rt) computes the bit width and rounds up
+  to bytes. [AnTT contracts](tvm/specs/Lib.antt) cover prefix size,
+  byte rounding, field extent, range limit and read and write errors.
+  The driver checks the 257-bit input width and five-bit length bounds.
+  Parsing the test inputs, constructing digests and the complete native
+  VM transition remain outside these contracts.
 
 * [Exit flow cases](check/exit_cases.py) cover EDF0 through EDFB and
   four dictionary dispatch intervals. Short continuations push 7, 8

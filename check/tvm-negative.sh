@@ -145,6 +145,13 @@ mutate '/if changed .* k != 11/s/11/10/' exit_same
 mutate '/!alt .* k != 14 .* jump/s/14/13/' exit_resume
 mutate '/if k <= 12 { 26 }/s/<=/</' exit_price
 mutate '/if m == 2 || (m == 3 .* k <= 2)/s/k <= 2/k < 2/' exit_fault
+mutate '/if op <= 3 { 4 }/s/<=/</' var_prefix
+mutate '/(width + 7) \/ 8/s/7/6/' var_bytes
+mutate '/bytes \* 8 + var_prefix/s/8/7/' var_span
+mutate '/if op < 4 { 120 }/s/120/119/' var_limit
+mutate '/if needed > n { 9 }/s/>/>=/' var_read
+mutate '/if used as u32 + field as u32 <= 1023/s/1023/1022/' var_write
+mutate '/if !valid { return 5; }/s/return 5/return 8/' var_write
 cp tvm/src/lib.rt "$sandbox/tvm/src/"
 build
 echo 'PASS: tvm mutants rejected, original restored'
