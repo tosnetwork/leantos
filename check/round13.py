@@ -39,7 +39,7 @@ from round2 import RTOS, TOS
 from round5 import BINARIES
 
 from cells import frames as frame_check
-from cells import payload, readers, reindex
+from cells import payload, readers, reindex, width
 
 HERE = ROOT / "check/cells"
 ORDER = ordered_graphs()
@@ -159,7 +159,7 @@ def model(d, rows):
     os.environ["LEAN_PATH"] = str(d)
     (d / "Cells.lean").write_bytes((HERE / "Cells.lean").read_bytes())
     audit = run(d, "lean", "-DwarningAsError=true", "-o", "Cells.olean", "Cells.lean")
-    if b"sorryAx" in audit or audit.count(b"'Cells.") != 327:
+    if b"sorryAx" in audit or audit.count(b"'Cells.") != 348:
         raise ValueError(audit)
     print(audit.decode())
     total = len(rows)
@@ -449,6 +449,7 @@ if __name__ == "__main__":
         model(Path(tmp), rows)
         if "CODEC_TOOLS" in os.environ:
             payload.replay(Path(tmp))
+            width.replay(Path(tmp), HERE / "Width.lean")
             native(Path(tmp), rows, refs)
             readers.replay(
                 Path(tmp),

@@ -1,0 +1,33 @@
+// Only sizing for ordinary cells. No serialized data or hash metadata.
+#include <iostream>
+namespace td {
+using uint64 = unsigned long long;
+}
+struct Cell {
+  static constexpr int hash_bytes = 32, depth_bytes = 2;
+};
+struct BagOfCells {
+  enum Mode { WithTopHash = 4, WithIntHashes = 8, WithCacheBits = 16 };
+  int cell_count, root_count, int_refs;
+  int top_hashes = 0, int_hashes = 0;
+  td::uint64 data_bytes;
+  td::uint64 compute_sizes(int mode, int &r_size, int &o_size);
+};
+
+@SIZE@
+
+int main() {
+  BagOfCells b{};
+  int mode;
+  while (std::cin >> mode >> b.cell_count >> b.root_count >> b.data_bytes >> b.int_refs) {
+    // With at most four bytes per reference, both threshold loops
+    // terminate before a word-sized shift. Reject out-of-domain probes.
+    if (b.cell_count <= 0 || b.root_count <= 0 || b.int_refs < 0 || !b.data_bytes ||
+        b.data_bytes >= (1ULL << 54)) {
+      return 1;
+    }
+    int w, z;
+    auto size = b.compute_sizes(mode, w, z);
+    std::cout << w << ' ' << size << ' ' << z << '\n';
+  }
+}
