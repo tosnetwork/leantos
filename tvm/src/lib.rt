@@ -483,3 +483,38 @@ pub fn inline_fault(complete: bool, given: u8, needed: u8) -> u8
 {
     if !complete || given < needed { 6 } else { 0 }
 }
+
+#[total]
+pub fn end_operand(tag: u8, flag: u8) -> u8
+    ensures end_operand_order { result ≡ specs.endOperand tag flag }
+{
+    if tag < 2 { 2 } else if tag != 4 || flag == 0 { 7 } else { 0 }
+}
+
+#[total]
+pub fn pruned_width(count: u8) -> u32
+    ensures pruned_payload_width { result ≡ specs.prunedWidth count }
+{
+    16 + count as u32 * 272
+}
+
+#[total]
+pub fn merkle_width(refs: u8) -> u32
+    ensures merkle_payload_width { result ≡ specs.merkleWidth refs }
+{
+    8 + refs as u32 * 272
+}
+
+#[total]
+pub fn depth_ok(hi: u8, lo: u8) -> bool
+    ensures pruned_depth_limit { result ≡ specs.depthOk hi lo }
+{
+    hi as u32 * 256 + lo as u32 <= 1024
+}
+
+#[total]
+pub fn special_fault(special: bool, valid: bool) -> u8
+    ensures special_required { result ≡ specs.specialFault special valid }
+{
+    if special && !valid { 8 } else { 0 }
+}

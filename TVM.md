@@ -15,13 +15,39 @@ Six more cover integer loads and eight inspect cell metadata. Six cover
 cell loading and slice completion. Nineteen cover builder capacity,
 appends and conversion. Eighteen cover reference, slice and builder
 stores and five cover integer stores. Three repeat bits and two store
-inline constants. The remaining 342 need body models. CLEVEL, XLOADQ,
-STBREFQ, STBREFRQ, integer stores, STZEROES and STONES have open
+inline constants. One covers ENDXC. The remaining 341 need body models. CLEVEL, XLOADQ,
+STBREFQ, STBREFRQ, integer stores, STZEROES, STONES and ENDXC have open
 native discrepancies.
 An interval can describe many parameterized instructions. No interval is
 excluded on an assumption that its body is unreachable.
 
 ## Evidence
+
+* CF23 (ENDXC) finalizes a builder. [SpecialEnd](check/vm/SpecialEnd.lean)
+  and the Rattle driver check ordinary cells, pruned branches, library
+  references, Merkle proofs and Merkle updates. Children here are ordinary
+  leaves at depth zero. The [case generator](check/special_end_cases.py)
+  supplies their hashes, assembles input cells and computes output digests.
+  The proof scope covers operand order, masks and widths, depth checks,
+  Merkle payload fields and gas boundaries. It excludes hash computation,
+  arbitrary descendants, serialization and the complete driver.
+  Five AnTT contracts cover operand errors, two width formulas, the depth
+  limit and the special flag. All 1,024 builder lengths, 256 type bytes
+  and 256 mask bytes occur in the corpus. Each client matches the model
+  on 13,792 executions across v16 and v17.
+  Another 84 executions are separate regression cases. On 72 early
+  rejections for short data or an invalid type with insufficient creation
+  gas, both clients exit at -14. C++ reports 580 gas and Rust 630. On
+  12 mismatched child depths, C++ exits at 8 without committing and Rust
+  commits at 585 gas. TOS d9fb7f3d checks the depth in
+  crypto/vm/cells/DataCell.cpp. RTOS 4709cd72 checks the hash in
+  block/src/cell/builder.rs. Its BOC reader has a separate depth check.
+  Both behaviors match the corresponding comparison sources at 0488cdb7
+  and 60298de3. An independent replay on the merge preview of RTOS
+  [#339](https://github.com/tosnetwork/rtos/pull/339) at 5756257b resolved
+  all 12 depth differences and left all 72 gas differences. The checks
+  here still use the pinned VM. Keep both sets separate until that pin
+  is updated and the new execution verified.
 
 * CF20–21 append one or two references. CF40–42 append zeroes, ones
   or a specified bit. CF80–FF encode an inline slice with a 14-bit

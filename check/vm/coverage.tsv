@@ -270,7 +270,7 @@ cf1e00	cf1f00	0	16	dispatch	builder stores
 cf1f00	cf2000	0	16	dispatch	builder stores
 cf2000	cf2200	0	16	dispatch	inline stores
 cf2200	cf2300	0	0	dispatch	unassigned
-cf2300	cf2400	0	16	dispatch	open
+cf2300	cf2400	0	16	dispatch	ENDXC (ordinary leaves, gas and depth native gaps)
 cf2400	cf2800	0	0	dispatch	unassigned
 cf2800	cf2c00	0	16	dispatch	integer stores (priority and NaN native gaps)
 cf2c00	cf3000	0	0	dispatch	unassigned
