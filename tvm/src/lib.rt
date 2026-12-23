@@ -276,3 +276,18 @@ pub fn run_step(n: u16, bit: u8, want: u8) -> u32
 {
     if bit == want { n as u32 + 1 } else { n as u32 }
 }
+
+#[total]
+pub fn load_width(field: u8) -> u16
+    ensures loaded_bits { result ≡ specs.loadWidth field }
+{
+    field as u16 + 1
+}
+
+// Number of slices on a successful or quiet return, excluding the flag.
+#[total]
+pub fn load_slices(preload: bool, fits: bool) -> u8
+    ensures slice_count { result ≡ specs.loadSlices preload fits }
+{
+    if preload { if fits { 1 } else { 0 } } else if fits { 2 } else { 1 }
+}

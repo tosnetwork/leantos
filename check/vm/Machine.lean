@@ -1174,3 +1174,84 @@ end Machine.Reads
 #print axioms Machine.Reads.dynamicBit
 #print axioms Machine.Reads.missingFirst
 #print axioms Machine.Reads.rangeFirst
+
+namespace Machine.Loads
+
+def split (pre quiet : Bool) (n refs x : Nat) : Nat × List Int :=
+  if x ≤ n then
+    (0, [0,Int.ofNat x,0,0] ++
+      (if pre then [] else [Int.ofNat x,Int.ofNat n,0,Int.ofNat refs]) ++
+      (if quiet then [-1] else []))
+  else if quiet then
+    (0, (if pre then [] else [0,Int.ofNat n,0,Int.ofNat refs]) ++ [0])
+  else (9,[])
+
+-- arg is an encoded stack item in dynamic mode, an unsigned byte otherwise.
+def step (dyn pre quiet : Bool) (tag n refs arg : Nat) : Nat × List Int :=
+  if !dyn && decide (arg > 255) then (6,[]) else
+  if tag = 0 ∨ (dyn ∧ arg = 0) then (2,[])
+  else if dyn ∧ Capacity.arg arg 1023 ≠ 0 then (Capacity.arg arg 1023,[])
+  else if tag ≠ 2 then (7,[])
+  else split pre quiet n refs (if dyn then arg - 3 else arg + 1)
+
+theorem partition (n refs x : Nat) (h : x ≤ n) :
+    split false false n refs x =
+      (0,[0,Int.ofNat x,0,0,Int.ofNat x,Int.ofNat n,0,Int.ofNat refs]) := by
+  simp [split,h]
+
+theorem preload (n refs x : Nat) (h : x ≤ n) :
+    split true false n refs x = (0,[0,Int.ofNat x,0,0]) := by
+  simp [split,h]
+
+theorem quietSuccess (n refs x : Nat) (pre : Bool) (h : x ≤ n) :
+    split pre true n refs x = (0,(split pre false n refs x).2 ++ [-1]) := by
+  simp [split,h]
+
+theorem strictShort (n refs x : Nat) (pre : Bool) (h : n < x) :
+    split pre false n refs x = (9,[]) := by
+  simp [split,Nat.not_le.mpr h]
+
+theorem restore (n refs x : Nat) (h : n < x) :
+    split false true n refs x = (0,[0,Int.ofNat n,0,Int.ofNat refs,0]) := by
+  simp [split,Nat.not_le.mpr h]
+
+theorem flagOnly (n refs x : Nat) (h : n < x) : split true true n refs x = (0,[0]) := by
+  simp [split,Nat.not_le.mpr h]
+
+theorem fixedIsDynamic (pre quiet : Bool) (n refs field : Nat) (h : field ≤ 255) :
+    step false pre quiet 2 n refs field = step true pre quiet 2 n refs (field+4) := by
+  have ok : ¬ field > 255 := by omega
+  have arg : Capacity.arg (field+4) 1023 = 0 := by
+    unfold Capacity.arg
+    split
+    · omega
+    split <;> omega
+  have eq : field+4-3 = field+1 := by omega
+  simp [step,arg,eq,ok]
+
+theorem zeroWidth (n refs : Nat) :
+    step true false false 2 n refs 3 =
+      (0,[0,0,0,0,0,Int.ofNat n,0,Int.ofNat refs]) := by
+  exact partition n refs 0 (Nat.zero_le _)
+
+theorem missingFirst (pre q : Bool) (n refs : Nat) :
+    step true pre q 1 n refs 0 = (2,[]) := by rfl
+
+theorem rangeFirst (pre q : Bool) (n refs : Nat) :
+    step true pre q 1 n refs 1027 = (5,[]) := by rfl
+
+theorem truncated (pre q : Bool) (tag n refs : Nat) :
+    step false pre q tag n refs 256 = (6,[]) := by rfl
+
+end Machine.Loads
+#print axioms Machine.Loads.partition
+#print axioms Machine.Loads.preload
+#print axioms Machine.Loads.quietSuccess
+#print axioms Machine.Loads.strictShort
+#print axioms Machine.Loads.restore
+#print axioms Machine.Loads.flagOnly
+#print axioms Machine.Loads.fixedIsDynamic
+#print axioms Machine.Loads.zeroWidth
+#print axioms Machine.Loads.missingFirst
+#print axioms Machine.Loads.rangeFirst
+#print axioms Machine.Loads.truncated

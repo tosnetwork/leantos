@@ -15,6 +15,7 @@ from arithmetic_cases import arithmetic
 from begins_cases import begins
 from compare import ROOT, compare, controls, parse, run, source
 from literal_cases import literals
+from load_cases import loads
 from native_scope import reviewed
 from read_cases import reads
 from round2 import RTOS, TOS
@@ -380,7 +381,7 @@ def main(d):
     os.environ["LEAN_PATH"] = str(d)
     (d / "Machine.lean").write_bytes((HERE / "Machine.lean").read_bytes())
     log = run(d, "lean", "-DwarningAsError=true", "-o", "Machine.olean", "Machine.lean")
-    if b"sorryAx" in log or log.count(b"'Machine.") != 112:
+    if b"sorryAx" in log or log.count(b"'Machine.") != 123:
         raise ValueError(log)
     print(log.decode())
     inputs = list(rows())
@@ -433,6 +434,7 @@ def main(d):
     windows(d, binary, "ELECTOR_VM" in os.environ)
     begins(d, binary, "ELECTOR_VM" in os.environ)
     reads(d, binary, "ELECTOR_VM" in os.environ)
+    loads(d, binary, "ELECTOR_VM" in os.environ)
 
 
 if __name__ == "__main__":

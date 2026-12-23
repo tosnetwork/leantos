@@ -10,11 +10,26 @@ models, eight have integer literal models, 26 have comparison or NaN
 models, 20 have bit logic or width models, ten have shifts or powers,
 eight have extrema or absolute value models, 18 have slice comparisons,
 nine inspect slice capacity, twelve cut or split slices, three remove a
-prefix, six read references or runs of equal bits and 412 still need body models.
+prefix, six read references or runs of equal bits and three load slices.
+The remaining 409 need body models.
 An interval can describe many parameterized instructions. No interval is
 excluded on an assumption that its body is unreachable.
 
 ## Evidence
+
+* D6 loads a slice with a fixed length. D718–D71B read the length from
+  the stack and D71C–D71F carry a byte. The [load replay](check/load_cases.py)
+  tests all widths 0 through 1,023 for dynamic loads and 1 through 256 for
+  fixed loads. There are 19,132 distinct requests per version, including
+  truncated instructions, missing or invalid operands, length boundaries
+  and gas thresholds. A successful load returns the selected bits with
+  zero references below the remainder, which keeps every reference.
+  Preloading omits the remainder. On insufficient data, a quiet load
+  restores the input and returns zero. A quiet preload returns only zero.
+  Lean proves these projections, equivalence of valid fixed and dynamic
+  lengths, and error priority. AnTT checks the fixed width and number of
+  returned slices. Replay checks instruction decoding, stack assembly
+  and gas against both native clients using whole ordinary slices.
 
 * D4 consumes the first reference and returns the child below the
   remaining slice. D748 and D74C–D74F fetch just the selected child.
@@ -303,7 +318,7 @@ excluded on an assumption that its body is unreachable.
 
 In the [elector environment](ELECTOR.md) also build
 `ninja -C "$BUILD" test-vm-opcode-table`. Use the same build as
-TRANSFER_CLI. For native windows, prefixes and reads build the conformance example in an
+TRANSFER_CLI. For native windows, prefixes, reads and loads build the conformance example in an
 RTOS checkout at 8db0f1bb66b7f867266a2f994a56fef40ca97a48 with
 `CC=clang CXX=clang++ cargo build --release --locked -p rtos_vm --example conformance`.
 Place the reviewed executable at
