@@ -59,6 +59,8 @@ order, inbound references and ordered outbound queue additions, as well
 as the atomic publication. The root is an opaque authenticated value.
 Neither model executes TVM, derives the Merkle update, proves correctness
 of the queue import policy or derives every native reason from raw bytes.
+[Round 14](RECOVERY.md#state-update-bytes-and-roots) separately checks
+the serialized update, its child observations and the published root.
 Equivalence of the full production transition remains M3.
 
 ## Reproduce

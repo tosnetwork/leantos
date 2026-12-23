@@ -25,7 +25,7 @@ EXPECTED = {
     "vm/Machine": 955,
     "cells/Cells": 441,
     "recovery/Recovery": 92,
-    "recovery/Successor": 20,
+    "recovery/Successor": 30,
     "printer/Expressions": 20,
     "printer/Attempt": 8,
     "printer/Division": 11,
@@ -36,8 +36,8 @@ EXPECTED = {
 def audit(d, module):
     source_file = ROOT / "check" / (module + ".lean")
     args = [source_file]
-    if module in ("block/Block", "recovery/Recovery"):
-        # Successor imports both checked definitions.
+    if module in ("block/Block", "cells/Cells", "recovery/Recovery"):
+        # Successor imports these checked definitions.
         (d / source_file.name).write_bytes(source_file.read_bytes())
         args = ["-o", source_file.stem + ".olean", source_file.name]
     out = run(d, "lean", "-DwarningAsError=true", *args).decode()

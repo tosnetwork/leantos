@@ -12,6 +12,7 @@ import recovery_boot
 import recovery_close
 import recovery_history
 import recovery_receipts
+import root_update
 import successor
 import vm_catalog
 from compare import ROOT, SEND_TREES, tos_tree
@@ -1380,6 +1381,16 @@ GROUPS = {
         "PASS recovery padded selectors 2 archive 2 queue",
         recovery_close.PROFILE,
         "PASS recovery unsigned fields 2 plus signs 8 refusals",
+        "'RootUpdate.size'",
+        "'RootUpdate.bytes'",
+        "'RootUpdate.decoded'",
+        "'RootUpdate.reencoded'",
+        "'RootUpdate.exact'",
+        "'RootUpdate.injective'",
+        "'RootUpdate.checked'",
+        "'RootUpdate.refused'",
+        "'RootUpdate.preserved'",
+        "'RootUpdate.installed'",
         "'Successor.boundary'",
         "'Successor.rejected'",
         "'Successor.accepted'",
@@ -1805,6 +1816,7 @@ GROUPS = {
         *recovery_close.MARKERS,
         storage_marker("TRANSFER_CLI"),
         storage_marker("BLOCK_RUST"),
+        "PASS 366 root updates 319 state links 2196 rejected edits",
         "PASS recovery 366 blocks 47 segments 576 transactions 112 messages 6 cuts per engine",
     ],
     "controls": [
@@ -1965,6 +1977,7 @@ def audit(d):
     engines = recovery_receipts.manifest(*revisions[-2:])
     recovery_receipts.validate(log, engines)
     successor.validate(log, engines)
+    root_update.validate(log, engines, revisions[-1])
     if check_cpp(log, revisions[-2]):
         compare_transfers(d / "transfer/cpp.jsonl", d / "transfer-main/cpp.jsonl")
     counts = dict(COUNTS)

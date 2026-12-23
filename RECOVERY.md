@@ -237,6 +237,47 @@ block projections, supplied state roots and single-writer atomic batches.
 It does not derive roots from serialized state or prove the production
 validator path, the M2 prerequisites or remote delivery.
 
+## State update bytes and roots
+
+The [root update decoder](check/recovery/Successor.lean) uses the
+round 13 big-endian reader to interpret the 69 bytes of a type-4
+update. Byte 0 is the tag. Bytes 1–32 and 33–64 encode the old and
+new level-zero hashes. Bytes 65–66 and 67–68 encode the respective
+depths. Lean proves that encoding and decoding are inverse on fields
+that fit and on successfully read byte strings. It also proves that a
+changed publication installs exactly the new root from the checked
+children. The prior state must agree with the old child at level zero,
+including its depth. A bad witness leaves the entire state unchanged.
+
+The [fixture reader](check/block/root_inputs.py) uses the same pinned
+Python package as round 7. It reads the third reference of each of the
+366 original block cells, observes both children and separately decodes
+the supplied predecessor. The [replay](check/root_update.py) checks the
+block identity, both state labels, native post-state and all 319 hash
+and depth links inside the 47 segments. A second Lean replay uses full
+256-bit root values in the publication path. It compares fees,
+transaction count, published output count and root after every block.
+Six changes per record test truncation, trailing data, the tag, the
+predecessor depth and two child fields.
+
+Each selected executor is paired with its reviewed codec. In mode 31
+all 366 blocks must reproduce their original serialization digest.
+The 366 raw predecessor cells have level one. The generic codec
+requires level-zero roots and must refuse these inputs, even though
+the block executor uses them as authenticated state projections.
+For positive codec tests each predecessor and both update children
+are separately placed under a Merkle proof cell. The native reader
+must accept all 1,098 wrappers and match every independently computed
+wrapper root. The wrappers start in a different serialization format.
+The audit checks their mode-31 serialization digests as part of a
+pinned, ordered transcript shared by both clients.
+
+The model treats child hash and depth observations as inputs. It
+does not reconstruct missing pruned subtrees, prove the hash
+implementation, or derive a complete serialized post-state for every
+transaction. Each final segment boundary lacks a subsequent in-segment
+predecessor check. These distinctions still limit M3.
+
 ## Native startup
 
 The [startup checks](check/recovery_boot.py) run two different production

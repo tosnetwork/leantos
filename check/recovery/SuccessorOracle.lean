@@ -41,9 +41,40 @@ def transition (chain : List Candidate) (s : State) (xs : List Nat) : IO (Nat ×
     return ((evaluate b).code,step plan s (.block s.q.done b true))
   | _ => throw (IO.userError "missing action")
 
-def main : IO Unit := do
+def witness (xs : List Nat) : IO (Candidate × RootUpdate.Evidence) := do
+  let h::d::x::a::y::b::rest := xs | throw (IO.userError "witness")
+  let data := rest.take 69
+  unless data.length == 69 && data.all (· < 256) do throw (IO.userError "update bytes")
+  let c ← candidate (rest.drop 69)
+  return (c,⟨data,⟨h,d⟩,⟨⟨x,a⟩,⟨y,b⟩⟩⟩)
+
+def roots (stdin : IO.FS.Stream) (n : Nat) : IO Unit := do
+  let mut cases := []
+  for _ in [:n] do
+    cases := (← witness (← parse (← stdin.getLine))) :: cases
+  unless (← stdin.getLine).isEmpty do throw (IO.userError "trailing witness")
+  let rows := cases.reverse
+  let chain := rows.map Prod.fst
+  let mut s := initial 0
+  for ((b,e),i) in rows.zipIdx do
+    for bad in [
+      {e with data := e.data.dropLast},
+      {e with data := e.data ++ [0]},
+      {e with data := 3 :: e.data.tail},
+      {e with prev := {e.prev with depth := e.prev.depth + 1}},
+      {e with children := {e.children with old := {e.children.old with hash := e.children.old.hash + 1}}},
+      {e with children := {e.children with post := {e.children.post with depth := e.children.post.depth + 1}}}
+    ] do
+      if RootUpdate.guard b bad || decide (RootUpdate.submit chain s i b bad true ≠ s) then
+        throw (IO.userError "accepted changed update")
+    s := RootUpdate.submit chain s i b e true
+    IO.println s!"{s.q.done} {s.ledger.root} {s.ledger.fees} {s.ledger.applied.length} {s.q.box.published.length}"
+
+def main (args : List String) : IO Unit := do
   let stdin ← IO.getStdin
   let [n] ← parse (← stdin.getLine) | throw (IO.userError "size")
+  if args == ["roots"] then return ← roots stdin n
+  unless args.isEmpty do throw (IO.userError "mode")
   let mut blocks := []
   for _ in [:n] do
     blocks := (← candidate (← parse (← stdin.getLine))) :: blocks

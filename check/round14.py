@@ -15,6 +15,7 @@ import recovery_close
 import recovery_history
 import recovery_receipts
 import recovery_store
+import root_update
 import successor
 from compare import ROOT, controls, run
 from native_scope import RUST_BASE, cpp_engines, cpp_receipt, engines, reviewed
@@ -407,6 +408,7 @@ def recover(db, rows, engine):
 def replay(d, tips):
     rows, sizes, commands, labels = corpus(Path(os.environ["BLOCK_LOG"]))
     model(d, sizes)
+    roots = root_update.project(d, rows, commands, labels)
     tools = recovery_boot.replay(d)
     recovery_history.replay(d, tools)
     recovery_archive.replay(d, tools)
@@ -421,6 +423,9 @@ def replay(d, tips):
         )
         recovery_receipts.publish(label, digest, snapshots)
         print(successor.marker(label, digest), flush=True)
+        root_update.check(
+            d, roots, binary, label, digest, tips[1] if tips else RUST_BASE
+        )
         print("PASS recovery engine", binary, flush=True)
 
     # Complete both frozen runs before changing the loader's library path.
