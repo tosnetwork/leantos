@@ -331,6 +331,7 @@ Short IDs here are for navigation. The registries use full tree IDs.
 | c0084462 | ecb39faf |
 | d684676b | 2c183818 |
 | 83f9e264 | face2ffa |
+| deb4715c | d6578dbf |
 
 After the send adapter landed at ce2b5d61 (62d1f112), merging the
 field encoding proof at 0d2df5b1 directly into that commit still
@@ -535,18 +536,18 @@ They do not establish validator session recovery correctness.
 
 ## Integrated C++ sends
 
-Fourteen TOS trees require a second C++ execution. Select the build by
+Eighteen TOS trees require a second C++ execution. Select the build by
 the exact Git tree in `check/compare.py` and use a reviewed RTOS executor
 tree from `check/executor-builds.json`. Each row below shares native code
 within the row. The other changes in the row affect proofs and their
-workflow. All fourteen trees share transfer definitions, case files and
+workflow. All eighteen trees share transfer definitions, case files and
 generated rules.
 
 | TOS source | Build directory under `$RATOS_MAIN_TOOLS` | Other eligible trees (abbreviated) |
 |---|---|---|
 | Integrated send at cea0b0ad | `4f3de5f22944951002d7ed47c5b0878ff4d79bc9` | publication 9f9ce031, entry 0871288c, trial 0197d2db |
-| Publication at 21637339 with the gas readers from abae576e | `a1e2acdb4474326448e66e673a0425509f8066aa` | entry 8a527622, trial d764eeef, storage 34f79ab6, completion f0d8dd55, layout 3611ceb8 |
-| Repeated-root width at 909755c0 | `5e7e48f7605c25daed88719b37adb541d24f5ee9` | storage 3e0bf77a, completion 2e25e3df, layout 9ca381cc |
+| Publication at 21637339 with the gas readers from abae576e | `a1e2acdb4474326448e66e673a0425509f8066aa` | entry 8a527622, trial d764eeef, storage 34f79ab6, completion f0d8dd55, layout 3611ceb8, builder 22dd8f3e, bit writer 9ee780fe |
+| Repeated-root width at 909755c0 | `5e7e48f7605c25daed88719b37adb541d24f5ee9` | storage 3e0bf77a, completion 2e25e3df, layout 9ca381cc, builder ab50c29b, bit writer 1a9ef15c |
 
 To reproduce the second source tree before the changes land, check
 `git merge-tree --write-tree 21637339 abae576e` against the build directory
@@ -554,8 +555,8 @@ name. The other two previews use d36fe1e0 and dc02af31 respectively as
 the first parent with the same gas changes. Check the resulting tree
 before building. A preview does not certify a later merge.
 
-For storage, completion and layout, merge b641c571, b19cffc0 and
-bb6d6fd3 individually into 5c96280f or 909755c0. Check the full trees
+For storage, completion, layout, builder and bit writer, merge b641c571,
+b19cffc0, bb6d6fd3, a16979a2 and 048c01cb individually into 5c96280f or 909755c0. Check the full trees
 against `SEND_GAS` or `SEND_WIDTH` respectively. The repeated-root
 change affects the native serializer. Build a fresh CLI and both shared
 libraries for it. A receipt from another row must fail even when the
