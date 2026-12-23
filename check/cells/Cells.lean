@@ -10723,3 +10723,287 @@ end Cells.Window
 #print axioms Cells.Window.rebased
 #print axioms Cells.Window.complete
 #print axioms Cells.Window.accessed
+
+namespace Cells.Reached
+open Reindex (Reach)
+
+abbrev Bits := Nat → Nat
+
+def marked (s : Bits) (i : Nat) := (s (i/64)).testBit (i%64)
+def mark (s : Bits) (i : Nat) : Bits := fun w =>
+  if i/64 = w then s w ||| (1 <<< (i%64)) else s w
+
+def put (s : Bits) (ns : List Nat) := ns.foldl mark s
+
+def forward (i : Nat) (s : Bits) : List Record → Bool
+  | [] => true
+  | c::cs => marked s i && forward (i+1) (put s c.refs) cs
+
+def walk (cs : List Record) (rs : List Nat) :=
+  forward 0 (put (fun _ => 0) rs) cs
+
+variable {i j n : Nat} {cs ds : List Record} {rs : List Nat} {s : Bits} {c : Record}
+
+theorem within (h : i < n) : i/64 < (n+63)/64 ∧ i%64 < 64 := by omega
+
+theorem allocation (n : Nat) : (n+63)/64 * 64 ≥ n ∧ (n+63)/64 * 64 < n+64 := by omega
+
+theorem hit : marked (mark s i) j = true ↔ marked s j = true ∨ i = j := by
+  unfold marked mark
+  split
+  · simp only [Nat.testBit_or,Nat.testBit_shiftLeft,Bool.or_eq_true]
+    simp
+    have t (k : Nat) : Nat.testBit 1 k = true ↔ k = 0 := by
+      cases k with
+      | zero => decide
+      | succ n => simp [Nat.testBit_succ]
+    rw [t]
+    apply or_congr_right
+    omega
+  · have neq : i ≠ j := by intro h;subst i;contradiction
+    simp [neq]
+
+theorem batch : marked (put s rs) j = true ↔ marked s j = true ∨ j ∈ rs := by
+  induction rs generalizing s with
+  | nil => simp [put]
+  | cons i rs ih =>
+    change marked (put (mark s i) rs) j = true ↔ _
+    rw [ih,hit,List.mem_cons,or_assoc,eq_comm (a:=i)]
+
+theorem seed : marked (put (fun _ => 0) rs) j = true ↔ j ∈ rs := by
+  rw [batch]
+  simp [marked]
+
+def Known (cs : List Record) (rs : List Nat) (i : Nat) (s : Bits) :=
+  (∀ j, marked s j = true → Reach cs rs j) ∧
+  (∀ j ∈ rs, marked s j = true) ∧
+  ∀ a < i, ∀ c, cs[a]? = some c → ∀ j ∈ c.refs, marked s j = true
+
+theorem initial : Known cs rs 0 (put (fun _ => 0) rs) := by
+  refine ⟨fun j h => .root (seed.mp h),fun j h => seed.mpr h,?_⟩
+  intro a h
+  omega
+
+theorem current (v : Depth.Valid cs) (k : Known cs rs i s) :
+    marked s i = true ↔ Reach cs rs i := by
+  refine ⟨k.1 i,?_⟩
+  intro h
+  cases h with
+  | root r => exact k.2.1 _ r
+  | edge _ a b =>
+    have lt := (v _ (Depth.listed a) _ b).1
+    exact k.2.2 _ lt _ a _ b
+
+theorem advance (k : Known cs rs i s) (h : marked s i = true)
+    (a : cs[i]? = some c) : Known cs rs (i+1) (put s c.refs) := by
+  refine ⟨?_,fun j b => batch.mpr (.inl (k.2.1 _ b)),?_⟩
+  · intro j b
+    rcases batch.mp b with old|new
+    · exact k.1 _ old
+    exact .edge (k.1 _ h) a new
+  intro p hp x eq j ref
+  rcases Nat.lt_or_eq_of_le (Nat.le_of_lt_succ hp) with lt|rfl
+  · exact batch.mpr (.inl (k.2.2 _ lt _ eq _ ref))
+  rw [a] at eq
+  cases eq
+  exact batch.mpr (.inr ref)
+
+theorem suffix (v : Depth.Valid cs) (k : Known cs rs i s) (d : cs.drop i = ds) :
+    forward i s ds = true ↔ ∀ j, i ≤ j → j < cs.length → Reach cs rs j := by
+  induction ds generalizing i s with
+  | nil =>
+    have := List.drop_eq_nil_iff.mp d
+    exact ⟨fun _ j a b => by omega,fun _ => rfl⟩
+  | cons c ds ih =>
+    have a : cs[i]? = some c := by simpa using congrArg List.head? d
+    have b : cs.drop (i+1) = ds := by simpa using congrArg (List.drop 1) d
+    rw [forward,Bool.and_eq_true]
+    constructor
+    · rintro ⟨ok,rest⟩ j lo hi
+      rcases Nat.lt_or_eq_of_le lo with lt|rfl
+      · exact (ih (advance k ok a) b).mp rest _ lt hi
+      exact k.1 _ ok
+    · intro h
+      have ok := (current v k).mpr (h _ (Nat.le_refl _) (List.getElem?_eq_some_iff.mp a).choose)
+      exact ⟨ok,(ih (advance k ok a) b).mpr (fun j lo hi => h j (by omega) hi)⟩
+
+theorem all (v : Depth.Valid cs) :
+    walk cs rs = true ↔ ∀ j < cs.length, Reach cs rs j := by
+  simpa [walk] using suffix (rs:=rs) v initial (List.drop_zero (l:=cs))
+
+theorem refused (v : Depth.Valid cs) :
+    walk cs rs = false ↔ ∃ j < cs.length, ¬ Reach cs rs j := by
+  simp only [← Bool.not_eq_true,all v,Classical.not_forall,exists_prop]
+
+def Fits (n : Nat) (a : Bits) :=
+  (∀ w, (n+63)/64 ≤ w → a w = 0) ∧ ∀ w, a w < 2^64
+
+theorem empty (n : Nat) : Fits n (fun _ => 0) := by
+  simp [Fits]
+
+theorem stored (h : Fits n s) (hi : i < n) : Fits n (mark s i) := by
+  obtain ⟨index,bit⟩ := within hi
+  constructor
+  · intro w hw
+    simp [mark,show i/64 ≠ w by omega,h.1 _ hw]
+  intro w
+  unfold mark
+  split
+  · exact Nat.or_lt_two_pow (h.2 _) (by rw [Nat.shiftLeft_eq,Nat.one_mul];exact Nat.pow_lt_pow_right (by decide) bit)
+  exact h.2 _
+
+theorem fitted (h : Fits n s) (hi : ∀ j ∈ rs, j < n) : Fits n (put s rs) := by
+  induction rs generalizing s with
+  | nil => exact h
+  | cons i rs ih =>
+    exact ih (stored h (hi i (by simp))) (fun j hj => hi j (by simp [hj]))
+
+theorem owners (r : ∀ i ∈ rs, i < cs.length) :
+    Fits cs.length (put (fun _ => 0) rs) :=
+  fitted (empty _) r
+
+theorem children (v : Depth.Valid cs) (a : cs[i]? = some c)
+    (h : Fits cs.length s) : Fits cs.length (put s c.refs) :=
+  fitted h (fun _ b => (v _ (Depth.listed a) _ b).2)
+
+def first (i : Nat) (s : Bits) : List Record → Option Nat
+  | [] => none
+  | c::cs => if marked s i then first (i+1) (put s c.refs) cs else some i
+
+theorem firstAbsent : first i s ds = none ↔ forward i s ds = true := by
+  induction ds generalizing i s with
+  | nil => simp [first,forward]
+  | cons c ds ih =>
+    cases h : marked s i <;> simp [first,forward,h,ih]
+
+theorem earliest (v : Depth.Valid cs) (k : Known cs rs i s) (d : cs.drop i = ds)
+    (bad : first i s ds = some j) :
+    i ≤ j ∧ j < cs.length ∧ ¬ Reach cs rs j ∧
+      ∀ p, i ≤ p → p < j → Reach cs rs p := by
+  induction ds generalizing i s with
+  | nil => contradiction
+  | cons c ds ih =>
+    have a : cs[i]? = some c := by simpa using congrArg List.head? d
+    have b : cs.drop (i+1) = ds := by simpa using congrArg (List.drop 1) d
+    rw [first] at bad
+    split at bad
+    · rename_i ok
+      obtain ⟨lo,hi,h,prev⟩ := ih (advance k ok a) b bad
+      refine ⟨by omega,hi,h,?_⟩
+      intro p hp lt
+      rcases Nat.lt_or_eq_of_le hp with gt|rfl
+      · exact prev _ gt lt
+      exact k.1 _ ok
+    · rename_i miss
+      cases bad
+      exact ⟨Nat.le_refl _,(List.getElem?_eq_some_iff.mp a).choose,mt (current v k).mpr miss,
+        fun _ _ _ => by omega⟩
+
+def preflight (cs : List Record) (rs : List Nat) (total : Nat) (indexed : Bool)
+    (offsets : List Nat) (chunks : List (List Nat)) := do
+  let result ← Window.check total indexed 0 (chunks.map List.length) offsets
+  if chunks.length = cs.length ∧ walk cs rs then some result else none
+
+theorem storage {chunks : List (List Nat)} {total : Nat} {indexed : Bool}
+    {offsets result : List Nat} (v : Depth.Valid cs)
+    (ok : preflight cs rs total indexed offsets chunks = some result)
+    (before after : List Nat) :
+    chunks.length = cs.length ∧ (∀ j < cs.length, Reach cs rs j) ∧
+    (Window.spans before.length chunks).map Window.Span.stop = result.map (before.length+·) ∧
+    Window.scan before.length 65536 (before ++ chunks.flatten ++ after) ⟨0,0⟩
+      (Window.spans before.length chunks).reverse = chunks.reverse := by
+  obtain ⟨idx,counts,e⟩ := Option.bind_eq_some_iff.mp ok
+  split at e
+  · rename_i h
+    cases e
+    exact ⟨h.1,(all v).mp h.2,Window.complete counts⟩
+  contradiction
+
+theorem tagged {items : List Marked.Item} {width total : Nat} {indexed : Bool}
+    {offsets result : List Nat} (v : Depth.Valid (items.map Prod.fst))
+    (well : ∀ x ∈ items, Marked.valid width x) (fit : width ≤ 4)
+    (ok : preflight (items.map Prod.fst) rs total indexed offsets
+      (items.map (Marked.wire width)) = some result)
+    (before after : List Nat) :
+    (∀ j < items.length, Reach (items.map Prod.fst) rs j) ∧
+    Window.readItems width before after (items.map (Marked.wire width)) =
+      items.reverse.map (fun t => some (t,[])) := by
+  have h := (storage v ok before after).2.1
+  exact ⟨by simpa using h,Window.records fit well⟩
+
+variable {table : List Nat}
+
+theorem links (ok : Graph.structural table cs = true) : Depth.Valid cs := by
+  intro p hp j hj
+  obtain ⟨c,i⟩ := p
+  simp only [Graph.structural,Bool.and_eq_true,List.all_eq_true,Cells.forward,decide_eq_true_eq] at ok
+  exact (ok.2 _ hp).1.2 _ hj
+
+theorem ready (ok : Graph.structural table cs = true) (roots : Graph.rooted rs cs = true) :
+    Fits cs.length (put (fun _ => 0) rs) ∧
+    (walk cs rs = true ↔ ∀ j < cs.length, Reach cs rs j) := by
+  simp only [Graph.rooted,Bool.and_eq_true,List.all_eq_true,decide_eq_true_eq] at roots
+  exact ⟨owners roots.2, all (links ok)⟩
+
+theorem accepted {chunks : List (List Nat)} {total : Nat} {indexed : Bool}
+    {offsets result : List Nat} (v : Depth.Valid cs) :
+    preflight cs rs total indexed offsets chunks = some result ↔
+      Window.check total indexed 0 (chunks.map List.length) offsets = some result ∧
+      chunks.length = cs.length ∧ ∀ j < cs.length, Reach cs rs j := by
+  constructor
+  · intro ok
+    obtain ⟨_,counts,e⟩ := Option.bind_eq_some_iff.mp ok
+    split at e
+    · rename_i h
+      cases e
+      exact ⟨counts,h.1,(all v).mp h.2⟩
+    contradiction
+  rintro ⟨counts,len,reach⟩
+  simp [preflight,counts,len,(all v).mpr reach]
+
+theorem prepared {items : List Marked.Item} {width : Nat}
+    (v : Depth.Valid (items.map Prod.fst))
+    (well : ∀ x ∈ items, Marked.valid width x) (fit : width ≤ 4)
+    (indexed : Bool) :
+    let chunks := items.map (Marked.wire width)
+    let lengths := chunks.map List.length
+    let ends := Window.ends 0 lengths
+    preflight (items.map Prod.fst) rs lengths.sum indexed
+      (if indexed then ends else []) chunks = some ends ↔
+      ∀ j < items.length, Reach (items.map Prod.fst) rs j := by
+  dsimp only
+  rw [accepted v]
+  have b : Window.Bounded ((items.map (Marked.wire width)).map List.length) := by
+    intro n h
+    obtain ⟨_,a,rfl⟩ := List.mem_map.mp h
+    obtain ⟨x,hx,rfl⟩ := List.mem_map.mp a
+    exact ⟨by simp [Marked.wire],Nat.le_trans (Window.bound fit (well x hx)) (by decide)⟩
+  rw [Window.sufficient b (Nat.zero_add _)]
+  simp
+
+end Cells.Reached
+
+#print axioms Cells.Reached.within
+#print axioms Cells.Reached.allocation
+#print axioms Cells.Reached.hit
+#print axioms Cells.Reached.batch
+#print axioms Cells.Reached.seed
+#print axioms Cells.Reached.initial
+#print axioms Cells.Reached.current
+#print axioms Cells.Reached.advance
+#print axioms Cells.Reached.suffix
+#print axioms Cells.Reached.all
+#print axioms Cells.Reached.refused
+#print axioms Cells.Reached.empty
+#print axioms Cells.Reached.stored
+#print axioms Cells.Reached.fitted
+#print axioms Cells.Reached.owners
+#print axioms Cells.Reached.children
+#print axioms Cells.Reached.firstAbsent
+#print axioms Cells.Reached.earliest
+#print axioms Cells.Reached.storage
+#print axioms Cells.Reached.tagged
+#print axioms Cells.Reached.links
+#print axioms Cells.Reached.ready
+#print axioms Cells.Reached.accepted
+#print axioms Cells.Reached.prepared

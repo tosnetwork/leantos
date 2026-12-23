@@ -1,0 +1,45 @@
+use std::io::{self, BufRead};
+use std::error::Error;
+type Result<T> = std::result::Result<T, Box<dyn Error>>;
+macro_rules! error {
+    ($s:literal) => {format!($s)};
+}
+macro_rules! fail {
+    ($s:literal) => {return Err(error!($s).into())};
+}
+struct Header {
+    cells_count: usize,
+    roots_indexes: Vec<u32>,
+}
+fn scan(header: Header, links: Vec<Vec<u32>>) -> Result<()> {
+@MARK@
+    for (index, children) in links.into_iter().enumerate() {
+@CHECK@
+    }
+    Ok(())
+}
+fn main() -> Result<()> {
+    for line in io::stdin().lock().lines() {
+        let line = line?;
+        let mut nums = line.split_whitespace().map(|s| s.parse::<u32>().unwrap());
+        let cells_count = nums.next().unwrap() as usize;
+        let roots = nums.next().unwrap() as usize;
+        let roots_indexes = nums.by_ref().take(roots).collect();
+        let links = (0..cells_count).map(|_| {
+            let n = nums.next().unwrap();
+            nums.by_ref().take(n as usize).collect()
+        }).collect();
+        assert!(nums.next().is_none());
+        match scan(Header {cells_count, roots_indexes}, links) {
+            Ok(()) => println!("{cells_count}"),
+            Err(e) => {
+                let msg = e.to_string();
+                let idx = msg.strip_prefix("BOC cell ").unwrap()
+                    .strip_suffix(" is not reachable from a root").unwrap().parse::<usize>()?;
+                assert!(idx < cells_count);
+                println!("{idx}");
+            }
+        }
+    }
+    Ok(())
+}
