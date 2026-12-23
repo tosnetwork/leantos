@@ -101,6 +101,31 @@ def compare_trace(d, args, cursors):
             raise ValueError("reordered or duplicated effects")
 
 
+def check_reader(d):
+    for args, reason in [
+        ("queue 0 1 5 5 xyz", "unsigned decimal"),
+        ("archive 4 3 1 ++1 1 3", "unsigned decimal"),
+        ("startup -1 0", "unsigned decimal"),
+        ("delivery 0 4294967296", "unsigned overflow"),
+        ("1 0 4", "cursor flags"),
+        ("1 0", "cursor event"),
+        ("joint 1 5 2 7", "missing outputs"),
+        ("joint 0 ack 0 0 2", "joint durability"),
+    ]:
+        result = subprocess.run(
+            ["lean", "--run", HERE / "Oracle.lean", *args.split()],
+            cwd=d,
+            capture_output=True,
+            check=False,
+        )
+        if (
+            result.returncode != 1
+            or result.stdout
+            or reason.encode() not in result.stderr
+        ):
+            raise ValueError(("recovery input", args, result))
+
+
 def model(d, sizes):
     controls()
     os.environ["LEAN_PATH"] = str(d)
@@ -112,9 +137,10 @@ def model(d, sizes):
         d / "Recovery.olean",
         HERE / "Recovery.lean",
     )
-    if proofs.count(b"'Recovery.") != 59 or b"sorryAx" in proofs:
+    if proofs.count(b"'Recovery.") != 76 or b"sorryAx" in proofs:
         raise ValueError(proofs)
     print(proofs.decode(), flush=True)
+    check_reader(d)
     recovery_archive.model(d)
     high = 2**32 - 1
     recovery_store.queue_model(
@@ -126,12 +152,13 @@ def model(d, sizes):
             ((0, 2, high, high, "01"), 1),
             ((0, 2, high, high, 1), 1),
             ((1, 2, 0, high, 1), 1),
-            ((1, 2, high, high, 1), 2),
+            ((1, 2, high, high, "+1"), 2),
             ((high, high, 0, 0, 1), 2),
         ],
     )
     print("PASS recovery outbox edge trace 8", flush=True)
     print("PASS recovery padded selectors 2 archive 2 queue", flush=True)
+    print("PASS recovery unsigned fields 2 plus signs 8 refusals", flush=True)
     count = 0
     for size in sorted(set(sizes) | {0, 1}):
         args = [str(size)]

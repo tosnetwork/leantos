@@ -253,6 +253,23 @@ def check_decisions():
 check_decisions()
 
 
+def check_joint():
+    compare = recovery_store.compare_joint
+    states = [(2, 3, 1, 12, 2, 2), (2, 3, 2, 12, 3, 2)]
+    for i in range(6):
+        changed = list(states[1])
+        changed[i] += 1
+        fails(compare, states, [states[0], tuple(changed)])
+    fails(compare, states, states[:-1])
+    fails(compare, states, states + [states[-1]])
+    fails(compare, states, states[::-1])
+    compare(states, states)
+    print("PASS joint publication and claim controls restored")
+
+
+check_joint()
+
+
 def check_cursors():
     # A caught-up shard cannot advance beyond the committed master head.
     # The no-effect sentinel must be the full size, never the current head.
@@ -1358,6 +1375,7 @@ for group, markers in GROUPS.items():
             "Refuted shared payload edit in AnTT and Lean",
             "PASS Rattle payload decisions 65536 inputs and 768 ordinary frames",
             "PASS recovery padded selectors 2 archive 2 queue",
+            "PASS recovery unsigned fields 2 plus signs 8 refusals",
         ):
             fails(validate, group, data.replace(marker, ""))
         for namespace, count in [
@@ -1411,6 +1429,7 @@ for group, markers in GROUPS.items():
             ("Cells.Frames", 31),
             ("DecisionMap.cellPayload", 6),
             ("Recovery.Archive", 15),
+            ("Recovery.Joint", 17),
         ]:
             prefix = (
                 f"'{namespace}"
