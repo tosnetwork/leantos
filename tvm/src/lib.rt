@@ -448,3 +448,38 @@ pub fn little_index(byte: u8, pos: u8) -> u16
 {
     byte as u16 * 8 + (7 - pos) as u16
 }
+
+#[total]
+pub fn inline_width(words: u8) -> u16
+    ensures inline_bits_width { result ≡ specs.inlineWidth words }
+{
+    words as u16 * 8 + 2
+}
+
+#[total]
+pub fn mark_step(old: u16, pos: u16, set: bool) -> u16
+    ensures payload_marker { result ≡ specs.markStep old pos set }
+{
+    if set { pos } else { old }
+}
+
+#[total]
+pub fn repeat_fault(t: u16, limit: u16) -> u8
+    ensures repeat_value { result ≡ specs.repeatFault t limit }
+{
+    if t == 0 { 7 } else if t == 1 || t as u32 > limit as u32 + 2 { 5 } else { 0 }
+}
+
+#[total]
+pub fn repeat_bit(k: u8, t: u16) -> bool
+    ensures fill_value { result ≡ specs.repeatBit k t }
+{
+    if k == 66 { t == 3 } else { k == 65 }
+}
+
+#[total]
+pub fn inline_fault(complete: bool, given: u8, needed: u8) -> u8
+    ensures inline_operands { result ≡ specs.inlineFault complete given needed }
+{
+    if !complete || given < needed { 6 } else { 0 }
+}

@@ -14,13 +14,36 @@ prefix, six read references or runs of equal bits and three load slices.
 Six more cover integer loads and eight inspect cell metadata. Six cover
 cell loading and slice completion. Nineteen cover builder capacity,
 appends and conversion. Eighteen cover reference, slice and builder
-stores and five cover integer stores. The remaining 347 need body models.
-CLEVEL, XLOADQ, STBREFQ, STBREFRQ and integer stores have open native
-discrepancies.
+stores and five cover integer stores. Three repeat bits and two store
+inline constants. The remaining 342 need body models. CLEVEL, XLOADQ,
+STBREFQ, STBREFRQ, integer stores, STZEROES and STONES have open
+native discrepancies.
 An interval can describe many parameterized instructions. No interval is
 excluded on an assumption that its body is unreachable.
 
 ## Evidence
+
+* CF20–21 append one or two references. CF40–42 append zeroes, ones
+  or a specified bit. CF80–FF encode an inline slice with a 14-bit
+  header and a field of 2 through 58 bits in steps of eight.
+  The [replay](check/bit_store_cases.py) covers every repeat length,
+  both bit values, every marker position, all-zero fields, truncation,
+  missing references, invalid stack values and gas boundaries. Reference
+  inputs are distinct leaves. The comparison checks the builder digest.
+* Lean proves marker removal and its length bound, capacity, repeated
+  contents, operand precedence, reference counts and the competing
+  fault gas boundary. AnTT checks the field width, marker update,
+  range error, repeated bit and inline operand check. The driver checks
+  the payload index before selecting a bit. Driver composition, code
+  assembly and digest construction are tested.
+* Of 36,463 requests per version, 36,455 agree on both clients.
+  In TOS d9fb7f3d crypto/vm/cellops.cpp, STZEROES and STONES check the
+  length before popping the builder. In RTOS 4709cd72
+  vm/src/executor/serialization.rs, stbits checks the builder type
+  before the length range. With a null builder and length -1 or 1024,
+  the C++ result is 5 and the Rust result is 7. The replay requires
+  this difference at budgets 94 and 1,000, with every other field
+  equal. At budget 93 both report gas exhaustion. STSAME agrees.
 
 * CA, CB, CF00–CF0F and CF28–CF2B write signed and unsigned integers.
   The [integer replay](check/integer_store_cases.py) covers every legal

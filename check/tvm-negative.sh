@@ -81,6 +81,11 @@ mutate 's/if !space { 8 } else if !fits/if !space { 5 } else if !fits/' write_pr
 mutate 's/if quiet { 0 } else { failure }/if quiet { failure } else { 0 }/' write_exception
 mutate 's/^    width - pos - 1$/    pos/' high_first
 mutate 's/byte as u16 \* 8 + (7 - pos) as u16/byte as u16 * 8 + pos as u16/' low_first
+mutate 's/words as u16 [*] 8 + 2/words as u16 * 8 + 1/' inline_bits_width
+mutate 's/if set { pos } else { old }/if set { old } else { pos }/' payload_marker
+mutate 's/t as u32 > limit as u32 + 2/t as u32 >= limit as u32 + 2/' repeat_value
+mutate 's/if k == 66 { t == 3 }/if k == 66 { t == 2 }/' fill_value
+mutate 's/!complete || given < needed/!complete || given <= needed/' inline_operands
 cp tvm/src/lib.rt "$sandbox/tvm/src/"
 build
 echo 'PASS: tvm mutants rejected, original restored'

@@ -729,11 +729,84 @@ fn integer_store(key: u64, k: u32, budget: u32, tag: u32, n: u32, t: u32, x: Vec
     }
 }
 
+// CF20/21 consume instruction references. CF80..FF use a 14-bit header.
+// A marker at position i means precisely the first i data bits survive.
+fn bit_store(key: u64, k: u32, budget: u32, tag: u32, n: u32, r: u32,
+             x: u32, y: u32, z: u32, raw: u64) {
+    let fill = k >= 64 && k <= 66;
+    let slice = k == 128;
+    assert!(fill || slice || k == 32 || k == 33);
+    assert!(n <= 1023 && r <= 4 && z <= 3 && y <= 4 && x <= 1026);
+    assert!(tag <= 2 || (fill && tag == 3));
+    assert!(!slice || (x < 8 && y < 4));
+    let mut setup = if tag == 2 { 2u32 } else { 0 };
+    if fill && (tag == 1 || tag == 2) { setup += 1; }
+    let mut cost = 0u32;
+    for _ in 0..setup {
+        cost += 18;
+        if budget < cost {
+            println!("{} 14 {} {}",key,cost,cost);
+            return;
+        }
+    }
+    let mut bits = 0u16;
+    let mut refs = 0u8;
+    let mut width = 0u16;
+    let mut fault = 0u8;
+    if fill {
+        if tag == 0 || tag == 3 { fault = 2; }
+        if fault == 0 && k == 66 { fault = tvm::repeat_fault(y as u16,1); }
+        if fault == 0 { fault = tvm::repeat_fault(x as u16,1023); }
+        if fault == 0 { bits = (x-2) as u16; }
+    } else {
+        if slice {
+            refs = y as u8;
+            width = tvm::inline_width(x as u8);
+            for i in 0..width {
+                let set = (raw >> tvm::write_index(width,i)) & 1 != 0;
+                bits = tvm::mark_step(bits,i,set);
+            }
+        } else { refs = (k-31) as u8; }
+        fault = tvm::inline_fault(!slice || raw < (1u64 << width),z as u8,refs);
+        if fault == 0 && tag == 0 { fault = 2; }
+    }
+    if fault == 0 && tag == 1 { fault = 7; }
+    if fault == 0 {
+        fault = tvm::builder_fault(false,tvm::builder_fits(n as u16,r as u8,bits,refs));
+    }
+    let (status,used) = tvm::meter(if slice { 24 } else { 26 },budget-cost,fault);
+    let gas = cost + used as u32;
+    if status == 14 { println!("{} 14 {} {}",key,gas,gas); }
+    else if status != 0 { println!("{} {} {} 0",key,status,gas); }
+    else {
+        print!("{} 0 {} {}",key,gas,refs);
+        for i in 0..bits {
+            let set = if fill { tvm::repeat_bit(k as u8,y as u16) }
+                else { assert!(i < width); (raw >> tvm::write_index(width,i)) & 1 != 0 };
+            print!(" {}",if set { 1 } else { 0 });
+        }
+        println!();
+    }
+}
+
 fn main() {
     let mut args = std::env::args().skip(1);
     while let Some(key) = args.next() {
         let mut next = || args.next().unwrap().parse::<u32>().unwrap();
         let op = next();
+        if op == 2014 {
+            let k = next();
+            let budget = next();
+            let tag = next();
+            let n = next();
+            let r = next();
+            let x = next();
+            let y = next();
+            let z = next();
+            let raw = next() as u64 + ((next() as u64) << 32);
+            bit_store(key.parse().unwrap(),k,budget,tag,n,r,x,y,z,raw);
+            continue;
+        }
         if op == 2013 {
             let k = next();
             let budget = next();
