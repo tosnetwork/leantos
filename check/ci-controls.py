@@ -1838,6 +1838,7 @@ for group, markers in GROUPS.items():
         for mark in (
             *readers.MARKERS,
             *payload.MARKERS,
+            "PASS mixed order 560 frames 140 canonical outputs 1680 ordered roots 4480 compressed decodes",
             "PASS layered graphs 518 frames 336 accepted 182 damaged fields 2688 compressed decodes",
             "PASS reference chains per client 49840 18859 programs 6061 budget rows per version",
             "PASS mask unions 357 graphs 2142 frames 1386 refusals 6048 compressed decodes",
@@ -1980,6 +1981,7 @@ for group, markers in GROUPS.items():
             ("Cells.Direct", 27),
             ("Cells.Union", 24),
             ("Cells.Layered", 23),
+            ("Cells.Normal", 44),
             ("DecisionMap.cellPayload", 6),
             ("Recovery.Archive", 15),
             ("Recovery.Joint", 17),
