@@ -245,9 +245,50 @@ metadata and the observation table from the altered graph. Recompute
 CRC32C except when testing the checksum itself. Each valid frame
 also tests missing, short, long and altered observations.
 
+## Canonical order for two ordinary parents
+
+The additional profile uses generic mode zero and one-byte fields. Two
+parents carry distinct one-byte labels A and B. Their one to four
+ordered edges point to one or two distinct leaf records labelled C or D.
+The root list names each parent once, optionally repeating the first
+at the end. The labels distinguish the cells independently of their
+references. Identical subtrees stored in separate physical records,
+weights that trigger special handling and deeper graphs remain outside
+this profile.
+
+At f076bc6d, `crypto/vm/boc.cpp` lines 318–324 and 341–384 visit each
+root before allocating the roots, and allocate children from the last
+edge to the first. Lines 540, 578 and 590 reverse allocation on the wire. A second visit keeps
+the original slot. Here the two parents appear in reverse first-visit
+order. The last edge of the first root discovers the first leaf. When
+a different leaf is reachable it precedes this first leaf on the wire.
+An unreachable leaf disappears. The original root list and edge lists
+keep their order and repetitions, with indices updated.
+
+Cells.Order implements this two-layer rule. Nine Lean theorems cover
+lookup in each layer, discovery, dropping unused leaves, equality of
+targets, root and child observations in order, and serialization given a
+successful transformation and an input satisfying Wide.fits. The Rattle
+driver scans edges in reverse and records each new child once. AnTT
+checks the slot computation for both layers. The decision map proves
+that looking up this slot retrieves the original record under the
+layer membership condition. The traversal, domain guards and their
+correspondence to native allocation are checked by replay.
+
+Start with 30 nonempty edge lists per parent and four root orders.
+The 3,600 inputs have 3,600 distinct outputs, of which 2,732 add
+previously unseen encodings. Check all 6,332 distinct inputs for
+ordinary byte round trips and for canonical encoding. A second replay
+of every output must preserve it. The Python observer computes indices
+by reversing the list of distinct allocations, compares root hashes
+before and after rewriting and checks native reserialization digests.
+Only the two models receive a leading 258 for the ordering operation.
+Fifteen additional out-of-profile requests must fail that operation.
+These include valid BOCs outside the two-layer domain.
+
 ## Verification scope
 
-Compare 12,070 keyed
+Compare 18,402 keyed
 cases across Lean, Rattle and both native clients, including the original
 compact examples. Lean and Rattle additionally reject 3,408 invalid
 observation tables. Compare complete native results, ordered root hashes,

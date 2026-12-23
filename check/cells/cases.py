@@ -498,3 +498,56 @@ def marked_flags():
     for reserved in (8, 16, 24):
         for cache in (False, True):
             yield from marked_frames(cache=cache, reserved=reserved)
+
+
+def ordered_graphs():
+    """Reference projection by reverse traversal, followed by reverse allocation."""
+    from itertools import product
+
+    def encode(roots, edges, table):
+        return wide(
+            1,
+            1,
+            [table.index(r) for r in roots],
+            [(bytes([65 + i]), [table.index(j) for j in edges[i]]) for i in table],
+        )
+
+    out = {}
+    choices = [a for n in range(1, 5) for a in product([2, 3], repeat=n)]
+    for roots in [(0, 1), (1, 0), (0, 1, 0), (1, 0, 1)]:
+        for a, b in product(choices, repeat=2):
+            edges = (a, b, (), ())
+            raw = encode(roots, edges, [0, 1, 2, 3])
+            # Children are allocated before their parents. A repeated visit
+            # does not allocate another slot. Wire order reverses allocation.
+            visited = [j for r in roots for j in reversed(edges[r])]
+            table = list(reversed(dict.fromkeys(visited + list(roots))))
+            out[raw] = encode(roots, edges, table)
+    if len(out) != 3600:
+        raise ValueError("shared graph inventory")
+    for output in sorted(set(out.values())):
+        if out.setdefault(output, output) != output:
+            raise ValueError("unstable graph projection")
+    return out
+
+
+def outside_order():
+    # These are model domain controls. Some are valid BOCs.
+    parents = [(b"A", [2]), (b"B", [2])]
+    leaves = [(b"C", []), (b"D", [])]
+    for roots in ([0], [0, 0], [0, 1, 1], [0, 1, 0, 1]):
+        yield wide(1, 1, roots, parents + leaves)
+    for w, z in ((1, 2), (2, 1)):
+        yield wide(w, z, [0, 1], parents + leaves)
+    for records in [
+        parents + leaves * 2,
+        parents + [leaves[0]] * 2,
+        [parents[0]] * 2 + leaves,
+        [(b"A", []), parents[1]] + leaves,
+        [(b"A", [1]), parents[1]] + leaves,
+        [(b"A", [4]), parents[1]] + leaves,
+        parents + [(b"C", [3]), leaves[1]],
+        parents + [(b"E", []), leaves[1]],
+        parents + [(b"CC", []), leaves[1]],
+    ]:
+        yield wide(1, 1, [0, 1], records)

@@ -33,3 +33,6 @@ agrees stored observed depth expected = cond (eqb stored observed) (cond (eqb de
 
 abbrev pub rootTag : ℕ → ℕ
 rootTag tag = tag + 16
+
+abbrev pub reverseSlot : ℕ → ℕ → ℕ → ℕ
+reverseSlot first last value = cond (eqb first value) last 0
