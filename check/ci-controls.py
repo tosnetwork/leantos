@@ -15,6 +15,7 @@ import builder_cases
 import catch_cases
 import closure_cases
 import compare
+import data_size_cases
 import decision_map
 import exit_cases
 import flow_cases
@@ -697,6 +698,26 @@ def check_closures():
 
 check_closures()
 
+
+def check_data_size():
+    obs = data_size_cases.observation
+    shared = (0, 3, 8, 7, 1, 3, 331)
+    fails(obs, shared, 0, 331, [4, 8, 3, 1])
+    fails(obs, shared, 0, 331, [3, 9, 3, 1])
+    fails(obs, shared, 0, 331, [3, 8, 2, 1])
+    fails(obs, shared, 0, 331, [3, 8, 3, 0])
+    fails(obs, shared, 0, 330, [3, 8, 3, 1])
+    fails(obs, (1, 3, 4, 1, 2, 2, 225), 14, 276, [276])
+    fails(obs, (2, 4, 0, 1, 0, 0, 31), 0, 31, [0])
+    fails(obs, (3, 4, 1, 1, 1, 0, 76), 0, 31, [0])
+    fails(obs, (0, 2, 0, 0, 0, 41, 76), 5, 76, [0])
+    if obs(shared, 0, 331, [3, 8, 3, 1])[3] != ["3", "8", "3", "-1"]:
+        raise ValueError("data size recovery")
+    print("PASS data size comparator restored")
+
+
+check_data_size()
+
 with tempfile.TemporaryDirectory() as d:
     p = Path(d) / "inputs"
     fails(count_rows, p, 1)
@@ -705,7 +726,7 @@ with tempfile.TemporaryDirectory() as d:
     p.write_text('{"key":1}\n')
     count_rows(p, 1)
 for group, markers in GROUPS.items():
-    data = "Exit status: 0\n" + "\n".join(markers) + "\n" + "Rejected edit\n" * 213
+    data = "Exit status: 0\n" + "\n".join(markers) + "\n" + "Rejected edit\n" * 221
     data += "".join("0" * 64 + f"  bazel-bin/{n}/{n}.theorem\n" for n in TARGETS)
     for bad in (
         data.replace(markers[0], "WRONG"),
@@ -735,6 +756,7 @@ for group, markers in GROUPS.items():
             ("Machine.Page", 18),
             ("Machine.CatchFlow", 18),
             ("Machine.ClosureFlow", 20),
+            ("Machine.DataSize", 20),
             ("Cells.MarkedCache", 8),
         ]:
             names = [m for m in markers if m.startswith(f"'{namespace}.")]
@@ -752,7 +774,7 @@ for group, markers in GROUPS.items():
                 for script in scripts
                 for line in script.read_text().splitlines()
             )
-            != 213
+            != 221
         ):
             raise ValueError("update mutation evidence count and documentation")
 records = (

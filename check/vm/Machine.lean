@@ -3646,3 +3646,130 @@ end Machine.ClosureFlow
 #print axioms Machine.ClosureFlow.unpaid
 #print axioms Machine.ClosureFlow.rotation
 #print axioms Machine.ClosureFlow.delayedGas
+
+namespace Machine.DataSize
+
+-- The chain has identifiers 0..d-1. The two branches use d and d+1,
+-- except when their representations coincide. The root is separate.
+def branches (s d : Nat) : List Nat :=
+  if s < 6 then [] else if s = 8 then [d,d] else if s = 7 then [d,d+1,d,d+1] else [d,d+1]
+
+def rootRefs (s d : Nat) : List Nat :=
+  if s < 5 then List.replicate s 0 else if s = 5 then [0,1,2,3] else branches s d
+
+def distinct (s d : Nat) := (branches s d).eraseDups.length
+
+def cells (t s d : Nat) :=
+  if t = 1 then 0 else d + distinct s d + (if t = 3 then 1 else 0)
+
+def bits (t s w d : Nat) := if t = 1 then 0 else w + distinct s d
+
+def refs (t s d : Nat) :=
+  if t = 1 then 0 else (rootRefs s d).length + distinct s d + (d-1)
+
+def entry (op t x : Nat) :=
+  if t = 0 ∨ x = 43 then 2
+  else if x = 42 then 7
+  else if (if op < 2 then t ≠ 1 ∧ t ≠ 3 else t ≠ 4) then 7
+  else if x = 41 ∨ x = 44 then 5 else 0
+
+def visits (n x : Nat) := if x = 40 then n else min x n
+
+def execute (op t s w d x : Nat) : Nat × List Nat × List Nat :=
+  let setup := if x = 44 then [26,26] else [26]
+  let fault := entry op t x
+  if fault ≠ 0 then (fault,setup ++ [50],[0])
+  else
+    let n := cells t s d
+    let k := visits n x
+    let scan := setup ++ List.replicate k 100
+    let quiet := op % 2 = 0
+    if k < n then
+      if quiet then (0,scan ++ [5],[0]) else (8,scan ++ [50],[0])
+    else (0,scan ++ [5],[n,bits t s w d,refs t s d] ++ (if quiet then [1] else []))
+
+def run (op t s w d x g : Nat) : Nat × Nat × List Nat :=
+  let (status,steps,out) := execute op t s w d x
+  let cost := Page.charge g 0 steps
+  if cost > g then (14,cost,[cost]) else (status,cost,out)
+
+theorem ordinary (s d : Nat) (h : s < 6) : distinct s d = 0 := by simp [distinct,branches,h]
+
+theorem equalChildren (d : Nat) : distinct 8 d = 1 := by
+  simp [distinct,branches,List.eraseDups,List.eraseDupsBy,List.eraseDupsBy.loop]
+
+theorem differentChildren (d : Nat) : distinct 6 d = 2 := by
+  simp [distinct,branches,List.eraseDups,List.eraseDupsBy,List.eraseDupsBy.loop,
+    show (d+1 == d) = false by simp]
+
+theorem repeatedChildren (d : Nat) : distinct 7 d = 2 := by
+  simp [distinct,branches,List.eraseDups,List.eraseDupsBy,List.eraseDupsBy.loop,
+    show (d+1 == d) = false by simp, show (d == d+1) = false by simp]
+
+theorem countRoot (s d : Nat) : cells 3 s d = cells 4 s d + 1 := by simp [cells]
+
+theorem sameBits (s w d : Nat) : bits 3 s w d = bits 4 s w d := by simp [bits]
+
+theorem sameRefs (s d : Nat) : refs 3 s d = refs 4 s d := by simp [refs]
+
+theorem repeatCells (t d : Nat) : cells t 7 d = cells t 6 d := by
+  simp [cells,repeatedChildren,differentChildren]
+
+theorem repeatRefs (t d : Nat) (h : t ≠ 1) : refs t 7 d = refs t 6 d + 2 := by
+  simp [refs,h,repeatedChildren,differentChildren,rootRefs,branches]
+  omega
+
+theorem nullTotals (s w d : Nat) : (cells 1 s d,bits 1 s w d,refs 1 s d) = (0,0,0) := by
+  simp [cells,bits,refs]
+
+theorem noLimit (op t : Nat) : entry op t 43 = 2 := by simp [entry]
+
+theorem typeFirst (op : Nat) : entry op 2 41 = 7 := by
+  unfold entry
+  split <;> simp_all
+
+theorem sliceNull (x : Nat) (h : x ≠ 43) : entry 2 1 x = 7 := by simp [entry,h]
+
+theorem bounded (n x : Nat) : visits n x ≤ n := by simp [visits]; split <;> omega
+
+theorem complete (n x : Nat) : visits n x = n ↔ x = 40 ∨ n ≤ x := by
+  unfold visits
+  split <;> omega
+
+theorem quietFail (t s w d x : Nat) (ok : entry 0 t x = 0)
+    (small : visits (cells t s d) x < cells t s d) :
+    (execute 0 t s w d x).2.2 = [0] := by simp [execute,ok,small]
+
+theorem loudFail (t s w d x : Nat) (ok : entry 3 t x = 0)
+    (small : visits (cells t s d) x < cells t s d) :
+    (execute 3 t s w d x).1 = 8 := by simp [execute,ok,small]
+
+theorem unpaid (op t s w d x g : Nat)
+    (h : g < Page.charge g 0 (execute op t s w d x).2.1) :
+    (run op t s w d x g).1 = 14 := by simp [run,h]
+
+theorem boundary : run 0 3 8 7 1 3 331 = (0,331,[3,8,3,1]) := by decide
+
+theorem shortGas : run 1 3 4 1 2 2 225 = (14,226,[226]) := by decide
+
+end Machine.DataSize
+#print axioms Machine.DataSize.ordinary
+#print axioms Machine.DataSize.equalChildren
+#print axioms Machine.DataSize.differentChildren
+#print axioms Machine.DataSize.repeatedChildren
+#print axioms Machine.DataSize.countRoot
+#print axioms Machine.DataSize.sameBits
+#print axioms Machine.DataSize.sameRefs
+#print axioms Machine.DataSize.repeatCells
+#print axioms Machine.DataSize.repeatRefs
+#print axioms Machine.DataSize.nullTotals
+#print axioms Machine.DataSize.noLimit
+#print axioms Machine.DataSize.typeFirst
+#print axioms Machine.DataSize.sliceNull
+#print axioms Machine.DataSize.bounded
+#print axioms Machine.DataSize.complete
+#print axioms Machine.DataSize.quietFail
+#print axioms Machine.DataSize.loudFail
+#print axioms Machine.DataSize.unpaid
+#print axioms Machine.DataSize.boundary
+#print axioms Machine.DataSize.shortGas

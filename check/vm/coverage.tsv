@@ -707,10 +707,10 @@ f93200	f93201	16	24	dispatch	open
 f93201	f93202	16	24	dispatch	open
 f93202	f93203	16	24	dispatch	open
 f93203	f94000	0	0	dispatch	unassigned
-f94000	f94100	0	16	dispatch	open
-f94100	f94200	0	16	dispatch	open
-f94200	f94300	0	16	dispatch	open
-f94300	f94400	0	16	dispatch	open
+f94000	f94100	0	16	dispatch	data size (ordinary cell graphs and slice roots)
+f94100	f94200	0	16	dispatch	data size (ordinary cell graphs and slice roots)
+f94200	f94300	0	16	dispatch	data size (ordinary cell graphs and slice roots)
+f94300	f94400	0	16	dispatch	data size (ordinary cell graphs and slice roots)
 f94400	fa0000	0	0	dispatch	unassigned
 fa0000	fa0100	0	16	dispatch	variable integer loads and stores
 fa0100	fa0200	0	16	dispatch	variable integer loads and stores

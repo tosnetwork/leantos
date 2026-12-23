@@ -176,6 +176,14 @@ mutate '/if r == 0 { return n as u32/s/+ 1/+ 0/' closure_need
 mutate '/if n > 32 { n - 32/s/n - 32/n - 31/' closure_spill
 mutate '/if p == 0 && extra == n/s/== n/!= n/' closure_jump
 mutate '/if p == n { 0 } else { closure_spill/s/+ 1/+ 0/' closure_return
+mutate '/if op >= 2 { return if t == 4/s/>= 2/> 2/' size_type
+mutate '/if t == 0 || x == 43/s/43/44/' size_entry
+mutate '/if s == 8 { return 1; }/s/return 1/return 2/' size_branches
+mutate '/let root = if t == 3/s/== 3/== 4/' size_cells
+mutate '/size_branches(s) as u32 + w/s/+ w/+ 1 + w/' size_bits
+mutate '/if s == 5 || s == 7/s/7/8/' size_links
+mutate '/let chain = if d != 0/s/d - 1/d - 0/' size_refs
+mutate '/if x == 40 || x as u16/s/40/41/' size_visits
 cp tvm/src/lib.rt "$sandbox/tvm/src/"
 build
 echo 'PASS: tvm mutants rejected, original restored'

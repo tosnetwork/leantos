@@ -140,6 +140,8 @@ for i, (start, assigned, bits, version) in enumerate(rows):
         0xED1F,
     ):
         status = "closure flow (argument binding, return depth and code slices)"
+    if 0xF940 <= prefix <= 0xF943:
+        status = "data size (ordinary cell graphs and slice roots)"
     if assigned == "0":
         status = "unassigned"
     print(start, end, version, bits, "dispatch", status, sep="\t")

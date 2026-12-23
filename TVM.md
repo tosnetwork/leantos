@@ -27,7 +27,8 @@ Eight cover variable integer loads and stores.
 Five cover debug instructions and code page selection.
 Two cover exception handlers.
 Eight cover argument binding, slice conversion and return stack splitting.
-The remaining 196 need body models. CLEVEL, XLOADQ,
+Four count storage for ordinary cells and slices.
+The remaining 192 need body models. CLEVEL, XLOADQ,
 STBREFQ, STBREFRQ, integer stores, STZEROES, STONES and ENDXC have open
 native discrepancies.
 An interval can describe many parameterized instructions. No interval is
@@ -35,6 +36,17 @@ excluded on an assumption that its body is unreachable.
 
 ## Evidence
 
+* [Storage statistics](check/data_size_cases.py) compare CDATASIZE,
+  SDATASIZE and their quiet forms on ordinary graphs with a chain of
+  up to 30 cells. They cover repeated references, overlapping tails
+  and separate records with equal contents. The slice root counts its
+  bits and references but costs no cell visit. The model checks type
+  precedence, missing operands, NaN, negative and wide bounds, quiet
+  failure, overflow and gas at individual cell loads. Each version
+  contributes 32,960 distinct requests for 65,920 calls per client.
+  [Lean](check/vm/Machine.lean) checks 20 properties. The eight AnTT
+  contracts describe the projected graph family. Neither proof covers
+  arbitrary graphs, exotic cells or partially consumed slices.
 * [Closure programs](check/closure_cases.py) exercise SETCONTARGS,
   SETCONTVARARGS, SETNUMVARARGS, BLESS, BLESSARGS, BLESSVARARGS,
   RETURNARGS and RETURNVARARGS. Every immediate is represented.
