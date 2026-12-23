@@ -1,0 +1,75 @@
+#include <algorithm>
+#include <array>
+#include <cassert>
+#include <cstdint>
+#include <cstring>
+#include <iostream>
+#include <vector>
+
+namespace td {
+using uint16 = std::uint16_t;
+struct Status {
+  bool ok = true;
+  static Status Error(const char *) { return {false}; }
+};
+}
+#define TRY_STATUS(expr) do { auto s = (expr); if (!s.ok) return s; } while (0)
+using CellHash = std::array<std::uint8_t,32>;
+struct DataCell {
+  static td::uint16 load_depth(const std::uint8_t *p) { return 256 * p[0] + p[1]; }
+};
+struct Mask {
+  Mask shift_right() const { return {}; }
+  Mask apply_or(Mask) const { return {}; }
+};
+struct Child {
+  CellHash hash;
+  td::uint16 depth;
+  const CellHash &get_hash(int level) const { assert(level == 0); return hash; }
+  td::uint16 get_depth(int level) const { assert(level == 0); return depth; }
+  Mask get_level_mask() const { return {}; }
+};
+struct Data {
+  std::array<std::uint8_t,128> bytes{};
+  auto begin() const { return bytes.data(); }
+  auto ubegin() const { return bytes.data(); }
+};
+struct Checker {
+  static constexpr int hash_bytes = 32, depth_bytes = 2;
+  int bit_length_, refs_cnt_;
+  std::array<const Child *,4> refs_{};
+  Data data_;
+  Mask level_mask_;
+@LAYOUT@
+    return {};
+  }
+@MERKLE@
+  td::Status check() {
+    switch (data_.bytes[0]) {
+      case 2: return check_library();
+      case 3: return check_merkle_proof();
+      case 4: return check_merkle_update();
+      default: return td::Status::Error("tag");
+    }
+  }
+};
+int main() {
+  Checker c{};
+  auto next = []() { unsigned n; std::cin >> n; assert(std::cin && n <= 255); return n; };
+  while (std::cin >> c.bit_length_ >> c.refs_cnt_) {
+    assert(8 <= c.bit_length_ && c.bit_length_ < 1024 && c.refs_cnt_ >= 0 && c.refs_cnt_ <= 4);
+    Child pool[2]{};
+    for (int i = 0; i < c.refs_cnt_; i++) {
+      auto j = next();
+      assert(j < 2);
+      c.refs_[i] = &pool[j];
+    }
+    for (auto &p : pool) {
+      for (auto &b : p.hash) b = next();
+      auto hi = next();
+      p.depth = hi * 256 + next();
+    }
+    for (int i = 0; i < (c.bit_length_+7)/8; i++) c.data_.bytes[i] = next();
+    std::cout << c.check().ok << '\n';
+  }
+}

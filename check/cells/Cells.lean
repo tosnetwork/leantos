@@ -8091,3 +8091,326 @@ end Cells.Forest
 #print axioms Cells.Forest.observations
 #print axioms Cells.Forest.goodIff
 #print axioms Cells.Forest.plainInput
+
+
+namespace Cells.Special
+open Roots
+
+-- Observations are level-zero (depth, digest) pairs supplied by the caller.
+def depthBytes (x : Observation) := [x.1 / 256, x.1 % 256]
+def entry (x : Observation) := x.2 ++ depthBytes x
+def good (x : Observation) := x.1 < 65536 ∧ x.2.length = 32 ∧ Inverse.Bytes x.2
+def valid (xs : List Observation) := ∀ x ∈ xs, good x
+def table (xs : List Observation) := xs.flatMap entry
+def fields (xs : List Observation) := xs.flatMap Prod.snd ++ xs.flatMap depthBytes
+
+variable {xs ys : List Observation} {x y : Observation} {c : Record}
+  {i j k : Nat} {bs : List Nat}
+
+theorem depth (h : good x) : Inverse.Bytes (depthBytes x) := by
+  have := h.1
+  simp [Inverse.Bytes,depthBytes]
+  omega
+
+theorem value (x : Observation) :
+    x.1 / 256 * 256 + x.1 % 256 = x.1 := by omega
+
+theorem depthEq : depthBytes x = depthBytes y ↔ x.1 = y.1 := by
+  simp only [depthBytes,List.cons.injEq]
+  constructor
+  · rintro ⟨a,b,_⟩
+    have := value x
+    have := value y
+    omega
+  intro e
+  simp [e]
+
+theorem size (h : good x) : (entry x).length = 34 := by
+  simp [entry,depthBytes,h.2.1]
+
+theorem tail (h : valid (x::xs)) : valid xs := fun a ha => h a (by simp [ha])
+
+theorem bytes (h : valid xs) : (table xs).length = 34*xs.length := by
+  induction xs with
+  | nil => rfl
+  | cons x xs ih =>
+    change (entry x ++ table xs).length = _
+    rw [List.length_append,size (h x (by simp)),ih (tail h),List.length_cons]
+    omega
+
+theorem atSlot (h : valid xs) (e : xs[i]? = some x) :
+    ∃ suffix, (table xs).drop (34*i) = entry x ++ suffix := by
+  induction xs generalizing i with
+  | nil => contradiction
+  | cons y xs ih =>
+    cases i with
+    | zero =>
+      simp at e
+      subst y
+      exact ⟨table xs,rfl⟩
+    | succ i =>
+      obtain ⟨s,eq⟩ := ih (tail h) (by simpa using e)
+      refine ⟨s,?_⟩
+      change (entry y ++ table xs).drop (34*(i+1)) = _
+      rw [show 34*(i+1) = (entry y).length+34*i by rw [size (h y (by simp))];omega,
+        ←List.drop_drop,List.drop_left,eq]
+
+theorem splits (g : good x) (s : List Nat) :
+    (entry x ++ s).take 32 = x.2 ∧ ((entry x ++ s).drop 32).take 2 = depthBytes x := by
+  rw [entry,List.append_assoc,←g.2.1,List.take_left,List.drop_left]
+  exact ⟨rfl,by rfl⟩
+
+theorem child (h : valid xs) (e : xs[i]? = some x) (c : Record) (j : Nat) :
+    childMatches (table xs) c j i = true ↔
+      (c.payload.drop (1+32*j)).take 32 = x.2 ∧
+      (c.payload.drop (1+32*c.refs.length+2*j)).take 2 = depthBytes x := by
+  obtain ⟨s,a⟩ := atSlot h e
+  have b := (List.getElem?_eq_some_iff.mp e).choose
+  have g := h _ (List.mem_of_getElem? e)
+  have bound : 34*i+34 ≤ (table xs).length := by rw [bytes h];omega
+  simp only [childMatches,a,bound,decide_true,Bool.true_and,Bool.and_eq_true,beq_iff_eq,
+    (splits g s).1,(splits g s).2]
+
+theorem absent (h : valid xs) (b : xs.length ≤ i) (c : Record) (j : Nat) :
+    childMatches (table xs) c j i = false := by
+  have nb : ¬34*i+34 ≤ (table xs).length := by rw [bytes h];omega
+  simp [childMatches,nb]
+
+theorem recover {payload : List Nat} {n : Nat} (e : bs.take n = payload) :
+    bs = payload ++ bs.drop n := by rw [←e,List.take_append_drop]
+
+theorem chunk (h : bs.length = n) (rest : List Nat) :
+    (bs ++ rest).take n = bs ∧ (bs ++ rest).drop n = rest := by
+  subst n
+  exact ⟨List.take_left,List.drop_left⟩
+
+theorem single (h : valid xs) (e : xs[i]? = some x)
+    (a : bs.length = 34) :
+    childMatches (table xs) ⟨true,false,3 :: bs,[i]⟩ 0 i = true ↔ bs = entry x := by
+  rw [child h e]
+  change bs.take 32 = x.2 ∧ (bs.drop 32).take 2 = depthBytes x ↔ _
+  constructor
+  · rintro ⟨p,q⟩
+    rw [List.take_of_length_le (by simp [a])] at q
+    exact (recover p).trans (by rw [q]; rfl)
+  rintro rfl
+  have g := h x (List.mem_of_getElem? e)
+  rw [entry,(chunk g.2.1 _).1,(chunk g.2.1 _).2]
+  exact ⟨rfl,rfl⟩
+
+theorem pair (h : valid xs) (e : xs[i]? = some x) (f : xs[j]? = some y)
+    (a : bs.length = 68) :
+    childrenMatch (table xs) ⟨true,false,4 :: bs,[i,j]⟩ = true ↔ bs = fields [x,y] := by
+  rw [update_children _ _ i j rfl rfl,Bool.and_eq_true,child h e,child h f]
+  change (bs.take 32 = x.2 ∧ (bs.drop 64).take 2 = depthBytes x) ∧
+    ((bs.drop 32).take 32 = y.2 ∧ (bs.drop 66).take 2 = depthBytes y) ↔ _
+  have form : fields [x,y] = x.2 ++ (y.2 ++ (depthBytes x ++ depthBytes y)) := by
+    simp [fields,List.append_assoc]
+  rw [form]
+  constructor
+  · rintro ⟨⟨p,q⟩,u,v⟩
+    have k := recover u
+    have l := recover q
+    rw [List.drop_drop] at k l
+    rw [List.take_of_length_le (by simp [a])] at v
+    exact (recover p).trans (by rw [k,l,v])
+  intro eq
+  have gx := (h x (List.mem_of_getElem? e)).2.1
+  have gy := (h y (List.mem_of_getElem? f)).2.1
+  have s : bs.drop 32 = y.2 ++ (depthBytes x ++ depthBytes y) := by
+    rw [eq,(chunk gx _).2]
+  have t : bs.drop 64 = depthBytes x ++ depthBytes y := by
+    rw [show 64 = 32+32 from rfl,←List.drop_drop,s,(chunk gy _).2]
+  rw [show 66 = 64+2 from rfl,←List.drop_drop,t,s,eq,(chunk gx _).1,(chunk gy _).1]
+  exact ⟨⟨rfl,rfl⟩,rfl,rfl⟩
+
+def judge (xs : List Observation) (c : Record) :=
+  c.layout && childrenMatch (table xs) c
+
+theorem library (xs : List Observation) (bs : List Nat) :
+    judge xs ⟨true,false,2::bs,[]⟩ = true ↔ bs.length = 32 := by
+  simp [judge,Record.layout,shape,childrenMatch]
+  omega
+
+theorem proof (h : valid xs) (i : Nat) (bs : List Nat) :
+    judge xs ⟨true,false,3::bs,[i]⟩ = true ↔
+      ∃ x, xs[i]? = some x ∧ bs = entry x := by
+  rw [judge,Bool.and_eq_true,proof_child _ _ i rfl rfl,layout_iff _ rfl]
+  simp only [List.headD_cons,List.length_cons,List.length_nil]
+  cases e : xs[i]? with
+  | none =>
+    rw [absent h (List.getElem?_eq_none_iff.mp e)]
+    simp
+  | some x =>
+    have g := h x (List.mem_of_getElem? e)
+    by_cases a : bs.length = 34
+    · rw [single h e a]
+      simp [a]
+    have b : bs ≠ entry x := fun eq => a (eq ▸ size g)
+    simp [b]
+    omega
+
+theorem update (h : valid xs) (i j : Nat) (bs : List Nat) :
+    judge xs ⟨true,false,4::bs,[i,j]⟩ = true ↔
+      ∃ x y, xs[i]? = some x ∧ xs[j]? = some y ∧ bs = fields [x,y] := by
+  rw [judge,Bool.and_eq_true,layout_iff _ rfl]
+  cases e : xs[i]? with
+  | none =>
+    rw [update_children _ _ i j rfl rfl,absent h (List.getElem?_eq_none_iff.mp e)]
+    simp
+  | some x =>
+    cases f : xs[j]? with
+    | none =>
+      rw [update_children _ _ i j rfl rfl,absent h (List.getElem?_eq_none_iff.mp f)]
+      simp
+    | some y =>
+      by_cases a : bs.length = 68
+      · rw [pair h e f a]
+        simp [a]
+      have len : (fields [x,y]).length = 68 := by
+        simp [fields,depthBytes,(h x (List.mem_of_getElem? e)).2.1,(h y (List.mem_of_getElem? f)).2.1]
+      have b : bs ≠ fields [x,y] := fun eq => a (eq ▸ len)
+      simp [b]
+      omega
+
+-- The C++ checker loads a big-endian number, the Rust reader compares
+-- two bytes. These tests agree for every bounded byte pair.
+theorem depthCompare (hi lo : Nat) (loByte : lo < 256) (x : Observation) :
+    hi * 256 + lo = x.1 ↔ [hi,lo] = depthBytes x := by
+  simp [depthBytes,List.cons.injEq]
+  omega
+
+theorem matchedDepth (h : good x) (hi lo : Nat) (low : lo < 256)
+    (eq : hi*256+lo = x.1) : hi < 256 ∧ [hi,lo] = depthBytes x :=
+  ⟨by have := h.1;omega,(depthCompare hi lo low x).mp eq⟩
+
+theorem layout (special : c.special = true) (bits : Nat)
+    (size : c.payload.length = (bits+7)/8) (flag : c.odd = decide (bits%8 ≠ 0)) :
+    c.layout = shape (c.payload.headD 0) bits c.refs.length := by
+  apply Bool.eq_iff_iff.mpr
+  rw [layout_iff c special,shape_iff]
+  simp only [flag,size,decide_eq_false_iff_not]
+  omega
+
+theorem ruledOut (special : c.special = true) (bits : Nat)
+    (size : c.payload.length = (bits+7)/8) (flag : c.odd = decide (bits%8 ≠ 0))
+    (deny : shape (c.payload.headD 0) bits c.refs.length = false) (xs : List Observation) :
+    judge xs c = false := by simp only [judge,layout special bits size flag,deny,Bool.false_and]
+
+theorem repeated (h : valid xs) (e : xs[i]? = some x) (bs : List Nat) :
+    judge xs ⟨true,false,4::bs,[i,i]⟩ = true ↔
+      bs = x.2 ++ x.2 ++ depthBytes x ++ depthBytes x := by
+  rw [update h]
+  simp [e,fields,List.append_assoc]
+
+theorem grouped (x y : Observation) :
+    fields [x,y] = x.2 ++ y.2 ++ depthBytes x ++ depthBytes y := by
+  simp [fields,List.append_assoc]
+
+theorem exactProof (h : valid xs) (e : xs[i]? = some x) (bs : List Nat) :
+    judge xs ⟨true,false,3::bs,[i]⟩ = true ↔ bs = entry x := by
+  rw [proof h]
+  simp [e]
+
+theorem exactUpdate (h : valid xs) (e : xs[i]? = some x) (f : xs[j]? = some y)
+    (bs : List Nat) :
+    judge xs ⟨true,false,4::bs,[i,j]⟩ = true ↔ bs = fields [x,y] := by
+  rw [update h]
+  simp [e,f]
+
+theorem changedByte (h : valid xs) (e : xs[i]? = some x) (f : xs[j]? = some y)
+    (bs : List Nat) (diff : bs[k]? ≠ (fields [x,y])[k]?) :
+    judge xs ⟨true,false,4::bs,[i,j]⟩ = false := by
+  apply Bool.eq_false_iff.mpr
+  intro ok
+  exact diff (congrArg (fun data => data[k]?) ((exactUpdate h e f bs).mp ok))
+
+theorem swapped (h : valid xs) (e : xs[i]? = some x) (f : xs[j]? = some y) :
+    judge xs ⟨true,false,4::fields [y,x],[i,j]⟩ = true ↔ x = y := by
+  rw [exactUpdate h e f]
+  constructor
+  · intro eq
+    have gx := h _ (List.mem_of_getElem? e)
+    have gy := h _ (List.mem_of_getElem? f)
+    have hash := congrArg (List.take 32) eq
+    simp only [grouped,List.append_assoc,(chunk gx.2.1 _).1,(chunk gy.2.1 _).1] at hash
+    have dep := congrArg (fun bs => (bs.drop 64).take 2) eq
+    rw [show 64 = 32+32 from rfl] at dep
+    simp only [grouped,List.append_assoc,←List.drop_drop,(chunk gx.2.1 _).2,
+      (chunk gy.2.1 _).2] at dep
+    have q : depthBytes y = depthBytes x := dep
+    exact Prod.ext (depthEq.mp q.symm) hash.symm
+  rintro rfl
+  rfl
+
+-- A parsed proof or update checks exactly the serialized child fields.
+variable {cs : List Record} {rs : List Nat} {w z : Nat}
+def accepted (xs : List Observation) (cs : List Record) :=
+  xs.length == cs.length && cs.all (judge xs)
+
+theorem parsed (ok : accepted xs cs = true) (mem : c ∈ cs) :
+    c.layout = true ∧ childrenMatch (table xs) c = true := by
+  simp only [accepted,Bool.and_eq_true,List.all_eq_true,judge] at ok
+  exact ok.2 c mem
+
+theorem missing (h : xs.length ≠ cs.length) : accepted xs cs = false := by
+  simp [accepted,h]
+
+theorem roundTrip (xs : List Observation) (mode : Frames.Kind) (crc : Bool)
+    (f : Frames.fits mode w z rs cs) :
+    (Frames.read mode crc w z (Frames.write mode crc w z rs cs)).map
+      (fun pair => accepted xs pair.2) = some (accepted xs cs) := by
+  rw [Frames.reads f crc]; rfl
+
+theorem readProof (h : valid xs) (mode : Frames.Kind) (crc : Bool)
+    (f : Frames.fits mode w z rs cs)
+    (mem : (⟨true,false,3::bs,[i]⟩ : Record) ∈ cs)
+    (ok : (Frames.read mode crc w z (Frames.write mode crc w z rs cs)).map
+      (fun pair => accepted xs pair.2) = some true) :
+    ∃ x, xs[i]? = some x ∧ bs = entry x := by
+  rw [roundTrip xs mode crc f] at ok
+  exact (proof h i bs).mp (by rw [judge,Bool.and_eq_true]; exact parsed (Option.some.inj ok) mem)
+
+theorem readUpdate (h : valid xs) (mode : Frames.Kind) (crc : Bool)
+    (f : Frames.fits mode w z rs cs)
+    (mem : (⟨true,false,4::bs,[i,j]⟩ : Record) ∈ cs)
+    (ok : (Frames.read mode crc w z (Frames.write mode crc w z rs cs)).map
+      (fun pair => accepted xs pair.2) = some true) :
+    ∃ x y, xs[i]? = some x ∧ xs[j]? = some y ∧ bs = fields [x,y] := by
+  rw [roundTrip xs mode crc f] at ok
+  exact (update h i j bs).mp (by rw [judge,Bool.and_eq_true]; exact parsed (Option.some.inj ok) mem)
+
+end Cells.Special
+
+#print axioms Cells.Special.depth
+#print axioms Cells.Special.value
+#print axioms Cells.Special.depthEq
+#print axioms Cells.Special.size
+#print axioms Cells.Special.tail
+#print axioms Cells.Special.bytes
+#print axioms Cells.Special.atSlot
+#print axioms Cells.Special.splits
+#print axioms Cells.Special.child
+#print axioms Cells.Special.absent
+#print axioms Cells.Special.recover
+#print axioms Cells.Special.chunk
+#print axioms Cells.Special.single
+#print axioms Cells.Special.pair
+#print axioms Cells.Special.library
+#print axioms Cells.Special.proof
+#print axioms Cells.Special.update
+#print axioms Cells.Special.depthCompare
+#print axioms Cells.Special.matchedDepth
+#print axioms Cells.Special.layout
+#print axioms Cells.Special.ruledOut
+#print axioms Cells.Special.repeated
+#print axioms Cells.Special.grouped
+#print axioms Cells.Special.exactProof
+#print axioms Cells.Special.exactUpdate
+#print axioms Cells.Special.changedByte
+#print axioms Cells.Special.swapped
+#print axioms Cells.Special.parsed
+#print axioms Cells.Special.missing
+#print axioms Cells.Special.roundTrip
+#print axioms Cells.Special.readProof
+#print axioms Cells.Special.readUpdate
