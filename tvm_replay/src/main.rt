@@ -1069,11 +1069,37 @@ fn argument_flow(key: u64, budget: u32, k: u32, p: u32, r: u32, c: u32, n: u32) 
     println!();
 }
 
+fn throw_flow(key: u64, budget: u32, k: u8, x: u32, f: u32, n: u32) {
+    let form = tvm::throw_form(k);
+    let err = tvm::throw_fault(x,f);
+    let stop = err != 0 || tvm::throw_taken(k,f);
+    let (gas,code) = tvm::throw_finish(budget,form.0,stop,err,if stop { x } else { 0 });
+    if code == 65536 {
+        println!("{} 65536 {} {}",key,gas,gas);
+    } else if stop {
+        println!("{} {} {} {}",key,code,gas,if form.1 && err == 0 { 42 } else { 0 });
+    } else if n == 0 {
+        println!("{} 0 {} 9",key,gas);
+    } else {
+        println!("{} 0 {} 100 9",key,gas);
+    }
+}
+
 fn main() {
     let mut args = std::env::args().skip(1);
     while let Some(key) = args.next() {
         let mut next = || args.next().unwrap().parse::<u32>().unwrap();
         let op = next();
+        if op == 2020 {
+            let budget = next();
+            let k = next();
+            let x = next();
+            let f = next();
+            let n = next();
+            assert!(k < 15 && x <= 65538 && f <= 65539 && n <= 2);
+            throw_flow(key.parse().unwrap(),budget,k as u8,x,f,n);
+            continue;
+        }
         if op == 2019 {
             let budget = next();
             let k = next();

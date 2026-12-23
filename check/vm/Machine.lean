@@ -2736,3 +2736,83 @@ end Machine.ArgFlow
 #print axioms Machine.ArgFlow.lateShort
 #print axioms Machine.ArgFlow.lateExhausted
 #print axioms Machine.ArgFlow.returnSuffix
+
+namespace Machine.ThrowFlow
+
+-- Six-bit immediates, eleven-bit immediates and dynamic numbers.
+def price (k : Nat) : Nat := if 3 ≤ k ∧ k ≤ 8 then 34 else 26
+def hasArg (k : Nat) : Bool := [4,6,8,10,12,14].contains k
+def takeBranch (k f : Nat) : Bool :=
+  if [1,5,6,11,12].contains k then f != 0
+  else if [2,7,8,13,14].contains k then f == 0 else true
+
+-- The condition is read first. Even a skipped dynamic throw checks its number.
+def fault (x f : Nat) : Nat :=
+  if f = 65539 then 2 else if f = 65538 ∨ x = 65538 then 7
+  else if x > 65535 then 5 else 0
+
+def plan (k x f n : Nat) : Nat × List Nat × List Nat :=
+  let a := price k
+  if fault x f ≠ 0 then (fault x f,[a,50],[0])
+  else if takeBranch k f then (x,[a,50],[if hasArg k then 42 else 0])
+  else (0,[a,18,5],(if n = 0 then [] else [100]) ++ [9])
+
+-- 65536 is outside every possible explicit exit, including THROW 14.
+def run (g k x f n : Nat) : Nat × Nat × List Nat :=
+  let (code,charges,values) := plan k x f n
+  let used := Builder.spend g 0 charges
+  if g < used then (65536,used,[used]) else (code,used,values)
+
+theorem shortOperand (x : Nat) : fault x 65539 = 2 := by rfl
+
+theorem nullBeforeRange (x : Nat) : fault x 65538 = 7 := by simp [fault]
+
+theorem numberRange (x : Nat) (h : 65535 < x) (hn : x ≠ 65538) :
+    fault x 0 = 5 := by simp [fault,h,hn]
+
+theorem validCode (x : Nat) (h : x ≤ 65535) : fault x 0 = 0 := by
+  simp [fault, show x ≠ 65538 by omega, Nat.not_lt.mpr h]
+
+theorem skippedRange (n : Nat) : plan 12 65536 0 n = (5,[26,50],[0]) := by rfl
+
+theorem dynamicValue (x n : Nat) (h : x ≤ 65535) :
+    plan 10 x 0 n = (x,[26,50],[42]) := by
+  simp only [plan,validCode x h]
+  rfl
+
+theorem skipArgument (x : Nat) (h : x ≤ 2047) :
+    plan 6 x 0 1 = (0,[34,18,5],[100,9]) := by
+  simp only [plan,validCode x (by omega)]
+  rfl
+
+theorem inverted (f : Nat) : takeBranch 14 f = !(takeBranch 12 f) := by
+  cases f <;> rfl
+
+theorem immediateCost (k : Nat) (h : 3 ≤ k ∧ k ≤ 8) : price k = 34 := by
+  simp [price,h.1,h.2]
+
+theorem explicitFourteen : run 76 12 14 1 1 = (14,76,[42]) := by rfl
+
+theorem exhaustedFourteen : run 75 12 14 1 1 = (65536,76,[76]) := by rfl
+
+theorem zeroArgument : run 84 4 0 0 1 = (0,84,[42]) := by rfl
+
+theorem maxDynamic : run 76 9 65535 0 1 = (65535,76,[0]) := by rfl
+
+theorem implicitReturn : run 48 11 0 0 0 = (65536,49,[49]) := by rfl
+
+end Machine.ThrowFlow
+#print axioms Machine.ThrowFlow.shortOperand
+#print axioms Machine.ThrowFlow.nullBeforeRange
+#print axioms Machine.ThrowFlow.numberRange
+#print axioms Machine.ThrowFlow.validCode
+#print axioms Machine.ThrowFlow.skippedRange
+#print axioms Machine.ThrowFlow.dynamicValue
+#print axioms Machine.ThrowFlow.skipArgument
+#print axioms Machine.ThrowFlow.inverted
+#print axioms Machine.ThrowFlow.immediateCost
+#print axioms Machine.ThrowFlow.explicitFourteen
+#print axioms Machine.ThrowFlow.exhaustedFourteen
+#print axioms Machine.ThrowFlow.zeroArgument
+#print axioms Machine.ThrowFlow.maxDynamic
+#print axioms Machine.ThrowFlow.implicitReturn
