@@ -23,6 +23,7 @@ def replay(
     oracle_name,
     name,
     plural,
+    check_native=None,
 ):
     lines = [model(i, r) for i, r in enumerate(cases)]
     if len(cases) != count:
@@ -68,6 +69,10 @@ def replay(
             for client in (os.environ["TRANSFER_CLI"], rust)
         )
         check_results(v, cases, cpp, rs, expected)
+        if check_native is not None:
+            # The generic comparison already requires identical native records.
+            for row, obs, receipt in zip(cases, expected, cpp, strict=True):
+                check_native(row, obs, receipt)
     print(f"PASS slice {name} calls per client", len(cases) * 2, TREE, VM)
 
 

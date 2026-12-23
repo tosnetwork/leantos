@@ -431,56 +431,56 @@ ed1300	ed1e00	0	0	dispatch	unassigned
 ed1e00	ed1f00	0	16	dispatch	open
 ed1f00	ed2000	0	16	dispatch	open
 ed2000	ed4000	0	0	dispatch	unassigned
-ed4000	ed4400	0	16	dispatch	open
-ed4400	ed4600	0	16	dispatch	open
+ed4000	ed4400	0	16	dispatch	control registers (single saved slot and mask reader)
+ed4400	ed4600	0	16	dispatch	control registers (single saved slot and mask reader)
 ed4600	ed4700	0	0	dispatch	unassigned
-ed4700	ed4800	0	16	dispatch	open
+ed4700	ed4800	0	16	dispatch	control registers (single saved slot and mask reader)
 ed4800	ed5000	0	0	dispatch	unassigned
-ed5000	ed5400	0	16	dispatch	open
-ed5400	ed5600	0	16	dispatch	open
+ed5000	ed5400	0	16	dispatch	control registers (single saved slot and mask reader)
+ed5400	ed5600	0	16	dispatch	control registers (single saved slot and mask reader)
 ed5600	ed5700	0	0	dispatch	unassigned
-ed5700	ed5800	0	16	dispatch	open
+ed5700	ed5800	0	16	dispatch	control registers (single saved slot and mask reader)
 ed5800	ed6000	0	0	dispatch	unassigned
-ed6000	ed6400	0	16	dispatch	open
-ed6400	ed6600	0	16	dispatch	open
+ed6000	ed6400	0	16	dispatch	control registers (single saved slot and mask reader)
+ed6400	ed6600	0	16	dispatch	control registers (single saved slot and mask reader)
 ed6600	ed6700	0	0	dispatch	unassigned
-ed6700	ed6800	0	16	dispatch	open
+ed6700	ed6800	0	16	dispatch	control registers (single saved slot and mask reader)
 ed6800	ed7000	0	0	dispatch	unassigned
-ed7000	ed7400	0	16	dispatch	open
-ed7400	ed7600	0	16	dispatch	open
+ed7000	ed7400	0	16	dispatch	control registers (single saved slot and mask reader)
+ed7400	ed7600	0	16	dispatch	control registers (single saved slot and mask reader)
 ed7600	ed7700	0	0	dispatch	unassigned
-ed7700	ed7800	0	16	dispatch	open
+ed7700	ed7800	0	16	dispatch	control registers (single saved slot and mask reader)
 ed7800	ed8000	0	0	dispatch	unassigned
-ed8000	ed8400	0	16	dispatch	open
-ed8400	ed8600	0	16	dispatch	open
+ed8000	ed8400	0	16	dispatch	control registers (single saved slot and mask reader)
+ed8400	ed8600	0	16	dispatch	control registers (single saved slot and mask reader)
 ed8600	ed8700	0	0	dispatch	unassigned
-ed8700	ed8800	0	16	dispatch	open
+ed8700	ed8800	0	16	dispatch	control registers (single saved slot and mask reader)
 ed8800	ed9000	0	0	dispatch	unassigned
-ed9000	ed9400	0	16	dispatch	open
-ed9400	ed9600	0	16	dispatch	open
+ed9000	ed9400	0	16	dispatch	control registers (single saved slot and mask reader)
+ed9400	ed9600	0	16	dispatch	control registers (single saved slot and mask reader)
 ed9600	ed9700	0	0	dispatch	unassigned
-ed9700	ed9800	0	16	dispatch	open
+ed9700	ed9800	0	16	dispatch	control registers (single saved slot and mask reader)
 ed9800	eda000	0	0	dispatch	unassigned
-eda000	eda400	0	16	dispatch	open
-eda400	eda600	0	16	dispatch	open
+eda000	eda400	0	16	dispatch	control registers (single saved slot and mask reader)
+eda400	eda600	0	16	dispatch	control registers (single saved slot and mask reader)
 eda600	eda700	0	0	dispatch	unassigned
-eda700	eda800	0	16	dispatch	open
+eda700	eda800	0	16	dispatch	control registers (single saved slot and mask reader)
 eda800	edb000	0	0	dispatch	unassigned
-edb000	edb400	0	16	dispatch	open
-edb400	edb600	0	16	dispatch	open
+edb000	edb400	0	16	dispatch	control registers (single saved slot and mask reader)
+edb400	edb600	0	16	dispatch	control registers (single saved slot and mask reader)
 edb600	edb700	0	0	dispatch	unassigned
-edb700	edb800	0	16	dispatch	open
+edb700	edb800	0	16	dispatch	control registers (single saved slot and mask reader)
 edb800	edc000	0	0	dispatch	unassigned
-edc000	edc400	0	16	dispatch	open
-edc400	edc600	0	16	dispatch	open
+edc000	edc400	0	16	dispatch	control registers (single saved slot and mask reader)
+edc400	edc600	0	16	dispatch	control registers (single saved slot and mask reader)
 edc600	edc700	0	0	dispatch	unassigned
-edc700	edc800	0	16	dispatch	open
+edc700	edc800	0	16	dispatch	control registers (single saved slot and mask reader)
 edc800	ede000	0	0	dispatch	unassigned
-ede000	ede100	0	16	dispatch	open
-ede100	ede200	0	16	dispatch	open
-ede200	ede300	0	16	dispatch	open
-ede300	ede400	9	24	dispatch	open
-ede400	ede500	9	16	dispatch	open
+ede000	ede100	0	16	dispatch	control registers (single saved slot and mask reader)
+ede100	ede200	0	16	dispatch	control registers (single saved slot and mask reader)
+ede200	ede300	0	16	dispatch	control registers (single saved slot and mask reader)
+ede300	ede400	9	24	dispatch	control registers (single saved slot and mask reader)
+ede400	ede500	9	16	dispatch	control registers (single saved slot and mask reader)
 ede500	edf000	0	0	dispatch	unassigned
 edf000	edf100	0	16	dispatch	open
 edf100	edf200	0	16	dispatch	open

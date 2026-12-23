@@ -389,3 +389,28 @@ loopTail k alt = cond (loopAlt k alt) false (eqb (k % 2) 0)
 
 abbrev pub loopStep : ℕ → ℕ → ℕ → ℕ
 loopStep b g a = cond (ltb b g) g (g + a)
+
+abbrev pub regWeight : ℕ → ℕ
+regWeight i = cond (eqb i 0) 1 (cond (eqb i 1) 2 (cond (eqb i 2) 4
+  (cond (eqb i 3) 8 (cond (eqb i 4) 16 (cond (eqb i 5) 32
+    (cond (eqb i 6) 64 128))))))
+
+abbrev pub regSaved : ℕ → ℕ → Bool
+regSaved x i = eqb ((x / regWeight i) % 2) 1
+
+abbrev pub regValid : ℕ → Bool
+regValid i = cond (eqb i 7) true (ltb i 6)
+
+abbrev pub regFault : ℕ → Bool → Bool → Bool → ℕ
+regFault k short invalid bad = cond (eqb k 12)
+  (cond invalid 5 (cond short 2 (cond bad 7 0)))
+  (cond short 2 (cond invalid 5 (cond bad 7 0)))
+
+abbrev pub regMarker : ℕ → Bool → ℕ
+regMarker i live = (cond (ltb i 4) 7 (cond (eqb i 7) 0 10)) + cond live 1 0
+
+abbrev pub regDestination : ℕ → ℕ → ℕ
+regDestination k m = cond (eqb k 8) m (cond (eqb k 7) 1 (cond (eqb k 4) 1 0))
+
+abbrev pub regLiteral : ℕ → ℕ
+regLiteral x = cond (ltb x 11) 18 34

@@ -29,6 +29,7 @@ from open_cases import opens
 from push_cases import pushes
 from read_cases import reads
 from ref_flow_cases import ref_flows
+from register_cases import registers
 from round2 import RTOS, TOS
 from round5 import BINARIES
 from round11 import VM
@@ -395,7 +396,7 @@ def main(d):
     os.environ["LEAN_PATH"] = str(d)
     (d / "Machine.lean").write_bytes((HERE / "Machine.lean").read_bytes())
     log = run(d, "lean", "-DwarningAsError=true", "-o", "Machine.olean", "Machine.lean")
-    if b"sorryAx" in log or log.count(b"'Machine.") != 334:
+    if b"sorryAx" in log or log.count(b"'Machine.") != 350:
         raise ValueError(log)
     print(log.decode())
     inputs = list(rows())
@@ -463,6 +464,7 @@ def main(d):
     arg_flows(d, binary, "ELECTOR_VM" in os.environ)
     throw_flows(d, binary, "ELECTOR_VM" in os.environ)
     loop_flows(d, binary, "ELECTOR_VM" in os.environ)
+    registers(d, binary, "ELECTOR_VM" in os.environ)
 
 
 if __name__ == "__main__":
