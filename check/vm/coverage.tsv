@@ -96,15 +96,15 @@
 840000	850000	0	16	dispatch	integer literals
 850000	860000	0	16	dispatch	integer literals
 860000	880000	0	0	dispatch	unassigned
-880000	890000	0	8	dispatch	open
-890000	8a0000	0	8	dispatch	open
-8a0000	8b0000	0	8	dispatch	open
-8b0000	8c0000	0	12	dispatch	open
-8c0000	8d0000	0	15	dispatch	open
-8d0000	8da000	0	18	dispatch	open
+880000	890000	0	8	dispatch	data pushes (ordinary leaves and bounded CALLX probes)
+890000	8a0000	0	8	dispatch	data pushes (ordinary leaves and bounded CALLX probes)
+8a0000	8b0000	0	8	dispatch	data pushes (ordinary leaves and bounded CALLX probes)
+8b0000	8c0000	0	12	dispatch	data pushes (ordinary leaves and bounded CALLX probes)
+8c0000	8d0000	0	15	dispatch	data pushes (ordinary leaves and bounded CALLX probes)
+8d0000	8da000	0	18	dispatch	data pushes (ordinary leaves and bounded CALLX probes)
 8da000	8e0000	0	0	dispatch	unassigned
-8e0000	900000	0	16	dispatch	open
-900000	a00000	0	8	dispatch	open
+8e0000	900000	0	16	dispatch	data pushes (ordinary leaves and bounded CALLX probes)
+900000	a00000	0	8	dispatch	data pushes (ordinary leaves and bounded CALLX probes)
 a00000	a10000	0	8	dispatch	signed arithmetic
 a10000	a20000	0	8	dispatch	signed arithmetic
 a20000	a30000	0	8	dispatch	signed arithmetic

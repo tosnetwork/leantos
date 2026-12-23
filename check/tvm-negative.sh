@@ -91,6 +91,11 @@ mutate 's/16 + count as u32 [*] 272/8 + count as u32 * 272/' pruned_payload_widt
 mutate 's/8 + refs as u32 [*] 272/16 + refs as u32 * 272/' merkle_payload_width
 mutate 's/lo as u32 <= 1024/lo as u32 <= 1023/' pruned_depth_limit
 mutate 's/if special \&\& !valid/if special \&\& valid/' special_required
+mutate 's/op == 139 { 12 }/op == 139 { 11 }/' push_header
+mutate 's/1 + second \/ 64/2 + second \/ 64/' push_refs
+mutate 's/3 + (second % 32)/4 + (second % 32)/' push_size
+mutate 's/size < need || refs < count/size < need || refs <= count/' push_operands
+mutate 's/^    op == 137 || op == 138$/    op == 137/' push_cold
 cp tvm/src/lib.rt "$sandbox/tvm/src/"
 build
 echo 'PASS: tvm mutants rejected, original restored'

@@ -18,6 +18,7 @@ import load_cases
 import metadata_cases
 import native_scope
 import open_cases
+import push_cases
 import read_cases
 import slice_replay
 import special_end_cases
@@ -369,6 +370,34 @@ def check_special_ends():
 
 check_special_ends()
 
+
+def check_pushes():
+    observe = push_cases.observation
+    short = (bytes.fromhex("8b04"), 0, 27)
+    window = observe(short, 0, 27, [3, 12, 13, 0])
+    if not window[3][0].endswith(":12-13:0-0"):
+        raise ValueError("slice range")
+    for fields in ([3, 11, 13, 0], [3, 12, 16, 0], [3, 12, 11, 0], [3, 12, 13, 1], [0]):
+        fails(observe, short, 0, 27, fields)
+    fails(observe, short, 14, 22, [0])
+    fails(observe, short, 6, 72, [72])
+    cont = (bytes.fromhex("8e8188"), 1, 31)
+    for fields in ([4, 0, 136], [4, 1, 112], [4, 1], [5, 256]):
+        fails(observe, cont, 0, 31, fields)
+    observe(cont, 0, 31, [4, 1, 136])
+    call = (bytes.fromhex("8f028888d8"), 2, 1000)
+    expected = observe(call, 0, 90, [5, 256, 257])
+    swapped = observe(call, 0, 90, [5, 257, 256])
+    for fields in ([5, 258], [5, 11], [5, -1]):
+        fails(observe, call, 0, 90, fields)
+    native = {"exit_code": 0, "gas_used": 90, "committed": True, "stack": expected[3]}
+    fails(slice_replay.check_results, 17, [call], [native], [native], [swapped])
+    slice_replay.check_results(17, [call], [native], [native], [expected])
+    print("PASS data push comparator restored")
+
+
+check_pushes()
+
 with tempfile.TemporaryDirectory() as d:
     p = Path(d) / "inputs"
     fails(count_rows, p, 1)
@@ -377,7 +406,7 @@ with tempfile.TemporaryDirectory() as d:
     p.write_text('{"key":1}\n')
     count_rows(p, 1)
 for group, markers in GROUPS.items():
-    data = "Exit status: 0\n" + "\n".join(markers) + "\n" + "Rejected edit\n" * 127
+    data = "Exit status: 0\n" + "\n".join(markers) + "\n" + "Rejected edit\n" * 132
     data += "".join("0" * 64 + f"  bazel-bin/{n}/{n}.theorem\n" for n in TARGETS)
     for bad in (
         data.replace(markers[0], "WRONG"),
@@ -395,6 +424,7 @@ for group, markers in GROUPS.items():
             ("IntegerStore", 15),
             ("BitStore", 16),
             ("SpecialEnd", 16),
+            ("DataPush", 16),
         ]:
             names = [m for m in markers if m.startswith(f"'Machine.{namespace}.")]
             if len(set(names)) != count:
@@ -411,7 +441,7 @@ for group, markers in GROUPS.items():
                 for script in scripts
                 for line in script.read_text().splitlines()
             )
-            != 127
+            != 132
         ):
             raise ValueError("update mutation evidence count and documentation")
 records = (

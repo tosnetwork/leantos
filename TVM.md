@@ -15,13 +15,35 @@ Six more cover integer loads and eight inspect cell metadata. Six cover
 cell loading and slice completion. Nineteen cover builder capacity,
 appends and conversion. Eighteen cover reference, slice and builder
 stores and five cover integer stores. Three repeat bits and two store
-inline constants. One covers ENDXC. The remaining 341 need body models. CLEVEL, XLOADQ,
+inline constants. One covers ENDXC. Eight push code constants.
+The remaining 333 need body models. CLEVEL, XLOADQ,
 STBREFQ, STBREFRQ, integer stores, STZEROES, STONES and ENDXC have open
 native discrepancies.
 An interval can describe many parameterized instructions. No interval is
 excluded on an assumption that its body is unreachable.
 
 ## Evidence
+
+* [Data pushes](check/push_cases.py) cover 88–8A (PUSHREF, PUSHREFSLICE
+  and PUSHREFCONT), 8B–8D (PUSHSLICE) and 8E–9F (PUSHCONT). The inline
+  cases include every length field and assigned reference count, clipped
+  headers and bodies, insufficient references, slices with and without
+  end markers and gas boundaries. Code cells are byte aligned, at most
+  127 bytes, with distinct ordinary leaves. Successful probes consume
+  all code references. The referenced slice and continuation pay a cold
+  load. The model excludes cached and exotic children.
+  [Lean](check/vm/DataPush.lean) and Rattle decode the raw bytes. The
+  16 Lean results cover field layouts, window bounds, saved lengths,
+  reference indexing under concatenation, charges and example outcomes.
+  Five AnTT contracts check header bits, declared byte and reference
+  counts, availability and cold loads. Full driver composition and cell
+  hashing are tested. The native continuation string exposes metadata
+  but omits code. To observe code and reference order, 548 inputs per
+  version append CALLX, using small integers and PUSHREF in the saved
+  body. Of those, 516 complete and 32 run out of gas. This does not
+  establish arbitrary continuation semantics. The CALLX interval stays
+  open. Across the eight push intervals each client executes 10,605
+  distinct requests per version, 21,210 in total.
 
 * CF23 (ENDXC) finalizes a builder. [SpecialEnd](check/vm/SpecialEnd.lean)
   and the Rattle driver check ordinary cells, pruned branches, library

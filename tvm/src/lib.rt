@@ -518,3 +518,46 @@ pub fn special_fault(special: bool, valid: bool) -> u8
 {
     if special && !valid { 8 } else { 0 }
 }
+
+#[total]
+pub fn data_header(op: u8) -> u16
+    ensures push_header { result ≡ specs.dataHeader op }
+{
+    if op == 139 { 12 } else if op == 140 { 15 } else if op == 141 { 18 }
+    else if op == 142 || op == 143 { 16 } else { 8 }
+}
+
+#[total]
+pub fn data_refs(op: u8, second: u8) -> u8
+    ensures push_refs { result ≡ specs.dataRefs op second }
+{
+    if op <= 138 { 1 } else if op == 140 { 1 + second / 64 }
+    else if op == 141 { second / 32 }
+    else if op == 142 || op == 143 { (op - 142) * 2 + second / 128 }
+    else { 0 }
+}
+
+#[total]
+pub fn data_octets(op: u8, second: u8, third: u8) -> u16
+    ensures push_size { result ≡ specs.dataOctets op second third }
+{
+    if op <= 138 { 1 } else if op == 139 { 2 + (second / 16) as u16 }
+    else if op == 140 { 2 + (second % 64 / 2) as u16 }
+    else if op == 141 { 3 + (second % 32) as u16 * 4 + (third / 64) as u16 }
+    else if op < 144 { 2 + (second % 128) as u16 }
+    else { 1 + (op % 16) as u16 }
+}
+
+#[total]
+pub fn data_fault(size: u16, need: u16, refs: u8, count: u8) -> u8
+    ensures push_operands { result ≡ specs.dataFault size need refs count }
+{
+    if size < need || refs < count { 6 } else { 0 }
+}
+
+#[total]
+pub fn data_cold(op: u8) -> bool
+    ensures push_cold { result ≡ specs.dataCold op }
+{
+    op == 137 || op == 138
+}

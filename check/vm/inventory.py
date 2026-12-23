@@ -18,6 +18,8 @@ for i, (start, assigned, bits, version) in enumerate(rows):
         status = "null and tuple tags"
     if 0x70 <= byte <= 0x85:
         status = "integer literals"
+    if 0x88 <= byte < 0xA0:
+        status = "data pushes (ordinary leaves and bounded CALLX probes)"
     if 0xA0 <= byte <= 0xA8 or 0xB7A0 <= int(start, 16) >> 8 <= 0xB7A8:
         status = "signed arithmetic"
     if 0xB8 <= byte <= 0xC5 or 0xB7B8 <= int(start, 16) >> 8 <= 0xB7C3:

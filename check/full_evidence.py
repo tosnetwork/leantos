@@ -134,6 +134,23 @@ GROUPS = {
         "'Machine.SpecialEnd.allocationFirst'",
         "'Machine.SpecialEnd.exoticFailure'",
         "'Machine.SpecialEnd.completed'",
+        "'Machine.DataPush.shortSlice'",
+        "'Machine.DataPush.midSlice'",
+        "'Machine.DataPush.longSlice'",
+        "'Machine.DataPush.longCont'",
+        "'Machine.DataPush.shortCont'",
+        "'Machine.DataPush.bounds'",
+        "'Machine.DataPush.bitWidth'",
+        "'Machine.DataPush.windowBounds'",
+        "'Machine.DataPush.savedLength'",
+        "'Machine.DataPush.callLength'",
+        "'Machine.DataPush.callAppend'",
+        "'Machine.DataPush.callCharge'",
+        "'Machine.DataPush.noRef'",
+        "'Machine.DataPush.coldCharge'",
+        "'Machine.DataPush.coldReady'",
+        "'Machine.DataPush.referencedCall'",
+        "PASS slice data push rows 10605",
         "PASS slice ENDXC rows 6896",
         "PASS slice ENDXC difference model rows 42",
         "PASS slice bit store rows 36455",
@@ -214,6 +231,11 @@ GROUPS = {
         "PASS slice capacity calls per client 7788",
         (
             "PASS slice window calls per client 22520 "
+            "ebf3863464e4dc1a63bab9ef06ea2c3bae2c5df9 "
+            "2a8bc571a73739d7c1d5fb78eaa70f5faf1d2cb161847721b645464a828f6991"
+        ),
+        (
+            "PASS slice data push calls per client 21210 "
             "ebf3863464e4dc1a63bab9ef06ea2c3bae2c5df9 "
             "2a8bc571a73739d7c1d5fb78eaa70f5faf1d2cb161847721b645464a828f6991"
         ),
@@ -369,7 +391,7 @@ def validate(group, text):
     for marker in GROUPS[group]:
         if marker not in text:
             raise ValueError(marker)
-    if group == "controls" and len(re.findall("^Rejected ", text, re.MULTILINE)) != 127:
+    if group == "controls" and len(re.findall("^Rejected ", text, re.MULTILINE)) != 132:
         raise ValueError("mutation count")
     if group == "proofs":
         for name in TARGETS:

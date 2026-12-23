@@ -842,11 +842,98 @@ fn special_end(key: u64, budget: u32, tag: u32, flag: u32, n: u32, r: u32,
     else { println!("{} 0 {} {}",key,cost,mask); }
 }
 
+// CALLX probes execute tiny integers and PUSHREF in the saved code window.
+fn data_push(key: u64, budget: u32, refs: u8, code: Vec<u8>) {
+    assert!(code.len() > 0 && code.len() <= 127);
+    let op = code[0];
+    assert!(136 <= op && op < 160);
+    let b = if code.len() > 1 { code[1] } else { 0 };
+    let c = if code.len() > 2 { code[2] } else { 0 };
+    let header = tvm::data_header(op);
+    let size = tvm::data_octets(op,b,c);
+    let count = tvm::data_refs(op,b);
+    assert!(count <= 4);
+    let mut used = 10 + header as u32;
+    if budget < used { println!("{} 14 {} {}",key,used,used); return; }
+    let fault = tvm::data_fault(code.len() as u16,size,refs,count);
+    if fault != 0 {
+        used += 50;
+        if budget < used { println!("{} 14 {} {}",key,used,used); }
+        else { println!("{} {} {} 0",key,fault,used); }
+        return;
+    }
+    assert!(count == refs);
+    if tvm::data_cold(op) {
+        used += 100;
+        if budget < used { println!("{} 14 {} {}",key,used,used); return; }
+    }
+    let call = code.len() > size as usize;
+    let mut body = Vec::new();
+    let cont = op == 138 || op >= 142;
+    if op == 138 { body.push(113u8); }
+    if op >= 142 {
+        for i in (header/8) as usize..size as usize { body.push(code[i]); }
+    }
+    if call {
+        assert!(cont && code.len() == size as usize + 1 && code[size as usize] == 216);
+        for _ in 0..body.len()+1 {
+            used += 18;
+            if budget < used { println!("{} 14 {} {}",key,used,used); return; }
+        }
+        used += 5;
+        if budget < used { println!("{} 14 {} {}",key,used,used); return; }
+    }
+    used += 5;
+    if budget < used { println!("{} 14 {} {}",key,used,used); return; }
+    print!("{} 0 {}",key,used);
+    if call {
+        print!(" 5");
+        let mut taken = 0u16;
+        for byte in body {
+            if byte == 136 {
+                print!(" {}",256 + taken);
+                taken += 1;
+            } else {
+                assert!(byte >= 112 && byte <= 122);
+                print!(" {}",byte-112);
+            }
+        }
+        assert!(taken == if op == 138 { 0 } else { count as u16 });
+    } else if cont {
+        print!(" 4 {}",if op == 138 { 0u8 } else { count });
+        for byte in body { print!(" {}",byte); }
+    } else if op <= 137 {
+        print!(" {}",op-136);
+    } else {
+        let mut end = header;
+        for i in header..size*8 {
+            let bit = (code[(i/8) as usize] >> (7-i%8)) & 1;
+            end = tvm::mark_step(end,i,bit != 0);
+        }
+        print!(" 3 {} {} {}",header,end,count);
+    }
+    println!();
+}
+
 fn main() {
     let mut args = std::env::args().skip(1);
     while let Some(key) = args.next() {
         let mut next = || args.next().unwrap().parse::<u32>().unwrap();
         let op = next();
+        if op == 2016 {
+            let budget = next();
+            let refs = next();
+            let size = next();
+            assert!(refs <= 4 && size >= 1 && size <= 127);
+            let mut code = Vec::new();
+            for _ in 0..size {
+                let byte = next();
+                assert!(byte <= 255);
+                code.push(byte as u8);
+            }
+            data_push(key.parse().unwrap(),budget,refs as u8,code);
+            continue;
+        }
         if op == 2015 {
             let budget = next();
             let tag = next();
