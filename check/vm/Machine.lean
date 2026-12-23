@@ -3373,3 +3373,129 @@ end Machine.Page
 #print axioms Machine.Page.refused
 #print axioms Machine.Page.exceptionCost
 #print axioms Machine.Page.nanCost
+
+namespace Machine.CatchFlow
+
+-- Stack lists have the top on the right. k=256 denotes TRY.
+def params (k : Nat) := if k < 256 then k / 16 else 0
+
+def arity (k n : Nat) := if k < 256 then k % 16 else n
+
+def added (m : Nat) := if m < 7 then 2 else 8-m
+
+def entry (k n m : Nat) : Nat :=
+  if n + added m < params k + 2 then 2 else if m < 5 then 0 else 7
+
+def saved (k n : Nat) := if k < 256 then n - params k else 0
+
+def stack (n : Nat) : List Nat := (List.range n).map (100 + ·)
+
+def tailValues (k : Nat) (xs : List Nat) :=
+  xs.drop (xs.length - arity k xs.length)
+
+def handler (k : Nat) (why : Nat) : Nat × List Nat × List Nat :=
+  if arity k 3 > 3 then (2,[50,18,5,50],[])
+  else (0,[50,18,5],tailValues k [0,why,8])
+
+def protectedBody (k n m : Nat) : Nat × List Nat × List Nat :=
+  if m = 2 then (12,[26,50,26,50],[])
+  else if m = 1 ∨ m = 4 then
+    let (e,steps,out) := handler k 11
+    (e,26 :: steps,out)
+  else
+    let xs := ((stack n).drop (saved k n)) ++ [7]
+    if arity k xs.length > xs.length then
+      let (e,steps,out) := handler k 2
+      (e,18 :: 5 :: steps,out)
+    else (0,[18,5],tailValues k xs)
+
+def execute (k n m : Nat) : Nat × List Nat × List Nat :=
+  let setup := List.replicate (added m) 18 ++ [26]
+  let fault := entry k n m
+  if fault ≠ 0 then (fault,setup ++ [50],[0])
+  else
+    let (e,steps,out) := protectedBody k n m
+    if e ≠ 0 then (e,setup ++ steps,[0])
+    else if m = 3 ∨ m = 4 then (13,setup ++ steps ++ [26,50],[0])
+    else (0,setup ++ steps ++ [18,5],(stack n).take (saved k n) ++ out ++ [9])
+
+def run (k n m g : Nat) : Nat × Nat × List Nat :=
+  let (e,steps,out) := execute k n m
+  let gas := Page.charge g 0 steps
+  if gas ≤ g then (e,gas,out) else (14,gas,[gas])
+
+theorem missing (k n m : Nat) (h : n + added m < params k + 2) :
+    entry k n m = 2 := by simp [entry,h]
+
+theorem wrong (k n m : Nat) (h : params k + 2 ≤ n + added m) (bad : 5 ≤ m) :
+    entry k n m = 7 := by simp [entry,Nat.not_lt.mpr h,Nat.not_lt.mpr bad]
+
+theorem valid (k n m : Nat) (ok : m < 5) :
+    entry k n m = 0 ↔ params k ≤ n := by
+  simp [entry,added,ok,show m < 7 by omega]
+
+theorem keepAll (xs : List Nat) : tailValues 256 xs = xs := by simp [tailValues,arity]
+
+theorem savedLength (k n : Nat) (ok : params k ≤ n) (fixed : k < 256) :
+    saved k n + params k = n := by simp [saved,fixed,Nat.sub_add_cancel ok]
+
+theorem savedBound (k n : Nat) : saved k n ≤ n := by
+  unfold saved
+  split <;> omega
+
+theorem bodySize (k n : Nat) (fixed : k < 256) (ok : params k ≤ n) :
+    (((stack n).drop (saved k n)) ++ [7]).length = params k + 1 := by
+  simp [stack,saved,fixed]
+  omega
+
+theorem returnCount (k : Nat) (xs : List Nat) (ok : arity k xs.length ≤ xs.length) :
+    (tailValues k xs).length = arity k xs.length := by
+  simp [tailValues]
+  omega
+
+theorem nested (k n : Nat) : protectedBody k n 2 = (12,[26,50,26,50],[]) := by
+  simp [protectedBody]
+
+theorem caught (k why : Nat) (ok : arity k 3 ≤ 3) :
+    handler k why = (0,[50,18,5],tailValues k [0,why,8]) := by
+  simp [handler,Nat.not_lt.mpr ok]
+
+theorem handlerUnderflow (k why : Nat) (bad : arity k 3 > 3) :
+    handler k why = (2,[50,18,5,50],[]) := by simp [handler,bad]
+
+theorem normal (n : Nat) : run 256 n 0 108 = (0,108,stack n ++ [7] ++ [9]) := by
+  simp [run,execute,entry,params,added,protectedBody,saved,arity,tailValues,Page.charge]
+
+theorem caughtStack (n : Nat) : run 256 n 1 184 = (0,184,[0,11,8,9]) := by
+  simp [run,execute,entry,params,added,protectedBody,saved,arity,tailValues,handler,Page.charge]
+
+theorem returnCaught : run 19 3 0 181 = (0,181,[100,101,0,2,8,9]) := by decide
+
+theorem handlerRestored : run 256 3 2 214 = (12,214,[0]) := by decide
+
+theorem callerRestored : run 256 3 4 237 = (13,237,[0]) := by decide
+
+theorem unpaid (k n m g : Nat) (h : g < Page.charge g 0 (execute k n m).2.1) :
+    (run k n m g).1 = 14 := by simp [run,Nat.not_le.mpr h]
+
+theorem exhausted : run 256 3 1 137 = (14,138,[138]) := by decide
+
+end Machine.CatchFlow
+#print axioms Machine.CatchFlow.missing
+#print axioms Machine.CatchFlow.wrong
+#print axioms Machine.CatchFlow.valid
+#print axioms Machine.CatchFlow.keepAll
+#print axioms Machine.CatchFlow.savedLength
+#print axioms Machine.CatchFlow.savedBound
+#print axioms Machine.CatchFlow.bodySize
+#print axioms Machine.CatchFlow.returnCount
+#print axioms Machine.CatchFlow.nested
+#print axioms Machine.CatchFlow.caught
+#print axioms Machine.CatchFlow.handlerUnderflow
+#print axioms Machine.CatchFlow.normal
+#print axioms Machine.CatchFlow.caughtStack
+#print axioms Machine.CatchFlow.returnCaught
+#print axioms Machine.CatchFlow.handlerRestored
+#print axioms Machine.CatchFlow.callerRestored
+#print axioms Machine.CatchFlow.unpaid
+#print axioms Machine.CatchFlow.exhausted

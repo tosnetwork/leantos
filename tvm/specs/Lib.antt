@@ -483,3 +483,30 @@ pageCost b nan final f = cond (ltb b 26) 26
 
 abbrev pub pageCode : ℕ → Bool → Bool → ℕ → ℕ
 pageCode b nan final f = cond (ltb b (pageCost b nan final f)) 14 f
+
+-- TRY and TRYARGS. The implicit form has no counts to validate.
+abbrev pub catchInputs : ℕ → ℕ
+catchInputs k = cond (eqb k 256) 0 (k / 16)
+
+abbrev pub catchCount : ℕ → ℕ → ℕ
+catchCount k n = cond (eqb k 256) n (k % 16)
+
+abbrev pub catchSetup : ℕ → ℕ
+catchSetup m = cond (ltb m 7) 2 (cond (eqb m 7) 1 0)
+
+abbrev pub catchEntry : ℕ → ℕ → ℕ → ℕ
+catchEntry k n m = cond (ltb (n + catchSetup m) (catchInputs k + 2)) 2
+  (cond (ltb m 5) 0 7)
+
+abbrev pub catchSaved : ℕ → ℕ → ℕ
+catchSaved k n = cond (eqb k 256) 0 (n - catchInputs k)
+
+abbrev pub catchReason : ℕ → ℕ → ℕ
+catchReason k m = cond (eqb m 0)
+  (cond (ltb (catchInputs k + 1) (catchCount k 0)) 2 0)
+  (cond (eqb m 3) (cond (ltb (catchInputs k + 1) (catchCount k 0)) 2 0) 11)
+
+abbrev pub catchExit : ℕ → ℕ → ℕ
+catchExit k m = cond (eqb m 2) 12
+  (cond (eqb (catchReason k m) 0) (cond (ltb m 3) 0 13)
+    (cond (ltb 3 (catchCount k 3)) 2 (cond (ltb m 3) 0 13)))

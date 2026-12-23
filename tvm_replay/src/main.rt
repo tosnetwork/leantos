@@ -1387,11 +1387,87 @@ fn var_integer(key: u64, op: u8, budget: u32, tag: u32, n: u16, refs: u32, data:
     }
 }
 
+// TRY (256) and TRYARGS. Caller values have distinct integer markers.
+// Handler entry discards the protected stack and pushes the argument
+// and exception code. The handler's own c2 is the original one.
+fn catch_flow(key: u64, k: u16, n: u16, m: u8, budget: u32) {
+    let mut costs = Vec::new();
+    for _ in 0..tvm::catch_setup(m) { costs.push(18u32); }
+    costs.push(26);
+    let mut status = tvm::catch_entry(k,n,m);
+    let mut result = Vec::new();
+    if status != 0 {
+        costs.push(50);
+    } else {
+        assert!(tvm::catch_inputs(k) <= n);
+        let prefix = tvm::catch_saved(k,n);
+        assert!(prefix <= n);
+        let reason = tvm::catch_reason(k,m);
+        status = tvm::catch_exit(k,m);
+        let mut returned = Vec::new();
+        if reason == 11 {
+            costs.push(26);
+        } else {
+            costs.push(18);
+            costs.push(5);
+        }
+        if reason == 0 {
+            for i in prefix..n { returned.push(100u32+i as u32); }
+            returned.push(7);
+        } else {
+            costs.push(50);
+            if m == 2 {
+                costs.push(26);
+            } else {
+                costs.push(18);
+                costs.push(5);
+                returned.push(0);
+                returned.push(reason as u32);
+                returned.push(8);
+            }
+        }
+        if status == 0 {
+            for i in 0..prefix { result.push(100u32+i as u32); }
+            assert!(returned.len() <= 18);
+            let keep = tvm::catch_count(k,returned.len() as u16) as usize;
+            assert!(keep <= returned.len());
+            for i in returned.len()-keep..returned.len() { result.push(returned[i]); }
+            costs.push(18);
+            result.push(9);
+            costs.push(5);
+        } else {
+            if status == 13 { costs.push(26); }
+            costs.push(50);
+        }
+    }
+    let mut gas = 0u32;
+    for charge in costs {
+        gas += charge;
+        if gas > budget {
+            println!("{} 14 {} {}",key,gas,gas);
+            return;
+        }
+    }
+    print!("{} {} {}",key,status,gas);
+    if status != 0 { print!(" 0"); }
+    for marker in result { print!(" {}",marker); }
+    println!();
+}
+
 fn main() {
     let mut args = std::env::args().skip(1);
     while let Some(key) = args.next() {
         let mut next = || args.next().unwrap().parse::<u32>().unwrap();
         let op = next();
+        if op == 2026 {
+            let k = next();
+            let n = next();
+            let m = next();
+            let b = next();
+            assert!(k <= 256 && n <= 17 && m <= 8 && b <= 1000);
+            catch_flow(key.parse().unwrap(),k as u16,n as u16,m as u8,b);
+            continue;
+        }
         if op == 2025 {
             let k = next();
             let tag = next();

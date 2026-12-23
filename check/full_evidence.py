@@ -307,6 +307,25 @@ GROUPS = {
         "'Machine.Page.refused'",
         "'Machine.Page.exceptionCost'",
         "'Machine.Page.nanCost'",
+        "'Machine.CatchFlow.missing'",
+        "'Machine.CatchFlow.wrong'",
+        "'Machine.CatchFlow.valid'",
+        "'Machine.CatchFlow.keepAll'",
+        "'Machine.CatchFlow.savedLength'",
+        "'Machine.CatchFlow.savedBound'",
+        "'Machine.CatchFlow.bodySize'",
+        "'Machine.CatchFlow.returnCount'",
+        "'Machine.CatchFlow.nested'",
+        "'Machine.CatchFlow.caught'",
+        "'Machine.CatchFlow.handlerUnderflow'",
+        "'Machine.CatchFlow.normal'",
+        "'Machine.CatchFlow.caughtStack'",
+        "'Machine.CatchFlow.returnCaught'",
+        "'Machine.CatchFlow.handlerRestored'",
+        "'Machine.CatchFlow.callerRestored'",
+        "'Machine.CatchFlow.unpaid'",
+        "'Machine.CatchFlow.exhausted'",
+        "PASS slice catch flow rows 55746",
         "PASS slice code page rows 107414",
         "PASS slice variable integer rows 14488",
         "PASS slice exit flow rows 76204",
@@ -441,6 +460,11 @@ GROUPS = {
         ),
         (
             "PASS slice code page calls per client 214828 "
+            "ebf3863464e4dc1a63bab9ef06ea2c3bae2c5df9 "
+            "2a8bc571a73739d7c1d5fb78eaa70f5faf1d2cb161847721b645464a828f6991"
+        ),
+        (
+            "PASS slice catch flow calls per client 111492 "
             "ebf3863464e4dc1a63bab9ef06ea2c3bae2c5df9 "
             "2a8bc571a73739d7c1d5fb78eaa70f5faf1d2cb161847721b645464a828f6991"
         ),
@@ -606,7 +630,7 @@ def validate(group, text):
     for marker in GROUPS[group]:
         if marker not in text:
             raise ValueError(marker)
-    if group == "controls" and len(re.findall("^Rejected ", text, re.MULTILINE)) != 197:
+    if group == "controls" and len(re.findall("^Rejected ", text, re.MULTILINE)) != 205:
         raise ValueError("mutation count")
     if group == "proofs":
         for name in TARGETS:

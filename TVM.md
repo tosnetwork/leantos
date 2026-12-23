@@ -25,13 +25,31 @@ Thirty-two cover selected control register operations.
 Sixteen cover continuation composition, exit hooks and dictionary dispatch.
 Eight cover variable integer loads and stores.
 Five cover debug instructions and code page selection.
-The remaining 206 need body models. CLEVEL, XLOADQ,
+Two cover exception handlers.
+The remaining 204 need body models. CLEVEL, XLOADQ,
 STBREFQ, STBREFRQ, integer stores, STZEROES, STONES and ENDXC have open
 native discrepancies.
 An interval can describe many parameterized instructions. No interval is
 excluded on an assumption that its body is unreachable.
 
 ## Evidence
+
+* [Catch flow cases](check/catch_cases.py) cover TRY and all 256
+  TRYARGS count pairs. Distinct integers identify the caller's saved
+  prefix. The ordinary body pushes 7, the handler pushes 8 and the
+  caller pushes 9. A throw from the body, a second throw from the
+  handler and a throw after either return use different codes. A missing
+  return value enters the handler with code 2. A second return underflow
+  must escape. We check stack and operand errors, the exit code, Gas
+  and commitment for 55,746 requests per version, 111,492 per client.
+* [Lean](check/vm/Machine.lean) uses lists for the saved caller, return
+  suffix and exception values. Its 18 theorems include operand priority,
+  stack lengths, a caught return failure and restoration of the outer
+  handler. [Rattle](tvm_replay/src/main.rt) builds the charge sequence
+  and ordered stack for each program. [AnTT](tvm/specs/Lib.antt) checks
+  parameter decoding, operand counts, entry errors, saved depth,
+  exception selection and exit. The contracts exclude the replay parser,
+  gas driver, arbitrary continuation bodies and the native interpreters.
 
 * [Code page cases](check/page_cases.py) cover FE00 through FFFF on CP0
   with tracing disabled. Each native VM runs 107,414 requests per version,

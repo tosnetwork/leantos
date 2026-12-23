@@ -513,8 +513,8 @@ f2e000	f2e800	0	24	dispatch	throw flow (initial exception continuation)
 f2e800	f2f000	0	24	dispatch	throw flow (initial exception continuation)
 f2f000	f2f600	0	16	dispatch	throw flow (initial exception continuation)
 f2f600	f2ff00	0	0	dispatch	unassigned
-f2ff00	f30000	0	16	dispatch	open
-f30000	f40000	0	16	dispatch	open
+f2ff00	f30000	0	16	dispatch	catch flow (protected body and handler returns)
+f30000	f40000	0	16	dispatch	catch flow (protected body and handler returns)
 f40000	f40100	0	16	dispatch	open
 f40100	f40200	0	16	dispatch	open
 f40200	f40300	0	16	dispatch	open

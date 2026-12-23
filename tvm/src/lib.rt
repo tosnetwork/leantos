@@ -1032,3 +1032,61 @@ pub fn page_finish(b: u32, nan: bool, at_end: bool, fault: u8) -> (u8,u32)
                 else if b < 44 { 44 } else { 49 };
     (if b < spent { 14 } else { fault },spent)
 }
+
+// TRY uses k=256. TRYARGS splits the immediate into two nibbles.
+#[total]
+pub fn catch_inputs(k: u16) -> u16
+    ensures catch_inputs { result ≡ specs.catchInputs k }
+{
+    if k == 256 { 0 } else { k / 16 }
+}
+
+#[total]
+pub fn catch_count(k: u16, available: u16) -> u16
+    ensures catch_count { result ≡ specs.catchCount k available }
+{
+    if k == 256 { available } else { k % 16 }
+}
+
+#[total]
+pub fn catch_setup(m: u8) -> u16
+    ensures catch_setup { result ≡ specs.catchSetup m }
+{
+    if m == 7 { 1 } else if m > 7 { 0 } else { 2 }
+}
+
+#[total]
+pub fn catch_entry(k: u16, depth: u16, m: u8) -> u8
+    ensures catch_entry { result ≡ specs.catchEntry k depth m }
+{
+    let total = depth as u32 + catch_setup(m) as u32;
+    if total < 2 + catch_inputs(k) as u32 { return 2; }
+    if m >= 5 { 7 } else { 0 }
+}
+
+#[total]
+pub fn catch_saved(k: u16, depth: u16) -> u16
+    requires { specs.catchInputs k ≤ depth }
+    ensures catch_saved { result ≡ specs.catchSaved k depth }
+{
+    if k == 256 { 0 } else { depth - catch_inputs(k) }
+}
+
+// Reason for entering the handler. The normal body pushes one marker.
+// An underflow on its implicit return also enters the handler.
+#[total]
+pub fn catch_reason(k: u16, m: u8) -> u8
+    ensures catch_reason { result ≡ specs.catchReason k m }
+{
+    if m != 0 && m != 3 { return 11; }
+    if catch_count(k,0) as u32 > catch_inputs(k) as u32 + 1 { 2 } else { 0 }
+}
+
+#[total]
+pub fn catch_exit(k: u16, m: u8) -> u8
+    ensures catch_exit { result ≡ specs.catchExit k m }
+{
+    if m == 2 { return 12; }
+    if catch_reason(k,m) != 0 && catch_count(k,3) > 3 { return 2; }
+    if m >= 3 { 13 } else { 0 }
+}
