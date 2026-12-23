@@ -14,7 +14,7 @@ from compare import ROOT, SEND_TREES, tos_tree
 from native_scope import cpp_receipt
 from recovery_store import marker as storage_marker
 
-from cells import readers
+from cells import payload, readers
 
 GROUPS = {
     "proofs": [
@@ -993,6 +993,26 @@ GROUPS = {
         "'Cells.Graph.acceptsIff'",
         "'Cells.Graph.targetIff'",
         "'Cells.Graph.transferred'",
+        "'Cells.Payload.halves'",
+        "'Cells.Payload.mask'",
+        "'Cells.Payload.marker'",
+        "'Cells.Payload.cppEq'",
+        "'Cells.Payload.last'",
+        "'Cells.Payload.rustEq'",
+        "'Cells.Payload.byteBound'",
+        "'Cells.Payload.readers'",
+        "'Cells.Payload.refused'",
+        "'Cells.Payload.range'",
+        "'Cells.Payload.partialByte'",
+        "'Cells.Payload.field'",
+        "'Cells.Payload.complete'",
+        "'Cells.Payload.record'",
+        "'Cells.Payload.refusedRecord'",
+        "'Cells.Payload.reconstructed'",
+        "'Cells.Payload.graph'",
+        "'Cells.Payload.boundedDescriptor'",
+        "'Cells.Payload.aligned'",
+        "'Cells.Payload.tagged'",
         "PASS graph admission 512 completion pairs 96 width pairs 6 depth pairs 6 refusals",
         "PASS plain readers 24168 layout inputs 256 malformed inputs",
         "PASS reindex certificates 12035 projections 32 width pairs 17 refusals",
@@ -1331,6 +1351,7 @@ GROUPS = {
         "PASS cache reserialization 128 per engine",
         "PASS cells native 24153 cases and 5040 fixtures per engine",
         *readers.MARKERS,
+        *payload.MARKERS,
         *recovery_boot.tool_marks(),
         *recovery_boot.MARKERS,
         *recovery_history.MARKERS,

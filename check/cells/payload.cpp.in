@@ -1,0 +1,71 @@
+// Interface substitutions for get_bits. Only complete ordinary records
+// reach this adapter. A refused length emits 65535 instead of a status.
+#include <array>
+#include <bit>
+#include <cassert>
+#include <cstdint>
+#include <cstdio>
+#include <optional>
+#include <string_view>
+
+#define DCHECK assert
+
+namespace td {
+using Slice = std::string_view;
+template <class T>
+using Result = std::optional<T>;
+struct Status {
+  static std::nullopt_t Error(const char *) {
+    return std::nullopt;
+  }
+};
+template <class T>
+T narrow_cast(int n) {
+  assert(n >= 0 && n < 1024);
+  return static_cast<T>(n);
+}
+int count_trailing_zeroes_non_zero32(std::uint32_t n) {
+  assert(n != 0);
+  return std::countr_zero(n);
+}
+}  // namespace td
+
+struct CellSerializationInfo {
+  int data_offset = 2;
+  int data_len{};
+  bool data_with_bits{};
+
+  void init(std::uint8_t d2) {
+    @LENGTH@
+  }
+  td::Result<int> get_bits(td::Slice cell) const;
+};
+
+@BITS@
+
+int main() {
+  for (int d = 0; d < 256; ++d) {
+    CellSerializationInfo info;
+    info.init(static_cast<std::uint8_t>(d));
+    int n = info.data_len;
+    assert(n >= 0 && n <= 128);
+    for (int fill : {0, 255}) {
+      if (n <= 1 && fill != 0) {
+        continue;
+      }
+      for (int last = 0; last < (n == 0 ? 1 : 256); ++last) {
+        std::array<char, 130> bytes;
+        bytes.fill(static_cast<char>(fill));
+        bytes[0] = 0;
+        bytes[1] = static_cast<char>(d);
+        if (n > 0) {
+          bytes[n + 1] = static_cast<char>(last);
+        }
+        int bits = info.get_bits({bytes.data(), static_cast<std::size_t>(n + 2)}).value_or(65535);
+        std::putchar(n);
+        std::putchar(bits & 255);
+        std::putchar(bits >> 8);
+      }
+    }
+  }
+}
