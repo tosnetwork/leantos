@@ -13092,3 +13092,789 @@ end Machine.OpenCell
 #print axioms Machine.OpenCell.exoticReturn
 #print axioms Machine.OpenCell.quietRefusal
 #print axioms Machine.OpenCell.strictRefusal
+
+namespace Machine.Action
+
+-- The bit fields of an individual action. Payload identities are
+-- supplied. Neither this list nor action ordering needs a digest.
+abbrev Field := Nat × Nat
+
+def pack (fs : List Field) := fs.flatMap (fun f => IntegerStore.msb f.1 f.2)
+
+def unpack : List Nat → List Nat → Option (List Nat × List Nat)
+  | [], bits => some ([],bits)
+  | w::ws, bits =>
+    if w ≤ bits.length then do
+      let (values,tail) ← unpack ws (bits.drop w)
+      return (Numbers.big (bits.take w) :: values,tail)
+    else none
+
+def fits (fs : List Field) := ∀ f ∈ fs, f.2 < 2^f.1
+
+theorem bitCount (fs : List Field) : (pack fs).length = (fs.map Prod.fst).sum := by
+  induction fs with
+  | nil => rfl
+  | cons f fs ih =>
+    rw [show pack (f::fs) = IntegerStore.msb f.1 f.2 ++ pack fs by rfl,List.length_append,ih]
+    simp [IntegerStore.msb]
+
+theorem encoding (fs : List Field) : Numbers.binary (pack fs) := by
+  intro i hi
+  simp only [pack,List.mem_flatMap,IntegerStore.msb,List.mem_map] at hi
+  obtain ⟨f,_,j,_,rfl⟩ := hi
+  split <;> decide
+
+theorem round (fs : List Field) (tail : List Nat) (ok : fits fs) :
+    unpack (fs.map Prod.fst) (pack fs ++ tail) = some (fs.map Prod.snd,tail) := by
+  induction fs with
+  | nil => rfl
+  | cons f fs ih =>
+    have fit := ok f (by simp)
+    have more : fits fs := fun e h => ok e (List.mem_cons_of_mem _ h)
+    have l : (IntegerStore.msb f.1 f.2).length = f.1 := by simp [IntegerStore.msb]
+    rw [show pack (f::fs) = IntegerStore.msb f.1 f.2 ++ pack fs by rfl,List.append_assoc]
+    rw [List.map_cons,unpack,ite_eq_left (by simp [l])]
+    rw [List.drop_append_of_le_length (by omega),List.take_append_of_le_length (by omega)]
+    have left := List.take_length (l := IntegerStore.msb f.1 f.2)
+    have right := List.drop_length (l := IntegerStore.msb f.1 f.2)
+    rw [l] at left right
+    simp [left,right,IntegerStore.msbRead,Nat.mod_eq_of_lt fit,ih more]
+
+theorem truncated (widths bits : List Nat) (short : bits.length < widths.sum) :
+    unpack widths bits = none := by
+  induction widths generalizing bits with
+  | nil => simp at short
+  | cons w ws ih =>
+    rw [unpack]
+    split
+    · rw [ih _ (by simp at short ⊢;omega)];rfl
+    · rfl
+
+theorem reserveWidth (k x : Nat) (op : k = 1 ∨ k = 2) (hx : x ≤ 4) :
+    reserveSize k x < 16 ∧ amount x < 2^(8*reserveSize k x) ∧
+    ∀ n < reserveSize k x, 2^(8*n) ≤ amount x := by
+  have small : x=0 ∨ x=1 ∨ x=2 ∨ x=3 ∨ x=4 := by omega
+  have eq : reserveSize k x = reserveSize 1 x := by simp [reserveSize,op]
+  rw [eq]
+  rcases small with rfl|rfl|rfl|rfl|rfl <;> decide
+
+def libraryValue (x : Nat) := if x = 0 then 0 else if x = 1 then 1 else 2^256-1
+
+def extra (k x t : Nat) : List Field :=
+  if k = 1 ∨ k = 2 then
+    [(4,reserveSize k x),(8*reserveSize k x,amount x),(1,if t = 4 then 1 else 0)]
+  else if k = 5 then [(256,libraryValue x)] else []
+
+def fields (k m x t : Nat) : List Field :=
+  (32,tag k) :: (if k = 3 then [] else [(8,mode k m)]) ++ extra k x t
+
+def attached (k t : Nat) := decide (k = 0 ∨ k = 3 ∨ k = 4 ∨ k = 6 ∨ t = 4)
+
+def refs (prior child k t : Nat) := prior :: if attached k t then [child] else []
+
+def fixture (k x t : Nat) :=
+  k < 7 ∧ (t = 4 → k = 2) ∧ (k = 1 ∨ k = 2 → x ≤ 6) ∧ (k = 5 → x ≤ 3)
+
+theorem amountOk (k m x t : Nat) (op : k = 1 ∨ k = 2) (ok : fixture k x t)
+    (ready : fault k m x t = 0) : x ≤ 4 := by
+  have bound := ok.2.2.1 op
+  apply Classical.byContradiction;intro h
+  have alt : x = 5 ∨ x = 6 := by omega
+  rcases alt with rfl|rfl <;> simp [fault,op,amount] at ready <;> split at ready <;> grind
+
+theorem libraryBound (x : Nat) : libraryValue x < 2^256 := by
+  unfold libraryValue;split <;> first | decide | split <;> decide
+
+theorem legal (k m x t : Nat) (ok : fixture k x t) (ready : fault k m x t = 0) :
+    fits (fields k m x t) := by
+  have a : tag k < 2^32 := by unfold tag;repeat' first | decide | split
+  have b := byte k m
+  have c : fits (extra k x t) := by
+    unfold extra
+    split
+    next op =>
+      have w := reserveWidth _ _ op (amountOk _ _ _ _ op ok ready)
+      simp [fits,w.1,w.2.1]
+      split <;> decide
+    next =>
+      split <;> simp [fits]
+      exact libraryBound x
+  unfold fields
+  unfold fits at *
+  split <;> simp_all
+
+theorem bodyLimit (k m x t : Nat) (ok : fixture k x t) (ready : fault k m x t = 0) :
+    (pack (fields k m x t)).length ≤ 296 := by
+  rw [bitCount]
+  by_cases r : k = 1 ∨ k = 2
+  · have h := (reserveWidth k x r (amountOk _ _ _ _ r ok ready)).1
+    simp [fields,extra,r,show k ≠ 3 by omega]
+    omega
+  · simp [fields,extra,r]
+    repeat' first | split | (simp <;> decide)
+
+theorem payloadRoundTrip (k m x t : Nat) (ok : fixture k x t) (ready : fault k m x t = 0)
+    (suffix : List Nat) :
+    let fs := fields k m x t
+    unpack (fs.map Prod.fst) (pack fs ++ suffix) = some (fs.map Prod.snd,suffix) :=
+  round _ _ (legal _ _ _ _ ok ready)
+
+theorem bodyRef (p c k t : Nat) :
+    (refs p c k t).length = 1+(attached k t).toNat ∧
+    (refs p c k t)[0]? = some p ∧
+    (refs p c k t)[1]? = (if attached k t then some c else none) := by
+  cases h : attached k t <;> simp [refs,h]
+
+theorem reserveRef (p c k t : Nat) (op : k = 1 ∨ k = 2) :
+    refs p c k t = if t = 4 then [p,c] else [p] := by
+  rcases op with rfl|rfl <;> simp [refs,attached] <;> split <;> rfl
+
+theorem codeCell (p c m x : Nat) :
+    fields 3 m x 0 = [(32,0xad4de08e)] ∧ refs p c 3 0 = [p,c] := by
+  constructor <;> rfl
+
+theorem libMode (k m : Nat) (kind : k = 4 ∨ k = 5) (ok : valid k m) :
+    mode k m / 2 = m ∧ mode k m % 2 = if k = 4 then 1 else 0 := by
+  have h := (library _ _ kind).mp ok
+  rcases kind with rfl|rfl <;> simp [mode] <;> omega
+
+theorem message (m x : Nat) :
+    fields 0 m x 0 = fields 6 m x 0 ∧ fields 6 (m+1024) x 0 = fields 6 m x 0 := by
+  simp [fields,mode,extra,tag,show (m+1024)%256 = m%256 by omega]
+
+theorem success (k m x t g : Nat) :
+    (run k m x t g).1 = 0 ↔ fault k m x t = 0 ∧ 26 + (costs k m x).sum ≤ g := by
+  simp only [run,Page.status]
+  by_cases h : fault k m x t = 0 <;> simp [h]
+
+theorem rejection (k m x t g : Nat) (err : fault k m x t ≠ 0) (paid : 76 ≤ g) :
+    run k m x t g = (fault k m x t,76,[0]) := by
+  simp [run,Page.charge,show ¬g<26 by omega,show ¬g<76 by omega,err]
+
+theorem exhaustedHandler (k m x t g : Nat) (err : fault k m x t ≠ 0)
+    (ok : 26 ≤ g) (low : g < 76) : run k m x t g = (14,76,[76]) := by
+  simp [run,Page.charge,show ¬g<26 by omega,low,err]
+
+theorem extraFee (m x : Nat) (ok : m < 256) :
+    costs 6 m x = (if x = 2 then [100,25,100] else [100,25]) ++ [500,5] ∧
+      (costs 6 m x).sum = (costs 6 (1024+m) x).sum + 500 := by
+  simp [costs,(send _ ok).2,show append 6 (1024+m) = false by simp [append]]
+
+theorem estimateEquivalence (m x g : Nat) (ok : m < 256) :
+    (run 6 m x 0 (g+500)).1 = 0 ↔ (run 6 (1024+m) x 0 g).1 = 0 := by
+  simp [success,fault,(send _ ok).1,(estimate _ ok).1,(extraFee _ _ ok).2]
+  omega
+
+theorem publish (k m x t g : Nat) (done : (run k m x t g).1 = 0) :
+    run k m x t g = (0,26+(costs k m x).sum,layout k m x) := by
+  obtain ⟨ok,h⟩ := (success ..).mp done
+  have paid := Builder.spendCovered g 0 (26::costs k m x) (by simpa using h)
+  simp [run,ok,Page.builderSpend,paid,Nat.not_lt.mpr h]
+
+-- A supplied action contributes a bit list and zero or one child.
+-- The prior c5 chain is implicit at the head of the references.
+structure Out where
+  bits : List Nat
+  child : Option Nat
+
+structure Command where
+  k : Nat
+  mode : Nat
+  arg : Nat
+  shape : Nat
+  child : Nat
+
+def emit (a : Command) : Out :=
+  ⟨pack (fields a.k a.mode a.arg a.shape),if attached a.k a.shape then some a.child else none⟩
+
+def error (a : Command) := fault a.k a.mode a.arg a.shape
+
+inductive Event where
+  | charge (n : Nat)
+  | record (action : Out)
+  | commit
+
+def price : Event → Nat
+  | .charge n => n
+  | .record _ => 500
+  | .commit => 26
+
+def body (a : Command) : List Event :=
+  let reads := if a.k ≠ 6 then [] else if a.arg = 2 then [100,25,100] else [100,25]
+  (26::reads).map Event.charge ++ if append a.k a.mode then [.record (emit a)] else []
+
+def entry (a : Command) :=
+  if error a = 0 then body a ++ [.charge 5] else [.charge 26,.charge 50]
+
+theorem schedule (a : Command) :
+    (entry a).map price = 26 :: if error a = 0 then costs a.k a.mode a.arg else [50] := by
+  simp [entry,body,costs]
+  repeat' first | rfl | split | simp_all [price]
+
+abbrev Chain := List Out
+abbrev State := Chain × Option Chain
+abbrev Result := Nat × Nat × Option Chain
+
+def act (s : State) : Event → State
+  | .charge _ => s
+  | .record out => (out::s.1,s.2)
+  | .commit => (s.1,some s.1)
+
+def close (code used : Nat) (s : State) : Result :=
+  (code,used,if code ≤ 1 then some s.1 else s.2)
+
+def execute (g code n : Nat) (s : State) : List Event → Result
+  | [] => close code n s
+  | e::es =>
+    if g < n + price e then close 14 (n + price e) s
+    else execute g code (n + price e) (act s e) es
+
+def bill (events : List Event) := (events.map price).sum
+
+theorem compose (g code n : Nat) (s : State) (a b : List Event) (ok : n + bill a ≤ g) :
+    execute g code n s (a++b) = execute g code (n + bill a) (a.foldl act s) b := by
+  induction a generalizing n s with
+  | nil => simp [bill]
+  | cons e es ih =>
+    have eq : bill (e::es) = price e + bill es := by simp [bill]
+    rw [eq] at ok
+    rw [List.cons_append,execute,ite_eq_right (by omega),List.foldl_cons,eq,← Nat.add_assoc]
+    exact ih _ _ (by omega)
+
+theorem funded (g code n : Nat) (s : State) (events : List Event) (ok : n + bill events ≤ g) :
+    execute g code n s events = close code (n + bill events) (events.foldl act s) :=
+  by simpa [execute] using compose g code n s events [] ok
+
+theorem firstShort (g code n : Nat) (s : State) (a b : List Event) (e : Event)
+    (ok : n + bill a ≤ g) (low : g < n + bill a + price e) :
+    execute g code n s (a++e::b) = (14,n + bill a + price e,(a.foldl act s).2) := by
+  rw [compose g code n s a _ ok,execute,ite_eq_left low]
+  rfl
+
+theorem snapshot (g code n : Nat) (s : State) (a b : List Event)
+    (ok : n + bill a + 26 ≤ g) :
+    execute g code n s (a++.commit::b) =
+      let live := (a.foldl act s).1
+      execute g code (n + bill a + 26) (live,some live) b := by
+  rw [compose g code n s a _ (by omega),execute,price,ite_eq_right (by omega)]
+  rfl
+
+theorem saved (events : List Event) (s : State) (none : Event.commit ∉ events) :
+    (events.foldl act s).2 = s.2 := by
+  induction events generalizing s with
+  | nil => rfl
+  | cons e es ih =>
+    simp only [List.mem_cons,not_or] at none
+    rw [List.foldl_cons,ih _ none.2]
+    cases e <;> first | rfl | exact False.elim (none.1 rfl)
+
+theorem rollback (g code n : Nat) (s : State) (events : List Event)
+    (err : 1 < code) (none : Event.commit ∉ events) :
+    (execute g code n s events).2.2 = s.2 := by
+  induction events generalizing n s with
+  | nil => simp [execute,close,Nat.not_le.mpr err]
+  | cons e es ih =>
+    simp only [List.mem_cons,not_or] at none
+    rw [execute]
+    split
+    · rfl
+    · rw [ih _ _ none.2]
+      cases e <;> first | rfl | exact False.elim (none.1 rfl)
+
+theorem latestSnapshot (g code n : Nat) (s : State) (a b : List Event)
+    (ok : n + bill a + 26 ≤ g) (err : 1 < code) (none : Event.commit ∉ b) :
+    (execute g code n s (a++.commit::b)).2.2 = some (a.foldl act s).1 := by
+  rw [snapshot _ _ _ _ _ _ ok]
+  exact rollback _ _ _ _ _ err none
+
+def outputs (events : List Event) :=
+  events.filterMap fun e => match e with | .record a => some a | _ => none
+
+theorem ordered (events : List Event) (s : State) :
+    (events.foldl act s).1 = (outputs events).reverse ++ s.1 := by
+  induction events generalizing s with
+  | nil => rfl
+  | cons e es ih =>
+    rw [List.foldl_cons,ih]
+    cases e <;> simp [act,outputs]
+
+theorem publishAll (events : List Event) (s : State) (g : Nat) (ok : bill events ≤ g) :
+    execute g 0 0 s events = (0,bill events,some ((outputs events).reverse ++ s.1)) := by
+  rw [funded _ _ _ _ _ (by omega)]
+  simp [close,ordered]
+
+theorem entryNoCommit (a : Command) : Event.commit ∉ entry a := by
+  unfold entry body
+  repeat' first | split | simp
+
+theorem newAction (a : Command) :
+    outputs (entry a) = if error a = 0 ∧ append a.k a.mode then [emit a] else [] := by
+  unfold entry body
+  repeat' first | split | (simp_all [outputs];done)
+
+theorem samePrice (a : Command) (g : Nat) (s : State) :
+    (execute g (error a) 0 s (entry a)).2.1 =
+      (run a.k a.mode a.arg a.shape g).2.1 := by
+  have h (n : Nat) (es : List Event) (z : State) :
+      (execute g (error a) n z es).2.1 = Page.charge g n (es.map price) := by
+    induction es generalizing n z with
+    | nil => rfl
+    | cons e es ih =>
+      rw [execute,List.map_cons,Page.charge]
+      split
+      · rfl
+      · exact ih _ _
+  rw [h,schedule,error,run]
+  dsimp only
+  repeat' first | rfl | split
+
+theorem sameExit (a : Command) (g : Nat) (s : State) :
+    (execute g (error a) 0 s (entry a)).1 =
+      (run a.k a.mode a.arg a.shape g).1 := by
+  have h (n : Nat) (es : List Event) (z : State) :
+      (execute g (error a) n z es).1 =
+        (if g < Page.charge g n (es.map price) then 14 else error a) ∨ g < n := by
+    induction es generalizing n z with
+    | nil => simp [execute,close,Page.charge];grind
+    | cons e es ih =>
+      rw [execute,List.map_cons,Page.charge]
+      split
+      next low => simp [close]
+      next paid => exact Or.inl ((ih _ _).resolve_right paid)
+  have q := (h 0 (entry a) s).resolve_right (by omega)
+  rw [q,schedule,error,run]
+  simp only
+  repeat' first | rfl | split | omega
+
+theorem acceptedCommand (a : Command) (g : Nat) (s : State)
+    (ok : (run a.k a.mode a.arg a.shape g).1 = 0) :
+    execute g (error a) 0 s (entry a) =
+      (0,(run a.k a.mode a.arg a.shape g).2.1,
+        some (if append a.k a.mode then emit a :: s.1 else s.1)) := by
+  obtain ⟨eq,cost⟩ := (success ..).mp ok
+  have ready : error a = 0 := eq
+  have h : bill (entry a) ≤ g := by simp [bill,schedule,ready,cost]
+  rw [ready,publishAll _ _ _ h,publish _ _ _ _ _ ok]
+  simp [bill,schedule,ready,newAction]
+  split <;> rfl
+
+theorem rejectedCommand (a : Command) (g : Nat) (s : State)
+    (err : (run a.k a.mode a.arg a.shape g).1 ≠ 0) :
+    (execute g (error a) 0 s (entry a)).2.2 = s.2 := by
+  have bad : error a = 0 ∨ 1 < error a := by
+    unfold error fault
+    repeat' first | omega | split
+  cases bad with
+  | inr failed => exact rollback _ _ _ _ _ failed (entryNoCommit a)
+  | inl eq =>
+    have low : g < (entry a |>.map price).sum := by
+      rw [schedule,ite_eq_left eq,List.sum_cons]
+      have := mt (success ..).mpr err
+      unfold error at eq
+      omega
+    obtain ⟨xs,c,ys,m,ok,short,_⟩ := Page.firstUnpaid g _ low
+    obtain ⟨l,r,cat,hl,hr⟩ := List.map_eq_append_iff.mp m
+    cases r with
+    | nil => contradiction
+    | cons e tail =>
+      have he := (List.cons.inj hr).1
+      have none := entryNoCommit a
+      rw [cat] at none ⊢
+      rw [firstShort _ _ _ _ _ _ _ (by simp [bill,hl,ok]) (by simp [bill,hl,he,short])]
+      exact saved l s (fun mem => none (List.mem_append_left _ mem))
+
+-- Sequences use supplied operands and cold reads per command. The
+-- implicit return occurs once after all bodies. Transaction processing
+-- and action-phase validation are outside this interpreter.
+def published (a : Command) := if append a.k a.mode then some (emit a) else none
+
+def batch (commands : List Command) := commands.flatMap body
+
+def timeline (commands : List Command) := batch commands ++ [.charge 5]
+
+theorem bodyCost (a : Command) :
+    bill (body a) + 5 = 26 + (costs a.k a.mode a.arg).sum := by
+  simp [body,bill,costs]
+  repeat' first | rfl | split | (simp [price];omega)
+
+theorem noSnapshot (a : Command) : Event.commit ∉ body a := by
+  unfold body
+  repeat' first | split | simp
+
+theorem snapshots (commands : List Command) : Event.commit ∉ timeline commands := by
+  simp [timeline,batch,noSnapshot]
+
+theorem writeBody (a : Command) : outputs (body a) = (published a).toList := by
+  unfold body published
+  repeat' first | rfl | split | (simp [outputs];done)
+
+theorem writeSequence (commands : List Command) :
+    outputs (batch commands) = commands.filterMap published := by
+  induction commands with
+  | nil => rfl
+  | cons a as ih =>
+    have appendLaw (l r : List Event) : outputs (l++r) = outputs l ++ outputs r := by
+      simp [outputs]
+    rw [show batch (a::as) = body a ++ batch as by rfl,appendLaw,writeBody,ih]
+    cases h : published a <;> simp [h]
+
+theorem aggregateBill (commands : List Command) :
+    bill (batch commands) = (commands.map (fun a => bill (body a))).sum := by
+  induction commands with
+  | nil => rfl
+  | cons a as ih =>
+    rw [show batch (a::as) = body a ++ batch as by rfl]
+    simp [bill] at ih ⊢
+    exact ih
+
+theorem implicitReturn (commands : List Command) :
+    bill (timeline commands) = bill (batch commands) + 5 := by simp [timeline,bill,price]
+
+theorem allActions (commands : List Command) (s : State) (g : Nat)
+    (h : bill (batch commands) + 5 ≤ g) :
+    execute g 0 0 s (timeline commands) =
+      (0,bill (batch commands)+5,some ((commands.filterMap published).reverse ++ s.1)) := by
+  have eq : outputs (timeline commands) = outputs (batch commands) := by simp [outputs,timeline]
+  rw [publishAll _ _ _ (by rwa [implicitReturn]),implicitReturn,eq,writeSequence]
+
+theorem rollbackReturn (commands : List Command) (s : State) (g : Nat)
+    (ok : bill (batch commands) ≤ g) (bad : g < bill (batch commands)+5) :
+    execute g 0 0 s (timeline commands) = (14,bill (batch commands)+5,s.2) := by
+  have h : Event.commit ∉ batch commands := by simp [batch,noSnapshot]
+  rw [timeline,firstShort _ _ _ _ _ _ _ (by omega) (by simp [price,bad]),saved _ _ h]
+  simp [price]
+
+theorem committedPrefix (a b : List Command) (s : State) (g code : Nat)
+    (paid : bill (batch a) + 26 ≤ g) (err : 1 < code) :
+    (execute g code 0 s (batch a ++ .commit :: timeline b)).2.2 =
+      some ((a.filterMap published).reverse ++ s.1) := by
+  rw [latestSnapshot _ _ _ _ _ _ (by omega) err (snapshots b),ordered,writeSequence]
+
+def prepare : List Command → Nat × List Event
+  | [] => (0,[.charge 5])
+  | a::as =>
+    if error a = 0 then
+      let (code,es) := prepare as
+      (code,body a ++ es)
+    else (error a,[.charge 26,.charge 50])
+
+theorem singleEntry (a : Command) : prepare [a] = (error a,entry a) := by
+  by_cases h : error a = 0 <;> simp [prepare,entry,h]
+
+theorem validPrefix (a b : List Command) (ok : ∀ e ∈ a, error e = 0) :
+    prepare (a++b) = ((prepare b).1,batch a ++ (prepare b).2) := by
+  induction a with
+  | nil => simp [batch]
+  | cons x xs ih =>
+    simp only [List.forall_mem_cons] at ok
+    simp [prepare,ok.1,ih ok.2,batch]
+
+theorem firstInvalid (a b : List Command) (e : Command)
+    (ok : ∀ x ∈ a, error x = 0) (bad : error e ≠ 0) :
+    prepare (a++e::b) = (error e,batch a ++ [.charge 26,.charge 50]) := by
+  rw [validPrefix _ _ ok]
+  simp [prepare,bad]
+
+theorem allValid (es : List Command) (ok : ∀ e ∈ es, error e = 0) :
+    prepare es = (0,timeline es) := by
+  simpa [prepare,timeline] using validPrefix es [] ok
+
+def program (g : Nat) (s : State) (es : List Command) :=
+  execute g (prepare es).1 0 s (prepare es).2
+
+theorem programPaid (es : List Command) (s : State) (g : Nat) (ok : ∀ e ∈ es, error e = 0)
+    (paid : bill (batch es)+5 ≤ g) :
+    program g s es = (0,bill (batch es)+5,some ((es.filterMap published).reverse ++ s.1)) := by
+  rw [program,allValid _ ok]
+  exact allActions _ _ _ paid
+
+theorem programRejected (a b : List Command) (e : Command) (s : State) (g : Nat)
+    (ok : ∀ x ∈ a, error x = 0) (bad : error e ≠ 0) :
+    (program g s (a++e::b)).2.2 = s.2 := by
+  have splitCost : error e = 0 ∨ 1 < error e := by
+    unfold error fault
+    repeat' first | omega | split
+  have high := splitCost.resolve_left bad
+  rw [program,firstInvalid _ _ _ ok bad]
+  exact rollback _ _ _ _ _ high (by simp [batch,noSnapshot])
+
+theorem programFault (a b : List Command) (e : Command) (s : State) (g : Nat)
+    (ok : ∀ x ∈ a, error x = 0) (bad : error e ≠ 0)
+    (paid : bill (batch a)+76 ≤ g) :
+    program g s (a++e::b) = (error e,bill (batch a)+76,s.2) := by
+  have last := programRejected a b e s g ok bad
+  rw [program,firstInvalid _ _ _ ok bad] at last ⊢
+  have amt : bill (batch a ++ [.charge 26,.charge 50]) = bill (batch a)+76 := by
+    simp [bill,price]
+  dsimp only at last ⊢
+  rw [funded _ _ _ _ _ (by omega)] at last ⊢
+  simp only [amt,Nat.zero_add] at last ⊢
+  exact congrArg (fun y => (error e,bill (batch a)+76,y)) last
+
+-- Commit admissibility with c4 supplied separately. A proper tail
+-- always contributes one reference. Child depth and level are inputs.
+structure Info where
+  depth : Nat
+  level : Nat
+
+abbrev Env := Nat → Info
+
+def childHeight (env : Env) (a : Out) := (a.child.map (fun i => (env i).depth)).getD 0
+
+def plain (env : Env) (a : Out) := ∀ i, a.child = some i → (env i).level = 0
+
+def height (env : Env) : Chain → Nat
+  | [] => 0
+  | a::as => 1 + max (height env as) (childHeight env a)
+
+def live (env : Env) (limit : Nat) (xs : Chain) :=
+  height env xs ≤ limit ∧ ∀ a ∈ xs, plain env a
+
+def permits (env : Env) (limit : Nat) (c4 : Option Info) (xs : Chain) :=
+  (∃ root, c4 = some root ∧ root.depth ≤ limit ∧ root.level = 0) ∧ live env limit xs
+
+theorem localHeight (env : Env) (a : Out) (as : Chain) :
+    height env (a::as) = Metadata.sliceDepth (height env as ::
+      (a.child.toList.map (fun i => (env i).depth))) := by
+  cases h : a.child <;> simp [height,childHeight,h,Metadata.sliceDepth] <;> omega
+
+theorem longer (env : Env) (xs ys : Chain) :
+    xs.length + height env ys ≤ height env (xs++ys) := by
+  induction xs with
+  | nil => simp
+  | cons a as ih => rw [List.length_cons,List.cons_append,height];omega
+
+theorem exactHeight (env : Env) (xs : Chain) (limit : Nat) :
+    height env xs ≤ limit ↔ xs.length ≤ limit ∧
+      ∀ i, ∀ h : i < xs.length, i+1+childHeight env xs[i] ≤ limit := by
+  induction xs generalizing limit with
+  | nil => simp [height]
+  | cons a as ih =>
+    simp only [List.length_cons,height]
+    constructor
+    · intro bound
+      have tail := (ih (limit-1)).mp (by omega)
+      refine ⟨by omega,?_⟩
+      intro i hi
+      cases i with
+      | zero => simp;omega
+      | succ j =>
+        have := tail.2 j (by omega)
+        rw [List.getElem_cons_succ]
+        omega
+    · rintro ⟨size,fields⟩
+      have a0 := fields 0 (by omega)
+      rw [List.getElem_cons_zero] at a0
+      have next : height env as ≤ limit-1 := by
+        apply (ih _).mpr
+        refine ⟨by omega,?_⟩
+        intro i hi
+        have one := fields (i+1) (by omega)
+        rw [List.getElem_cons_succ] at one
+        omega
+      omega
+
+theorem heightBound (env : Env) (xs : Chain) (n : Nat)
+    (ok : ∀ a ∈ xs, childHeight env a ≤ n) : height env xs ≤ xs.length+n := by
+  rw [exactHeight]
+  refine ⟨by omega,?_⟩
+  intro i hi
+  have := ok _ (List.getElem_mem hi)
+  omega
+
+theorem checkOne (env : Env) (limit : Nat) (a : Out) (as : Chain) :
+    live env limit (a::as) ↔
+      0 < limit ∧ live env (limit-1) as ∧ childHeight env a < limit ∧ plain env a := by
+  simp only [live,height,List.forall_mem_cons]
+  grind
+
+theorem priorFits (env : Env) (limit : Nat) (root : Option Info) (xs ys : Chain)
+    (ok : permits env limit root (xs++ys)) : permits env limit root ys := by
+  have h := longer env xs ys
+  exact ⟨ok.1,Nat.le_trans (Nat.le_add_left _ _) (Nat.le_trans h ok.2.1),
+    fun a ha => ok.2.2 a (List.mem_append_right _ ha)⟩
+
+theorem tooMany (env : Env) (limit : Nat) (root : Option Info) (xs : Chain)
+    (over : limit < xs.length) : ¬ permits env limit root xs :=
+  fun h => Nat.not_le_of_lt over ((exactHeight ..).mp h.2.1).1
+
+theorem badChild (env : Env) (limit : Nat) (root : Option Info) (xs : Chain)
+    (a : Out) (i : Nat) (member : a ∈ xs) (attached : a.child = some i) (bad : (env i).level ≠ 0) :
+    ¬ permits env limit root xs := fun h => bad (h.2.2 a member i attached)
+
+theorem tooDeep (env : Env) (limit : Nat) (root : Option Info) (xs : Chain)
+    (i : Nat) (h : i < xs.length) (bad : limit < i+1+childHeight env xs[i]) :
+    ¬ permits env limit root xs := fun ok =>
+  Nat.not_le_of_lt bad (((exactHeight ..).mp ok.2.1).2 i h)
+
+theorem absentRoot (env : Env) (limit : Nat) (xs : Chain) :
+    ¬ permits env limit none xs := by simp [permits]
+
+theorem checkDepth (env : Env) (limit : Nat) (root : Info) (xs : Chain) :
+    permits env limit (some root) xs ↔ root.depth ≤ limit ∧ root.level = 0 ∧
+      xs.length ≤ limit ∧ (∀ i, ∀ h : i < xs.length, i+1+childHeight env xs[i] ≤ limit) ∧
+      ∀ a ∈ xs, plain env a := by
+  simp [permits,live,exactHeight,and_assoc]
+
+theorem safePrefix (env : Env) (limit : Nat) (root : Option Info) (s : State) (a b : List Event)
+    (ok : permits env limit root ((a++b).foldl act s).1) :
+    permits env limit root (a.foldl act s).1 := by
+  rw [List.foldl_append,ordered] at ok
+  exact priorFits _ _ _ _ _ ok
+
+theorem checkpointBound (env : Env) (limit : Nat) (root : Option Info) (s : State)
+    (a b : List Event) (ok : permits env limit root ((a++.commit::b).foldl act s).1) :
+    permits env limit root ((outputs a).reverse ++ s.1) := by
+  rw [← ordered]
+  exact safePrefix _ _ _ _ _ _ ok
+
+theorem successfulFixture (env : Env) (limit : Nat) (root : Info) (cmd : Command)
+    (heightOk : root.depth ≤ limit) (levelOk : root.level = 0) (room : 2 ≤ limit)
+    (shallow : (env cmd.child).depth ≤ 1) (ordinary : (env cmd.child).level = 0) :
+    permits env limit (some root) (outputs (entry cmd)) := by
+  rw [newAction]
+  split
+  · simp [permits,live,height,heightOk,levelOk,plain,emit,childHeight]
+    split <;> simp [ordinary] <;> omega
+  · simp [permits,live,height,heightOk,levelOk]
+
+-- The guard returns none at a refused commit. It makes no assumption
+-- about how a VM would handle a refused checkpoint afterwards.
+def eligible (env : Env) (limit : Nat) (c4 : Option Info) (xs : Chain) :=
+  (match c4 with
+   | none => false
+   | some r => decide (r.depth ≤ limit ∧ r.level = 0)) &&
+  decide (height env xs ≤ limit) &&
+  xs.all (fun a => match a.child with
+    | none => true
+    | some i => (env i).level == 0)
+
+theorem guardIff (env : Env) (limit : Nat) (root : Option Info) (xs : Chain) :
+    eligible env limit root xs = true ↔ permits env limit root xs := by
+  have field (a : Out) :
+      (match a.child with
+       | none => true
+       | some i => (env i).level == 0) = true ↔ plain env a := by
+    unfold plain
+    cases a.child <;> simp
+  cases root <;> simp [eligible,permits,live,List.all_eq_true,field,and_assoc]
+
+def isCommit : Event → Bool
+  | .commit => true
+  | _ => false
+
+def guarded (env : Env) (limit : Nat) (root : Option Info) (g code n : Nat) (s : State) :
+    List Event → Option Result
+  | [] => if code ≤ 1 ∧ !eligible env limit root s.1 then none else some (close code n s)
+  | e::es =>
+    if g < n + price e then some (close 14 (n+price e) s)
+    else if !eligible env limit root s.1 && isCommit e then none
+    else guarded env limit root g code (n+price e) (act s e) es
+
+theorem validated (env : Env) (limit : Nat) (root : Option Info) (g code n : Nat) (s : State)
+    (es : List Event) (h : permits env limit root (es.foldl act s).1) :
+    guarded env limit root g code n s es = some (execute g code n s es) := by
+  induction es generalizing n s with
+  | nil =>
+    have valid := (guardIff env limit root s.1).mpr h
+    simp [guarded,execute,valid]
+  | cons e es ih =>
+    have valid := (guardIff env limit root s.1).mpr
+      (safePrefix env limit root s [] (e::es) h)
+    rw [guarded,execute]
+    by_cases low : g < n + price e
+    · simp [low]
+    · have next := ih (n+price e) (act s e) h
+      simp [low,valid,next]
+
+theorem refused (env : Env) (limit : Nat) (root : Option Info) (g code n : Nat) (s : State)
+    (es : List Event) (paid : n+26 ≤ g) (bad : ¬ permits env limit root s.1) :
+    guarded env limit root g code n s (.commit::es) = none := by
+  have no := mt (guardIff env limit root s.1).mp bad
+  simp [guarded,price,isCommit,no,Nat.not_lt.mpr paid]
+
+theorem eligibleEnd (env : Env) (limit : Nat) (root : Option Info) (g n : Nat) (s : State) :
+    (guarded env limit root g 0 n s []).isSome ↔ permits env limit root s.1 := by
+  rw [← guardIff]
+  cases h : eligible env limit root s.1 <;> simp [guarded,h]
+
+theorem gateOrdering (env : Env) (limit : Nat) (root : Option Info) (g code n : Nat) (s : State)
+    (es : List Event) (low : g < n+26) :
+    guarded env limit root g code n s (.commit::es) = some (14,n+26,s.2) := by
+  simp [guarded,price,low,close]
+
+end Machine.Action
+
+#print axioms Machine.Action.bitCount
+#print axioms Machine.Action.encoding
+#print axioms Machine.Action.round
+#print axioms Machine.Action.truncated
+#print axioms Machine.Action.reserveWidth
+#print axioms Machine.Action.amountOk
+#print axioms Machine.Action.libraryBound
+#print axioms Machine.Action.legal
+#print axioms Machine.Action.bodyLimit
+#print axioms Machine.Action.payloadRoundTrip
+#print axioms Machine.Action.bodyRef
+#print axioms Machine.Action.reserveRef
+#print axioms Machine.Action.codeCell
+#print axioms Machine.Action.libMode
+#print axioms Machine.Action.message
+#print axioms Machine.Action.success
+#print axioms Machine.Action.rejection
+#print axioms Machine.Action.exhaustedHandler
+#print axioms Machine.Action.extraFee
+#print axioms Machine.Action.estimateEquivalence
+#print axioms Machine.Action.publish
+#print axioms Machine.Action.schedule
+#print axioms Machine.Action.compose
+#print axioms Machine.Action.funded
+#print axioms Machine.Action.firstShort
+#print axioms Machine.Action.snapshot
+#print axioms Machine.Action.saved
+#print axioms Machine.Action.rollback
+#print axioms Machine.Action.latestSnapshot
+#print axioms Machine.Action.ordered
+#print axioms Machine.Action.publishAll
+#print axioms Machine.Action.entryNoCommit
+#print axioms Machine.Action.newAction
+#print axioms Machine.Action.samePrice
+#print axioms Machine.Action.sameExit
+#print axioms Machine.Action.acceptedCommand
+#print axioms Machine.Action.rejectedCommand
+#print axioms Machine.Action.bodyCost
+#print axioms Machine.Action.noSnapshot
+#print axioms Machine.Action.snapshots
+#print axioms Machine.Action.writeBody
+#print axioms Machine.Action.writeSequence
+#print axioms Machine.Action.aggregateBill
+#print axioms Machine.Action.implicitReturn
+#print axioms Machine.Action.allActions
+#print axioms Machine.Action.rollbackReturn
+#print axioms Machine.Action.committedPrefix
+#print axioms Machine.Action.singleEntry
+#print axioms Machine.Action.validPrefix
+#print axioms Machine.Action.firstInvalid
+#print axioms Machine.Action.allValid
+#print axioms Machine.Action.programPaid
+#print axioms Machine.Action.programRejected
+#print axioms Machine.Action.programFault
+#print axioms Machine.Action.localHeight
+#print axioms Machine.Action.longer
+#print axioms Machine.Action.exactHeight
+#print axioms Machine.Action.heightBound
+#print axioms Machine.Action.checkOne
+#print axioms Machine.Action.priorFits
+#print axioms Machine.Action.tooMany
+#print axioms Machine.Action.badChild
+#print axioms Machine.Action.tooDeep
+#print axioms Machine.Action.absentRoot
+#print axioms Machine.Action.checkDepth
+#print axioms Machine.Action.safePrefix
+#print axioms Machine.Action.checkpointBound
+#print axioms Machine.Action.successfulFixture
+#print axioms Machine.Action.guardIff
+#print axioms Machine.Action.validated
+#print axioms Machine.Action.refused
+#print axioms Machine.Action.eligibleEnd
+#print axioms Machine.Action.gateOrdering

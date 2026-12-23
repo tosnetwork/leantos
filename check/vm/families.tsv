@@ -48,7 +48,7 @@ ConfigQuery	configuration query	13	query_error,query_load,query_width,query_form
 DictRead	dictionary read	11	read_mode,read_rank,read_allowed,read_order,read_choose,read_mask,read_neighbor,read_route	dict_read_cases	dictionary read	up to two leaves	compressed trie traversal in native cells
 DictWrite	dictionary write	13	update_hit,update_apply,update_mask,update_nodes,update_old,update_flag,update_builder,update_error	dict_write_cases	dictionary write	up to two leaves	compressed trie updates in native cells
 DictPrefix	dictionary prefix	12	trie_match,trie_edit,trie_cells,trie_base,trie_fault,trie_route,trie_cut,trie_used	dict_prefix_cases	dictionary prefix	up to two leaves	native prefix tries beyond the two-key profile
-Action	output actions	7	action_legal,action_append,action_mode,action_fee,action_fault,action_tag,action_bytes,action_depth	action_cases	action	single action	action list execution
+Action	output actions	7	action_legal,action_append,action_mode,action_fee,action_fault,action_tag,action_bytes,action_depth	action_cases	action	single action	native action chains and transaction action phase
 Child	child VM	2	child_base,child_reject,child_limit,child_spent,child_charge,child_extra,child_status,child_slots	runvm_cases	child VM	one child frame	recursive invocations
 Digests	digest API	10	digest_route,digest_error,digest_setup,digest_width,digest_reverse,digest_append,digest_snake,digest_base	digest_cases	digest API	public seed and SHA-2 examples	general inputs and primitive internals
 PublicOps	public operations	18	public_op,public_base,public_operand,public_gas,public_bad,public_point,public_key,public_flag	signature_cases	public operations	public signature and point examples	general inputs and primitive internals
