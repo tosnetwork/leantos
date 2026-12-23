@@ -4326,3 +4326,317 @@ end Cells.Inverse
 #print axioms Cells.Inverse.byteReaders
 #print axioms Cells.Inverse.witness
 #print axioms Cells.Inverse.reindex
+
+namespace Cells.Graph
+
+-- A reverse scan stores the depth of record j at position n-1-j.
+-- Only forward references are read after the structural check.
+def height (n : Nat) (a : Array Nat) (c : Record) :=
+  (c.refs.map fun j => a[n-1-j]?.getD 0 + 1).foldl max 0
+
+def extend (n b : Nat) (state : Option (Array Nat)) (c : Record) := do
+  let a ← state
+  let d := height n a c
+  if d ≤ b then some (a.push d) else none
+
+def scan (n b : Nat) (cs : List Record) :=
+  cs.reverse.foldl (extend n b) (some #[])
+
+def suffixBound (cs : List Record) (b : Nat) := (scan cs.length b cs).isSome
+
+variable {cs ds : List Record} {c : Record} {i j b : Nat} {a : Array Nat}
+  {hash : Roots.Hash} {rs ss : List Nat} {t : Reindex.Table}
+
+def Snapshot (cs : List Record) (hash : Roots.Hash) (i : Nat) (a : Array Nat) :=
+  a.size = cs.length-i ∧ ∀ j, i ≤ j → j < cs.length →
+    a[cs.length-1-j]? = some (Depth.depth cs hash j)
+
+def Bounded (cs : List Record) (hash : Roots.Hash) (i b : Nat) :=
+  ∀ j, i ≤ j → j < cs.length → Depth.depth cs hash j ≤ b
+
+theorem slot (v : Depth.Valid cs) (hc : cs[i]? = some c)
+    (s : Snapshot cs hash (i+1) a) (ref : j ∈ c.refs) :
+    cs.length-1-j < a.size ∧ a[cs.length-1-j]? = some (Depth.depth cs hash j) := by
+  obtain ⟨lt,hi⟩ := v _ (Depth.listed hc) j ref
+  change i < j at lt
+  exact ⟨by rw [s.1]; omega,s.2 _ lt hi⟩
+
+theorem heightEq (v : Depth.Valid cs) (p : Depth.Plain cs) (hc : cs[i]? = some c)
+    (s : Snapshot cs hash (i+1) a) : height cs.length a c = Depth.depth cs hash i := by
+  have eq : ∀ k, height cs.length a c ≤ k ↔ Depth.depth cs hash i ≤ k := by
+    intro k
+    rw [Depth.depthBound v p hash hc,height,Depth.foldBound]
+    simp only [Nat.zero_le,true_and,List.mem_map]
+    constructor
+    · intro h j hj
+      have le := h _ ⟨j,hj,rfl⟩
+      rw [(slot v hc s hj).2] at le
+      exact le
+    · rintro h _ ⟨j,hj,rfl⟩
+      rw [(slot v hc s hj).2]
+      exact h j hj
+  exact Nat.le_antisymm ((eq _).mpr (Nat.le_refl _)) ((eq _).mp (Nat.le_refl _))
+
+theorem push (hi : i < cs.length) (s : Snapshot cs hash (i+1) a) :
+    Snapshot cs hash i (a.push (Depth.depth cs hash i)) := by
+  obtain ⟨size,h⟩ := s
+  refine ⟨by rw [Array.size_push]; omega,?_⟩
+  intro j lo top
+  rw [Array.getElem?_push]
+  split
+  · rw [show j = i by omega]
+  · exact h _ (by omega) top
+
+theorem scanCons (n b : Nat) (c : Record) (cs : List Record) :
+    scan n b (c::cs) = extend n b (scan n b cs) c := by
+  simp [scan,List.foldl_append]
+
+theorem boundedCons (hi : i < cs.length) :
+    Bounded cs hash i b ↔ Depth.depth cs hash i ≤ b ∧ Bounded cs hash (i+1) b := by
+  constructor
+  · exact fun h => ⟨h i (Nat.le_refl i) hi,fun j lo => h j (by omega)⟩
+  rintro ⟨x,h⟩ j lo top
+  by_cases e : i = j
+  · exact e ▸ x
+  exact h j (by omega) top
+
+theorem suffix (v : Depth.Valid cs) (p : Depth.Plain cs) (hash : Roots.Hash) (b : Nat)
+    (tail : List Record) (eq : cs.drop i = tail) :
+    match scan cs.length b tail with
+    | none => ¬ Bounded cs hash i b
+    | some a => Bounded cs hash i b ∧ Snapshot cs hash i a := by
+  induction tail generalizing i with
+  | nil =>
+    have le : cs.length ≤ i := by simpa using eq
+    exact ⟨fun _ _ _ => by omega,by simp [Snapshot,Nat.sub_eq_zero_of_le le]; omega⟩
+  | cons c tail ih =>
+    have hc : cs[i]? = some c := by
+      have h := congrArg (fun l => l[0]?) eq
+      simpa using h
+    have hi := (List.getElem?_eq_some_iff.mp hc).choose
+    have h := ih (i := i+1) (by rw [←List.drop_drop,eq]; rfl)
+    rw [scanCons]
+    cases e : scan cs.length b tail with
+    | none =>
+      rw [e] at h
+      exact fun ok => h ((boundedCons hi).mp ok).2
+    | some a =>
+      rw [e] at h
+      obtain ⟨bound,snap⟩ := h
+      simp only [extend,Option.bind_eq_bind,Option.bind_some,heightEq v p hc snap]
+      by_cases good : Depth.depth cs hash i ≤ b
+      · rw [ite_eq_left good]
+        exact ⟨(boundedCons hi).mpr ⟨good,bound⟩,push hi snap⟩
+      · rw [ite_eq_right good]
+        exact fun ok => good ((boundedCons hi).mp ok).1
+
+theorem suffixIff (v : Depth.Valid cs) (p : Depth.Plain cs) (hash : Roots.Hash) (b : Nat) :
+    suffixBound cs b = true ↔ ∀ j, j < cs.length → Depth.depth cs hash j ≤ b := by
+  have h := suffix v p hash b cs (i := 0) rfl
+  unfold suffixBound
+  cases e : scan cs.length b cs with
+  | none =>
+    rw [e] at h
+    simpa [Bounded] using h
+  | some a =>
+    rw [e] at h
+    simpa [Bounded] using h.1
+
+theorem scans (v : Depth.Valid cs) (p : Depth.Plain cs) (b : Nat) :
+    Depth.check cs.length b (Depth.graph cs) = suffixBound cs b ∧
+    Depth.check cs.length b (Depth.dual (Depth.graph cs)) = suffixBound cs b := by
+  have f : (cs.zipIdx.all fun a => a.1.refs.all (forward a.2 cs.length)) = true := by
+    simpa [forward,Depth.Valid] using v
+  rw [←Depth.bothDirections cs b f,and_self,Bool.eq_iff_iff,
+    Depth.acceptedDepth v p id b,suffixIff v p id b]
+
+def complete (c : Record) := !c.odd || (c.payload.getLast?.getD 0) % 128 != 0
+
+def structural (table : List Nat) (cs : List Record) : Bool :=
+  (table.isEmpty || table.length == 34*cs.length) && !cs.isEmpty && cs.zipIdx.all (fun (c,i) =>
+    c.layout && childrenMatch table c &&
+    c.refs.all (forward i cs.length) && complete c)
+
+def rooted (rs : List Nat) (cs : List Record) := !rs.isEmpty && rs.all (· < cs.length)
+
+-- none records an internal disagreement, separate from a refused graph.
+def validGraph (table : List Nat) (cs : List Record) (b : Nat) : Option Bool :=
+  if structural table cs then
+    let es := Depth.graph cs
+    let f := Depth.check cs.length b es
+    let r := Depth.check cs.length b (Depth.dual es)
+    if f == r && f == suffixBound cs b then some f else none
+  else some false
+
+def judge (rs : List Nat) (cs : List Record) (b : Nat) :=
+  if rooted rs cs then validGraph [] cs b else some false
+
+theorem structuralIff (v : Depth.Valid cs) (p : Depth.Plain cs) :
+    structural [] cs = true ↔ cs ≠ [] ∧ ∀ c ∈ cs, complete c = true := by
+  simp only [structural,List.isEmpty_nil,Bool.true_or,Bool.true_and,Bool.and_eq_true,
+    Bool.not_eq_true',show cs.isEmpty = false ↔ cs ≠ [] by simp,List.all_eq_true]
+  refine and_congr_right fun _ => ?_
+  constructor
+  · intro h c hc
+    obtain ⟨i,hi,rfl⟩ := List.mem_iff_getElem.mp hc
+    exact (h _ (Depth.listed (i := i) (c := cs[i]) (by simp))).2
+  · rintro h ⟨c,i⟩ hc
+    have m := List.mem_of_getElem? (Reindex.listed hc)
+    exact ⟨⟨⟨by simp [Record.layout,p c m],by simp [childrenMatch,p c m]⟩,
+        fun j hj => decide_eq_true (v _ hc j hj)⟩,h c m⟩
+
+theorem noDisagreement (v : Depth.Valid cs) (p : Depth.Plain cs) (b : Nat) (table : List Nat) :
+    validGraph table cs b = some (structural table cs && suffixBound cs b) := by
+  obtain ⟨f,r⟩ := scans v p b
+  simp only [validGraph,f,r]
+  cases structural table cs <;> simp
+
+theorem rootedIff : rooted rs cs = true ↔ rs ≠ [] ∧ ∀ i ∈ rs, i < cs.length := by
+  simp [rooted]
+
+theorem rootedNonempty (ok : rooted rs cs = true) : cs ≠ [] := by
+  obtain ⟨ne,h⟩ := rootedIff.mp ok
+  cases rs with
+  | nil => contradiction
+  | cons i rs =>
+    have hi := h i (by simp)
+    intro eq
+    simp [eq] at hi
+
+theorem judgeIff (v : Depth.Valid cs) (p : Depth.Plain cs) (ok : rooted rs cs = true)
+    (hash : Roots.Hash) (b : Nat) :
+    judge rs cs b = some true ↔
+    (∀ c ∈ cs, complete c = true) ∧ ∀ i, i < cs.length → Depth.depth cs hash i ≤ b := by
+  simp [judge,ok,noDisagreement v p,Bool.and_eq_true,structuralIff v p,rootedNonempty ok,
+    suffixIff v p hash]
+
+theorem sourceRoots (h : Reindex.Valid cs ds rs ss t) : rooted rs cs = true :=
+  rootedIff.mpr ⟨h.nonempty,fun i hi => (h.starts i hi).1⟩
+
+theorem targetRoots (h : Reindex.Valid cs ds rs ss t) : rooted ss ds = true := by
+  rw [rootedIff,←h.roots]
+  refine ⟨by simp [h.nonempty],?_⟩
+  intro j hj
+  obtain ⟨i,hi,rfl⟩ := List.mem_map.mp hj
+  obtain ⟨_,_,a,_⟩ := Reindex.assigned h (h.starts _ hi)
+  exact (List.getElem?_eq_some_iff.mp a).choose
+
+def Good (cs : List Record) (hash : Roots.Hash) (b i : Nat) :=
+  (∀ c, cs[i]? = some c → complete c = true) ∧ Depth.depth cs hash i ≤ b
+
+theorem allGood (v : Depth.Valid cs) (p : Depth.Plain cs) (ok : rooted rs cs = true)
+    (hash : Roots.Hash) (b : Nat) :
+    judge rs cs b = some true ↔ ∀ i, i < cs.length → Good cs hash b i := by
+  rw [judgeIff v p ok hash]
+  constructor
+  · rintro ⟨a,d⟩ i hi
+    exact ⟨fun c hc => a c (List.mem_of_getElem? hc),d i hi⟩
+  intro good
+  refine ⟨?_,fun i hi => (good i hi).2⟩
+  intro c hc
+  obtain ⟨i,hi,rfl⟩ := List.mem_iff_getElem.mp hc
+  exact (good i hi).1 _ (by simp)
+
+theorem mappedGood (h : Reindex.Valid cs ds rs ss t) (live : Reindex.Live cs t i)
+    (hash : Roots.Hash) (b : Nat) :
+    Good cs hash b i ↔ Good ds hash b (Reindex.slot t i) := by
+  obtain ⟨c,hc,hd,_⟩ := Reindex.assigned h live
+  simp [Good,hc,hd,Depth.depth,Reindex.observation h hash live,complete,Reindex.move]
+
+theorem exact (h : Reindex.Valid cs ds rs ss t) (hash : Roots.Hash) (b : Nat) :
+    judge ss ds b = some true ↔ ∀ i, Reindex.Reach cs rs i → Good cs hash b i := by
+  rw [allGood h.dst h.dstPlain (targetRoots h) hash]
+  constructor
+  · intro ok i reach
+    have live := Reindex.retained h reach
+    obtain ⟨_,_,hd,_⟩ := Reindex.assigned h live
+    exact (mappedGood h live hash b).mpr (ok _ (List.getElem?_eq_some_iff.mp hd).choose)
+  intro ok j hj
+  obtain ⟨i,reach,rfl⟩ := Reindex.preimage h hj
+  exact (mappedGood h (Reindex.retained h reach) hash b).mp (ok _ reach)
+
+theorem preserves (h : Reindex.Valid cs ds rs ss t) (ok : judge rs cs b = some true) :
+    judge ss ds b = some true := by
+  apply (exact h id b).mpr
+  intro i reach
+  exact (allGood h.src h.srcPlain (sourceRoots h) id b).mp ok i (Reindex.retained h reach).1
+
+theorem allReachable (h : Reindex.Valid cs ds rs ss t)
+    (all : ∀ i, i < cs.length → Reindex.Reach cs rs i) (b : Nat) :
+    judge rs cs b = judge ss ds b := by
+  have eq : judge rs cs b = some true ↔ judge ss ds b = some true := by
+    refine ⟨preserves h,fun ok => ?_⟩
+    apply (allGood h.src h.srcPlain (sourceRoots h) id b).mpr
+    intro i hi
+    exact (exact h id b).mp ok _ (all i hi)
+  simp only [judge,sourceRoots h,targetRoots h,ite_true,noDisagreement h.src h.srcPlain,
+    noDisagreement h.dst h.dstPlain,Option.some.injEq] at eq ⊢
+  exact Bool.eq_iff_iff.mpr eq
+
+-- Plain reader on the width bytes recovered by the inverse theorem.
+def read (b : Nat) (raw : List Nat) : Option (List Nat × List Record) := do
+  let w ← raw[4]?
+  let z ← raw[5]?
+  if w = 0 ∨ w > 4 ∨ z = 0 ∨ z > 8 then none else
+    let (roots,cells) ← Frame.parse false false w z raw
+    if judge roots cells b = some true then some (roots,cells) else none
+
+theorem afterDecode {raw : List Nat} (bytes : Inverse.Bytes raw)
+    (ok : Wide.unpack raw = some (rs,cs)) (b : Nat) :
+    read b raw = if judge rs cs b = some true then some (rs,cs) else none := by
+  obtain ⟨w,z,⟨hw,hz⟩,fit,eq⟩ := Inverse.unpackRead bytes ok
+  have h : Frame.parse false false w z raw = some (rs,cs) := by
+    rw [eq,←Inverse.plainFrame,Frame.roundtrip _ _ _ _ _ _ fit]
+  obtain ⟨l,u,m,v,_⟩ := fit
+  simp [read,hw,hz,show w ≠ 0 by omega,show ¬4 < w by omega,show z ≠ 0 by omega,
+    show ¬8 < z by omega,h]
+
+theorem acceptsIff {raw : List Nat} (bytes : Inverse.Bytes raw)
+    (ok : Wide.unpack raw = some (rs,cs)) (b : Nat) :
+    (read b raw).isSome = true ↔ judge rs cs b = some true := by
+  rw [afterDecode bytes ok]
+  split <;> simp_all
+
+theorem targetIff {src dst : List Nat} (right : Inverse.Bytes dst)
+    (ok : Reindex.accepts src dst = true) (hash : Roots.Hash) (b : Nat) :
+    ∃ rs cs, Wide.unpack src = some (rs,cs) ∧
+      ((read b dst).isSome = true ↔ ∀ i, Reindex.Reach cs rs i → Good cs hash b i) := by
+  obtain ⟨cs,ds,rs,ss,t,a,d,h⟩ := Reindex.decoded ok
+  exact ⟨rs,cs,a,(acceptsIff right d b).trans (exact h hash b)⟩
+
+theorem transferred {src dst : List Nat} (left : Inverse.Bytes src) (right : Inverse.Bytes dst)
+    (ok : Reindex.accepts src dst = true) (accepted : (read b src).isSome = true)
+    (hash : Roots.Hash) :
+    ∃ rs cs ss ds, read b src = some (rs,cs) ∧ read b dst = some (ss,ds) ∧
+      rs.map (Depth.value cs hash) = ss.map (Depth.value ds hash) := by
+  obtain ⟨cs,ds,rs,ss,t,a,d,h⟩ := Reindex.decoded ok
+  have yes := (acceptsIff left a b).mp accepted
+  exact ⟨rs,cs,ss,ds,by rw [afterDecode left a,ite_eq_left yes],
+    by rw [afterDecode right d,ite_eq_left (preserves h yes)],Reindex.ordered h hash⟩
+
+end Cells.Graph
+
+#print axioms Cells.Graph.slot
+#print axioms Cells.Graph.heightEq
+#print axioms Cells.Graph.push
+#print axioms Cells.Graph.scanCons
+#print axioms Cells.Graph.boundedCons
+#print axioms Cells.Graph.suffix
+#print axioms Cells.Graph.suffixIff
+#print axioms Cells.Graph.scans
+#print axioms Cells.Graph.structuralIff
+#print axioms Cells.Graph.noDisagreement
+#print axioms Cells.Graph.rootedIff
+#print axioms Cells.Graph.rootedNonempty
+#print axioms Cells.Graph.judgeIff
+#print axioms Cells.Graph.sourceRoots
+#print axioms Cells.Graph.targetRoots
+#print axioms Cells.Graph.allGood
+#print axioms Cells.Graph.mappedGood
+#print axioms Cells.Graph.exact
+#print axioms Cells.Graph.preserves
+#print axioms Cells.Graph.allReachable
+#print axioms Cells.Graph.afterDecode
+#print axioms Cells.Graph.acceptsIff
+#print axioms Cells.Graph.targetIff
+#print axioms Cells.Graph.transferred

@@ -1,32 +1,12 @@
 import Cells
 open Cells
 
-def structural (table : List Nat) (cs : List Record) : Bool :=
-  (table.isEmpty || table.length == 34*cs.length) && !cs.isEmpty && cs.zipIdx.all (fun (c,i) =>
-    c.layout && childrenMatch table c &&
-    c.refs.all (forward i cs.length) &&
-    (!c.odd || (c.payload.getLast?.getD 0) % 128 != 0))
+open Cells.Graph (structural)
 
--- Backward traversal. Each validated child is already in the suffix.
-def suffixBound (cs : List Record) : Bool := Id.run do
-  let mut depths := #[]
-  for c in cs.reverse do
-    let mut depth := 0
-    for j in c.refs do
-      depth := max depth (depths[cs.length-1-j]! + 1)
-    if depth > 1024 then return false
-    depths := depths.push depth
-  return true
-
--- Compare the executable scans against the independent suffix reader.
--- All callers establish strictly forward, in-range references first.
 def validGraph (table : List Nat) (cs : List Record) : IO Bool := do
-  unless structural table cs do return false
-  let es := Depth.graph cs
-  let f := Depth.check cs.length 1024 es
-  let r := Depth.check cs.length 1024 (Depth.dual es)
-  unless f == r && f == suffixBound cs do throw (IO.userError "depth disagreement")
-  return f
+  let some ok := Graph.validGraph table cs 1024
+    | throw (IO.userError "depth disagreement")
+  return ok
 
 def restore (core : List Nat) (flags : Nat) (reserved crc : Bool) (bytes : List Nat)
     (good : Bool) : List Nat :=
@@ -114,7 +94,7 @@ def main : IO Unit := do
         else Marked.checked idx (crc && !reserved) w z table encoded
       if let some (roots,items) := marked then
         let cs := items.map Prod.fst
-        let good := !roots.isEmpty && roots.all (· < cs.length) &&
+        let good := Graph.rooted roots cs &&
           (← validGraph table cs)
         let core := if cache then MarkedCache.frame (crc && !reserved) w z roots items
           else Marked.frame idx (crc && !reserved) w z roots items
@@ -123,7 +103,7 @@ def main : IO Unit := do
         continue
     let out ← match parsed with
       | some (roots,cs) => do
-        if !roots.isEmpty && roots.all (· < cs.length) &&
+        if Graph.rooted roots cs &&
             (← validGraph table cs) then
           pure <| if legacy then Legacy.frame crc (flags/8) w z cs
           else
