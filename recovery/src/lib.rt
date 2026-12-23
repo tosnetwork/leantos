@@ -58,3 +58,24 @@ pub fn repair(stage: u8, committed: bool) -> u8
 {
     if committed && stage > 0 && stage < 4 { stage + 1 } else { stage }
 }
+
+// A matching durable outbox record permits a later source acknowledgment.
+#[total]
+pub fn source_stage(a: u8, same: bool, saved: bool) -> u8
+    requires { a ≤ 2 }
+    ensures staged { result ≡ specs.sourceStage a same saved }
+    ensures ordered { a ≤ result }
+    ensures bounded { result ≤ 2 }
+{
+    if a == 0 && same && saved { 1 } else { a }
+}
+
+#[total]
+pub fn source_release(a: u8, same: bool, synced: bool) -> u8
+    requires { a ≤ 2 }
+    ensures released { result ≡ specs.sourceRelease a same synced }
+    ensures ordered { a ≤ result }
+    ensures bounded { result ≤ 2 }
+{
+    if a == 1 && same && synced { 2 } else { a }
+}

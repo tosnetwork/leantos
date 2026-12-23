@@ -2,6 +2,23 @@
 fn main() {
     let mut args = std::env::args().skip(1);
     let mode = args.next().unwrap();
+    if mode == "delivery" {
+        while let Some(arg) = args.next() {
+            let mut a = arg.parse::<u8>().unwrap();
+            let flags = args.next().unwrap().parse::<u16>().unwrap();
+            assert!(a <= 2 && flags < 512);
+            for i in 0..3 {
+                let bits = flags >> (3*i);
+                let same = bits & 1 != 0;
+                assert!(a <= 2);
+                let mid = recovery::source_stage(a,same,bits & 2 != 0);
+                assert!(mid <= 2);
+                a = recovery::source_release(mid,same,bits & 4 != 0);
+                println!("{} {}",mid,a);
+            }
+        }
+        return;
+    }
     if mode == "startup" {
         while let Some(arg) = args.next() {
             let mask = arg.parse::<u8>().unwrap();

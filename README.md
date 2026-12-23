@@ -95,7 +95,7 @@ certificates and compares 13 signing traces. See [round 7](BLOCKS.md) for block 
 [Round 11](ELECTOR.md) compares stake selection and refunds on both TVMs.
 [Round 12](TVM.md) audits codepage zero dispatch, signed arithmetic, comparisons, NaN handling, bit operations, widths, shifts, selected stack operations and slice comparisons, capacity checks, cuts, splits, prefix removal, reference reads, leading bit runs, slice loads and integer loads. It also checks projected cell, builder, literal and control flow operations.
 [Round 13](CELLS.md) proves variable-width BOC round trips with index and CRC options and compares native codecs.
-[Round 14](RECOVERY.md) checks ordered replay, output acknowledgments and process restarts in offline SQLite and native RocksDB stores. Separate fixtures exercise C++ Manager and RootDb recovery and two local Rust executable restarts.
+[Round 14](RECOVERY.md) checks ordered replay, output acknowledgments and process restarts in offline SQLite and native RocksDB stores. Separate fixtures exercise C++ Manager and RootDb recovery and Rust executable restarts at genesis and after importing four masterchain and workchain blocks each.
 
 
 ## Weighted certificates
@@ -174,7 +174,7 @@ and hardware assumptions read the pinned [Rattle threat model](https://github.co
 
 ## Reading the results
 
-During a successful `check/verify.sh` run 352 temporary mutants must fail their
+During a successful `check/verify.sh` run 356 temporary mutants must fail their
 functional postconditions. [The mutation test](check/negative.sh) changes a temporary copy to
 return `t / 3`. It requires a failed functional postcondition, then restores
 the code and builds again. [Validator mutations](check/validator-negative.sh)
@@ -212,7 +212,7 @@ length, missing and replaced slots, suffix charges and gas exhaustion.
 One cell mutation replaces the 34-byte metadata stride with 32 bytes.
 Eight address edits change length, allowed tags, exact slice consumption,
 operand checks, builder capacity, errors, flags and workchain decoding.
-Ten [recovery edits](check/recovery-negative.sh) cover the cursor, output identity, ordered persistence and interruption before a repair becomes durable.
+Fourteen [recovery edits](check/recovery-negative.sh) cover the cursor, output identity, ordered persistence, interrupted repairs and source acknowledgment after a durable delivery.
 Two ordering edits swap discovery ranks or misplace a singleton leaf.
 Three branch edits drop the label, change the child encoding or drop the tail.
 Three chain edits change the suffix threshold, root budget and cut position.
@@ -234,7 +234,7 @@ initial values and optional outputs.
 Eight digest edits change fees, operand errors, setup and output
 selection. Eight public operation edits change quiet handling, costs,
 operand checks and fixture result selection.
-The total includes the standalone quorum test plus 351 cases in the
+The total includes the standalone quorum test plus 355 cases in the
 other negative test scripts. The comparison harness also rejects changed,
 missing, duplicate and extra rows before replaying real inputs.
 

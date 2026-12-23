@@ -306,3 +306,4 @@ def replay(d):
         print("Recovery fixture passed", case, flush=True)
     print(MARKERS[1], flush=True)
     print("PASS native recovery 9 log edits rejected and restored", flush=True)
+    return tools

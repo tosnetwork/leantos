@@ -54,6 +54,16 @@ theorem repair (a : Nat) (b : Bool) :
   unfold common_repair Recovery.repair
   grind
 
+theorem sourceStage (a : Nat) (same saved : Bool) :
+    common_sourceStage a same saved = Recovery.sourceStage a same saved := by
+  unfold common_sourceStage Recovery.sourceStage
+  grind
+
+theorem sourceRelease (a : Nat) (same synced : Bool) :
+    common_sourceRelease a same synced = Recovery.sourceRelease a same synced := by
+  unfold common_sourceRelease Recovery.sourceRelease
+  grind
+
 open Simplex.Trace
 
 theorem approval {H : Type} [DecidableEq H] {X : Setting H} (L : Votes X)
@@ -513,6 +523,8 @@ end DecisionMap
 #print axioms DecisionMap.ack
 #print axioms DecisionMap.durablePrefix
 #print axioms DecisionMap.repair
+#print axioms DecisionMap.sourceStage
+#print axioms DecisionMap.sourceRelease
 #print axioms DecisionMap.approval
 #print axioms DecisionMap.handoff
 #print axioms DecisionMap.timing

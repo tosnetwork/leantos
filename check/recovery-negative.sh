@@ -32,6 +32,10 @@ mutate 's/!signatures \&\& proof/false/' observed
 mutate 's/if marker { return 4; }/if marker { return 3; }/' observed
 mutate 's/stage < 4/stage < 5/' resumed
 mutate 's/if committed \&\& stage/if stage/' resumed
+mutate 's/same && saved/saved/' staged
+mutate 's/same && saved/same/' staged
+mutate 's/a == 1 && same/a == 0 \&\& same/' released
+mutate 's/same && synced/same/' released
 cp recovery/src/lib.rt "$sandbox/recovery/src/"
 build
 echo 'PASS: recovery mutants rejected, original restored'

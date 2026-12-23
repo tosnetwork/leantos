@@ -32,3 +32,12 @@ durablePrefix journal signatures proof marker =
 abbrev pub repair : ℕ → Bool → ℕ
 repair stage committed =
   cond (eqb stage 0) 0 (cond (ltb stage 4) (cond committed (stage + 1) stage) stage)
+
+-- One delivery identity with a pending source and durable destination.
+abbrev pub sourceStage : ℕ → Bool → Bool → ℕ
+sourceStage a same saved =
+  cond same (cond saved (cond (eqb a 0) 1 a) a) a
+
+abbrev pub sourceRelease : ℕ → Bool → Bool → ℕ
+sourceRelease a same synced =
+  cond (eqb a 1) (cond same (cond synced 2 a) a) a

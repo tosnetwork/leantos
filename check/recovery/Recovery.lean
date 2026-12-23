@@ -320,3 +320,98 @@ end Recovery
 #print axioms Recovery.cut
 #print axioms Recovery.publication
 #print axioms Recovery.replayOnce
+
+namespace Recovery
+
+-- Per exact delivery identity. Phase 0 keeps the pending source alone.
+-- Phase 1 has a durable delivery and the source. Phase 2 has released the
+-- source. A process interruption can occur after either durable operation.
+def sourceStage (a : Nat) (same saved : Bool) :=
+  if a = 0 ∧ same ∧ saved then 1 else a
+
+def sourceRelease (a : Nat) (same synced : Bool) :=
+  if a = 1 ∧ same ∧ synced then 2 else a
+
+structure Attempt where
+  same : Bool
+  saved : Bool
+  synced : Bool
+
+def deliver (a : Nat) (e : Attempt) :=
+  sourceRelease (sourceStage a e.same e.saved) e.same e.synced
+
+theorem retainedSource (e : Attempt) (miss : ¬ (e.same ∧ e.saved)) :
+    deliver 0 e = 0 := by unfold deliver sourceRelease sourceStage; grind
+
+theorem releasedSource (a : Nat) (e : Attempt) (pending : a < 2) :
+    deliver a e = 2 ↔ e.same ∧ (a = 1 ∨ e.saved) ∧ e.synced := by
+  unfold deliver sourceRelease sourceStage
+  grind
+
+theorem failedSourceAck (e : Attempt) (ok : e.same ∧ e.saved) (cut : ¬ e.synced) :
+    deliver 0 e = 1 := by unfold deliver sourceRelease sourceStage; grind
+
+theorem sameSource (a : Nat) (e : Attempt) (other : ¬ e.same) :
+    deliver a e = a := by unfold deliver sourceRelease sourceStage; grind
+
+theorem deliverBound (a : Nat) (e : Attempt) (ok : a ≤ 2) :
+    a ≤ deliver a e ∧ deliver a e ≤ 2 := by
+  unfold deliver sourceRelease sourceStage
+  grind
+
+theorem terminalDelivery (es : List Attempt) : es.foldl deliver 2 = 2 := by
+  induction es with
+  | nil => rfl
+  | cons e es ih =>
+    have : deliver 2 e = 2 := by have := deliverBound 2 e (by decide); omega
+    rw [List.foldl_cons,this,ih]
+
+-- Count changes to the two durable records, including when both are
+-- committed during one attempt. Retries can make calls without a change.
+def crossings (phase a : Nat) : List Attempt → Nat
+  | [] => 0
+  | e :: es =>
+    (if a < phase ∧ phase ≤ deliver a e then 1 else 0) +
+      crossings phase (deliver a e) es
+
+theorem deliveries (a : Nat) (es : List Attempt) (ok : a ≤ 2) :
+    a ≤ es.foldl deliver a ∧ es.foldl deliver a ≤ 2 := by
+  induction es generalizing a with
+  | nil => simp [ok]
+  | cons e es ih =>
+    obtain ⟨lo,hi⟩ := deliverBound a e ok
+    exact ⟨Nat.le_trans lo (ih _ hi).1,(ih _ hi).2⟩
+
+theorem singleCrossing (phase a : Nat) (es : List Attempt) (ok : a ≤ 2) :
+    crossings phase a es = if a < phase ∧ phase ≤ es.foldl deliver a then 1 else 0 := by
+  induction es generalizing a with
+  | nil => simp only [crossings,List.foldl_nil]; grind
+  | cons e es ih =>
+    obtain ⟨lo,hi⟩ := deliverBound a e ok
+    have := deliveries _ es hi
+    rw [crossings,ih _ hi,List.foldl_cons]
+    grind
+
+theorem sourceOrder (es : List Attempt) :
+    crossings 2 0 es ≤ crossings 1 0 es ∧ crossings 1 0 es ≤ 1 := by
+  rw [singleCrossing 2 0 es (by decide),singleCrossing 1 0 es (by decide)]
+  grind
+
+theorem retryAfterCut (first retry : Attempt) (ok : first.same ∧ first.saved)
+    (cut : ¬ first.synced) (ack : retry.same ∧ retry.synced) (later : List Attempt) :
+    (first :: retry :: later).foldl deliver 0 = 2 := by
+  have retryOk := (releasedSource 1 retry (by decide)).mpr ⟨ack.1,Or.inl rfl,ack.2⟩
+  rw [List.foldl_cons,failedSourceAck first ok cut,List.foldl_cons,retryOk,terminalDelivery]
+
+end Recovery
+
+#print axioms Recovery.retainedSource
+#print axioms Recovery.releasedSource
+#print axioms Recovery.failedSourceAck
+#print axioms Recovery.sameSource
+#print axioms Recovery.deliverBound
+#print axioms Recovery.terminalDelivery
+#print axioms Recovery.deliveries
+#print axioms Recovery.singleCrossing
+#print axioms Recovery.sourceOrder
+#print axioms Recovery.retryAfterCut

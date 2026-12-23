@@ -212,3 +212,59 @@ be detected before restoration.
 The model assumes an immutable candidate and trusted storage observations.
 It does not prove atomicity across databases, startup equivalence on a
 shared production chain, network side effects, or behavior under power loss.
+
+## Nonzero history and pending deliveries
+
+[History recovery](check/recovery_history.py) uses the same approved
+Rust test and node binaries. No new environment variables are required.
+The frozen fixtures import authenticated masterchain and workchain
+history through height four. They generate the node configuration in a
+separate invocation. The launcher verifies loopback addresses and empty
+peer lists and disables archive catch-up before configuration generation.
+
+Four scenarios each start the actual node twice, terminate it after
+services start and reopen the same private databases. These runs cover
+ordinary history, two legacy zerostate file layouts and retained finality
+without validator keys. Recovery must preserve the archive packages,
+blocks, proofs, state roots, indexes and four progress cursors. A fifth
+scenario presents four invalid inputs during the archive Building phase.
+Each must refuse startup and preserve the packages and recovery records.
+This checks refusal only. Successful lease release and subsequent
+archive truncation are outside this evidence.
+
+The retained finality fixture begins with one pending source for
+masterchain block three. After both starts the pending scan must be
+empty and the outbox must hold the expected delivery, including its
+block and certificate. Twelve separate outbox tests cover reopen,
+capacity, stale completion, uncertain writes and failed checkpoints.
+Four child exits exercise three delivery stages and a WAL checkpoint.
+Three further tests exercise prepared and ready replay, recovery after
+only the source survived, and historical evidence across a WAL reopen.
+The runner requires exactly one passing named test per case. Five edits
+to the history evidence must fail before the original is checked again.
+
+For one immutable delivery identity, Lean models the source and durable
+outbox using three phases.
+
+| Phase | Pending source | Durable outbox |
+| --- | --- | --- |
+| 0 | yes | no |
+| 1 | yes | yes |
+| 2 | no | yes |
+
+A matching durable stage can advance from zero to one. A matching
+acknowledgment can release the source only from phase one. One attempt
+can complete both steps. An interruption can leave the delivery in phase
+one, where a later attempt may acknowledge the existing record without
+creating another. For arbitrary finite attempts from phase zero, Lean
+proves that each threshold is crossed at most once and the second
+crossing requires the first. Rattle proves the two [mapped
+decisions](BRIDGE.md) and a Python model checks both intermediate and
+final phases on 1,536 traces of three attempts. Four proof edits must
+fail at the affected postcondition.
+
+The formal result counts logical changes per identity. Identity matching,
+the interpretation of a durable receipt and the test fixtures remain
+trusted. Native reopen results establish the checked endpoints. The tests
+do not trace every native write, establish exactly-once network delivery
+or assert a shared chain between these Rust scenarios and C++.
