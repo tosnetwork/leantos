@@ -421,7 +421,7 @@ def replay(d, rows, engine, name, commands, labels, proofs):
     write(path, tool, [(ack(p, ids[-1], "commit"), "skip") for p in (end, end - 1)])
     trace.extend([("ack", p, ids[-1], 1, end) for p in (end, end - 1)])
     stale, disk = stored_tree.checkpoint(read(path, tool), trees)
-    stored = stored_tree.replay(d, rows, disk, engine, trees)
+    stored, packet = stored_tree.replay(d, rows, disk, engine, trees)
     verify(stale, reference)
     snapshots.append(recovery_receipts.snapshot("stale", stale))
     joint_model(d, rows, ids, trace)
@@ -431,4 +431,4 @@ def replay(d, rows, engine, name, commands, labels, proofs):
     )
     mutations(path, tool, {**final, **{f"tree.{i}": v for i, v in enumerate(trees)}})
     print(marker(name), flush=True)
-    return snapshots, actions, history, refused, stored
+    return snapshots, actions, history, refused, stored, packet

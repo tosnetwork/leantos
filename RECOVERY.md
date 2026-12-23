@@ -764,6 +764,38 @@ collection order. These fixtures and the isolated synchronous stores
 exercise process restarts. Full node startup on these 366 frames,
 power failures and arbitrary lazy-store recovery remain open.
 
+## Stored proof serialization
+
+[Frame verification](check/state_frame.py) connects the 366 proof slots
+above to the round 13 reader. The decoder supplies each physical cell's
+state-table index, level mask and ordered reference positions. Lean
+checks the state tree at the wrapper's sole child, forward references,
+the exact ordinary children in order, mask propagation, leaf anchors,
+payload completion and field bounds. It reconstructs the proof tag,
+level-zero hash and depth, every descriptor, payload and reference,
+and the full envelope. The result must equal every byte of the proof
+read from storage. The first executor supplies the 10,099,523 bytes,
+245,516 cell occurrences including wrappers and the graph witness.
+Every later executor must reproduce the same bytes and witness.
+
+[The 32 StateFrame results](check/recovery/Successor.lean) prove that
+the checked bytes parse to the checked records through
+`Cells.Layered.parse`. Two accepted witnesses for the same frame
+must agree on widths, root observation and physical records. A changed
+frame cannot authorize a submission with the same witness. For a
+checked frame, submission reduces to the existing stored-tree step.
+The proof covers publication, output order, duplicate suppression,
+restoration and resumption under the preceding plan assumptions.
+
+The [driver](check/recovery/SuccessorOracle.lean) exercises the direct
+parser on a representative of each observed reference and offset width
+pair, (2,2), (2,3) and (1,2). It rejects two byte edits per representative
+and four graph edits per frame. The inverse theorem covers every accepted
+frame. This scope uses one root, a level-one state in a level-zero proof,
+and no index, cache bits, stored hashes or checksum. It checks the
+witness supplied for each observed frame. Other cell orders, base64
+transport and the digest function remain outside this proof.
+
 ## Refusal order from projected fields
 
 The [negative reader](check/block/refusal_inputs.py) receives the 26

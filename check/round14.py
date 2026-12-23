@@ -28,6 +28,7 @@ import refund
 import refusal
 import root_update
 import settlement
+import state_frame
 import state_roots
 import stored_tree
 import successor
@@ -449,13 +450,19 @@ def replay(d, tips):
     recovery_queue.replay(d, tools)
     queue_delta.replay(d, tools, deltas, attempts)
 
+    checked = None
+
     def execute(label, name, digest):
+        nonlocal checked
         binary = Path(os.environ[name])
         pinned(binary, digest)
         recover(d / f"journal-{label}", rows, binary)
-        snapshots, actions, history, refused, stored = recovery_store.replay(
+        snapshots, actions, history, refused, stored, packet = recovery_store.replay(
             d / f"db-{label}", rows, binary, name, commands, labels, rebuilt
         )
+        state_frame.check(d, packet, checked)
+        checked = packet
+        print(state_frame.marker(label, digest), flush=True)
         recovery_receipts.publish(label, digest, snapshots)
         print(successor.marker(label, digest), flush=True)
         tree_history.replay(d, rows, updates, wire, actions, history, stored)

@@ -76,6 +76,7 @@ import settlement
 import signature_cases
 import slice_replay
 import special_end_cases
+import state_frame
 import state_roots
 import store_cases
 import stored_tree
@@ -522,6 +523,23 @@ def check_recovery_snapshots():
         ):
             fails(stored_tree.validate, "\n".join(bad), engines)
         stored_tree.validate("\n".join(stored), engines)
+        packets = [state_frame.marker(*engine) for engine in engines]
+        for bad in (
+            packets[:-1],
+            packets + [packets[-1]],
+            [packets[1], packets[0], *packets[2:]],
+            [packets[0].replace(frozen[0][1], frozen[1][1]), *packets[1:]],
+            [packets[0].replace("366 frames", "365 frames"), *packets[1:]],
+            [*packets[:-1], packets[-1] + "0"],
+        ):
+            fails(state_frame.validate, "\n".join(bad), engines)
+        state_frame.validate("\n".join(packets), engines)
+        packet = (b"graph", b"bytes", b"rows")
+        state_frame.check(None, packet, packet)
+        for i in range(3):
+            bad = list(packet)
+            bad[i] = bad[i][:-1]
+            fails(state_frame.check, None, tuple(bad), packet)
         frames = ["abcd", "efgh"]
         for bad in [
             {"done": "-1"},
@@ -2074,6 +2092,7 @@ for group, markers in GROUPS.items():
             ("Immediate", 15),
             ("QueueDelta", 39),
             ("StoredTree", 21),
+            ("StateFrame", 32),
         ]:
             prefix = (
                 f"'{namespace}"

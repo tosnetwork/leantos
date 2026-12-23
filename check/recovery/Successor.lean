@@ -4217,3 +4217,360 @@ end StoredTree
 #print axioms StoredTree.duplicate
 #print axioms StoredTree.reopenIff
 #print axioms StoredTree.resume
+
+namespace StateFrame
+open Rebind Cells
+open Cells.Layered (Item)
+open Cells.Wide (emit consume word)
+
+-- Positions in the file are one-based here. The wrapper occupies slot zero.
+structure Row where
+  tree : Tree
+  mask : Nat
+  refs : List Nat
+
+def proof (r : RootUpdate.Root) :=
+  3 :: (emit 32 r.hash ++ emit 2 r.depth)
+
+def wrapper (r : RootUpdate.Root) : Item :=
+  (⟨true,false,proof r,[1]⟩,0,[])
+
+def item (x : Row) : Item :=
+  match x.tree with
+  | .anchor r => (⟨true,false,StateRoots.anchor r,x.refs⟩,x.mask,[])
+  | .ordinary _ odd bs _ => (⟨false,odd,bs,x.refs⟩,x.mask,[])
+
+def atRow (rows : Array Row) (i : Nat) (x : Row) : Bool :=
+  x.refs.all (fun j => decide (i < j ∧ j ≤ rows.size)) &&
+  match x.refs.mapM (fun j => rows[j-1]?) with
+  | none => false
+  | some children =>
+    match x.tree with
+    | .anchor _ => x.refs.isEmpty && x.mask == 1
+    | .ordinary _ _ _ xs =>
+      History.sameChildren xs (children.map Row.tree) &&
+        x.mask == (children.any fun c => c.mask == 1).toNat
+
+def validItem (w : Nat) (x : Item) : Bool :=
+  let c := x.1
+  decide (c.refs.length ≤ 4 ∧ (c.odd = true → 0 < c.payload.length) ∧
+    2*c.payload.length - c.odd.toNat ≤ 255) &&
+    c.payload.all (· < 256) && c.refs.all (· < 256^w) &&
+    decide (x.2.1 < 8) && x.2.2.isEmpty && Graph.complete c
+
+def bounded (w z : Nat) (xs : List Item) : Bool :=
+  decide (0 < w ∧ w ≤ 4 ∧ 0 < z ∧ z ≤ 8 ∧ xs.length < 256^w ∧
+    1 < 256^w ∧ (xs.flatMap (Layered.wire w)).length < 256^z) &&
+  xs.all (validItem w)
+
+structure Packet where
+  w : Nat
+  z : Nat
+  rows : Array Row
+
+def connects (p : Packet) (t : Tree) :=
+  (p.rows[0]?.any fun x => History.same x.tree t && x.mask == 1) &&
+    p.rows.toList.zipIdx.all (fun (x,i) => atRow p.rows (i+1) x)
+
+def body (p : Packet) (t : Tree) :=
+  wrapper (root t) :: p.rows.toList.map item
+
+def encode (p : Packet) (t : Tree) :=
+  Layered.frame false false false p.w p.z [0] (body p t)
+
+def read (p : Packet) (bs : List Nat) :=
+  Layered.parse false false false p.w p.z bs
+
+def accept (p : Packet) (t : Tree) (bs : List Nat) :=
+  decide ((root t).hash < 256^32 ∧ (root t).depth < 256^2) &&
+    connects p t && bounded p.w p.z (body p t) && decide (encode p t = bs)
+
+variable {p q : Packet} {t u : Tree} {bs cs : List Nat} {x : Item} {w z : Nat}
+
+theorem valid (h : validItem w x) : Layered.valid w x ∧ Graph.complete x.1 := by
+  simp only [validItem,Bool.and_eq_true,decide_eq_true_eq,List.all_eq_true] at h
+  obtain ⟨⟨⟨⟨⟨⟨a,b,c⟩,d⟩,e⟩,f⟩,g⟩,k⟩ := h
+  exact ⟨⟨⟨⟨a,b,c,fun i hi => d i hi⟩,fun i hi =>
+    e i hi⟩,f,.inl (by simpa using g)⟩,k⟩
+
+theorem fits {xs : List Item} (h : bounded w z xs) : Layered.fits w z [0] xs := by
+  simp only [bounded,Bool.and_eq_true,decide_eq_true_eq,List.all_eq_true] at h
+  obtain ⟨⟨a,b,c,d,e,f,g⟩,h⟩ := h
+  exact ⟨a,b,c,d,e,f,g,by simp;omega,fun v hv => (valid (h v hv)).1⟩
+
+variable (ok : accept p t bs)
+include ok
+
+theorem parts : ((root t).hash < 256^32 ∧ (root t).depth < 256^2) ∧
+    connects p t ∧ bounded p.w p.z (body p t) ∧ encode p t = bs := by
+  simp only [accept,Bool.and_eq_true,decide_eq_true_eq] at ok
+  exact ⟨ok.1.1.1,ok.1.1.2,ok.1.2,ok.2⟩
+
+theorem decoded : read p bs = some ([0],body p t) := by
+  rw [← (parts ok).2.2.2]
+  exact Layered.roundtrip _ _ _ _ _ _ _ (fits (parts ok).2.2.1)
+
+theorem complete (v : Item) (h : v ∈ body p t) : Graph.complete v.1 := by
+  have good := (parts ok).2.2.1
+  exact (valid (List.all_eq_true.mp (Bool.and_eq_true_iff.mp good).2 _ h)).2
+
+theorem changed (h : cs ≠ bs) : ¬accept p t cs :=
+  fun k => h ((parts k).2.2.2.symm.trans (parts ok).2.2.2)
+
+theorem first :
+    ∃ x, p.rows[0]? = some x ∧ x.tree = t ∧ x.mask = 1 := by
+  have h := (Bool.and_eq_true_iff.mp (parts ok).2.1).1
+  cases e : p.rows[0]? with
+  | none => simp [e] at h
+  | some x =>
+    simp [e,History.identical] at h
+    exact ⟨x,rfl,h⟩
+
+variable {i : Nat} {r : Row} (pos : p.rows[i]? = some r)
+include pos
+
+theorem row : atRow p.rows (i+1) r := by
+  have h := (Bool.and_eq_true_iff.mp (parts ok).2.1).2
+  apply List.all_eq_true.mp h (r,i)
+  exact List.mk_mem_zipIdx_iff_getElem?.mpr (by simpa using pos)
+
+theorem forward (j : Nat) (ref : j ∈ r.refs) : i+1 < j ∧ j ≤ p.rows.size := by
+  exact of_decide_eq_true (List.all_eq_true.mp (Bool.and_eq_true_iff.mp (row ok pos)).1 j ref)
+
+theorem anchored (a : RootUpdate.Root) (kind : r.tree = .anchor a) :
+    r.refs = [] ∧ r.mask = 1 := by
+  have h := (Bool.and_eq_true_iff.mp (row ok pos)).2
+  split at h
+  · contradiction
+  · simpa [kind] using h
+
+theorem linked (a : RootUpdate.Root) (o : Bool) (payload : List Nat)
+    (children : List Tree) (kind : r.tree = .ordinary a o payload children) :
+    ∃ ys, r.refs.mapM (fun j => p.rows[j-1]?) = some ys ∧ children = ys.map Row.tree ∧
+      r.mask = (ys.any fun y => y.mask == 1).toNat := by
+  have h := (Bool.and_eq_true_iff.mp (row ok pos)).2
+  split at h
+  · contradiction
+  · rename_i ys e
+    exact ⟨ys,e,by simpa [kind,History.identicalChildren] using h⟩
+
+omit pos
+
+theorem commitment (other : accept q u bs) (a : p.w = q.w) (b : p.z = q.z) :
+    root t = root u := by
+  have eq := decoded ok
+  unfold read at eq
+  rw [a,b] at eq
+  have both := Option.some.inj (eq.symm.trans (decoded other))
+  have paid : proof (root t) = proof (root u) :=
+    congrArg (fun v => v.1.payload) (List.cons.inj (congrArg Prod.snd both)).1
+  have bytes := List.cons.inj paid |>.2
+  have x := word 32 _ (parts ok).1.1 (emit 2 (root t).depth)
+  rw [bytes,word 32 _ (parts other).1.1] at x
+  have y := word 2 _ (parts ok).1.2 []
+  rw [List.append_nil,← (Prod.mk.inj (Option.some.inj x)).2] at y
+  have z := word 2 _ (parts other).1.2 []
+  rw [List.append_nil] at z
+  have d := (Prod.mk.inj (Option.some.inj (y.symm.trans z))).1
+  have e := (Prod.mk.inj (Option.some.inj x)).1
+  cases h : root t
+  cases k : root u
+  simp [h,k] at d e
+  simp [d,e]
+
+
+theorem widths (other : accept q u bs) : p.w = q.w ∧ p.z = q.z := by
+  have eq := (parts ok).2.2.2.trans (parts other).2.2.2.symm
+  simp only [encode,Layered.frame,Bool.false_eq_true,ite_false,Frame.flag,
+    Bool.toNat_false,Nat.zero_mul,Nat.zero_add,Nat.add_zero,List.cons_append,
+    List.nil_append,List.cons.injEq] at eq
+  exact ⟨eq.2.2.2.2.1,eq.2.2.2.2.2.1⟩
+
+theorem unique (other : accept q u bs) :
+    root t = root u ∧ body p t = body q u := by
+  obtain ⟨a,b⟩ := widths ok other
+  have eq := decoded ok
+  unfold read at eq
+  rw [a,b] at eq
+  exact ⟨commitment ok other a b,congrArg Prod.snd (Option.some.inj
+    (eq.symm.trans (decoded other)))⟩
+
+theorem determinism (other : accept p u cs) : t = u ∧ bs = cs := by
+  obtain ⟨x,a,b,_⟩ := first ok
+  obtain ⟨y,d,e,_⟩ := first other
+  have eq := Option.some.inj (a.symm.trans d)
+  subst y
+  have h := b.symm.trans e
+  refine ⟨h,?_⟩
+  exact (parts ok).2.2.2.symm.trans ((congrArg (encode p) h).trans (parts other).2.2.2)
+
+theorem exact : read p bs = some ([0],
+    (⟨true,false,3 :: (emit 32 (root t).hash ++ emit 2 (root t).depth),[1]⟩,0,[]) ::
+      p.rows.toList.map item) := decoded ok
+
+theorem branch (pos : p.rows[i]? = some r) (a : RootUpdate.Root) (kind : r.tree = .anchor a) :
+    item r = (⟨true,false,[1,1] ++ emit 32 a.hash ++ emit 2 a.depth,[]⟩,1,[]) := by
+  have ⟨refs,mask⟩ := anchored ok pos a kind
+  simp [item,kind,StateRoots.anchor,refs,mask]
+
+theorem payload (pos : p.rows[i]? = some r) (a : RootUpdate.Root) (o : Bool)
+    (data : List Nat) (children : List Tree) (kind : r.tree = .ordinary a o data children) :
+    item r = (⟨false,o,data,r.refs⟩,r.mask,[]) ∧
+    ∃ links, r.refs.mapM (fun j => p.rows[j-1]?) = some links ∧
+      children = links.map Row.tree ∧ r.mask = (links.any fun y => y.mask == 1).toNat := by
+  exact ⟨by simp [item,kind], linked ok pos a o data children kind⟩
+
+omit ok
+
+open History
+
+-- Byte acceptance gates the tree that will feed the next update.
+def submit (p : Packet) (bs : List Nat) (s : Image) (wanted : String) (slot : StoredTree.Slot)
+    (plan : Plan) (i : Nat) (durable : Bool) : Image :=
+  if accept p slot.tree bs then StoredTree.submit s wanted (some slot) plan i durable else s
+
+variable {s : Image} {wanted : String} {slot : StoredTree.Slot} {plan : Plan}
+  {index : Nat} {durable : Bool} {e : Entry}
+
+theorem reduces (a : accept p slot.tree bs) :
+    submit p bs s wanted slot plan index durable =
+      StoredTree.submit s wanted (some slot) plan index durable := by
+  simp [submit,a]
+
+theorem refused (bad : ¬accept p slot.tree bs) :
+    submit p bs s wanted slot plan index durable = s := by simp [submit,bad]
+
+theorem committed (a : accept p slot.tree bs)
+    (h : StoredTree.load s wanted (some slot) = some s) :
+    submit p bs s wanted slot plan index durable = persist plan s index durable := by
+  simp [submit,a,StoredTree.agrees s wanted _ plan index durable h]
+
+theorem unchanged (bad : index ≠ s.store.q.done ∨ ¬durable) :
+    submit p bs s wanted slot plan index durable = s := by
+  simp [submit,StoredTree.uncommitted s wanted (some slot) plan index durable bad]
+
+theorem preserves (origin : Nat) (v : History.valid plan origin s) :
+    History.valid plan origin (submit p bs s wanted slot plan index durable) := by
+  unfold submit
+  split
+  · exact StoredTree.preserved _ _ _ _ _ _ _ v
+  · exact v
+
+variable (step : submit p bs s wanted slot plan index durable ≠ s)
+include step
+
+theorem submitted : accept p slot.tree bs ∧
+    submit p bs s wanted slot plan index durable = StoredTree.submit s wanted (some slot) plan index durable ∧
+    StoredTree.submit s wanted (some slot) plan index durable ≠ s := by
+  unfold submit at *
+  split at step
+  · rename_i a
+    exact ⟨a,by simp [a],step⟩
+  · contradiction
+
+theorem input (h : plan[index]? = some e) (more : ¬e.candidate.first) :
+    slot = ⟨wanted,e.previous⟩ ∧ s.tree = some e.previous ∧
+      read p bs = some ([0],body p e.previous) := by
+  have ⟨a,_,diff⟩ := submitted step
+  obtain ⟨eq,t⟩ := StoredTree.required _ _ _ _ _ _ _ diff h more
+  cases Option.some.inj eq
+  exact ⟨rfl,t,decoded a⟩
+
+theorem once (xs : List Action) (q : Packet) (cs : List Nat) (next : StoredTree.Slot)
+    (other : String) :
+    let post := finish plan (submit p bs s wanted slot plan index durable) xs
+    submit q cs post other next plan index true = post := by
+  obtain ⟨_,eq,diff⟩ := submitted step
+  rw [eq]
+  simp [submit,StoredTree.duplicate _ _ _ _ _ _ diff xs (some next) other]
+
+theorem progress : index = s.store.q.done ∧ durable :=
+  StoredTree.position _ _ _ _ _ _ (submitted step).2.2
+
+theorem posted (h : plan[index]? = some e) (data : Inverse.Bytes e.evidence.data) :
+    let next := submit p bs s wanted slot plan index durable
+    ∃ t, next.tree = some t ∧ History.build e = some t ∧ next.store.ledger.root = (root t).hash := by
+  rw [(submitted step).2.1]
+  exact StoredTree.successor _ _ _ _ _ _ _ (submitted step).2.2 h data
+
+theorem output (h : plan[index]? = some e) (data : Inverse.Bytes e.evidence.data)
+    (q : Packet) (cs : List Nat) (next : (submit p bs s wanted slot plan index durable).tree = some u)
+    (post : accept q u cs) :
+    History.build e = some u ∧
+      (submit p bs s wanted slot plan index durable).store.ledger.root = (root u).hash ∧
+      read q cs = some ([0],body q u) := by
+  obtain ⟨x,a,b,c⟩ := posted step h data
+  have e := Option.some.inj (a.symm.trans next)
+  subst x
+  exact ⟨b,c,decoded post⟩
+
+theorem effects (h : plan[index]? = some e) (v : s.store.q.box.valid) :
+    let store := (submit p bs s wanted slot plan index durable).store
+    store.ledger = Successor.extend s.store.ledger e.candidate ∧
+      store.q.box.claimed = s.store.q.box.claimed ∧
+      store.q.box.pending = s.store.q.box.pending ++ (Successor.evaluate e.candidate).sent := by
+  rw [(submitted step).2.1]
+  exact StoredTree.effects _ _ _ _ _ _ _ (submitted step).2.2 h v
+
+omit step
+
+def reopen (p : Packet) (bs : List Nat) (wanted : String) (slot : StoredTree.Slot)
+    (plan : Plan) (origin done sent : Nat) :=
+  if accept p slot.tree bs then StoredTree.reopen wanted (some slot) plan origin done sent
+  else none
+
+theorem restored (origin : Nat) (v : History.valid plan origin s) :
+    reopen p bs wanted slot plan origin s.store.q.done s.store.q.box.claimed.length = some s ↔
+    accept p slot.tree bs ∧ s.tree = some slot.tree ∧ slot.text = wanted := by
+  unfold reopen
+  split
+  · rename_i a
+    rw [StoredTree.reopenIff _ _ _ _ _ v]
+    cases slot
+    simp at a ⊢
+    simp [a]
+  · rename_i a
+    simp [a]
+
+theorem resume (origin : Nat) (xs ys : List Action) (u : Image)
+    (h : let post := finish plan (empty origin) xs
+      reopen p bs wanted slot plan origin post.store.q.done post.store.q.box.claimed.length = some u) :
+    finish plan u ys = finish plan (empty origin) (xs++ys) := by
+  dsimp only [reopen] at h
+  split at h
+  · exact StoredTree.resume _ _ _ _ _ _ _ h
+  · contradiction
+
+end StateFrame
+#print axioms StateFrame.valid
+#print axioms StateFrame.fits
+#print axioms StateFrame.parts
+#print axioms StateFrame.decoded
+#print axioms StateFrame.complete
+#print axioms StateFrame.changed
+#print axioms StateFrame.first
+#print axioms StateFrame.row
+#print axioms StateFrame.forward
+#print axioms StateFrame.anchored
+#print axioms StateFrame.linked
+#print axioms StateFrame.commitment
+#print axioms StateFrame.widths
+#print axioms StateFrame.unique
+#print axioms StateFrame.determinism
+#print axioms StateFrame.exact
+#print axioms StateFrame.branch
+#print axioms StateFrame.payload
+#print axioms StateFrame.reduces
+#print axioms StateFrame.refused
+#print axioms StateFrame.committed
+#print axioms StateFrame.unchanged
+#print axioms StateFrame.preserves
+#print axioms StateFrame.submitted
+#print axioms StateFrame.input
+#print axioms StateFrame.once
+#print axioms StateFrame.progress
+#print axioms StateFrame.posted
+#print axioms StateFrame.output
+#print axioms StateFrame.effects
+#print axioms StateFrame.restored
+#print axioms StateFrame.resume

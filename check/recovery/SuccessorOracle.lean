@@ -410,6 +410,49 @@ def readTable (stdin : IO.FS.Stream) (n : Nat) (trace : Bool) :
     table := table.push (StateRoots.observed r)
   return (table,trees)
 
+
+def stateFrames (stdin : IO.FS.Stream) (n : Nat) (path : String) : IO Unit := do
+  let (_,trees) ← readTable stdin n true
+  let raw ← IO.FS.readBinFile path
+  let [count] ← parse (← stdin.getLine) | throw (IO.userError "proof count")
+  let mut start := 0
+  let mut widths := []
+  for _ in [:count] do
+    let size::idx::w::z::total::rest ← parse (← stdin.getLine)
+      | throw (IO.userError "proof descriptor")
+    let some t := trees[idx]? | throw (IO.userError "proof slot")
+    if start + size > raw.size || w > 4 || z > 8 || total > size/2 then
+      throw (IO.userError "proof bounds")
+    let bytes := (raw.extract start (start+size)).data.toList.map UInt8.toNat
+    start := start + size
+    let mut rows := #[]
+    let mut rest := rest
+    for _ in [:total] do
+      let j::level::length::more := rest | throw (IO.userError "state frame row")
+      let some tree := trees[j]? | throw (IO.userError "state frame tree")
+      if level > 1 || length > 4 || (more.take length).length != length then throw (IO.userError "state frame flags")
+      rows := rows.push (⟨tree,level,more.take length⟩ : StateFrame.Row)
+      rest := more.drop length
+    unless rest.isEmpty do throw (IO.userError "state frame trailing rows")
+    let p : StateFrame.Packet := ⟨w,z,rows⟩
+    unless StateFrame.accept p t bytes do throw (IO.userError "frame mismatch")
+    let some x := rows[0]? | throw (IO.userError "empty state")
+    for bad in [{x with mask := 0},{x with refs := [1]},
+        {x with refs := [total+1]},{x with tree := changePayload x.tree}] do
+      if StateFrame.connects {p with rows := rows.setIfInBounds 0 bad} t then
+        throw (IO.userError "changed stored graph")
+    -- Exercise the direct parser at each observed width. The roundtrip
+    -- theorem applies to all frames that passed the full byte comparison.
+    unless widths.contains (w,z) do
+      unless StateFrame.read p bytes == some ([0],StateFrame.body p t) do
+        throw (IO.userError "stored read")
+      if StateFrame.accept p t (0::bytes.tail) || StateFrame.accept p t bytes.tail then
+        throw (IO.userError "changed stored bytes")
+      widths := (w,z)::widths
+    IO.println s!"{idx} {size} {rows.size}"
+  unless widths.reverse == [(2,2),(2,3),(1,2)] do throw (IO.userError "frame widths")
+  unless start == raw.size && (← stdin.getLine).isEmpty do throw (IO.userError "trailing frames")
+
 def history (stdin : IO.FS.Stream) (trees : Array Rebind.Tree)
     (rows : List (StateRoots.Slots × Candidate × RootUpdate.Evidence)) : IO Unit := do
   let mut entries := []
@@ -746,6 +789,7 @@ def main (args : List String) : IO Unit := do
   if args == ["cleanup"] then return ← cleanup stdin n
   if args == ["outbound"] then return ← outbound stdin n
   if args == ["transit"] then return ← transit stdin n
+  if let ["state-frames",path] := args then return ← stateFrames stdin n path
   if args == ["history"] then return ← stateRoots stdin n true
   if args == ["flows"] then return ← flows stdin n
   if args == ["roots"] then return ← roots stdin n
