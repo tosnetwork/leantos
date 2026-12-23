@@ -884,3 +884,59 @@ trieCut n x trim = cond (ltb x n) (cond trim true (eqb n 2)) false
 
 abbrev pub trieUsed : ℕ → ℕ
 trieUsed hit = cond (eqb hit 0) 0 3
+
+-- VM output actions before transaction processing.
+abbrev pub actionLegal : ℕ → ℕ → Bool
+actionLegal k m = cond (eqb k 6) (cond (ltb m 1024) (ltb m 256) (ltb m 1280))
+  (cond (ltb k 1) (ltb m 256) (cond (ltb k 3) (ltb m 32)
+    (cond (eqb k 3) (eqb m 0) (cond (ltb m 16) (ltb m 3) (ltb m 19)))))
+
+abbrev pub actionAppend : ℕ → ℕ → Bool
+actionAppend k m = cond (ltb m 1024) true (cond (eqb k 6) false true)
+
+abbrev pub actionMode : ℕ → ℕ → ℕ
+actionMode k m = cond (eqb k 4) (2 * (m % 32) + 1) (cond (eqb k 5) (2 * (m % 32)) (m % 256))
+
+abbrev pub actionFee : ℕ → ℕ → ℕ
+actionFee k x = cond (eqb k 6) (cond (eqb x 1) 23 (cond (eqb x 2) 18 17)) 0
+
+abbrev pub actionFault : ℕ → Bool → ℕ → ℕ → ℕ
+actionFault k valid x t = cond (eqb t 1) 2 (cond (eqb t 2) 7 (cond valid
+  (cond (eqb t 3) 7 (cond (eqb k 5) (cond (eqb x 3) 5 0)
+    (cond (eqb k 0) 0 (cond (ltb k 3) (cond (eqb x 5) 8 (cond (eqb x 6) 5 0)) 0)))) 5))
+
+abbrev pub actionTag : ℕ → ℕ
+actionTag k = cond (eqb k 0) 247711853 (cond (eqb k 6) 247711853
+  (cond (ltb k 3) 921090057 (cond (eqb k 3) 2907562126 653925844)))
+
+abbrev pub actionBytes : ℕ → ℕ
+actionBytes x = cond (eqb x 0) 0 (cond (ltb x 3) 1 (cond (eqb x 3) 2 15))
+
+abbrev pub actionDepth : ℕ → ℕ → ℕ
+actionDepth k x = cond (eqb k 6) (cond (eqb x 2) 2 1) 0
+
+-- One RUNVM frame. Status tags 3 and 14 stand for negative return codes.
+abbrev pub childBase : ℕ → ℕ
+childBase k = cond (eqb k 0) 34 26
+
+abbrev pub childReject : ℕ → ℕ → ℕ
+childReject m t = cond (eqb t 4) 2 (cond (eqb t 5) 7 (cond (ltb m 512) 0 5))
+
+abbrev pub childLimit : ℕ → ℕ → ℕ → ℕ
+childLimit m l left = cond (eqb ((m / 8) % 2) 0) left (cond (ltb l left) l left)
+
+abbrev pub childSpent : ℕ → ℕ → ℕ
+childSpent limit t = cond (eqb t 6) (cond (ltb limit 26) 26 76) (cond (ltb limit 18) 18 23)
+
+abbrev pub childCharge : ℕ → ℕ → ℕ
+childCharge limit spent = cond (ltb limit spent) (limit + 1) spent
+
+abbrev pub childExtra : ℕ → Bool
+childExtra m = eqb (m % 4) 3
+
+abbrev pub childStatus : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ
+childStatus limit spent t want have = cond (ltb limit spent) 14
+  (cond (eqb t 6) 13 (cond (ltb have want) 3 0))
+
+abbrev pub childSlots : ℕ → ℕ
+childSlots m = ((m / 4) % 2) + 2 * ((m / 32) % 2) + 4 * ((m / 8) % 2)

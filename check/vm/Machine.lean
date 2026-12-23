@@ -5122,3 +5122,234 @@ end Machine.DictPrefix
 #print axioms Machine.DictPrefix.push
 #print axioms Machine.DictPrefix.switch
 #print axioms Machine.DictPrefix.trim
+
+namespace Machine.Action
+
+-- The mode used by SETLIBCODE and CHANGELIB carries an extra flag at bit 4.
+def valid (k m : Nat) : Bool :=
+  if k = 0 then m < 256
+  else if k ≤ 2 then m < 32
+  else if k = 3 then m = 0
+  else if k = 6 then m < 256 ∨ (1024 ≤ m ∧ m < 1280)
+  else m ≤ 2 ∨ (16 ≤ m ∧ m ≤ 18)
+
+def append (k m : Nat) : Bool := k ≠ 6 || m < 1024
+
+def mode (k m : Nat) :=
+  if k = 4 then 2*(m%32)+1 else if k = 5 then 2*(m%32) else m%256
+
+def tag (k : Nat) :=
+  if k = 0 ∨ k = 6 then 0x0ec3c86d else if k ≤ 2 then 0x36e6b809
+  else if k = 3 then 0xad4de08e else 0x26fa1dd4
+
+def amount (x : Nat) := [0,1,255,256,2^120-1,2^120][x]?.getD 0
+
+def size (x : Nat) := ((amount x).log2 + 8) / 8
+
+def reserveSize (k x : Nat) :=
+  if (k = 1 ∨ k = 2) ∧ x ≠ 0 then size x else 0
+
+def fault (k m x t : Nat) :=
+  if t = 1 then 2 else if t = 2 then 7 else if !valid k m then 5
+  else if t = 3 then 7 else if k = 1 ∨ k = 2 then
+    if x = 6 then 5 else if amount x ≥ 2^120 then 8 else 0
+  else if k = 5 ∧ x = 3 then 5 else 0
+
+-- Two price tables; the only nonempty body is an eight-bit child.
+def fee (k x : Nat) :=
+  if k ≠ 6 then 0 else if x = 1 then 23 else
+    17 + ((if x = 2 then 8 * 31 + 443 else 0) + 65535) / 65536
+
+def costs (k m x : Nat) : List Nat :=
+  let read := if k ≠ 6 then [] else if x = 2 then [100,25,100] else [100,25]
+  read ++ (if append k m then [500] else []) ++ [5]
+
+def layout (k m x : Nat) :=
+  [(append k m).toNat,mode k m,fee k x,tag k,reserveSize k x]
+
+def run (k m x t g : Nat) : Nat × Nat × List Nat :=
+  let e := fault k m x t
+  let used := Page.charge g 0 (26 :: if e = 0 then costs k m x else [50])
+  if g < used then (14,used,[used]) else if e ≠ 0 then (e,used,[0])
+  else (0,used,layout k m x)
+
+theorem library (k m : Nat) (h : k = 4 ∨ k = 5) :
+    valid k m = true ↔ m ≤ 2 ∨ (16 ≤ m ∧ m ≤ 18) := by
+  rcases h with rfl | rfl <;> simp [valid]
+
+theorem reference (m : Nat) : mode 4 m = mode 5 m + 1 := by simp [mode]
+
+theorem byte (k m : Nat) : mode k m < 256 := by unfold mode; repeat' first | omega | split
+
+theorem forbid (m : Nat) (lo : 256 ≤ m) (hi : m < 1024) : !valid 6 m := by
+  simp [valid]; omega
+
+theorem estimate (m : Nat) (h : m < 256) :
+    valid 6 (1024+m) ∧ !append 6 (1024+m) ∧ mode 6 (1024+m) = m := by
+  simp [valid,append,mode]; omega
+
+theorem send (m : Nat) (h : m < 256) : valid 6 m ∧ append 6 m := by
+  simp [valid,append,h]; omega
+
+theorem reserve (m : Nat) : valid 1 m = valid 2 m ∧ (valid 2 m = true ↔ m < 32) := by
+  simp [valid]
+
+theorem underflow (k m x : Nat) : fault k m x 1 = 2 := by simp [fault]
+
+theorem badMode (k m x : Nat) (h : valid k m = false) : fault k m x 3 = 5 := by simp [fault,h]
+
+theorem negative (k : Nat) (h : k = 1 ∨ k = 2) : fault k 0 6 0 = 5 := by
+  rcases h with rfl | rfl <;> decide
+
+theorem overflow (k : Nat) (h : k = 1 ∨ k = 2) : fault k 0 5 0 = 8 := by
+  rcases h with rfl | rfl <;> decide
+
+theorem maximum : fault 1 0 4 0 = 0 ∧ reserveSize 1 4 = 15 := by decide
+
+theorem length : reserveSize 2 0 = 0 ∧ reserveSize 2 2 = 1 ∧ reserveSize 2 3 = 2 := by decide
+
+theorem rounded : fee 6 0 = 17 ∧ fee 6 1 = 23 ∧ fee 6 2 = 18 := by decide
+
+theorem estimateGas : costs 6 1024 2 = [100,25,100,5] := by decide
+
+theorem sendGas : costs 6 0 2 = [100,25,100,500,5] := by decide
+
+theorem matchingTag : tag 0 = tag 6 ∧ tag 1 = tag 2 ∧ tag 4 = tag 5 := by decide
+
+theorem exhausted : run 6 0 2 0 755 = (14,756,[756]) := by decide
+
+theorem sent : run 6 0 2 0 756 = (0,756,[1,0,18,0x0ec3c86d,0]) := by decide
+
+theorem estimated : run 6 1024 2 0 256 = (0,256,[0,0,18,0x0ec3c86d,0]) := by decide
+
+end Machine.Action
+#print axioms Machine.Action.library
+#print axioms Machine.Action.reference
+#print axioms Machine.Action.byte
+#print axioms Machine.Action.forbid
+#print axioms Machine.Action.estimate
+#print axioms Machine.Action.send
+#print axioms Machine.Action.reserve
+#print axioms Machine.Action.underflow
+#print axioms Machine.Action.badMode
+#print axioms Machine.Action.negative
+#print axioms Machine.Action.overflow
+#print axioms Machine.Action.maximum
+#print axioms Machine.Action.length
+#print axioms Machine.Action.rounded
+#print axioms Machine.Action.estimateGas
+#print axioms Machine.Action.sendGas
+#print axioms Machine.Action.matchingTag
+#print axioms Machine.Action.exhausted
+#print axioms Machine.Action.sent
+#print axioms Machine.Action.estimated
+
+namespace Machine.Child
+
+def base (k : Nat) := if k = 0 then 34 else 26
+
+def reject (m t : Nat) :=
+  if t = 4 then 2 else if t = 5 then 7 else if m ≥ 512 then 5 else 0
+
+def limit (m l left : Nat) := if m/8%2 = 1 then min left l else left
+
+def spent (lim t : Nat) := if t = 6 then (if lim < 26 then 26 else 76)
+  else if lim < 18 then 18 else 23
+
+def debit (lim actual : Nat) := min actual (lim+1)
+
+def values (m : Nat) := if m%4 = 3 then [10,11,0,7] else [10,11,7]
+
+def slots (m : Nat) := (m/4%2) + 2*(m/32%2) + 4*(m/8%2)
+
+def result (m r t lim actual : Nat) : Nat × List Nat :=
+  if lim < actual then (14,[actual])
+  else if t = 6 then (13,[0])
+  else if m < 256 then (0,values m)
+  else if (values m).length < r then (3,[0])
+  else (0,(values m).drop ((values m).length-r))
+
+def resume (m r l t g start : Nat) : Nat × Nat × List Nat :=
+  let lim := limit m l (g-start)
+  let actual := spent lim t
+  let used := Page.charge g start [debit lim actual,5]
+  let (status,ys) := result m r t lim actual
+  if used > g then (14,used,[used]) else (0,used,status::actual::slots m::ys)
+
+def run (k m r l t g : Nat) : Nat × Nat × List Nat :=
+  let early := reject m t
+  let e := if early ≠ 0 then early else if t = 1 then 2 else if t = 2 then 7 else if t = 3 then 5 else 0
+  let prefixCost := if early = 0 then [base k,40] else [base k]
+  let used := Page.charge g 0 (prefixCost ++ if e = 0 then [] else [50])
+  if g < used then (14,used,[used]) else if e ≠ 0 then (e,used,[0])
+  else resume m r l t g used
+
+theorem invalid (m : Nat) (h : 512 ≤ m) : reject m 0 = 5 := by simp [reject,h]
+
+theorem dynamicMissing (m : Nat) : reject m 4 = 2 ∧ reject m 5 = 7 := by simp [reject]
+
+theorem bound (m l gas : Nat) : limit m l gas ≤ gas := by unfold limit; split <;> omega
+
+theorem clip (m l gas : Nat) (h : m/8%2 = 1) : limit m l gas ≤ l := by simp [limit,h]; omega
+
+theorem enough (m l gas : Nat) (h : gas ≤ l) : limit m l gas = gas := by
+  unfold limit; split <;> omega
+
+theorem over (lim actual : Nat) (h : lim < actual) : debit lim actual = lim+1 := by
+  unfold debit; omega
+
+theorem paid (lim actual : Nat) (h : actual ≤ lim) : debit lim actual = actual := by
+  unfold debit; omega
+
+theorem extra (m : Nat) (h : m%4 = 3) : values m = [10,11,0,7] := by simp [values,h]
+
+theorem ordinary (m : Nat) (h : m%4 ≠ 3) : values m = [10,11,7] := by simp [values,h]
+
+theorem full (m r : Nat) (h : m < 256) : result m r 0 23 23 = (0,values m) := by
+  simp [result,h]
+
+theorem missing (m r : Nat) (h : 256 ≤ m) (u : (values m).length < r) :
+    result m r 0 23 23 = (3,[0]) := by simp [result,Nat.not_lt.mpr h,u]
+
+theorem requested (m r : Nat) (h : 256 ≤ m) (u : r ≤ (values m).length) :
+    (result m r 0 23 23).2.length = r := by
+  simp [result,Nat.not_lt.mpr h,Nat.not_lt.mpr u]; omega
+
+theorem aborted (m r t lim actual : Nat) (h : lim < actual) :
+    result m r t lim actual = (14,[actual]) := by simp [result,h]
+
+theorem thrown (m r : Nat) : result m r 6 76 76 = (13,[0]) := by simp [result]
+
+theorem slotBound (m : Nat) : slots m < 8 := by unfold slots; omega
+
+theorem noGas : run 0 0 1 300 0 74 = (14,75,[75]) := by decide
+
+theorem isolated : run 0 300 1 0 0 600 = (0,80,[14,18,7,18]) := by decide
+
+theorem exception : run 0 300 1 300 6 600 = (0,155,[13,76,7,0]) := by decide
+
+theorem direct : run 0 3 1 300 0 102 = (0,102,[0,23,0,10,11,0,7]) := by decide
+
+theorem dynamic : run 1 3 1 300 0 94 = (0,94,[0,23,0,10,11,0,7]) := by decide
+
+end Machine.Child
+#print axioms Machine.Child.invalid
+#print axioms Machine.Child.dynamicMissing
+#print axioms Machine.Child.bound
+#print axioms Machine.Child.clip
+#print axioms Machine.Child.enough
+#print axioms Machine.Child.over
+#print axioms Machine.Child.paid
+#print axioms Machine.Child.extra
+#print axioms Machine.Child.ordinary
+#print axioms Machine.Child.full
+#print axioms Machine.Child.missing
+#print axioms Machine.Child.requested
+#print axioms Machine.Child.aborted
+#print axioms Machine.Child.thrown
+#print axioms Machine.Child.slotBound
+#print axioms Machine.Child.noGas
+#print axioms Machine.Child.isolated
+#print axioms Machine.Child.exception
+#print axioms Machine.Child.direct
+#print axioms Machine.Child.dynamic

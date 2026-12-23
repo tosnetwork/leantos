@@ -578,6 +578,48 @@ GROUPS = {
         "'Machine.DictPrefix.push'",
         "'Machine.DictPrefix.switch'",
         "'Machine.DictPrefix.trim'",
+        "'Machine.Action.library'",
+        "'Machine.Action.reference'",
+        "'Machine.Action.byte'",
+        "'Machine.Action.forbid'",
+        "'Machine.Action.estimate'",
+        "'Machine.Action.send'",
+        "'Machine.Action.reserve'",
+        "'Machine.Action.underflow'",
+        "'Machine.Action.badMode'",
+        "'Machine.Action.negative'",
+        "'Machine.Action.overflow'",
+        "'Machine.Action.maximum'",
+        "'Machine.Action.length'",
+        "'Machine.Action.rounded'",
+        "'Machine.Action.estimateGas'",
+        "'Machine.Action.sendGas'",
+        "'Machine.Action.matchingTag'",
+        "'Machine.Action.exhausted'",
+        "'Machine.Action.sent'",
+        "'Machine.Action.estimated'",
+        "'Machine.Child.invalid'",
+        "'Machine.Child.dynamicMissing'",
+        "'Machine.Child.bound'",
+        "'Machine.Child.clip'",
+        "'Machine.Child.enough'",
+        "'Machine.Child.over'",
+        "'Machine.Child.paid'",
+        "'Machine.Child.extra'",
+        "'Machine.Child.ordinary'",
+        "'Machine.Child.full'",
+        "'Machine.Child.missing'",
+        "'Machine.Child.requested'",
+        "'Machine.Child.aborted'",
+        "'Machine.Child.thrown'",
+        "'Machine.Child.slotBound'",
+        "'Machine.Child.noGas'",
+        "'Machine.Child.isolated'",
+        "'Machine.Child.exception'",
+        "'Machine.Child.direct'",
+        "'Machine.Child.dynamic'",
+        "PASS slice child VM rows 1894",
+        "PASS slice action rows 1451",
         "PASS slice dictionary prefix rows 14765",
         "PASS slice dictionary write rows 16188",
         "PASS slice dictionary read rows 14314",
@@ -904,6 +946,16 @@ GROUPS = {
             "2a8bc571a73739d7c1d5fb78eaa70f5faf1d2cb161847721b645464a828f6991"
         ),
         (
+            "PASS slice action calls per client 2902 "
+            "ebf3863464e4dc1a63bab9ef06ea2c3bae2c5df9 "
+            "2a8bc571a73739d7c1d5fb78eaa70f5faf1d2cb161847721b645464a828f6991"
+        ),
+        (
+            "PASS slice child VM calls per client 3788 "
+            "ebf3863464e4dc1a63bab9ef06ea2c3bae2c5df9 "
+            "2a8bc571a73739d7c1d5fb78eaa70f5faf1d2cb161847721b645464a828f6991"
+        ),
+        (
             "OPEN FA52-55 address tail discrepancies 648 v16 v17 "
             "ebf3863464e4dc1a63bab9ef06ea2c3bae2c5df9 "
             "2a8bc571a73739d7c1d5fb78eaa70f5faf1d2cb161847721b645464a828f6991"
@@ -1085,7 +1137,7 @@ def validate(group, text):
     for marker in GROUPS[group]:
         if marker not in text:
             raise ValueError(marker)
-    if group == "controls" and len(re.findall("^Rejected ", text, re.MULTILINE)) != 316:
+    if group == "controls" and len(re.findall("^Rejected ", text, re.MULTILINE)) != 332:
         raise ValueError("mutation count")
     if group == "proofs":
         for name in TARGETS:

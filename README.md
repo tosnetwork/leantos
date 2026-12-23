@@ -174,7 +174,7 @@ and hardware assumptions read the pinned [Rattle threat model](https://github.co
 
 ## Reading the results
 
-During a successful `check/verify.sh` run 317 temporary mutants must fail their
+During a successful `check/verify.sh` run 333 temporary mutants must fail their
 functional postconditions. [The mutation test](check/negative.sh) changes a temporary copy to
 return `t / 3`. It requires a failed functional postcondition, then restores
 the code and builds again. [Validator mutations](check/validator-negative.sh)
@@ -228,7 +228,10 @@ Eight dictionary write edits change membership, update permission,
 the root mask, allocation count, old value, status, setup and fault code.
 Eight prefix dictionary edits change lookup, update eligibility,
 allocations, dispatch cost, fault, routing, prefix removal and bit consumption.
-The total includes the standalone quorum test plus 316 cases in the
+Eight action edits change mode validation, append behavior, serialization,
+fees and costs. Eight child VM edits change setup, metering, status,
+initial values and optional outputs.
+The total includes the standalone quorum test plus 332 cases in the
 other negative test scripts. The comparison harness also rejects changed,
 missing, duplicate and extra rows before replaying real inputs.
 

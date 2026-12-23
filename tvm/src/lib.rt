@@ -1928,3 +1928,144 @@ pub fn trie_used(hit: u8) -> u8
 {
     if hit > 0 { 3 } else { 0 }
 }
+
+// Action-phase effects are not evaluated. The VM appends a serialized
+// action to c5 unless SENDMSG is only estimating the forwarding fee.
+#[total]
+pub fn action_legal(k: u8, m: u16) -> bool
+    ensures action_legal { result ≡ specs.actionLegal k m }
+{
+    if k == 6 { return m < 256 || (m >= 1024 && m < 1280); }
+    if k == 0 { return m < 256; }
+    if k < 3 { return m < 32; }
+    if k == 3 { return m == 0; }
+    m < 3 || (m >= 16 && m < 19)
+}
+
+#[total]
+pub fn action_append(k: u8, m: u16) -> bool
+    ensures action_append { result ≡ specs.actionAppend k m }
+{
+    k != 6 || m < 1024
+}
+
+#[total]
+pub fn action_mode(k: u8, m: u16) -> u16
+    ensures action_mode { result ≡ specs.actionMode k m }
+{
+    if k == 4 || k == 5 {
+        return (m%32)*2 + (if k == 4 { 1 } else { 0 });
+    }
+    m%256
+}
+
+#[total]
+pub fn action_fee(k: u8, x: u8) -> u8
+    ensures action_fee { result ≡ specs.actionFee k x }
+{
+    if k != 6 { return 0; }
+    if x == 1 { 23 } else if x == 2 { 18 } else { 17 }
+}
+
+#[total]
+pub fn action_fault(k: u8, valid: bool, x: u8, t: u8) -> u8
+    ensures action_fault { result ≡ specs.actionFault k valid x t }
+{
+    if t == 1 { return 2; }
+    if t == 2 { return 7; }
+    if !valid { return 5; }
+    if t == 3 { return 7; }
+    if k == 1 || k == 2 {
+        if x == 5 { return 8; }
+        if x == 6 { return 5; }
+    }
+    if k == 5 && x == 3 { 5 } else { 0 }
+}
+
+#[total]
+pub fn action_tag(k: u8) -> u32
+    ensures action_tag { result ≡ specs.actionTag k }
+{
+    if k == 0 || k == 6 { 247711853 }
+    else if k == 3 { 2907562126 }
+    else if k == 1 || k == 2 { 921090057 }
+    else { 653925844 }
+}
+
+#[total]
+pub fn action_bytes(x: u8) -> u8
+    ensures action_bytes { result ≡ specs.actionBytes x }
+{
+    if x == 0 { return 0; }
+    if x <= 2 { 1 } else if x == 3 { 2 } else { 15 }
+}
+
+#[total]
+pub fn action_depth(k: u8, x: u8) -> u8
+    ensures action_depth { result ≡ specs.actionDepth k x }
+{
+    if k != 6 { 0 } else if x == 2 { 2 } else { 1 }
+}
+
+// Bounded child VM: child gas reported to the parent can exceed
+// the charge debited to it, which is clipped to the limit plus one.
+#[total]
+pub fn child_base(k: u8) -> u16
+    ensures child_base { result ≡ specs.childBase k }
+{
+    if k == 0 { 34 } else { 26 }
+}
+
+#[total]
+pub fn child_reject(m: u16, t: u8) -> u8
+    ensures child_reject { result ≡ specs.childReject m t }
+{
+    if t == 4 { return 2; }
+    if t == 5 { return 7; }
+    if m >= 512 { 5 } else { 0 }
+}
+
+#[total]
+pub fn child_limit(m: u16, l: u16, left: u16) -> u16
+    ensures child_limit { result ≡ specs.childLimit m l left }
+{
+    if (m / 8) % 2 == 1 && l < left { l } else { left }
+}
+
+#[total]
+pub fn child_spent(limit: u16, t: u8) -> u16
+    ensures child_spent { result ≡ specs.childSpent limit t }
+{
+    if t == 6 { return if limit < 26 { 26 } else { 76 }; }
+    if limit < 18 { 18 } else { 23 }
+}
+
+#[total]
+pub fn child_charge(limit: u16, spent: u16) -> u16
+    ensures child_charge { result ≡ specs.childCharge limit spent }
+{
+    if spent > limit { limit + 1 } else { spent }
+}
+
+#[total]
+pub fn child_extra(m: u16) -> bool
+    ensures child_extra { result ≡ specs.childExtra m }
+{
+    m % 4 == 3
+}
+
+#[total]
+pub fn child_status(limit: u16, spent: u16, t: u8, want: u8, have: u8) -> u8
+    ensures child_status { result ≡ specs.childStatus limit spent t want have }
+{
+    if spent > limit { return 14; }
+    if t == 6 { return 13; }
+    if want > have { 3 } else { 0 }
+}
+
+#[total]
+pub fn child_slots(m: u16) -> u16
+    ensures child_slots { result ≡ specs.childSlots m }
+{
+    (m/4)%2 + ((m/32)%2)*2 + ((m/8)%2)*4
+}

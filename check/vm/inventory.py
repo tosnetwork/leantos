@@ -237,6 +237,10 @@ for i, (start, assigned, bits, version) in enumerate(rows):
         0xF4B5,
     ):
         status = "dictionary prefix (zero to two leaves)"
+    if prefix in (0xDB40, 0xDB50):
+        status = "child VM (one frame)"
+    if prefix in (0xFB00, 0xFB02, 0xFB03, 0xFB04, 0xFB06, 0xFB07, 0xFB08):
+        status = "output actions (single action)"
     if assigned == "0":
         status = "unassigned"
     print(start, end, version, bits, "dispatch", status, sep="\t")
