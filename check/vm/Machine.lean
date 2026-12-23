@@ -1255,3 +1255,113 @@ end Machine.Loads
 #print axioms Machine.Loads.missingFirst
 #print axioms Machine.Loads.rangeFirst
 #print axioms Machine.Loads.truncated
+
+namespace Machine.Numbers
+
+def big (bits : List Nat) : Nat := bits.foldl (fun v b => 2*v + b) 0
+
+def little (bytes : Nat) (bits : List Nat) : Nat :=
+  (List.range bytes).foldr (fun i v => big ((bits.drop (8*i)).take 8) + 256*v) 0
+
+def value (le signed : Bool) (n : Nat) (bits : List Nat) : Int :=
+  let raw := if le then little (n/8) bits else big (bits.take n) * 2^(n-bits.length)
+  if signed && n != 0 then Literal.signed raw (2^(n-1)) else Int.ofNat raw
+
+-- The driver compares 33 big-endian bytes, even for a zero-bit integer.
+def encode (x : Int) : List Int :=
+  let word := (x % 256^33).toNat
+  (List.range 33).reverse.map fun i => Int.ofNat (word / 256^i % 256)
+
+def load (le signed pre quiet : Bool) (n refs : Nat) (bits : List Nat) :
+    Nat × List Int :=
+  let window := fun lo => if pre then [] else [Int.ofNat lo,Int.ofNat bits.length,0,Int.ofNat refs]
+  if n ≤ bits.length then
+    (0,encode (value le signed n bits) ++ window n ++ (if quiet then [-1] else []))
+  else if quiet then (0,window 0 ++ [0])
+  else (9,[])
+
+def step (k tag refs t : Nat) (bits : List Nat) : Nat × List Int :=
+  let signed := k % 2 == 0
+  let littleEndian := 0x50 ≤ k ∧ k < 0x60
+  let arg := Capacity.arg t (if signed then 257 else 256)
+  if (k ≥ 0xd2 ∨ (8 ≤ k ∧ k < 16)) ∧ t = 260 then (6,[])
+  else if tag = 0 ∨ (k < 8 ∧ t = 0) then (2,[])
+  else if k < 8 ∧ arg ≠ 0 then (arg,[])
+  else if tag ≠ 2 then (7,[])
+  else if 16 ≤ k ∧ k < 24 then
+    (0,[0,Int.ofNat bits.length,0,Int.ofNat refs] ++
+      encode (value false false (32*(k-15)) bits))
+  else if littleEndian then
+    load true signed (k%8 ≥ 4) (k%16 ≥ 8) (if k%4 < 2 then 32 else 64) refs bits
+  else
+    let mode := if k ≥ 0xd2 then k%2 else k%8
+    load false signed (mode%4 ≥ 2) (mode ≥ 4) (t-3) refs bits
+
+theorem encodeWidth (x : Int) : (encode x).length = 33 := by simp [encode]
+
+theorem signBoundary (x n : Nat) (h : 0 < n) (hx : x < 2^n) :
+    -(2^(n-1) : Int) ≤ Literal.signed x (2^(n-1)) ∧
+      Literal.signed x (2^(n-1)) < (2^(n-1) : Int) := by
+  have hn : 2^n = 2 * 2^(n-1) := by
+    conv => lhs; rw [← Nat.sub_add_cancel h, Nat.pow_succ, Nat.mul_comm]
+  rw [hn] at hx
+  simpa using Literal.signedRange x (2^(n-1)) hx
+
+theorem zeroWidth (signed : Bool) (bits : List Nat) : value false signed 0 bits = 0 := by
+  simp [value,big]
+
+theorem padded (n : Nat) (bits : List Nat) (h : bits.length ≤ n) :
+    value false false n bits = Int.ofNat (big bits * 2^(n-bits.length)) := by
+  simp [value,List.take_of_length_le h]
+
+theorem bigBound (bits : List Nat) (h : ∀ b ∈ bits, b < 2) :
+    big bits < 2^bits.length := by
+  suffices rev : ∀ ys : List Nat, (∀ b ∈ ys.reverse, b < 2) →
+      big ys.reverse < 2^ys.reverse.length by
+    apply (by simpa using rev bits.reverse : (∀ b ∈ bits, b < 2) → big bits < 2^bits.length) h
+  intro ys
+  induction ys with
+  | nil => intro; decide
+  | cons b ys ih =>
+    rw [List.reverse_cons]
+    intro h
+    have last : b < 2 := h b (by simp)
+    have bound := ih (fun i hi => h i (by simp [hi]))
+    unfold big at *
+    simp only [List.foldl_append,List.foldl_cons,List.foldl_nil,List.length_append,
+      List.length_cons,List.length_nil,Nat.pow_succ]
+    omega
+
+theorem littlePair (bits : List Nat) :
+    little 2 bits = big (bits.take 8) + 256 * big ((bits.drop 8).take 8) := by
+  simp [little,List.range_succ]
+
+theorem strictMiss (le s p : Bool) (n r : Nat) (xs : List Nat) (h : xs.length < n) :
+    load le s p false n r xs = (9,[]) := by simp [load,Nat.not_le.mpr h]
+
+theorem quietRestore (le s : Bool) (n r : Nat) (xs : List Nat) (h : xs.length < n) :
+    load le s false true n r xs = (0,[0,Int.ofNat xs.length,0,Int.ofNat r,0]) := by
+  simp [load,Nat.not_le.mpr h]
+
+theorem preloadMiss (le s : Bool) (n r : Nat) (xs : List Nat) (h : xs.length < n) :
+    load le s true true n r xs = (0,[0]) := by simp [load,Nat.not_le.mpr h]
+
+theorem unsignedLimit (xs : List Nat) : step 1 2 0 260 xs = (5,[]) := by rfl
+
+theorem signedLimit (xs : List Nat) : step 0 2 0 260 xs = load false true false false 257 0 xs := by rfl
+
+theorem truncated (tag r : Nat) (xs : List Nat) : step 0xd2 tag r 260 xs = (6,[]) := by rfl
+
+end Machine.Numbers
+#print axioms Machine.Numbers.encodeWidth
+#print axioms Machine.Numbers.signBoundary
+#print axioms Machine.Numbers.zeroWidth
+#print axioms Machine.Numbers.padded
+#print axioms Machine.Numbers.bigBound
+#print axioms Machine.Numbers.littlePair
+#print axioms Machine.Numbers.strictMiss
+#print axioms Machine.Numbers.quietRestore
+#print axioms Machine.Numbers.preloadMiss
+#print axioms Machine.Numbers.unsignedLimit
+#print axioms Machine.Numbers.signedLimit
+#print axioms Machine.Numbers.truncated

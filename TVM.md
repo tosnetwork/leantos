@@ -11,11 +11,29 @@ models, 20 have bit logic or width models, ten have shifts or powers,
 eight have extrema or absolute value models, 18 have slice comparisons,
 nine inspect slice capacity, twelve cut or split slices, three remove a
 prefix, six read references or runs of equal bits and three load slices.
-The remaining 409 need body models.
+Six more cover integer loads. The remaining 403 need body models.
 An interval can describe many parameterized instructions. No interval is
 excluded on an assumption that its body is unreachable.
 
 ## Evidence
+
+* D2, D3, D700–D717 and D750–D75F read signed and unsigned
+  integers, including zero-padded preloads and little-endian words.
+  The [integer load replay](check/integer_load_cases.py) compares
+  23,574 distinct requests per version. It includes every fixed width
+  from 1 to 256, dynamic widths starting at zero through the signed
+  257-bit or unsigned 256-bit limit, and every shorter length for
+  the eight zero-padding widths. PLDUZ leaves the input slice below
+  the zero-extended value. A normal consuming load leaves the remainder
+  above the integer. The little-endian forms reverse the byte order
+  and retain the order of bits within each byte.
+  Lean checks the big-endian bound, signed conversion range, padding,
+  zero width, shortage responses and selected decoding cases. The
+  two-byte lemma describes the mathematical byte order. Actual 32-
+  and 64-bit little-endian calls are compared by replay. AnTT checks
+  dynamic limits, zero-fill width and the little-endian source index.
+  Loop execution, encoding to 33 signed bytes, argument projection and
+  native stack order remain replay checks using whole ordinary slices.
 
 * D6 loads a slice with a fixed length. D718–D71B read the length from
   the stack and D71C–D71F carry a byte. The [load replay](check/load_cases.py)
@@ -318,7 +336,7 @@ excluded on an assumption that its body is unreachable.
 
 In the [elector environment](ELECTOR.md) also build
 `ninja -C "$BUILD" test-vm-opcode-table`. Use the same build as
-TRANSFER_CLI. For native windows, prefixes, reads and loads build the conformance example in an
+TRANSFER_CLI. For native slice operations build the conformance example in an
 RTOS checkout at 8db0f1bb66b7f867266a2f994a56fef40ca97a48 with
 `CC=clang CXX=clang++ cargo build --release --locked -p rtos_vm --example conformance`.
 Place the reviewed executable at

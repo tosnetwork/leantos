@@ -291,3 +291,28 @@ pub fn load_slices(preload: bool, fits: bool) -> u8
 {
     if preload { if fits { 1 } else { 0 } } else if fits { 2 } else { 1 }
 }
+
+#[total]
+pub fn integer_limit(signed: bool) -> u16
+    ensures dynamic_bits { result ≡ specs.integerLimit signed }
+{
+    if signed { 257 } else { 256 }
+}
+
+#[total]
+pub fn padded_width(field: u8) -> u16
+    ensures zero_fill { result ≡ specs.paddedWidth field }
+{
+    32 * (1 + field as u16)
+}
+
+// Reverse bytes while keeping the bit position within each byte.
+#[total]
+pub fn little_source(width: u16, byte: u8, bit: u8) -> u16
+    requires complete { 8 * (byte + 1) ≤ width }
+    requires within { bit < 8 }
+    ensures byte_order { result ≡ specs.littleSource width byte bit }
+    ensures in_slice { result < width }
+{
+    width - 8 * (1 + byte as u16) + bit as u16
+}
