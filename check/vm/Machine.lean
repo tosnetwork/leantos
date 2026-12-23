@@ -1464,3 +1464,77 @@ end Machine.Metadata
 #print axioms Machine.Metadata.rangeFirst
 #print axioms Machine.Metadata.hashIndex
 #print axioms Machine.Metadata.depthIndex
+
+namespace Machine.OpenCell
+
+-- The boolean records a cold load, including a load that fails.
+def step (k tag bits refs : Nat) (exotic : Bool) : Bool × Nat × List Int :=
+  if tag = 0 then (false,2,[])
+  else if k = 0xd1 ∨ k = 0xd5 then
+    if tag ≠ 2 then (false,7,[])
+    else if k = 0xd1 then (false, if bits + refs = 0 then 0 else 9, [])
+    else if refs = 0 then (false,9,[])
+    else (true,0,[2,Int.ofNat bits,Int.ofNat refs,1,3])
+  else if tag ≠ 3 then (false,7,[])
+  else if k = 0x39 then (true,0,[2,Int.ofNat bits,Int.ofNat refs,0,if exotic then -1 else 0])
+  else if k = 0x3b then (true,0,if exotic then [0] else [1,-1])
+  else if exotic then (true,9,[])
+  else if k = 0x3a then (true,0,[1])
+  else (true,0,[2,Int.ofNat bits,Int.ofNat refs,0])
+
+def run (base budget : Nat) (s : Bool × Nat × List Int) : Nat × Nat × List Int :=
+  let cost := if budget < base ∨ !s.1 then base else base + 100
+  let (code, gas, _) := Literal.run cost budget (s.2.1,none)
+  (code, gas, if code = 0 then s.2.2 else if code = 14 then [Int.ofNat gas] else [0])
+
+theorem ends (bits refs : Nat) (e : Bool) :
+    step 0xd1 2 bits refs e = (false,0,[]) ↔ bits = 0 ∧ refs = 0 := by
+  simp [step]
+
+theorem noChild (bits : Nat) : step 0xd5 2 bits 0 false = (false,9,[]) := by rfl
+
+theorem childOrder (bits refs : Nat) :
+    step 0xd5 2 bits (refs+1) false = (true,0,[2,Int.ofNat bits,Int.ofNat (refs+1),1,3]) := by rfl
+
+theorem missing (k bits refs : Nat) (e : Bool) :
+    step k 0 bits refs e = (false,2,[]) := by rfl
+
+theorem quietType (bits refs : Nat) (e : Bool) : step 0x3b 1 bits refs e = (false,7,[]) := by rfl
+
+theorem strictFailure (bits refs : Nat) : step 0x3a 3 bits refs true = (true,9,[]) := by rfl
+
+theorem quietFailure (bits refs : Nat) : step 0x3b 3 bits refs true = (true,0,[0]) := by rfl
+
+theorem specialSlice (bits refs : Nat) :
+    step 0x39 3 bits refs true = (true,0,[2,Int.ofNat bits,Int.ofNat refs,0,-1]) := by rfl
+
+theorem baseShort (b g : Nat) (s : Bool × Nat × List Int) (h : g < b) :
+    run b g s = (14,b,[Int.ofNat b]) := by simp [run,h,Literal.run]
+
+theorem coldShort (b g f : Nat) (xs : List Int) (h : b ≤ g) (u : g < b+100) :
+    run b g (true,f,xs) = (14,b+100,[Int.ofNat (b+100)]) := by
+  simp [run,Literal.run,Nat.not_lt.mpr h,u]
+
+theorem quietGas (b g : Nat) (h : b+105 ≤ g) :
+    run b g (true,0,[0]) = (0,b+105,[0]) := by
+  simp [run,Literal.run,show ¬ g < b by omega, show ¬ g < b+100 by omega,
+    show ¬ g < b+100+5 by omega]
+
+theorem strictGas (b g : Nat) (h : b+150 ≤ g) :
+    run b g (true,9,[]) = (9,b+150,[0]) := by
+  simp [run,Literal.run,show ¬ g < b by omega, show ¬ g < b+100 by omega,
+    show ¬ g < b+100+50 by omega]
+
+end Machine.OpenCell
+#print axioms Machine.OpenCell.ends
+#print axioms Machine.OpenCell.noChild
+#print axioms Machine.OpenCell.childOrder
+#print axioms Machine.OpenCell.missing
+#print axioms Machine.OpenCell.quietType
+#print axioms Machine.OpenCell.strictFailure
+#print axioms Machine.OpenCell.quietFailure
+#print axioms Machine.OpenCell.specialSlice
+#print axioms Machine.OpenCell.baseShort
+#print axioms Machine.OpenCell.coldShort
+#print axioms Machine.OpenCell.quietGas
+#print axioms Machine.OpenCell.strictGas

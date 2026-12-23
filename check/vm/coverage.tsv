@@ -297,12 +297,12 @@ cf4300	cf5000	0	0	dispatch	unassigned
 cf5000	cf5100	12	16	dispatch	open
 cf5100	cf8000	0	0	dispatch	unassigned
 cf8000	d00000	0	14	dispatch	open
-d00000	d10000	0	8	dispatch	open
-d10000	d20000	0	8	dispatch	open
+d00000	d10000	0	8	dispatch	cell loads
+d10000	d20000	0	8	dispatch	cell loads
 d20000	d30000	0	16	dispatch	integer loads
 d30000	d40000	0	16	dispatch	integer loads
 d40000	d50000	0	8	dispatch	slice reads
-d50000	d60000	0	8	dispatch	open
+d50000	d60000	0	8	dispatch	cell loads
 d60000	d70000	0	16	dispatch	slice loads
 d70000	d70800	0	16	dispatch	integer loads
 d70800	d71000	0	24	dispatch	integer loads
@@ -327,9 +327,9 @@ d73500	d73600	0	0	dispatch	unassigned
 d73600	d73700	0	16	dispatch	slice windows
 d73700	d73800	0	16	dispatch	slice windows
 d73800	d73900	0	0	dispatch	unassigned
-d73900	d73a00	0	16	dispatch	open
-d73a00	d73b00	0	16	dispatch	open
-d73b00	d73c00	0	16	dispatch	open
+d73900	d73a00	0	16	dispatch	cell loads
+d73a00	d73b00	0	16	dispatch	cell loads
+d73b00	d73c00	0	16	dispatch	cell loads (XLOADQ native gap)
 d73c00	d74100	0	0	dispatch	unassigned
 d74100	d74200	0	16	dispatch	slice capacity
 d74200	d74300	0	16	dispatch	slice capacity

@@ -161,3 +161,14 @@ depthStep d h = cond (ltb h d) d (h + 1)
 
 abbrev pub slotStep : ℕ → ℕ → ℕ → Bool → ℕ
 slotStep n bit level set = cond set (cond (ltb bit level) (n + 1) n) n
+
+abbrev pub coldCost : ℕ → ℕ → Bool → ℕ
+coldCost base budget load =
+  cond (ltb budget base) base (cond load (base + 100) base)
+
+abbrev pub endFault : ℕ → ℕ → ℕ
+endFault bits refs = cond (eqb (bits + refs) 0) 0 9
+
+-- Pinned C++ XLOADQ failure consumes the original cell.
+abbrev pub quietItems : Bool → ℕ
+quietItems success = cond success 2 1

@@ -11,12 +11,30 @@ models, 20 have bit logic or width models, ten have shifts or powers,
 eight have extrema or absolute value models, 18 have slice comparisons,
 nine inspect slice capacity, twelve cut or split slices, three remove a
 prefix, six read references or runs of equal bits and three load slices.
-Six more cover integer loads and eight inspect cell metadata. The remaining
-395 need body models. CLEVEL has an open native discrepancy.
+Six more cover integer loads and eight inspect cell metadata. Six cover
+cell loading and slice completion. The remaining 389 need body models.
+CLEVEL and XLOADQ have open native discrepancies.
 An interval can describe many parameterized instructions. No interval is
 excluded on an assumption that its body is unreachable.
 
 ## Evidence
+
+* D0, D1, D5, D739, D73A and D73B cover opening an ordinary cell,
+  requiring an empty slice, consuming the first reference and reading
+  special cells. The [cell load replay](check/open_cases.py) uses a cold
+  cache with no library available. Each version has 1,256 cases.
+  **2,476 calls per client agree** across v16 and v17. A further 36
+  XLOADQ quiet failures disagree. The C++ VM consumes the input and
+  pushes zero. The pinned Rust VM preserves the cell below zero, as
+  described by the stack effect in TOS doc/tvm.tex at d9fb7f3d:1779.
+  The model follows the C++ observation for comparison. Both outcomes
+  are checked separately, including the retained digest and gas.
+* Lean checks the empty-slice criterion, reference order, selected
+  exceptional results and gas bounds. AnTT checks the cold charge,
+  end fault and quiet output count. Inputs include pruned branches and
+  a missing library. The child in the reference fixture is an ordinary
+  eight-bit leaf. Repeated loads, library resolution with a populated
+  dictionary and arbitrary child structure remain outside this replay.
 
 * D764–D771 inspect depths, levels, masks and indexed hashes. The
   [metadata replay](check/metadata_cases.py) checks 1,430 distinct requests
