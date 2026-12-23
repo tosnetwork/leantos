@@ -39,6 +39,7 @@ from round2 import RTOS, TOS
 from round5 import BINARIES
 
 from cells import (
+    admission,
     forest,
     imports,
     payload,
@@ -169,7 +170,7 @@ def model(d, rows):
     os.environ["LEAN_PATH"] = str(d)
     (d / "Cells.lean").write_bytes((HERE / "Cells.lean").read_bytes())
     audit = run(d, "lean", "-DwarningAsError=true", "-o", "Cells.olean", "Cells.lean")
-    if b"sorryAx" in audit or audit.count(b"'Cells.") != 576:
+    if b"sorryAx" in audit or audit.count(b"'Cells.") != 614:
         raise ValueError(audit)
     print(audit.decode())
     total = len(rows)
@@ -272,7 +273,7 @@ OLD_MERKLE_READERS = OLD_WIDTH_READERS | {
 }
 
 
-def native(d, rows, refs, weighted, imported, crossed):
+def native(d, rows, refs, weighted, imported, crossed, extra_graphs):
     # Additionally round-trip all valid cache inputs with cache mode enabled.
     extra = [
         ("preserve-" + k, raw, ok)
@@ -394,6 +395,7 @@ def native(d, rows, refs, weighted, imported, crossed):
         frame_check.native(d, binary, weighted, roots, sha)
         frame_check.native(d, binary, imported, roots, sha)
         frame_check.native(d, binary, crossed, roots, sha)
+        admission.native(d, binary, extra_graphs, pin in OLD_MERKLE_READERS)
         print("PASS codec", binary, pin)
     print(
         "PASS weight 384 graphs 106 reordered 768 native calls per engine 4 edits rejected and restored"
@@ -468,6 +470,7 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as tmp:
         model(Path(tmp), rows)
         if "CODEC_TOOLS" in os.environ:
+            extra_graphs = admission.replay(Path(tmp), HERE / "Admission.lean", roots)
             payload.replay(Path(tmp))
             special.replay(Path(tmp), HERE / "Fields.lean")
             imported = imports.replay(Path(tmp), HERE / "Import.lean")
@@ -475,13 +478,17 @@ if __name__ == "__main__":
             weighted = weight.replay(Path(tmp), HERE / "Weight.lean")
             visit.replay(Path(tmp), HERE / "Visit.lean")
             width.replay(Path(tmp), HERE / "Width.lean")
-            native(Path(tmp), rows, refs, weighted, imported, crossed)
+            native(Path(tmp), rows, refs, weighted, imported, crossed, extra_graphs)
             readers.replay(
                 Path(tmp),
                 Path(os.environ["CODEC_TOOLS"]) / "readers",
                 rows,
                 canonical,
                 roots,
+            )
+            admission.storage(Path(tmp), extra_graphs)
+            print(
+                "PASS special admission 192 frames 8586 observations 144 field refusals 2 depth refusals 368 compressed decodes"
             )
         else:
             print("SKIPPED native codec")
