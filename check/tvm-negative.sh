@@ -248,6 +248,14 @@ mutate '/pub fn read_choose/,/^}/s/!first/first/' read_choose
 mutate '/pub fn read_mask/,/^}/s/3 } else/2 } else/' read_mask
 mutate '/pub fn read_neighbor/,/^}/s/25 }/26 }/' read_neighbor
 mutate '/pub fn read_route/,/^}/s/i >= 2/i > 2/' read_route
+mutate '/pub fn update_hit/,/^}/s/x == 170/x == 171/' update_hit
+mutate '/pub fn update_apply/,/^}/s/a < 4/a < 3/' update_apply
+mutate '/pub fn update_mask/,/^}/s/2u8/1u8/' update_mask
+mutate '/pub fn update_nodes/,/^}/s/3 } else/2 } else/' update_nodes
+mutate '/pub fn update_old/,/^}/s/k < 6/k < 5/' update_old
+mutate '/pub fn update_flag/,/^}/s/a < 4/a < 3/' update_flag
+mutate '/pub fn update_builder/,/^}/s/k < 12/k < 11/' update_builder
+mutate '/pub fn update_error/,/^}/s/5 } else/4 } else/' update_error
 cp tvm/src/lib.rt "$sandbox/tvm/src/"
 build
 echo 'PASS: tvm mutants rejected, original restored'

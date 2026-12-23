@@ -526,29 +526,29 @@ f40700	f40800	0	16	dispatch	dictionary wrapper (tag and reference)
 f40800	f40a00	0	0	dispatch	unassigned
 f40a00	f41000	0	16	dispatch	dictionary read (zero to two leaves)
 f41000	f41200	0	0	dispatch	unassigned
-f41200	f41800	0	16	dispatch	open
+f41200	f41800	0	16	dispatch	dictionary write (zero to two leaves)
 f41800	f41a00	0	0	dispatch	unassigned
-f41a00	f42000	0	16	dispatch	open
+f41a00	f42000	0	16	dispatch	dictionary write (zero to two leaves)
 f42000	f42200	0	0	dispatch	unassigned
-f42200	f42800	0	16	dispatch	open
+f42200	f42800	0	16	dispatch	dictionary write (zero to two leaves)
 f42800	f42a00	0	0	dispatch	unassigned
-f42a00	f43000	0	16	dispatch	open
+f42a00	f43000	0	16	dispatch	dictionary write (zero to two leaves)
 f43000	f43200	0	0	dispatch	unassigned
-f43200	f43800	0	16	dispatch	open
+f43200	f43800	0	16	dispatch	dictionary write (zero to two leaves)
 f43800	f43a00	0	0	dispatch	unassigned
-f43a00	f44000	0	16	dispatch	open
+f43a00	f44000	0	16	dispatch	dictionary write (zero to two leaves)
 f44000	f44100	0	0	dispatch	unassigned
-f44100	f44400	0	16	dispatch	open
+f44100	f44400	0	16	dispatch	dictionary write (zero to two leaves)
 f44400	f44500	0	0	dispatch	unassigned
-f44500	f44800	0	16	dispatch	open
+f44500	f44800	0	16	dispatch	dictionary write (zero to two leaves)
 f44800	f44900	0	0	dispatch	unassigned
-f44900	f44c00	0	16	dispatch	open
+f44900	f44c00	0	16	dispatch	dictionary write (zero to two leaves)
 f44c00	f44d00	0	0	dispatch	unassigned
-f44d00	f45000	0	16	dispatch	open
+f44d00	f45000	0	16	dispatch	dictionary write (zero to two leaves)
 f45000	f45100	0	0	dispatch	unassigned
-f45100	f45400	0	16	dispatch	open
+f45100	f45400	0	16	dispatch	dictionary write (zero to two leaves)
 f45400	f45500	0	0	dispatch	unassigned
-f45500	f45800	0	16	dispatch	open
+f45500	f45800	0	16	dispatch	dictionary write (zero to two leaves)
 f45800	f45900	0	0	dispatch	unassigned
 f45900	f45c00	0	16	dispatch	dictionary read (zero to two leaves)
 f45c00	f46200	0	0	dispatch	unassigned
@@ -556,7 +556,7 @@ f46200	f46800	0	16	dispatch	dictionary read (zero to two leaves)
 f46800	f46900	0	0	dispatch	unassigned
 f46900	f46c00	0	16	dispatch	dictionary read (zero to two leaves)
 f46c00	f46d00	0	0	dispatch	unassigned
-f46d00	f47000	0	16	dispatch	open
+f46d00	f47000	0	16	dispatch	dictionary write (zero to two leaves)
 f47000	f47100	0	16	dispatch	open
 f47100	f47200	0	16	dispatch	open
 f47200	f47300	0	16	dispatch	open

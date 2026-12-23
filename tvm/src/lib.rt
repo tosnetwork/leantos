@@ -1797,3 +1797,67 @@ pub fn read_route(k: u8, i: u8, hit: u8) -> u8
     if hit == 0 { return k-6; }
     if i >= 2 { 2 } else { 1 }
 }
+
+// Width-eight dictionary updates. The masks of keys 42 and 170 are 1 and 2.
+#[total]
+pub fn update_hit(n: u8, x: u8) -> bool
+    ensures update_hit { result ≡ specs.updateHit n x }
+{
+    (n >= 1 && x == 42) || (n >= 2 && x == 170)
+}
+
+#[total]
+pub fn update_apply(a: u8, hit: bool) -> bool
+    ensures update_apply { result ≡ specs.updateApply a hit }
+{
+    if a < 2 { true } else if a < 4 { hit } else { !hit }
+}
+
+#[total]
+pub fn update_mask(n: u8, x: u8, put: bool, del: bool) -> u8
+    ensures update_mask { result ≡ specs.updateMask n x put del }
+{
+    let first = if x == 42 { (put || n >= 1) && !del } else { n >= 1 };
+    let second = if x == 170 { (put || n >= 2) && !del } else { n >= 2 };
+    (if first { 1u8 } else { 0u8 }) + (if second { 2u8 } else { 0u8 })
+}
+
+#[total]
+pub fn update_nodes(n: u8, hit: bool, put: bool, del: bool) -> u8
+    ensures update_nodes { result ≡ specs.updateNodes n hit put del }
+{
+    if del { return if n == 2 { 1 } else { 0 }; }
+    if !put { return 0; }
+    if n == 2 { 2 } else if n == 1 && !hit { 3 } else { 1 }
+}
+
+#[total]
+pub fn update_old(k: u8, i: u8, hit: bool) -> u8
+    ensures update_old { result ≡ specs.updateOld k i hit }
+{
+    if k == 12 { return if hit { 2 } else { 3 }; }
+    if k % 2 == 0 || !hit { return 0; }
+    if k < 6 && i % 2 == 1 { 2 } else { 1 }
+}
+
+#[total]
+pub fn update_flag(a: u8, hit: bool) -> u8
+    ensures update_flag { result ≡ specs.updateFlag a hit }
+{
+    if a == 0 { return 0; }
+    if hit == (a < 4) { 2 } else { 1 }
+}
+
+#[total]
+pub fn update_builder(k: u8, t: u8) -> bool
+    ensures update_builder { result ≡ specs.updateBuilder k t }
+{
+    k >= 6 && k < 12 && t != 1
+}
+
+#[total]
+pub fn update_error(t: u8) -> u8
+    ensures update_error { result ≡ specs.updateError t }
+{
+    if t == 1 { 2 } else if t == 2 || t == 3 { 7 } else if t == 4 { 5 } else { 0 }
+}

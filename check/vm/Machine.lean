@@ -4853,3 +4853,134 @@ end Machine.DictRead
 #print axioms Machine.DictRead.call
 #print axioms Machine.DictRead.retained
 #print axioms Machine.DictRead.unpaid
+
+namespace Machine.DictWrite
+
+-- Finite map domain. A bit in the result mask asserts key membership.
+def has (n x : Nat) : Bool := (x == 42 && n > 0) || (x == 170 && n > 1)
+
+def allow (a : Nat) (hit : Bool) : Bool :=
+  if a < 2 then true else if a < 4 then hit else !hit
+
+def contains (n x v : Nat) (put del : Bool) : Bool :=
+  if v = x then !del && (put || has n v) else has n v
+
+def mask (n x : Nat) (put del : Bool) :=
+  (contains n x 42 put del).toNat + 2 * (contains n x 170 put del).toNat
+
+def nodes (n : Nat) (hit put del : Bool) :=
+  if del then (if n = 2 then 1 else 0)
+  else if !put then 0 else if n = 2 then 2 else if n = 1 ∧ !hit then 3 else 1
+
+def old (k i : Nat) (hit : Bool) :=
+  if k = 12 then (if hit then 2 else 3) else if k%2 = 0 ∨ !hit then 0
+  else if k < 6 then 1+i%2 else 1
+
+def flag (a : Nat) (hit : Bool) :=
+  if a = 0 then 0 else 1 + (if a < 4 then hit else !hit).toNat
+
+def layout (k i n x : Nat) (del : Bool) : List Nat :=
+  let hit := has n x
+  let put := !del && allow (k%6) hit
+  [mask n x put del,put.toNat,old k i hit,flag (k%6) hit]
+
+def charges (k n x : Nat) (del : Bool) :=
+  let hit := has n x
+  let put := !del && allow (k%6) hit
+  List.replicate n 100 ++ (if del ∧ n = 2 then [100] else []) ++
+    List.replicate (nodes n hit put del) 500 ++ [5]
+
+def setup (k t : Nat) : List Nat :=
+  if 6 ≤ k ∧ k < 12 ∧ t ≠ 1 then [18,18,18] else []
+
+def fault (t : Nat) := if t = 1 then 2 else if t = 2 ∨ t = 3 then 7 else if t = 4 then 5 else 0
+
+def run (k i n x t g : Nat) : Nat × Nat × List Nat :=
+  let e := fault t
+  let cs := if e = 0 then charges k n x (t == 5) else [50]
+  let used := Page.charge g 0 (setup k t ++ 26::cs)
+  if g < used then (14,used,[used]) else if e ≠ 0 then (e,used,[0])
+  else (0,used,layout k i n x (t == 5))
+
+theorem set (a : Nat) (h : a < 2) (hit : Bool) : allow a hit = true := by
+  simp [allow,h]
+
+theorem replace (a : Nat) (lo : 2 ≤ a) (hi : a < 4) (hit : Bool) : allow a hit = hit := by
+  simp [allow,hi,Nat.not_lt.mpr lo]
+
+theorem add (a : Nat) (h : 4 ≤ a) (hit : Bool) : allow a hit = !hit := by
+  simp [allow,Nat.not_lt.mpr h,show ¬a < 2 by omega]
+
+theorem untouched (n x v : Nat) (put del : Bool) (h : v ≠ x) :
+    contains n x v put del = has n v := by simp [contains,h]
+
+theorem inserted (n x : Nat) : contains n x x true false = true := by simp [contains]
+
+theorem erased (n x : Nat) (put : Bool) : contains n x x put true = false := by simp [contains]
+
+theorem unchanged (n x v : Nat) : contains n x v false false = has n v := by simp [contains]
+
+theorem lower (n x : Nat) (put del : Bool) :
+    mask n x put del % 2 = (contains n x 42 put del).toNat := by
+  unfold mask
+  cases contains n x 42 put del <;> simp <;> omega
+
+theorem upper (n x : Nat) (put del : Bool) :
+    mask n x put del / 2 = (contains n x 170 put del).toNat := by
+  unfold mask
+  cases contains n x 42 put del <;> simp <;> omega
+
+theorem noAllocation (n : Nat) (hit : Bool) : nodes n hit false false = 0 := by simp [nodes]
+
+theorem splitCost (k : Nat) (allowInsert : allow (k%6) false) :
+    charges k 1 170 false = [100,500,500,500,5] := by
+  simp [charges,has,allowInsert,nodes]
+
+theorem rewriteCost (k x : Nat) (hit : has 2 x) (allowChange : allow (k%6) true) :
+    charges k 2 x false = [100,100,500,500,5] := by
+  simp [charges,hit,allowChange,nodes]
+
+theorem removalCost (x : Nat) : charges 12 2 x true = [100,100,100,500,5] := by
+  simp [charges,nodes]
+
+theorem optional (i : Nat) : old 12 i false = 3 ∧ old 12 i true = 2 := by simp [old]
+
+theorem getBuilder (i : Nat) : old 7 i true = 1 ∧ old 9 i true = 1 ∧ old 11 i true = 1 := by
+  simp [old]
+
+theorem addFlag (a : Nat) (h : 4 ≤ a) : flag a true = 1 ∧ flag a false = 2 := by
+  simp [flag,Nat.not_lt.mpr h,show a ≠ 0 by omega]
+
+theorem builder (k : Nat) (lo : 6 ≤ k) (hi : k < 12) : setup k 0 = [18,18,18] := by
+  simp [setup,lo,hi]
+
+theorem underflow (k i n x : Nat) : run k i n x 1 76 = (2,76,[0]) := by
+  simp [run,fault,setup,Page.charge]
+
+theorem exhausted (k i n x : Nat) : run k i n x 1 75 = (14,76,[76]) := by
+  simp [run,fault,setup,Page.charge]
+
+theorem optionalRemove (i : Nat) : run 12 i 2 42 5 831 = (0,831,[2,0,2,0]) := by
+  simp [run,setup,fault,removalCost,Page.charge,layout,mask,contains,has,old,flag]
+
+end Machine.DictWrite
+#print axioms Machine.DictWrite.set
+#print axioms Machine.DictWrite.replace
+#print axioms Machine.DictWrite.add
+#print axioms Machine.DictWrite.untouched
+#print axioms Machine.DictWrite.inserted
+#print axioms Machine.DictWrite.erased
+#print axioms Machine.DictWrite.unchanged
+#print axioms Machine.DictWrite.lower
+#print axioms Machine.DictWrite.upper
+#print axioms Machine.DictWrite.noAllocation
+#print axioms Machine.DictWrite.splitCost
+#print axioms Machine.DictWrite.rewriteCost
+#print axioms Machine.DictWrite.removalCost
+#print axioms Machine.DictWrite.optional
+#print axioms Machine.DictWrite.getBuilder
+#print axioms Machine.DictWrite.addFlag
+#print axioms Machine.DictWrite.builder
+#print axioms Machine.DictWrite.underflow
+#print axioms Machine.DictWrite.exhausted
+#print axioms Machine.DictWrite.optionalRemove

@@ -38,13 +38,31 @@ Eight cover dictionary wrappers.
 Thirteen cover signed division and remainder.
 Thirteen cover configuration queries with fixed c7 witnesses.
 Eleven cover small dictionary reads, removals and dispatch.
-The remaining 93 need body models. CLEVEL, XLOADQ,
+Thirteen cover small dictionary writes.
+The remaining 80 need body models. CLEVEL, XLOADQ,
 STBREFQ, STBREFRQ, integer stores, STZEROES, STONES, ENDXC and
 FA52–FA55 have open native discrepancies.
 An interval can describe many parameterized instructions. No interval is
 excluded on an assumption that its body is unreachable.
 
 ## Evidence
+
+* [Dictionary writes](check/dict_write_cases.py) exercise thirteen
+  intervals starting at F412, F41A, F422, F42A, F432, F43A, F441,
+  F445, F449, F44D, F451, F455 and F46D. Each client replays 16,188
+  requests per version on v16 and v17. The update profile uses the
+  same roots as the reads, targeting either key 42 or 170. It covers
+  unconditional set, replace on hit, add on miss, old-value returns
+  and optional reference deletion. Builder inputs execute NEWC,
+  STSLICE and an exchange before dispatch. Comparisons include root
+  hashes, exact old slices or references, flags, cold loads, cell
+  allocation, stack errors and exhaustion during setup and updates.
+  Twenty Lean properties cover conditional mutation, key preservation,
+  masks, result layout and selected charges. Eight AnTT contracts
+  cover membership, permission, mask, fresh nodes, old value, status,
+  builder setup and input error. Their dual-kernel mappings remain open.
+  The projection assumes ordinary cells and eight-bit keys. It does
+  not prove arbitrary dictionary encoding, rendering or hashing.
 
 * [Dictionary reads](check/dict_read_cases.py) cover the eleven intervals
   starting at F40A, F459, F462, F469, F474, F482, F48A, F492, F49A,
