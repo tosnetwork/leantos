@@ -378,6 +378,12 @@ that main revision. The left column records the pre-fix previews.
 | e6878f2e | 2172c0fd | 4789e035 |
 | 0a0e5638 | 03a3ffde | 9fc7291b |
 
+The next send proof, 1abfda8d, checks copying a bit window into a
+builder with an append contract. Merge it directly into 25ed9172
+or after 9fc7291b in the right column. Both give 90334f2e. Only
+proofs and their workflow differ from 606c129d, whose three tools
+are reused. The left column ended before this proof.
+
 For reuse, compare the **full** tree to the indicated build. Only
 formal/ and .github/workflows/formal.yml may differ. Require the
 full IDs in both registries and recheck the three artifact hashes.
