@@ -21,6 +21,7 @@ from bls_cases import bls_calls
 from builder_cases import builders
 from catch_cases import catches
 from closure_cases import closures
+from commit_cases import checkpoints
 from compare import ROOT, compare, controls, parse, run, source
 from config_cases import config_queries
 from custom_cases import extension_calls
@@ -419,7 +420,7 @@ def main(d):
     os.environ["LEAN_PATH"] = str(d)
     (d / "Machine.lean").write_bytes((HERE / "Machine.lean").read_bytes())
     log = run(d, "lean", "-DwarningAsError=true", "-o", "Machine.olean", "Machine.lean")
-    if b"sorryAx" in log or log.count(b"'Machine.") != 782:
+    if b"sorryAx" in log or log.count(b"'Machine.") != 802:
         raise ValueError(log)
     print(log.decode())
     verify_maps(d)
@@ -509,6 +510,7 @@ def main(d):
     child_calls(d, binary, "ELECTOR_VM" in os.environ)
     bls_calls(d, binary, "ELECTOR_VM" in os.environ)
     extension_calls(d, binary, "ELECTOR_VM" in os.environ)
+    checkpoints(d, binary, "ELECTOR_VM" in os.environ)
     digests(d, binary, "ELECTOR_VM" in os.environ)
     public_ops(d, binary, "ELECTOR_VM" in os.environ)
 

@@ -242,7 +242,7 @@ def catalog():
         missing = sorted(public ^ entries.keys())
         if missing:
             raise ValueError(f"review {len(missing)} {kind} including {missing[0]}")
-    if len(public) != 335 or len(sources) != 414:
+    if len(public) != 339 or len(sources) != 419:
         raise ValueError("review decision and driver counts")
     for k, row in sources.items():
         if k not in public:
@@ -285,7 +285,7 @@ def main():
         out.writerows(rows)
     else:
         print(
-            "PASS mapping inventory 335 public decisions 79 driver functions and methods"
+            "PASS mapping inventory 339 public decisions 80 driver functions and methods"
         )
 
 

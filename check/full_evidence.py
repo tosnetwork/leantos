@@ -20,10 +20,10 @@ GROUPS = {
     "proofs": [
         "RATOS 94 PASS",
         "RATOS 5714 PASS",
-        "PASS mapping inventory 335 public decisions 79 driver functions and methods",
+        "PASS mapping inventory 339 public decisions 80 driver functions and methods",
         "PASS seven fee terms, both rounding mutants rejected and restored",
         "PASS fifty-two decision maps, advance, reserve, link and cache mutants rejected and restored",
-        "PASS 275 VM decision maps, twenty-seven shared mutants rejected and restored",
+        "PASS 279 VM decision maps, twenty-eight shared mutants rejected and restored",
         "Refuted shared VM decode edit in AnTT and Lean",
         "Refuted shared VM operand edit in AnTT and Lean",
         "Refuted shared VM fits_width edit in AnTT and Lean",
@@ -51,6 +51,7 @@ GROUPS = {
         "Refuted shared VM public_operand edit in AnTT and Lean",
         "Refuted shared VM bls_early edit in AnTT and Lean",
         "Refuted shared VM ext_output edit in AnTT and Lean",
+        "Refuted shared VM checkpoint_save edit in AnTT and Lean",
         "Lean/RATOS 982 fixed + 67 extra",
         "certificate 6536 PASS",
         "bounds 367 PASS",
@@ -722,6 +723,27 @@ GROUPS = {
         "'Machine.VMExtensions.hash'",
         "'Machine.VMExtensions.path'",
         "PASS slice extension API rows 126",
+        "'Machine.Checkpoint.appendCost'",
+        "'Machine.Checkpoint.compose'",
+        "'Machine.Checkpoint.funded'",
+        "'Machine.Checkpoint.exhausted'",
+        "'Machine.Checkpoint.stable'",
+        "'Machine.Checkpoint.latest'",
+        "'Machine.Checkpoint.rollback'",
+        "'Machine.Checkpoint.success'",
+        "'Machine.Checkpoint.jumpNeverResumes'",
+        "'Machine.Checkpoint.alternate'",
+        "'Machine.Checkpoint.targetThrow'",
+        "'Machine.Checkpoint.callerThrow'",
+        "'Machine.Checkpoint.charges'",
+        "'Machine.Checkpoint.bounded'",
+        "'Machine.Checkpoint.secondShort'",
+        "'Machine.Checkpoint.secondExact'",
+        "'Machine.Checkpoint.tailShort'",
+        "'Machine.Checkpoint.tailExact'",
+        "'Machine.Checkpoint.uncommitted'",
+        "'Machine.Checkpoint.mixed'",
+        "PASS slice checkpoint rows 2576",
         "PASS slice BLS API rows 770",
         "PASS slice public operations rows 5248",
         "PASS slice digest API rows 3298",
@@ -1234,6 +1256,11 @@ GROUPS = {
             "2a8bc571a73739d7c1d5fb78eaa70f5faf1d2cb161847721b645464a828f6991"
         ),
         (
+            "PASS slice checkpoint calls per client 5152 "
+            "ebf3863464e4dc1a63bab9ef06ea2c3bae2c5df9 "
+            "2a8bc571a73739d7c1d5fb78eaa70f5faf1d2cb161847721b645464a828f6991"
+        ),
+        (
             "OPEN FA52-55 address tail discrepancies 648 v16 v17 "
             "ebf3863464e4dc1a63bab9ef06ea2c3bae2c5df9 "
             "2a8bc571a73739d7c1d5fb78eaa70f5faf1d2cb161847721b645464a828f6991"
@@ -1419,7 +1446,7 @@ def validate(group, text):
     for marker in GROUPS[group]:
         if marker not in text:
             raise ValueError(marker)
-    if group == "controls" and len(re.findall("^Rejected ", text, re.MULTILINE)) != 371:
+    if group == "controls" and len(re.findall("^Rejected ", text, re.MULTILINE)) != 375:
         raise ValueError("mutation count")
     if group == "proofs":
         for name in TARGETS:

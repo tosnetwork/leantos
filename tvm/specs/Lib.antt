@@ -1064,3 +1064,17 @@ extBudget empty body gas = cond empty true (cond (ltb gas 34) true (ltb (33 + bo
 
 abbrev pub extTerminal : Bool → ℕ
 extTerminal empty = cond empty 50 5
+
+-- Selection of the last paid checkpoint on each register.
+abbrev pub checkpointSave : ℕ → ℕ → ℕ → ℕ
+checkpointSave tag live saved = cond (eqb tag 5) live saved
+
+abbrev pub checkpointPublish : ℕ → ℕ → ℕ → ℕ
+checkpointPublish code live saved = cond (ltb code 2) live saved
+
+abbrev pub checkpointResume : Bool → ℕ → Bool
+checkpointResume jump k = cond jump false (ltb k 2)
+
+abbrev pub checkpointStatus : ℕ → Bool → Bool → ℕ
+checkpointStatus k resumed fault = cond (eqb k 3) 16
+  (cond (cond resumed fault false) 16 (cond (eqb k 2) 1 0))

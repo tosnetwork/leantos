@@ -87,11 +87,11 @@ The [fee table](FEES.md) and the decision tables below supply the descriptions.
 | Quorum | 1 | `python3 check/bridge.py --main` |
 | Fees | 7 | `python3 check/round3.py --main` |
 | Other protocol decisions | 52 | `python3 check/decision_map.py` |
-| TVM | 275 | `python3 check/vm_map.py` |
+| TVM | 279 | `python3 check/vm_map.py` |
 
-All 335 functions from 14 public libraries have a decision entry.
-The 15 executable sources contain 75 free functions and four Stack
-methods. These 79 rows have no cross-language proof. Their command runs
+All 339 functions from 14 public libraries have a decision entry.
+The 15 executable sources contain 76 free functions and four Stack
+methods. These 80 rows have no cross-language proof. Their command runs
 the replay suite, which exercises selected paths. The inventory keeps
 equal local names in separate modules and qualifies methods by receiver.
 Duplicate names or overloads in one scope require explicit review.
@@ -261,8 +261,8 @@ preserve these names as identifiers. The
 contracts.
 
 [VMMap](check/bridge/VMDecisions.lean) imports the actual [Lean
-machine](check/vm/Machine.lean). The runner pins 275 Rattle
-declarations and parses 288 corresponding [AnTT definitions](tvm/specs/Lib.antt).
+machine](check/vm/Machine.lean). The runner pins 279 Rattle
+declarations and parses 292 corresponding [AnTT definitions](tvm/specs/Lib.antt).
 Each expression tree supplies both renderings. The Lean proofs use
 unbounded naturals for the values of the unsigned inputs. The
 Rattle contract still requires its declared input widths and any
@@ -630,6 +630,10 @@ profile excludes exhaustion partway through a body.
 | tvm.ext_output | extOutput | VMExtensions.tag for complete inputs | output tag |
 | tvm.ext_budget | extBudget | VMExtensions.admissible with projected body price and empty flag | admitted budget |
 | tvm.ext_terminal | extTerminal | VMExtensions.run on admitted budgets | total charge including terminal costs |
+| tvm.checkpoint_save | checkpointSave | Checkpoint.save with a paid event tag and two slot markers | snapshot live on tag 5, otherwise keep the saved marker |
+| tvm.checkpoint_publish | checkpointPublish | Checkpoint.publish with final status and two slot markers | publish live on 0 or 1, otherwise use the checkpoint |
+| tvm.checkpoint_resume | checkpointResume | Checkpoint.resume with jump flag and target exit kind | whether to execute the caller suffix |
+| tvm.checkpoint_status | checkpointStatus | Checkpoint.status with target exit kind, resume flag and caller fault flag | fully funded exit code |
 
 Three auxiliary proofs relate natural logarithms to magnitude width,
 signed and unsigned widths to mathematical bounds, and multiplication

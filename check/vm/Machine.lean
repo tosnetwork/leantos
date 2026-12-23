@@ -5756,3 +5756,148 @@ end Machine.VMExtensions
 #print axioms Machine.VMExtensions.permutation
 #print axioms Machine.VMExtensions.hash
 #print axioms Machine.VMExtensions.path
+
+namespace Machine.Checkpoint
+
+-- A paid event may update the live pair or checkpoint both slots together.
+-- Markers 1 and 3 are c4, 2 and 4 are c5. Zero denotes absence of a snapshot.
+abbrev Roots := Nat × Nat
+abbrev State := Roots × Roots
+abbrev Event := Nat × Nat
+abbrev Receipt := Nat × Nat × List Nat
+
+def save (tag live saved : Nat) := if tag = 5 then live else saved
+def publish (code live saved : Nat) := if code ≤ 1 then live else saved
+def resume (jump : Bool) (kind : Nat) : Bool := !jump && decide (kind < 2)
+def status (kind : Nat) (resumed fault : Bool) :=
+  if kind = 3 ∨ (resumed ∧ fault) then 16 else if kind = 2 then 1 else 0
+
+def advance (s : State) (e : Event) : State :=
+  ((if e.2 = 1 ∨ e.2 = 3 then e.2 else s.1.1,
+    if e.2 = 2 ∨ e.2 = 4 then e.2 else s.1.2),
+   (save e.2 s.1.1 s.2.1,save e.2 s.1.2 s.2.2))
+
+def finish (c n : Nat) (s : State) (stack : List Nat) : Receipt :=
+  (c,n,publish c s.1.1 s.2.1 :: publish c s.1.2 s.2.2 :: stack)
+
+def exec (g c : Nat) (stack : List Nat) (n : Nat) (s : State) : List Event → Receipt
+  | [] => finish c n s stack
+  | e::es => if g < n + e.1 then finish 14 (n+e.1) s [n+e.1]
+             else exec g c stack (n+e.1) (advance s e) es
+
+def cost (es : List Event) := (es.map Prod.fst).sum
+
+theorem appendCost (xs ys : List Event) : cost (xs ++ ys) = cost xs + cost ys := by
+  simp [cost]
+
+theorem compose (g c : Nat) (stack : List Nat) (xs ys : List Event) (n : Nat) (s : State)
+    (ok : n + cost xs ≤ g) :
+    exec g c stack n s (xs ++ ys) =
+    exec g c stack (n + cost xs) (xs.foldl advance s) ys := by
+  induction xs generalizing n s with
+  | nil => simp [cost]
+  | cons e xs ih =>
+    have h : cost (e::xs) = e.1 + cost xs := by simp [cost]
+    rw [h] at ok
+    rw [List.cons_append,exec,ite_eq_right (by omega),List.foldl_cons,h,← Nat.add_assoc]
+    exact ih _ _ (by omega)
+
+theorem funded (g c : Nat) (stack : List Nat) (xs : List Event) (n : Nat) (s : State)
+    (ok : n + cost xs ≤ g) :
+    exec g c stack n s xs = finish c (n + cost xs) (xs.foldl advance s) stack := by
+  simpa [exec] using compose g c stack xs [] n s ok
+
+theorem exhausted (g c : Nat) (stack : List Nat) (xs ys : List Event) (e : Event)
+    (n : Nat) (s : State) (ok : n + cost xs ≤ g) (low : g < n + cost xs + e.1) :
+    exec g c stack n s (xs ++ e::ys) =
+    (14,n + cost xs + e.1,[(xs.foldl advance s).2.1,(xs.foldl advance s).2.2,n + cost xs + e.1]) := by
+  rw [compose _ _ _ _ _ _ _ ok,exec,ite_eq_left low]
+  rfl
+
+theorem stable (xs : List Event) (s : State) (h : ∀ e ∈ xs, e.2 ≠ 5) :
+    (xs.foldl advance s).2 = s.2 := by
+  induction xs generalizing s with
+  | nil => rfl
+  | cons e xs ih =>
+    simp only [List.forall_mem_cons] at h
+    rw [List.foldl_cons,ih _ h.2]
+    simp [advance,save,h.1]
+
+theorem latest (xs ys : List Event) (s : State) (w : Nat) (h : ∀ e ∈ ys, e.2 ≠ 5) :
+    ((xs ++ (w,5)::ys).foldl advance s).2 = (xs.foldl advance s).1 := by
+  rw [List.foldl_append,List.foldl_cons,stable _ _ h]
+  rfl
+
+theorem rollback (xs ys : List Event) (s : State) (w g c : Nat) (stack : List Nat)
+    (h : ∀ e ∈ ys, e.2 ≠ 5) (ok : 0 + cost (xs ++ (w,5)::ys) ≤ g) (fail : c > 1) :
+    exec g c stack 0 s (xs ++ (w,5)::ys) =
+    (c,cost (xs ++ (w,5)::ys),(xs.foldl advance s).1.1 :: (xs.foldl advance s).1.2 :: stack) := by
+  rw [funded _ _ _ _ _ _ ok]
+  simp only [finish,publish,ite_eq_right (show ¬ c ≤ 1 by omega),latest xs ys s w h,Nat.zero_add]
+
+theorem success (xs : List Event) (s : State) (g c : Nat) (stack : List Nat)
+    (ok : 0 + cost xs ≤ g) (done : c ≤ 1) :
+    exec g c stack 0 s xs =
+    (c,cost xs,(xs.foldl advance s).1.1 :: (xs.foldl advance s).1.2 :: stack) := by
+  rw [funded _ _ _ _ _ _ ok]
+  simp [finish,publish,done]
+
+def program (mask : Nat) (jump : Bool) (kind : Nat) (tail : Bool) : List Event :=
+  [(18,0),(26,1),(18,0),(26,2)] ++ (if mask % 2 = 1 then [(26,5)] else []) ++
+  [(18,0),(18,0),(18,0),(Flow.width (if jump then 1 else 0),0),(26,3)] ++
+  (if mask ≥ 2 then [(26,5)] else []) ++ [(26,4)] ++
+  (if kind = 0 then [(5,0)] else if kind = 3 then [(26,0),(50,0)] else [(Flow.width (kind+1),0)]) ++
+  (if resume jump kind then (if tail then [(26,0),(50,0)] else [(18,0),(5,0)]) else [])
+
+def run (mask j kind t g : Nat) : Receipt :=
+  let resumed := resume (j == 1) kind
+  let c := status kind resumed (t == 1)
+  let stack := if c = 16 then [0] else if resumed then [7] else []
+  exec g c stack 0 ((0,0),(0,0)) (program mask (j == 1) kind (t == 1))
+
+theorem jumpNeverResumes (k : Nat) : resume true k = false := by rfl
+theorem alternate (j t : Bool) : status 2 (resume j 2) t = 1 := by cases j <;> rfl
+theorem targetThrow (j t : Bool) : status 3 (resume j 3) t = 16 := by rfl
+theorem callerThrow (k : Nat) (h : k < 2) : status k (resume false k) true = 16 := by
+  simp [status,resume,h]
+
+theorem charges : ∀ (m k : Fin 4) (j t : Bool),
+    cost (program m.val j k.val t) =
+      212 + (if m.val % 2 = 1 then 26 else 0) + (if m.val ≥ 2 then 26 else 0) +
+      (if k.val = 0 then 5 else if k.val = 3 then 76 else 26) +
+      (if resume j k.val then (if t then 76 else 23) else 0) := by decide
+
+theorem bounded (m k : Fin 4) (j t : Bool) :
+    cost (program m.val j k.val t) ≤ 366 := by
+  rw [charges m k j t]
+  unfold resume
+  grind
+
+theorem secondShort : run 3 0 0 0 237 = (14, 238, [1, 2, 238]) := by decide
+theorem secondExact : run 3 0 0 0 238 = (14, 264, [3, 2, 264]) := by decide
+theorem tailShort : run 3 0 0 0 291 = (14, 292, [3, 2, 292]) := by decide
+theorem tailExact : run 3 0 0 0 292 = (0, 292, [3, 4, 7]) := by decide
+theorem uncommitted : run 0 0 3 1 400 = (16, 288, [0, 0, 0]) := by decide
+theorem mixed : run 3 0 1 1 400 = (16, 366, [3, 2, 0]) := by decide
+
+end Machine.Checkpoint
+#print axioms Machine.Checkpoint.appendCost
+#print axioms Machine.Checkpoint.compose
+#print axioms Machine.Checkpoint.funded
+#print axioms Machine.Checkpoint.exhausted
+#print axioms Machine.Checkpoint.stable
+#print axioms Machine.Checkpoint.latest
+#print axioms Machine.Checkpoint.rollback
+#print axioms Machine.Checkpoint.success
+#print axioms Machine.Checkpoint.jumpNeverResumes
+#print axioms Machine.Checkpoint.alternate
+#print axioms Machine.Checkpoint.targetThrow
+#print axioms Machine.Checkpoint.callerThrow
+#print axioms Machine.Checkpoint.charges
+#print axioms Machine.Checkpoint.bounded
+#print axioms Machine.Checkpoint.secondShort
+#print axioms Machine.Checkpoint.secondExact
+#print axioms Machine.Checkpoint.tailShort
+#print axioms Machine.Checkpoint.tailExact
+#print axioms Machine.Checkpoint.uncommitted
+#print axioms Machine.Checkpoint.mixed

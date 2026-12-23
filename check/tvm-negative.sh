@@ -312,6 +312,10 @@ mutate '/pub fn ext_width/,/^}/s/8 }/7 }/' ext_width
 mutate '/pub fn ext_output/,/^}/s/k < 4/k < 5/' ext_output
 mutate '/pub fn ext_budget/,/^}/s/gas < 34/gas < 33/' ext_budget
 mutate '/pub fn ext_terminal/,/^}/s/50 }/51 }/' ext_terminal
+mutate '/pub fn checkpoint_save/,/^}/s/tag == 5/tag == 4/' checkpoint_save
+mutate '/pub fn checkpoint_publish/,/^}/s/code <= 1/code <= 0/' checkpoint_publish
+mutate '/pub fn checkpoint_resume/,/^}/s/kind < 2/kind < 3/' checkpoint_resume
+mutate '/pub fn checkpoint_status/,/^}/s/resumed && fault/resumed || fault/' checkpoint_status
 cp tvm/src/lib.rt "$sandbox/tvm/src/"
 build
 echo 'PASS: tvm mutants rejected, original restored'
