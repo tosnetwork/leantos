@@ -305,8 +305,19 @@ remaining proof, build and tool provenance records.
   The [Lean](check/vm/Machine.lean) properties and eight AnTT contracts
   cover this projection, including null padding, missing inputs, index
   errors and gas boundaries. Each protocol version has 4,779 distinct
-  programs and contexts, for 9,558 calls per client. Arbitrary tuple
-  contents and subsequent register mutations are outside this model.
+  programs and contexts, for 9,558 calls per client.
+* Lean relates the c7 observation to quiet tuple reads and replacements
+  by decoding the null tag to zero. For the projected positive initial
+  values and a valid write, running one step with final readback returns
+  the same receipt as the single-instruction model at every budget.
+  A separate proof follows finite write sequences with supplied operands.
+  A write costs 26 plus the charged length. Each step costs at most 281
+  for initial tuples of length at most 255 and valid indices. Readback
+  and return add 31 once. At sufficient budget the result reveals the
+  latest write to each slot. Below that threshold the result reports
+  exhaustion and the attempted charge. Native replay still covers one
+  operation at a time. No proof covers arbitrary TVM objects, the cost
+  of creating the operands, register rollback or native write histories.
 * [Parameter reads](check/param_cases.py) exercise all 289 encodings
   in F820–F830, F839, F88100–F881FE and F890–F89F. These include the
   named short forms, GETPARAMLONG and CONFIGDICT, which pushes a
@@ -1028,15 +1039,25 @@ remaining proof, build and tool provenance records.
   Shape codes 0 through 5 denote the ordinary case, null, an integer
   instead of a tuple, no input, null replacement and null on null.
   The variable argument follows the tuple and any replacement.
-* Lean checks the update length, unchanged quiet null extension,
-  preservation of the split stack, successful gas threshold,
-  exception result and empty packing regression. AnTT checks the
-  extension width and metering with an extra per-element charge.
+* Lean checks packing, strict replacement, quiet reads and updates.
+  For finite lists of tagged values, writing null beyond the end
+  preserves the list. A later non-null write can fill the gap.
+  Quiet reads return the latest write at each index, or the original
+  value when no write selected it. Updates to distinct indices commute.
+  The final length fits a supplied cap exactly when the original length
+  fits and all non-null writes address indices below that cap.
+* For INDEX2 and INDEX3 the Lean model follows the decoded indices
+  through a regular tree and recovers the selected leaf, or an index
+  error when any digit exceeds the available positions. Leaf codes
+  distinguish paths at the same depth and stay below 64. The gas model
+  identifies exhaustion at entry, element charging, return or exception
+  delivery. AnTT checks the extension width and metering with an extra
+  per-element charge.
   The drivers determine which operation applies, how much extra gas it
   requests and what values it returns. These selections are tested,
   including the case where charging the tuple already exhausts gas.
-  No claim covers arbitrary nesting, aliasing, reference counts or all
-  combinations of tuple elements.
+  The proofs leave irregular nesting, native sharing, reference counts
+  and arbitrary TVM value types open.
 * Integer literals cover 70–7f, 80, 81, 82, 83, 83ff, 84 and 85.
   The [literal runner](check/literal_cases.py) exercises every short,
   signed byte, signed two-byte and power immediate, including NaN.
