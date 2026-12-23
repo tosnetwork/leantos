@@ -45,6 +45,7 @@ import load_cases
 import loop_flow_cases
 import map_catalog
 import metadata_cases
+import meter_cases
 import native_scope
 import nested_cases
 import open_cases
@@ -142,6 +143,41 @@ def check_map_catalog():
 
 
 check_map_catalog()
+
+
+def check_meters():
+    m = meter_cases
+    receipts = [
+        m.RECEIPT,
+        *[line for line in GROUPS["proofs"] if " budget representatives " in line],
+    ]
+    if len(receipts) != 5:
+        raise ValueError("budget marker inventory")
+    text = "\n".join(receipts)
+    for receipt in receipts:
+        fails(m.validate, text.replace(receipt, ""))
+        fails(m.validate, text + "\n" + receipt)
+        fails(m.validate, text.replace(receipt, receipt + "1"))
+    m.validate(text)
+    for fees in ([], [34, -1, 5], [34, 100000, 5], [35, 500, 5], [34, 500, 50]):
+        fails(m.boundaries, 2044, (0, 0), 100000, fees)
+    if m.boundaries(2044, (0, 0), 100000, [34, 500, 5]) != [
+        539,
+        33,
+        538,
+        534,
+        539,
+        0,
+        100000,
+    ]:
+        raise ValueError("partial extension boundary")
+    for i, (module, _, cap) in enumerate(m.FAMILIES, 2041):
+        with patch.object(m, "select", return_value=[]):
+            fails(m.cases, Path("."), i, module, cap)
+    print("PASS public API budgets 24 refusals")
+
+
+check_meters()
 
 
 def check_vm_profiles():
@@ -1890,10 +1926,10 @@ for group, markers in GROUPS.items():
             ("Machine.DictPrefix", 52),
             ("Machine.Action", 93),
             ("Machine.Child", 103),
-            ("Machine.Digests", 20),
-            ("Machine.PublicOps", 20),
-            ("Machine.PairingOps", 20),
-            ("Machine.VMExtensions", 20),
+            ("Machine.Digests", 56),
+            ("Machine.PublicOps", 28),
+            ("Machine.PairingOps", 28),
+            ("Machine.VMExtensions", 28),
             ("Machine.Checkpoint", 20),
             ("Machine.Nested", 22),
             ("Machine.Credit", 34),

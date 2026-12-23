@@ -11,6 +11,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+import meter_cases
 import vm_profiles
 from action_cases import actions
 from address_cases import addresses
@@ -426,7 +427,7 @@ def main(d):
     os.environ["LEAN_PATH"] = str(d)
     (d / "Machine.lean").write_bytes((HERE / "Machine.lean").read_bytes())
     log = run(d, "lean", "-DwarningAsError=true", "-o", "Machine.olean", "Machine.lean")
-    if b"sorryAx" in log or log.count(b"'Machine.") != 1800:
+    if b"sorryAx" in log or log.count(b"'Machine.") != 1860:
         raise ValueError(log)
     print(log.decode())
     verify_maps(d)
@@ -527,6 +528,7 @@ def main(d):
     public_ops(d, binary, "ELECTOR_VM" in os.environ)
     if tips is not None and "ELECTOR_VM" in os.environ:
         vm_profiles.audit(d, tips)
+        meter_cases.meter_cases(d, binary, tips)
 
 
 if __name__ == "__main__":

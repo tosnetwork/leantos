@@ -1527,6 +1527,36 @@ observations. These 18,884 executions per client across both versions
 check API behavior. They do not prove the underlying primitives, arbitrary
 batch sizes or all possible inputs.
 
+### General budgets for the public fixtures
+
+The four Lean projections have a common result rule. For fixed inputs
+the fee list is independent of the supplied budget. A budget that pays
+the entire list gives the projected return or exception. Otherwise the
+first unpaid fee determines both the charged amount and the exhaustion
+stack. Every budget in that interval gives the same observation as the
+budget one unit below the unpaid cumulative charge.
+
+`Machine.Digests.everyResult` in [Machine.lean](check/vm/Machine.lean)
+proves that checking a predicate on the model results at finitely many
+budgets suffices for all admitted natural-number budgets. The predicate
+can inspect status, gas used and projected stack values. It cannot
+depend separately on the original budget. Extension cases exclude
+partial payment of the body. All four projections bound every running
+fee total. The respective upper bounds are 638, 3,584, 83,584 and
+23,199, within the driver word sizes. These bounds apply to sums of
+the given charges. They do not cover internal primitive arithmetic.
+
+The [Lean driver](check/vm/Meters.lean) emits representatives and both
+sides of cumulative fee boundaries, filtered by the extension domain.
+The [replay](check/meter_cases.py) checks the selection and compares
+Lean, Rattle, both older native VMs and both main VMs. For each version
+it covers 260 fixed selectors with 1,921 distinct selector and budget
+pairs. They give 276 normal returns, 1,401 gas exits and 244 other
+exceptions. Of these pairs, 1,847 already occur in the profile table.
+The other 74 are the zero-budget digest cases. The replay checks the
+native implementations only at the selected budgets. It does not
+extend the model theorem to the binaries or to other primitive inputs.
+
 ### The 16 historical difference intervals
 
 The original pair has 5,596 differences per version. A separate main
