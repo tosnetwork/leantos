@@ -4210,11 +4210,15 @@ TARGETS = [
 
 
 def validate(group, text):
-    statuses = [line.strip() for line in text.splitlines() if "Exit status:" in line]
+    lines = text.splitlines()
+    statuses = [line.strip() for line in lines if "Exit status:" in line]
     if "SKIPPED" in text or "sorryAx" in text or statuses != ["Exit status: 0"]:
         raise ValueError("missing or skipped suite")
+    # The omission controls replay the full proof list once per theorem.
+    # Index complete lines and keep the substring check for annotated logs.
+    complete = set(lines) if group == "proofs" else set()
     for marker in GROUPS[group]:
-        if marker not in text:
+        if marker not in complete and marker not in text:
             raise ValueError(marker)
     if group == "controls" and len(re.findall("^Rejected ", text, re.MULTILINE)) != 391:
         raise ValueError("mutation count")
