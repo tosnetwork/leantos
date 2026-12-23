@@ -555,11 +555,94 @@ fn window_row(key: u64, op: u32, budget: u32, tag: u32, bits: u32, refs: u32,
     println!();
 }
 
+// Tags 2 and 3 create and fill a builder. Dynamic checks then move
+// it below the requested counts. Tags 4 and 5 only create a builder.
+fn builder_row(key: u64, k: u32, budget: u32, tag: u32, bits: u32, refs: u32, x: u32, y: u32) {
+    assert!(bits <= 1023 && refs <= 4 && tag <= 5 && x <= 1027 && y <= 11);
+    let fixed = k == 0x38 || k == 0x3c;
+    let check = 0x38 <= k && k < 0x40;
+    let mut setup = 0u32;
+    if tag >= 2 {
+        setup = 1;
+        if tag == 3 || (tag == 2 && k != 0xce) { setup = 2; }
+        if tag == 2 && check && !fixed { setup = 3; }
+    }
+    let mut cost = 0u8;
+    for _ in 0..setup {
+        cost += 18;
+        if budget < cost as u32 {
+            println!("{} 14 {} {}",key,cost,cost);
+            return;
+        }
+    }
+    cost += if k >= 0xc8 { 18 } else if fixed { 34 } else { 26 };
+    let mut fault = 0u8;
+    let mut out = Vec::new();
+    if k == 0xc8 {
+        out.push(0i32);
+        out.push(0);
+    } else if k == 0xce {
+        if tag < 2 || tag == 4 { fault = 2; }
+        else if tag == 5 { fault = 7; }
+        else {
+            let fits = tvm::builder_fits(bits as u16,refs as u8,x as u16,y as u8);
+            fault = tvm::builder_fault(false,fits);
+            out.push((bits+x) as i32);
+            out.push((refs+y) as i32);
+        }
+    } else if fixed && x == 260 { fault = 6; }
+    else if tag == 0 { fault = 2; }
+    else {
+        if check && !fixed {
+            if k & 2 != 0 { fault = slice_arg(y,7); }
+            if fault == 0 && k & 1 != 0 { fault = slice_arg(x,1023); }
+        }
+        if fault == 0 && tag != 2 { fault = 7; }
+        if fault == 0 {
+            if check {
+                let n = if x == 0 { 0 } else { x-3 };
+                let r = if y == 0 { 0 } else { y-3 };
+                let fits = tvm::builder_fits(bits as u16,refs as u8,n as u16,r as u8);
+                let quiet = k >= 0x3c;
+                fault = tvm::builder_fault(quiet,fits);
+                if quiet { out.push(if fits { -1 } else { 0 }); }
+            } else if k == 0x30 {
+                out.push(if refs == 0 { 0 } else { 1 });
+            } else if k == 0x50 || k == 0xc9 {
+                out.push(bits as i32);
+                out.push(refs as i32);
+            } else {
+                assert!(0x31 <= k && k < 0x38 && k != 0x34);
+                if k & 1 != 0 {
+                    out.push(if k < 0x35 { bits as i32 } else { tvm::builder_free(1023,bits as u16) as i32 });
+                }
+                if k & 2 != 0 {
+                    out.push(if k < 0x35 { refs as i32 } else { tvm::builder_free(4,refs as u16) as i32 });
+                }
+            }
+        }
+    }
+    let allocate = k == 0xc9 && fault == 0 && budget >= cost as u32;
+    let charged = tvm::builder_charge(cost,allocate) as u32;
+    let total = if budget < charged { charged } else if fault == 0 { charged+5 } else { charged+50 };
+    if budget < total { println!("{} 14 {} {}",key,total,total); }
+    else if fault != 0 { println!("{} {} {} 0",key,fault,total); }
+    else {
+        print!("{} 0 {}",key,total);
+        for value in out { print!(" {}",value); }
+        println!();
+    }
+}
+
 fn main() {
     let mut args = std::env::args().skip(1);
     while let Some(key) = args.next() {
         let mut next = || args.next().unwrap().parse::<u32>().unwrap();
         let op = next();
+        if op == 2011 {
+            builder_row(key.parse::<u64>().unwrap(),next(),next(),next(),next(),next(),next(),next());
+            continue;
+        }
         if op == 2010 {
             let k = next();
             let budget = next();

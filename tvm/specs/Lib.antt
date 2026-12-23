@@ -172,3 +172,15 @@ endFault bits refs = cond (eqb (bits + refs) 0) 0 9
 -- Pinned C++ XLOADQ failure consumes the original cell.
 abbrev pub quietItems : Bool → ℕ
 quietItems success = cond success 2 1
+
+abbrev pub builderFits : ℕ → ℕ → ℕ → ℕ → Bool
+builderFits n r x y = cond (ltb 1023 (n + x)) false (cond (ltb 4 (r + y)) false true)
+
+abbrev pub builderFault : Bool → Bool → ℕ
+builderFault quiet fits = cond fits 0 (cond quiet 0 8)
+
+abbrev pub builderFree : ℕ → ℕ → ℕ
+builderFree limit used = limit - used
+
+abbrev pub allocate : ℕ → Bool → ℕ
+allocate cost finish = cond finish (cost + 500) cost

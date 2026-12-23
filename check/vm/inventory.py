@@ -68,6 +68,8 @@ for i, (start, assigned, bits, version) in enumerate(rows):
         )
     if byte in (0xD0, 0xD1, 0xD5) or prefix in (0xD739, 0xD73A, 0xD73B):
         status = "cell loads" if prefix != 0xD73B else "cell loads (XLOADQ native gap)"
+    if byte in (0xC8, 0xC9, 0xCE) or 0xCF30 <= prefix <= 0xCF3F or prefix == 0xCF50:
+        status = "builder capacity"
     if assigned == "0":
         status = "unassigned"
     print(start, end, version, bits, "dispatch", status, sep="\t")

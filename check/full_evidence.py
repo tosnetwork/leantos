@@ -67,6 +67,13 @@ GROUPS = {
         "Machine.Loads.truncated",
         "Machine.Loads.flagOnly",
         "Machine.Loads.partition",
+        "Machine.Builder.room",
+        "Machine.Builder.extend",
+        "Machine.Builder.strict",
+        "Machine.Builder.quiet",
+        "Machine.Builder.spendCovered",
+        "Machine.Builder.finalizeShort",
+        "PASS slice builder rows 31337",
         "Machine.OpenCell.ends",
         "Machine.OpenCell.childOrder",
         "Machine.OpenCell.quietFailure",
@@ -139,6 +146,11 @@ GROUPS = {
         "PASS slice capacity calls per client 7788",
         (
             "PASS slice window calls per client 22520 "
+            "ebf3863464e4dc1a63bab9ef06ea2c3bae2c5df9 "
+            "2a8bc571a73739d7c1d5fb78eaa70f5faf1d2cb161847721b645464a828f6991"
+        ),
+        (
+            "PASS slice builder calls per client 62674 "
             "ebf3863464e4dc1a63bab9ef06ea2c3bae2c5df9 "
             "2a8bc571a73739d7c1d5fb78eaa70f5faf1d2cb161847721b645464a828f6991"
         ),
@@ -249,7 +261,7 @@ def validate(group, text):
     for marker in GROUPS[group]:
         if marker not in text:
             raise ValueError(marker)
-    if group == "controls" and len(re.findall("^Rejected ", text, re.MULTILINE)) != 104:
+    if group == "controls" and len(re.findall("^Rejected ", text, re.MULTILINE)) != 109:
         raise ValueError("mutation count")
     if group == "proofs":
         for name in TARGETS:

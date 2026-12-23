@@ -360,3 +360,32 @@ pub fn quiet_items(success: bool) -> u8
 {
     if success { 2 } else { 1 }
 }
+
+#[total]
+pub fn builder_fits(n: u16, r: u8, x: u16, y: u8) -> bool
+    ensures builder_space { result ≡ specs.builderFits n r x y }
+{
+    n as u32 + x as u32 <= 1023 && r as u16 + y as u16 <= 4
+}
+
+#[total]
+pub fn builder_fault(quiet: bool, fits: bool) -> u8
+    ensures capacity_error { result ≡ specs.builderFault quiet fits }
+{
+    if !fits && !quiet { 8 } else { 0 }
+}
+
+#[total]
+pub fn builder_free(limit: u16, used: u16) -> u16
+    requires { used ≤ limit }
+    ensures available_units { result ≡ specs.builderFree limit used }
+{
+    limit - used
+}
+
+#[total]
+pub fn builder_charge(cost: u8, finish: bool) -> u16
+    ensures finalization { result ≡ specs.allocate cost finish }
+{
+    if finish { cost as u16 + 500 } else { cost as u16 }
+}

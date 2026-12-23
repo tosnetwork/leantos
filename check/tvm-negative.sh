@@ -68,6 +68,11 @@ mutate 's/if bit < level && present/if bit <= level \&\& present/' compact_index
 mutate '/if loads /s/budget >=/budget >/' load_charge
 mutate '/if bits == 0 .* { 0 } else { 9 }/s/refs == 0/refs != 0/' no_remainder
 mutate 's/if success { 2 } else { 1 }/if success { 2 } else { 2 }/' quiet_stack
+mutate '/n as u32 + x as u32 <= 1023/s/<= 1023/<= 1022/' builder_space
+mutate '/n as u32 + x as u32 <= 1023/s/<= 4/<= 3/' builder_space
+mutate '/if !fits .* { 8 }/s/!quiet/quiet/' capacity_error
+mutate 's/^    limit - used$/    limit - 0/' available_units
+mutate '/if finish { cost/s/+ 500/+ 499/' finalization
 cp tvm/src/lib.rt "$sandbox/tvm/src/"
 build
 echo 'PASS: tvm mutants rejected, original restored'
