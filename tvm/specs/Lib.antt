@@ -312,3 +312,35 @@ targetView k = cond (eqb k 0) 32 (cond (eqb k 3) 16 (cond (eqb k 4) 16 0))
 
 abbrev pub targetCursor : ℕ → ℕ
 targetCursor k = cond (eqb k 3) 1 0
+
+abbrev pub argCount : ℕ → ℕ → ℕ
+argCount x depth = cond (eqb x 256) depth x
+
+abbrev pub argBad : ℕ → ℕ
+argBad x = cond (eqb x 255) 5 (cond (eqb x 257) 5 (cond (eqb x 258) 7 0))
+
+abbrev pub argLiteral : ℕ → ℕ
+argLiteral x = cond (ltb x 11) 18 (cond (ltb x 256) 34 18)
+
+abbrev pub argPriority : Bool → ℕ → ℕ → ℕ
+argPriority short pass ret = cond short 2
+  (cond (eqb (argBad ret) 0) (argBad pass) (argBad ret))
+
+abbrev pub argCont : Bool → Bool → ℕ → ℕ → ℕ
+argCont missing early p n = cond missing
+  (cond early (cond (eqb p 256) 7 (cond (ltb p n) 7 2)) 7)
+  (cond (ltb n (argCount p n)) 2 0)
+
+abbrev pub argEntry : Bool → ℕ → ℕ → ℕ
+argEntry split p n = cond (eqb p 256) 0
+  (cond split (p - 32) (cond (ltb p n) (p - 32) 0))
+
+abbrev pub argRestore : ℕ → ℕ → ℕ → ℕ
+argRestore saved available wanted = cond (eqb saved 0)
+  (cond (ltb wanted available) (wanted - 32) 0) (saved + wanted - 32)
+
+abbrev pub argTail : Bool → ℕ → ℕ
+argTail capture t = cond capture t (t - 1)
+
+abbrev pub argMarker : Bool → ℕ → Bool
+argMarker capture t = cond capture false (ltb 0 t)

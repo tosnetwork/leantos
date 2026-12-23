@@ -359,22 +359,22 @@ d77100	d77200	6	16	dispatch	cell metadata
 d77200	d80000	0	0	dispatch	unassigned
 d80000	d90000	0	8	dispatch	control flow (initial returns, short continuations)
 d90000	da0000	0	8	dispatch	control flow (initial returns, short continuations)
-da0000	db0000	0	16	dispatch	open
-db0000	db1000	0	16	dispatch	open
-db1000	db2000	0	16	dispatch	open
-db2000	db3000	0	16	dispatch	open
+da0000	db0000	0	16	dispatch	argument flow (short targets and captured callers)
+db0000	db1000	0	16	dispatch	argument flow (short targets and captured callers)
+db1000	db2000	0	16	dispatch	argument flow (short targets and captured callers)
+db2000	db3000	0	16	dispatch	argument flow (short targets and captured callers)
 db3000	db3100	0	16	dispatch	control flow (initial returns, short continuations)
 db3100	db3200	0	16	dispatch	control flow (initial returns, short continuations)
 db3200	db3300	0	16	dispatch	control flow (initial returns, short continuations)
 db3300	db3400	0	0	dispatch	unassigned
-db3400	db3500	0	16	dispatch	open
+db3400	db3500	0	16	dispatch	argument flow (short targets and captured callers)
 db3500	db3600	0	16	dispatch	reference flow (cold children and residual code)
-db3600	db3700	0	24	dispatch	open
+db3600	db3700	0	24	dispatch	argument flow (short targets and captured callers)
 db3700	db3800	0	0	dispatch	unassigned
-db3800	db3900	0	16	dispatch	open
-db3900	db3a00	0	16	dispatch	open
-db3a00	db3b00	0	16	dispatch	open
-db3b00	db3c00	0	16	dispatch	open
+db3800	db3900	0	16	dispatch	argument flow (short targets and captured callers)
+db3900	db3a00	0	16	dispatch	argument flow (short targets and captured callers)
+db3a00	db3b00	0	16	dispatch	argument flow (short targets and captured callers)
+db3b00	db3c00	0	16	dispatch	argument flow (short targets and captured callers)
 db3c00	db3d00	0	16	dispatch	reference flow (cold children and residual code)
 db3d00	db3e00	0	16	dispatch	reference flow (cold children and residual code)
 db3e00	db3f00	0	16	dispatch	reference flow (cold children and residual code)

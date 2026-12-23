@@ -18,13 +18,37 @@ stores and five cover integer stores. Three repeat bits and two store
 inline constants. One covers ENDXC. Eight push code constants.
 Sixteen model initial returns, conditional selection, calls and jumps.
 Fourteen cover referenced control flow, residual code and bit jumps.
-The remaining 303 need body models. CLEVEL, XLOADQ,
+Ten cover argument counts and captured continuations.
+The remaining 293 need body models. CLEVEL, XLOADQ,
 STBREFQ, STBREFRQ, integer stores, STZEROES, STONES and ENDXC have open
 native discrepancies.
 An interval can describe many parameterized instructions. No interval is
 excluded on an assumption that its body is unreachable.
 
 ## Evidence
+
+* [Argument flow](check/arg_flow_cases.py) covers DA, DB0, DB1, DB2,
+  DB34, DB36 and DB38–DB3B. It exercises every immediate encoding,
+  including the different meanings of return nibble 15 for CALLXARGS
+  and CALLCCARGS. Variable counts include -2, -1, 0, 254, 255 and null.
+  Underflow (2), range failure (5), type failure (7) and gas exhaustion
+  (-14) are separate outcomes. For instance, with a single integer in
+  place of a continuation, passing one argument gives 7 for CALLXARGS
+  and 2 for CALLCCARGS, which checks the required depth first.
+* Each native VM runs 27,091 distinct requests per version, 54,182 in
+  total. The stack starts with distinct integers, at most 255. A callee
+  pushes 7 or handles the captured caller by jumping to it or dropping it
+  and pushing 7. Only a resumed caller pushes 9. We check the saved prefix
+  and returned suffix in order, along with exit, commit and gas. The cases
+  include the 32-entry free stack allowance, moves with no copy, copying
+  into a saved stack and late failure when too few results are returned.
+* Twenty Lean properties cover count interpretation, depth, error order,
+  copy costs and execution witnesses. Nine Rattle postconditions check
+  counts, literal costs, fault selection, copy costs and surviving slots
+  against AnTT. Bytecode construction, driver composition and rendering
+  are checked by replay. The projection starts with initial registers
+  and short inline bodies. Arbitrary preloaded continuations, nested
+  calls and exception handlers remain open.
 
 * [Referenced control flow](check/ref_flow_cases.py) covers DB35,
   DB3C–DB3F, E300–E303, E30D–E30F and both 64-encoding groups E380–E3BF
