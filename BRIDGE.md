@@ -217,8 +217,8 @@ Entries marked `pending` still lack this dual-kernel check. The
 contracts.
 
 [VMMap](check/bridge/VMDecisions.lean) imports the actual [Lean
-machine](check/vm/Machine.lean). The runner pins 112 Rattle
-declarations and parses 124 corresponding [AnTT definitions](tvm/specs/Lib.antt).
+machine](check/vm/Machine.lean). The runner pins 155 Rattle
+declarations and parses 168 corresponding [AnTT definitions](tvm/specs/Lib.antt).
 Each expression tree supplies both renderings. The Lean proofs use
 unbounded naturals for the values of the unsigned inputs. The
 Rattle contract still requires its declared input widths and any
@@ -363,6 +363,60 @@ state where the driver restricts an otherwise wider Rattle input.
 | tvm.exit_price | exitPrice | ExitFlow.price | instruction price |
 | tvm.exit_fault | exitFault | ExitFlow.plan in modes 2–5 | stack or type error code |
 
+### Variable integers, code pages, handlers, closures, cell counts and gas
+
+[VMRuntime](check/bridge/VMRuntime.lean) checks these decisions on the
+same unsigned domains. The variable integer width comes from the signed
+or unsigned Lean value. The shortest representation theorem considers
+every smaller byte count. Page operands use the branch selected by the
+decoder. Handler entry and operand checks precede the body decisions.
+
+| Rattle function | AnTT | Lean target and input relation | Result or refusal |
+| --- | --- | --- | --- |
+| tvm.var_prefix | varPrefix | VarInteger.width by opcode | 4 or 5 length bits |
+| tvm.var_bytes | varBytes | VarInteger.lengthFor with Bits.width at most 257 | exact shortest length if sign and prefix permit it |
+| tvm.var_span | varSpan | VarInteger.read on a complete header and payload of at most 33 bytes | consumed bit count |
+| tvm.var_limit | varLimit | VarInteger.width and an integral number of bytes | payload cap equivalent to fitting the length prefix |
+| tvm.var_read | varRead | VarInteger.read using zero bytes on a short header | code 9 on truncation including the header |
+| tvm.var_write | varWrite | VarInteger.store with length existence and rounded byte count | range error 5 before capacity error 8, or success |
+| tvm.page_index | pageIndex | Page.immediate on a byte | signed value biased by 16 |
+| tvm.page_debug | pageDebug | Page.payload on a byte | required debug payload |
+| tvm.page_body | pageBody | Page.fault for an opcode below 256 | malformed instruction code 6 or success |
+| tvm.page_select | pageSelect | Page.fault at 256 plus the immediate byte excluding 240 | unsupported page code 6 or success |
+| tvm.page_stack | pageStack | Page.fault for opcode 496 with biased argument | stack, type, range or unsupported page fault, or success |
+| tvm.page_finish | pageCost, pageCode | Page.run with NaN tag 4 restricted to a fault and final tag 5 | spent gas and status including exhaustion |
+| tvm.catch_inputs | catchInputs | CatchFlow.params for operation at most 256 | protected input count |
+| tvm.catch_count | catchCount | CatchFlow.arity for operation at most 256 | return count or available count |
+| tvm.catch_setup | catchSetup | CatchFlow.added | number of setup entries |
+| tvm.catch_entry | catchEntry | CatchFlow.entry for operation at most 256 | underflow, type fault or success |
+| tvm.catch_saved | catchSaved | CatchFlow.saved for operation at most 256 with enough inputs | depth retained under the protected inputs |
+| tvm.catch_reason | catchReason | CatchFlow.arity on the protected stack after successful entry, excluding nested failure | handler reason 2 or 11, or ordinary return 0 |
+| tvm.catch_exit | catchExit | CatchFlow.execute after successful entry for operation at most 256 | body, handler or trailing throw status |
+| tvm.closure_literal | closureLiteral | ClosureFlow.literal | sum of literal costs including missing operand |
+| tvm.closure_operand | closureOperand | ClosureFlow.operand | type, range or success code |
+| tvm.closure_pair | closurePair | ClosureFlow.entry after missing operands are excluded and the pair check fails | first operand error in evaluation order |
+| tvm.closure_bind | closureBind | ClosureFlow.entry with present and valid operands | argument binding status |
+| tvm.closure_need | closureNeed | ClosureFlow.need with bound count at most depth and at most one in mode 2 | extra stack demand including delayed failure |
+| tvm.closure_spill | closureSpill | ClosureFlow.spill | excess over 32 entries |
+| tvm.closure_jump | closureJump | ClosureFlow.execute on valid non-returning entry with sufficient extra arguments | jump spill charge in the execution trace |
+| tvm.closure_return | closureReturn | ClosureFlow.execute on a valid returning entry | last spill charge or zero for an exact return |
+| tvm.size_type | sizeType | DataSize.entry operand type guard | 7 on mismatch or 0 |
+| tvm.size_entry | sizeEntry | DataSize.entry | ordered underflow, type and range decisions |
+| tvm.size_branches | sizeBranches | DataSize.distinct for shapes 0 through 8 | number of distinct branch identifiers |
+| tvm.size_cells | sizeCells | DataSize.cells on those shapes | cell count including any separate root |
+| tvm.size_bits | sizeBits | DataSize.bits on those shapes | total bit count |
+| tvm.size_links | sizeLinks | DataSize.rootRefs | reference count including repetitions |
+| tvm.size_refs | sizeRefs | DataSize.refs on shapes 0 through 8 | total reference count |
+| tvm.size_visits | sizeVisits | DataSize.visits | bounded traversal count with sentinel 40 |
+| tvm.gas_prefix | gasPrefix | GasFlow.prelude | full prefix charge before clipping |
+| tvm.gas_operand | gasOperand | GasFlow.operand | operand fault code or success |
+| tvm.gas_bound | gasBound | GasFlow.budget for operation 1 | requested limit capped by the maximum |
+| tvm.gas_budget | gasBudget | GasFlow.budget | effective budget |
+| tvm.gas_early_commit | gasEarlyCommit | GasFlow.run after paying the prefix and instruction with valid operand | commit bit on entering the suffix or failing the new budget |
+| tvm.gas_suffix | gasSuffix | GasFlow.suffix with its additional charge paid | cost before finish and corresponding stack transition |
+| tvm.gas_finish | gasFinish | GasFlow.finish when a throwing suffix can pay the first 26 | final increment of 5 or 76 |
+| tvm.gas_fault | gasFault | GasFlow.finish with throwing suffix | total cost including an unpaid first charge |
+
 Three auxiliary proofs relate natural logarithms to magnitude width,
 signed and unsigned widths to mathematical bounds, and multiplication
 by a positive power of two to widening the destination. These are not
@@ -373,7 +427,9 @@ operand limit, accept a negative unsigned input, and reverse the
 slice data capacity check. Three more reverse the reference-index
 comparison, allow a 1024th builder bit and increase a data header by
 one bit. The control-flow edits lower a price boundary, reject throw
-number 65535 and permit register 6. Each must fail its named AnTT equality
+number 65535 and permit register 6. The last three edits shorten a
+variable length prefix, waive the first closure spill and reduce the
+throw cost by one. Each must fail its named AnTT equality
 and Lean theorem before the original succeeds again. The unsigned
 interpretation, extraction and rendering code, input projections and
 manual choice of corresponding contract clauses are trusted. The

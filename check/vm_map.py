@@ -13,7 +13,7 @@ from bridge import ANTT, LIB
 from compare import ROOT, run
 from decision_map import render_maps
 
-PIN = "41bf2699d477d4899e13e3d6568160fae1e3b6f567069b487575d7bdd6fca891"
+PIN = "b9085eefe22b813a88c4fb14d0ea489470e111d36a4b2e4bfa779a9aa9874f92"
 SPEC = [
     "charge",
     "gate",
@@ -139,6 +139,50 @@ SPEC = [
     "exitResume",
     "exitPrice",
     "exitFault",
+    "varPrefix",
+    "varBytes",
+    "varSpan",
+    "varLimit",
+    "varRead",
+    "varWrite",
+    "pageIndex",
+    "pageDebug",
+    "pageBody",
+    "pageSelect",
+    "pageStack",
+    "pageCost",
+    "pageCode",
+    "catchInputs",
+    "catchCount",
+    "catchSetup",
+    "catchEntry",
+    "catchSaved",
+    "catchReason",
+    "catchExit",
+    "closureLiteral",
+    "closureOperand",
+    "closurePair",
+    "closureBind",
+    "closureNeed",
+    "closureSpill",
+    "closureJump",
+    "closureReturn",
+    "sizeType",
+    "sizeEntry",
+    "sizeBranches",
+    "sizeCells",
+    "sizeBits",
+    "sizeLinks",
+    "sizeRefs",
+    "sizeVisits",
+    "gasPrefix",
+    "gasOperand",
+    "gasBound",
+    "gasBudget",
+    "gasEarlyCommit",
+    "gasSuffix",
+    "gasFinish",
+    "gasFault",
 ]
 PROOFS = {
     "decode": "decode",
@@ -253,6 +297,49 @@ PROOFS = {
     "exit_resume": "exitResume",
     "exit_price": "exitPrice",
     "exit_fault": "exitFault",
+    "var_prefix": "varPrefix",
+    "var_bytes": "varBytes",
+    "var_span": "varSpan",
+    "var_limit": "varLimit",
+    "var_read": "varRead",
+    "var_write": "varWrite",
+    "page_index": "pageIndex",
+    "page_debug": "pageDebug",
+    "page_body": "pageBody",
+    "page_select": "pageSelect",
+    "page_stack": "pageStack",
+    "page_finish": "pageFinish",
+    "catch_inputs": "catchInputs",
+    "catch_count": "catchCount",
+    "catch_setup": "catchSetup",
+    "catch_entry": "catchEntry",
+    "catch_saved": "catchSaved",
+    "catch_reason": "catchReason",
+    "catch_exit": "catchExit",
+    "closure_literal": "closureLiteral",
+    "closure_operand": "closureOperand",
+    "closure_pair": "closurePair",
+    "closure_bind": "closureBind",
+    "closure_need": "closureNeed",
+    "closure_spill": "closureSpill",
+    "closure_jump": "closureJump",
+    "closure_return": "closureReturn",
+    "size_type": "sizeType",
+    "size_entry": "sizeEntry",
+    "size_branches": "sizeBranches",
+    "size_cells": "sizeCells",
+    "size_bits": "sizeBits",
+    "size_links": "sizeLinks",
+    "size_refs": "sizeRefs",
+    "size_visits": "sizeVisits",
+    "gas_prefix": "gasPrefix",
+    "gas_operand": "gasOperand",
+    "gas_bound": "gasBound",
+    "gas_budget": "gasBudget",
+    "gas_early_commit": "gasEarlyCommit",
+    "gas_suffix": "gasSuffix",
+    "gas_finish": "gasFinish",
+    "gas_fault": "gasFault",
 }
 AUXILIARY = ["magnitude", "widthRange", "shifted"]
 EDITS = {
@@ -266,13 +353,20 @@ EDITS = {
     "flow_price": ("flowPrice", "ltb k 5) 26", "ltb k 4) 26"),
     "throw_fault": ("throwFault", "ltb 65535 x", "ltb 65534 x"),
     "register_valid": ("regValid", "ltb i 6", "ltb i 7"),
+    "var_prefix": ("varPrefix", "ltb op 4) 4 5", "ltb op 4) 3 5"),
+    "closure_spill": ("closureSpill", "ltb n 33) 0 (n - 32)", "ltb n 34) 0 (n - 32)"),
+    "gas_fault": (
+        "gasFault",
+        "gasFault n b = cond (ltb b (n + 26)) (n + 26) (n + 76)",
+        "gasFault n b = cond (ltb b (n + 26)) (n + 26) (n + 75)",
+    ),
 }
 
 
 def contracts():
     source = (ROOT / "tvm/src/lib.rt").read_text()
     # Other VM families can grow without enrolling unreviewed contracts here.
-    prefix, sep, _ = source.partition("pub fn var_prefix(")
+    prefix, sep, _ = source.partition("pub fn param_slot(")
     checked = prefix.rsplit("#[total]", 1)[0]
     if not sep or hashlib.sha256(checked.encode()).hexdigest() != PIN:
         raise ValueError("review TVM widths, preconditions and result clauses")
@@ -295,7 +389,7 @@ def inventory():
 def programs(edit=None):
     contracts()
     specs, sep, _ = (
-        (ROOT / "tvm/specs/Lib.antt").read_text().partition("abbrev pub varPrefix :")
+        (ROOT / "tvm/specs/Lib.antt").read_text().partition("abbrev pub paramSlot :")
     )
     if not sep:
         raise ValueError("missing TVM specification boundary")
@@ -334,7 +428,12 @@ def verify(d):
     )
     proofs = "\n".join(
         (ROOT / "check/bridge" / file).read_text()
-        for file in ("VMDecisions.lean", "VMCells.lean", "VMFlow.lean")
+        for file in (
+            "VMDecisions.lean",
+            "VMCells.lean",
+            "VMFlow.lean",
+            "VMRuntime.lean",
+        )
     )
     for edit in [None, *EDITS, None]:
         lean, antt = programs(edit)
@@ -376,7 +475,7 @@ def verify(d):
         ):
             raise ValueError(b.stdout)
         print(b.stdout)
-    print("PASS 112 VM decision maps, ten shared mutants rejected and restored")
+    print("PASS 155 VM decision maps, thirteen shared mutants rejected and restored")
 
 
 if __name__ == "__main__":
