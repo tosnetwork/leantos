@@ -99,3 +99,4 @@ def replay(d, tools, rows, canonical, roots):
             decoded(expected, invoke(d, exe, "unpack", lines))
     for line in MARKERS:
         print(line, flush=True)
+    return encoded

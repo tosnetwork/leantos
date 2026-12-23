@@ -30,6 +30,19 @@ def direct(depth, update, rows):
     )
 
 
+def trace_fields(graph, table):
+    entries = [table[i : i + 34] for i in range(0, len(table), 34)]
+    trace = []
+    for head, refs in graph:
+        key = (
+            head
+            + b"".join(entries[j][32:] for j in refs)
+            + b"".join(entries[j][:32] for j in refs)
+        )
+        trace.extend([len(key), *key])
+    return trace
+
+
 def cases():
     for update in (False, True):
         faults = [None, (0, 1), (1, 1), (1, 34)]
@@ -38,19 +51,11 @@ def cases():
             for damage in faults:
                 graph, table = admission.graph(depth, update, damage)
                 wire = packet(1, direct(depth, update, graph))
-                entries = [table[i : i + 34] for i in range(0, len(table), 34)]
-                trace = []
-                for head, refs in graph:
-                    key = (
-                        head
-                        + b"".join(entries[j][32:] for j in refs)
-                        + b"".join(entries[j][:32] for j in refs)
-                    )
-                    trace.extend([len(key), *key])
+                trace = trace_fields(graph, table)
                 ok = damage is None
-                expected = [int(ok), *(entries[0] if ok else b""), *trace]
+                expected = [int(ok), *(table[:34] if ok else b""), *trace]
                 receipt = (
-                    f"{depth}/{entries[0][:32].hex().upper()},".encode() if ok else None
+                    f"{depth}/{table[:32].hex().upper()},".encode() if ok else None
                 )
                 yield wire, table, expected, receipt
 

@@ -465,8 +465,42 @@ error with no output. They cover short size words, missing literal data,
 length mismatches, unknown or stateful tags, short improved headers and
 invalid counts and indexes. The tests compare final verdicts without
 equating failure stages. Header acceptance alone leaves the graph
-unchecked. General LZ4 block equivalence, the separate precheck API and
+unchecked. Full native LZ4 equivalence, the separate precheck API and
 stateful decompression remain open.
+
+## Independent LZ4 blocks
+
+[LZ.decodes](check/cells/Cells.lean) characterizes success on an arbitrary
+byte list with a given output bound. The input must encode a sequence
+of literal runs and matches followed by a final literal run. Each
+positive little-endian distance must fit the available history. Both
+length fields allow any number of 255 extension bytes. The last low
+nibble is ignored. The output must be the resulting expansion and fit
+the bound. Every match checks its end before copying. LZ.previous proves
+that each output byte equals the byte at the given distance, including
+when that byte was itself copied in this match.
+
+For baseline packets LZ.observations passes the expanded bytes to the
+mixed-level frame reader with the same ordered observations. For
+improved packets LZ.shape connects direct proof and update layouts up to
+the 65,536-byte bound to graph admission. LZ.exactSize requires equality
+with the declared size for that mode.
+
+[Replay](check/cells/lz_blocks.py) walks 4,680 packets from the two
+native producers byte by byte. There are 2,316 matches including 2,308
+overlaps. Lean compares all 120 distinct expanded packet cases with
+this separate computation. On generated inputs each native reader also
+checks 136 baseline successes and 76 baseline refusals, including short offsets,
+truncated extensions and insufficient declared space. The improved
+cases use matched proof and update chains at depths 71, 128, 140, 267
+and 512. Each reader checks 10 successes and rejects 20 altered child
+commitments and eight incomplete or invalid improved blocks. Lean compares each chain with a supplied observation table.
+
+The block model has no dictionary. It describes byte expansion and
+excludes implementation-specific trailing literal and last-match
+distance-to-end requirements. It does not assert that the native
+libraries accept every modeled sequence, that compressed bytes are
+unique, or that a successful improved header proves graph validity.
 
 ## Reverse storage windows
 
@@ -568,7 +602,7 @@ invalid packets. Each incorrect field is in a structurally intact
 compressed graph. The test uses independently computed representation
 inputs and supplies digest values to Lean. The byte inverse is limited
 to the selected canonical representation. General compressed graph
-layouts, non-direct edges, LZ4 matches and predecessor states remain open.
+layouts, non-direct edges and predecessor states remain open.
 
 ## Combining child level masks
 
@@ -713,7 +747,7 @@ excludes callback interruption, I/O errors and custom metadata budgets.
 
 ## R13 evidence inventory
 
-The [target list](check/cells/paths.tsv) binds 24 review areas to
+The [target list](check/cells/paths.tsv) binds 25 review areas to
 named Lean results and mandatory replay receipts. The CI controls
 check each name, declaration audit and receipt against the live gates.
 This inventory records evidence and its limits. It does not infer
@@ -723,8 +757,8 @@ The general mixed-frame model assumes bytes, exact consumption, the
 specified widths and a common digest function. It leaves out permissive
 trailing data, virtual cells, state-dependent compression, callback
 interruptions and storage faults. Native coverage of mixed canonical bytes, decompression and
-reader variants is finite. A proof for every legal LZ4 match sequence
-and every native I/O path remains open.
+reader variants is finite. The LZ4 sequence proof assumes independent blocks.
+Equivalence to all native I/O paths remains open.
 
 ## Stored root metadata
 
