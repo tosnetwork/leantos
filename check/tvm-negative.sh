@@ -232,6 +232,14 @@ mutate '/pub fn div_select/,/^}/s/d == 0/d == 1/' div_select
 mutate '/pub fn div_diff/,/^}/s/if borrow/if !borrow/' div_diff
 mutate '/pub fn div_round/,/^}/s/cmp == 1/cmp == 0/' div_round
 mutate '/pub fn div_status/,/^}/s/k < 8/k < 7/' div_status
+mutate '/pub fn query_error/,/^}/s/k != 9/k == 9/' query_error
+mutate '/pub fn query_load/,/^}/s/a != 4/a == 4/' query_load
+mutate '/pub fn query_width/,/^}/s/k <= 4/k < 4/' query_width
+mutate '/pub fn query_form/,/^}/s/if found { 3 }/if found { 2 }/' query_form
+mutate '/pub fn query_gas/,/^}/s/fee + 7/fee + 6/' query_gas
+mutate '/pub fn query_storage/,/^}/s/101/102/' query_storage
+mutate '/pub fn query_forward/,/^}/s/65535/65534/' query_forward
+mutate '/pub fn query_original/,/^}/s/49152/49153/' query_original
 cp tvm/src/lib.rt "$sandbox/tvm/src/"
 build
 echo 'PASS: tvm mutants rejected, original restored'

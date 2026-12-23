@@ -1656,3 +1656,75 @@ pub fn div_status(k: u8, q: bool, r: bool) -> u8
 {
     if k < 8 && (!q || !r) { 4 } else { 0 }
 }
+
+// The c7 witness has well-formed prices, history and singleton roots.
+// a denotes normal, absent, wrong top, negative, oversized or wrong first.
+#[total]
+pub fn query_error(k: u8, a: u8) -> u8
+    ensures query_error { result ≡ specs.queryError k a }
+{
+    if a == 1 { return 2; }
+    if a == 2 || a == 5 { return 7; }
+    if k > 1 && (a == 3 || (a == 4 && k != 9)) { 5 } else { 0 }
+}
+
+#[total]
+pub fn query_load(k: u8, a: u8, err: u8) -> u8
+    ensures query_load { result ≡ specs.queryLoad k a err }
+{
+    if err != 0 { return 0; }
+    if k == 12 || (k < 2 && a != 4) { 100 } else { 0 }
+}
+
+#[total]
+pub fn query_width(k: u8) -> u8
+    ensures query_width { result ≡ specs.queryWidth k }
+{
+    if k >= 2 && k <= 4 { 34 } else { 26 }
+}
+
+#[total]
+pub fn query_form(k: u8, found: bool) -> u8
+    ensures query_form { result ≡ specs.queryForm k found }
+{
+    if k == 0 { return if found { 3 } else { 0 }; }
+    if k == 1 { return if found { 2 } else { 1 }; }
+    if k <= 4 { return 4; }
+    if k == 5 { 5 } else { 0 }
+}
+
+#[total]
+pub fn query_gas(x: u16, mc: bool, simple: bool) -> u64
+    ensures query_gas { result ≡ specs.queryGas x mc simple }
+{
+    let n = if simple { x } else if x > 3 { x-3 } else { 0 };
+    let price = if mc { 65537u64 } else { 32767u64 };
+    let fee = (n as u64 * price + 65535) / 65536;
+    if simple { fee } else { fee + 7 }
+}
+
+#[total]
+pub fn query_storage(n: u16, b: u16, delta: u16, mc: bool) -> u64
+    ensures query_storage { result ≡ specs.queryStorage n b delta mc }
+{
+    let cells = n as u64 * if mc { 101 } else { 23 };
+    let bits = b as u64 * if mc { 47 } else { 17 };
+    ((cells + bits) * delta as u64 + 65535) / 65536
+}
+
+#[total]
+pub fn query_forward(n: u16, b: u16, mc: bool, simple: bool) -> u64
+    ensures query_forward { result ≡ specs.queryForward n b mc simple }
+{
+    let cells = n as u64 * if mc { 999 } else { 443 };
+    let bits = b as u64 * if mc { 47 } else { 31 };
+    let lump = if simple { 0u64 } else if mc { 23 } else { 17 };
+    (cells + bits + 65535) / 65536 + lump
+}
+
+#[total]
+pub fn query_original(x: u64, mc: bool) -> u128
+    ensures query_original { result ≡ specs.queryOriginal x mc }
+{
+    if mc { x as u128 * 65536 / 49152 } else { x as u128 * 65536 / 43691 }
+}

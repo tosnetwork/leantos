@@ -175,6 +175,23 @@ for i, (start, assigned, bits, version) in enumerate(rows):
         0xB7A9C0,
     }:
         status = "signed division (integer inputs)"
+    if (
+        prefix
+        in (
+            0xF832,
+            0xF833,
+            0xF835,
+            0xF836,
+            0xF837,
+            0xF838,
+            0xF83A,
+            0xF83B,
+            0xF83C,
+            0xF880,
+        )
+        or 0xF83400 <= int(start, 16) <= 0xF83402
+    ):
+        status = "configuration query (fixed c7 projection)"
     if assigned == "0":
         status = "unassigned"
     print(start, end, version, bits, "dispatch", status, sep="\t")

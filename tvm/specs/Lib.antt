@@ -760,3 +760,34 @@ divisionRound f neg exact cmp = cond exact false
 
 abbrev pub divisionStatus : ℕ → Bool → Bool → ℕ
 divisionStatus k q r = cond (ltb k 8) (cond q (cond r 0 4) 4) 0
+
+-- c7 projection. Ordinary first lookups pay one cold cell load.
+abbrev pub queryError : ℕ → ℕ → ℕ
+queryError k a = cond (eqb a 1) 2 (cond (eqb a 2) 7 (cond (eqb a 5) 7
+  (cond (ltb k 2) 0 (cond (eqb a 3) 5 (cond (eqb a 4) (cond (eqb k 9) 0 5) 0)))))
+
+abbrev pub queryLoad : ℕ → ℕ → ℕ → ℕ
+queryLoad k a e = cond (eqb e 0)
+  (cond (eqb k 12) 100 (cond (ltb k 2) (cond (eqb a 4) 0 100) 0)) 0
+
+abbrev pub queryWidth : ℕ → ℕ
+queryWidth k = cond (ltb k 2) 26 (cond (ltb k 5) 34 26)
+
+abbrev pub queryForm : ℕ → Bool → ℕ
+queryForm k found = cond (eqb k 0) (cond found 3 0)
+  (cond (eqb k 1) (cond found 2 1) (cond (ltb k 5) 4 (cond (eqb k 5) 5 0)))
+
+abbrev pub queryGas : ℕ → Bool → Bool → ℕ
+queryGas x mc simple = cond simple ((x * (cond mc 65537 32767) + 65535) / 65536)
+  (7 + ((x - 3) * (cond mc 65537 32767) + 65535) / 65536)
+
+abbrev pub queryStorage : ℕ → ℕ → ℕ → Bool → ℕ
+queryStorage n b delta mc =
+  ((n * (cond mc 101 23) + b * (cond mc 47 17)) * delta + 65535) / 65536
+
+abbrev pub queryForward : ℕ → ℕ → Bool → Bool → ℕ
+queryForward n b mc simple = (cond simple 0 (cond mc 23 17)) +
+  (n * (cond mc 999 443) + b * (cond mc 47 31) + 65535) / 65536
+
+abbrev pub queryOriginal : ℕ → Bool → ℕ
+queryOriginal x mc = (x * 65536) / (cond mc 49152 43691)

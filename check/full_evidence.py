@@ -491,6 +491,27 @@ GROUPS = {
         "'Machine.Division.badShift'",
         "'Machine.Division.quietShift'",
         "'Machine.Division.handler'",
+        "'Machine.ConfigQuery.ceiling'",
+        "'Machine.ConfigQuery.exact'",
+        "'Machine.ConfigQuery.flat'",
+        "'Machine.ConfigQuery.gasVariable'",
+        "'Machine.ConfigQuery.storageZero'",
+        "'Machine.ConfigQuery.forwardLump'",
+        "'Machine.ConfigQuery.originalFloor'",
+        "'Machine.ConfigQuery.globalSign'",
+        "'Machine.ConfigQuery.history'",
+        "'Machine.ConfigQuery.pair'",
+        "'Machine.ConfigQuery.optional'",
+        "'Machine.ConfigQuery.miss'",
+        "'Machine.ConfigQuery.extra'",
+        "'Machine.ConfigQuery.absent'",
+        "'Machine.ConfigQuery.wrong'",
+        "'Machine.ConfigQuery.oversized'",
+        "'Machine.ConfigQuery.skipped'",
+        "'Machine.ConfigQuery.cold'",
+        "'Machine.ConfigQuery.shortReturn'",
+        "'Machine.ConfigQuery.handler'",
+        "PASS slice configuration rows 2736",
         "PASS slice division rows 27328",
         "PASS slice dictionary wrapper rows 6288",
         "PASS slice address rows 13056",
@@ -714,6 +735,11 @@ GROUPS = {
             "2a8bc571a73739d7c1d5fb78eaa70f5faf1d2cb161847721b645464a828f6991"
         ),
         (
+            "PASS slice configuration calls per client 5472 "
+            "ebf3863464e4dc1a63bab9ef06ea2c3bae2c5df9 "
+            "2a8bc571a73739d7c1d5fb78eaa70f5faf1d2cb161847721b645464a828f6991"
+        ),
+        (
             "OPEN FA52-55 address tail discrepancies 648 v16 v17 "
             "ebf3863464e4dc1a63bab9ef06ea2c3bae2c5df9 "
             "2a8bc571a73739d7c1d5fb78eaa70f5faf1d2cb161847721b645464a828f6991"
@@ -892,7 +918,7 @@ def validate(group, text):
     for marker in GROUPS[group]:
         if marker not in text:
             raise ValueError(marker)
-    if group == "controls" and len(re.findall("^Rejected ", text, re.MULTILINE)) != 277:
+    if group == "controls" and len(re.findall("^Rejected ", text, re.MULTILINE)) != 285:
         raise ValueError("mutation count")
     if group == "proofs":
         for name in TARGETS:

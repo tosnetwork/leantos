@@ -612,26 +612,26 @@ f82e00	f82f00	0	16	dispatch	parameter read (scalar c7 witnesses)
 f82f00	f83000	0	16	dispatch	parameter read (scalar c7 witnesses)
 f83000	f83100	0	16	dispatch	parameter read (scalar c7 witnesses)
 f83100	f83200	0	0	dispatch	unassigned
-f83200	f83300	0	16	dispatch	open
-f83300	f83400	0	16	dispatch	open
-f83400	f83401	4	24	dispatch	open
-f83401	f83402	4	24	dispatch	open
-f83402	f83403	9	24	dispatch	open
+f83200	f83300	0	16	dispatch	configuration query (fixed c7 projection)
+f83300	f83400	0	16	dispatch	configuration query (fixed c7 projection)
+f83400	f83401	4	24	dispatch	configuration query (fixed c7 projection)
+f83401	f83402	4	24	dispatch	configuration query (fixed c7 projection)
+f83402	f83403	9	24	dispatch	configuration query (fixed c7 projection)
 f83403	f83500	0	0	dispatch	unassigned
-f83500	f83600	4	16	dispatch	open
-f83600	f83700	6	16	dispatch	open
-f83700	f83800	6	16	dispatch	open
-f83800	f83900	6	16	dispatch	open
+f83500	f83600	4	16	dispatch	configuration query (fixed c7 projection)
+f83600	f83700	6	16	dispatch	configuration query (fixed c7 projection)
+f83700	f83800	6	16	dispatch	configuration query (fixed c7 projection)
+f83800	f83900	6	16	dispatch	configuration query (fixed c7 projection)
 f83900	f83a00	6	16	dispatch	parameter read (scalar c7 witnesses)
-f83a00	f83b00	6	16	dispatch	open
-f83b00	f83c00	6	16	dispatch	open
-f83c00	f83d00	6	16	dispatch	open
+f83a00	f83b00	6	16	dispatch	configuration query (fixed c7 projection)
+f83b00	f83c00	6	16	dispatch	configuration query (fixed c7 projection)
+f83c00	f83d00	6	16	dispatch	configuration query (fixed c7 projection)
 f83d00	f84000	0	0	dispatch	unassigned
 f84000	f84100	0	16	dispatch	global tuple access (readback after GET or SET)
 f84100	f86000	0	16	dispatch	global tuple access (readback after GET or SET)
 f86000	f86100	0	16	dispatch	global tuple access (readback after GET or SET)
 f86100	f88000	0	16	dispatch	global tuple access (readback after GET or SET)
-f88000	f88100	10	16	dispatch	open
+f88000	f88100	10	16	dispatch	configuration query (fixed c7 projection)
 f88100	f88111	11	24	dispatch	parameter read (scalar c7 witnesses)
 f88111	f88112	11	24	dispatch	parameter read (scalar c7 witnesses)
 f88112	f881ff	11	24	dispatch	parameter read (scalar c7 witnesses)

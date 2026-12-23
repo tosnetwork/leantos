@@ -16,6 +16,7 @@ import builder_cases
 import catch_cases
 import closure_cases
 import compare
+import config_cases
 import data_size_cases
 import decision_map
 import dict_wire_cases
@@ -912,6 +913,27 @@ def check_divisions():
 
 check_divisions()
 
+
+def check_config_queries():
+    obs = config_cases.observation
+    fails(obs, (0, 1, 0, 19, 0, 131), 0, 131, [2, 1])
+    fails(obs, (1, 1, 4, 19, 0, 31), 0, 131, [1, 0])
+    fails(obs, (3, 0, 0, 19, 0, 39), 0, 39, [4, 2])
+    fails(obs, (5, 3, 0, 19, 0, 31), 0, 31, [5, 0])
+    fails(obs, (6, 0, 0, 3, 1, 31), 0, 31, [0, 8])
+    fails(obs, (7, 0, 0, 19, 0, 31), 0, 31, [0, 0])
+    fails(obs, (8, 0, 0, 19, 1, 31), 0, 31, [0, 18])
+    fails(obs, (9, 0, 4, 19, 0, 76), 5, 76, [0])
+    fails(obs, (10, 0, 0, 19, 0, 31), 0, 31, [0, 15])
+    fails(obs, (11, 0, 0, 19, 1, 31), 0, 31, [0, 24])
+    fails(obs, (12, 0, 0, 19, 0, 125), 14, 131, [131])
+    if obs((5, 3, 0, 19, 0, 31), 0, 31, [5, 2**31])[3] != ["-2147483648"]:
+        raise ValueError("global ID sign")
+    print("PASS configuration comparator restored")
+
+
+check_config_queries()
+
 with tempfile.TemporaryDirectory() as d:
     p = Path(d) / "inputs"
     fails(count_rows, p, 1)
@@ -920,7 +942,7 @@ with tempfile.TemporaryDirectory() as d:
     p.write_text('{"key":1}\n')
     count_rows(p, 1)
 for group, markers in GROUPS.items():
-    data = "Exit status: 0\n" + "\n".join(markers) + "\n" + "Rejected edit\n" * 277
+    data = "Exit status: 0\n" + "\n".join(markers) + "\n" + "Rejected edit\n" * 285
     data += "".join("0" * 64 + f"  bazel-bin/{n}/{n}.theorem\n" for n in TARGETS)
     for bad in (
         data.replace(markers[0], "WRONG"),
@@ -960,6 +982,7 @@ for group, markers in GROUPS.items():
             ("Machine.Address", 20),
             ("Machine.DictWire", 20),
             ("Machine.Division", 20),
+            ("Machine.ConfigQuery", 20),
             ("Cells.MarkedCache", 8),
             ("Cells.MarkedLegacy", 8),
             ("Cells.Order", 9),
@@ -980,7 +1003,7 @@ for group, markers in GROUPS.items():
                 for script in scripts
                 for line in script.read_text().splitlines()
             )
-            != 277
+            != 285
         ):
             raise ValueError("update mutation evidence count and documentation")
 records = (
