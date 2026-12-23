@@ -11,6 +11,7 @@ from unittest.mock import patch
 import begins_cases
 import compare
 import native_scope
+import slice_replay
 import window_cases
 from full_evidence import (
     GROUPS,
@@ -59,7 +60,7 @@ def check_prefixes():
         fails(observe, row, 0, 31, bad)
     original = ok["stack"][0].replace(":1-2:", ":0-2:")
     wrong = dict(ok, stack=[original, "-1"])
-    check = begins_cases.check_results
+    check = slice_replay.check_results
     for other in ([], [ok, ok], [wrong]):
         fails(check, 17, [row], [ok], other, [expected])
     fails(check, 17, [row], [wrong], [wrong], [expected])
