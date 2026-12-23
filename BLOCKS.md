@@ -68,7 +68,8 @@ link back to their original senders through terminal refunds.
 [Account paths](RECOVERY.md#account-paths-and-balances) link all 576 postings
 to their opening and closing dictionary entries. [Settlement](RECOVERY.md#settlement-of-closed-blocks)
 reconciles those paths with the aggregate balances and internal message
-values in each block. Equivalence
+values in each block. [Unaffected account lookups](RECOVERY.md#unaffected-account-lookups)
+are checked against the paired compressed dictionary paths. Equivalence
 of the full production transition remains M3.
 
 ## Reproduce

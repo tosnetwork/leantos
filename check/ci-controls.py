@@ -35,6 +35,7 @@ import digest_cases
 import division_cases
 import exit_cases
 import flow_cases
+import footprint
 import gas_cases
 import global_cases
 import integer_load_cases
@@ -444,6 +445,19 @@ def check_recovery_snapshots():
             ):
                 fails(settlement.validate, "\n".join(bad), paired)
             settlement.validate("\n".join(dictionaries), paired)
+            subtrees = [footprint.marker(*entry) for entry in paired]
+            for bad in (
+                subtrees[:-1],
+                subtrees + [subtrees[-1]],
+                subtrees[::-1],
+                [
+                    subtrees[0].replace("2658 subtree roots", "2657 subtree roots"),
+                    *subtrees[1:],
+                ],
+                [*subtrees[:-1], subtrees[-1] + "0"],
+            ):
+                fails(footprint.validate, "\n".join(bad), paired)
+            footprint.validate("\n".join(subtrees), paired)
     fails(receipts.publish, "frozen-cpp", frozen[0][1], ["wrong", *checkpoints[1:]])
     print("PASS recovery snapshot manifest controls restored")
 
@@ -1690,6 +1704,7 @@ for group, markers in GROUPS.items():
             ("Refund", 11),
             ("AccountPath", 13),
             ("Settlement", 14),
+            ("Footprint", 14),
         ]:
             prefix = (
                 f"'{namespace}"

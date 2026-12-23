@@ -9,6 +9,7 @@ from pathlib import Path
 import account_path
 import causal
 import credit_native
+import footprint
 import recovery_archive
 import recovery_boot
 import recovery_close
@@ -1967,6 +1968,20 @@ GROUPS = {
         "'Settlement.validators'",
         "'Settlement.coverage'",
         "'Settlement.links'",
+        "'Footprint.follows'",
+        "'Footprint.located'",
+        "'Footprint.coverage'",
+        "'Footprint.readChange'",
+        "'Footprint.outside'",
+        "'Footprint.observed'",
+        "'Footprint.necessary'",
+        "'Footprint.route'",
+        "'Footprint.extend'",
+        "'Footprint.insert'",
+        "'Footprint.complete'",
+        "'Footprint.retained'",
+        "'Footprint.selected'",
+        "'Footprint.introduced'",
         "'Causal.stopped'",
         "'Causal.goodStep'",
         "'Causal.goodPrefix'",
@@ -2426,6 +2441,7 @@ GROUPS = {
         "PASS 6 failed computations 6 terminal refunds 72 edits",
         "PASS 497 account paths 6 absent 576 postings 3976 edits",
         "PASS 366 closed blocks 144 empty 112 deliveries 11 returns 1908 edits",
+        "PASS 491 existing leaves 6 insertions 1329 matching subtrees 1398 edits",
         "PASS 79 local 356 cross-block links 112 deliveries 55 receiver-first 659 edits",
         "PASS 366 root updates 319 state links 2196 rejected edits",
         "PASS recovery 366 blocks 47 segments 576 transactions 112 messages 6 cuts per engine",
@@ -2598,6 +2614,7 @@ def audit(d):
     refund.validate(log, paired)
     account_path.validate(log, paired)
     settlement.validate(log, paired)
+    footprint.validate(log, paired)
     if check_cpp(log, revisions[-2]):
         compare_transfers(d / "transfer/cpp.jsonl", d / "transfer-main/cpp.jsonl")
     counts = dict(COUNTS)
