@@ -1362,3 +1362,76 @@ pub fn param_width(k: u16) -> u8
 {
     if k == 17 { 32 } else { 0 }
 }
+
+// GETGLOB(VAR) and SETGLOB(VAR). Shapes 0 and 1 are valid, 2..6 are
+// operand errors, and tags 0 and 999 represent null and the new integer.
+#[total]
+pub fn global_fault(s: u8) -> u8
+    ensures global_fault { result ≡ specs.globalFault s }
+{
+    if s >= 5 { return 2; }
+    if s == 2 { return 7; }
+    if s >= 3 { 5 } else { 0 }
+}
+
+#[total]
+pub fn global_fee(k: u8, i: u8, n: u8, s: u8) -> u16
+    ensures global_fee { result ≡ specs.globalFee k i n s }
+{
+    if k < 2 { return 0; }
+    if i < n { return n as u16; }
+    if s == 1 { 0 } else { i as u16 + 1 }
+}
+
+#[total]
+pub fn global_size(k: u8, i: u8, n: u8, s: u8) -> u16
+    ensures global_size { result ≡ specs.globalSize k i n s }
+{
+    if k < 2 || s == 1 || i < n { return n as u16; }
+    i as u16 + 1
+}
+
+#[total]
+pub fn global_read(n: u8, j: u16) -> u16
+    ensures global_read { result ≡ specs.globalRead n j }
+{
+    if j >= n as u16 { return 0; }
+    j + 1
+}
+
+#[total]
+pub fn global_value(k: u8, i: u8, n: u8, s: u8, j: u16) -> u16
+    ensures global_value { result ≡ specs.globalValue k i n s j }
+{
+    if k >= 2 && i as u16 == j {
+        if s == 1 { 0 } else { 999 }
+    } else {
+        global_read(n,j)
+    }
+}
+
+#[total]
+pub fn global_suffix(fee: u16, g: u16) -> u32
+    ensures global_suffix { result ≡ specs.globalSuffix fee g }
+{
+    let paid = fee as u32 + 26;
+    if paid > g as u32 { return paid; }
+    let shown = paid + 26;
+    if shown > g as u32 { shown } else { shown + 5 }
+}
+
+#[total]
+pub fn global_cost(k: u8, i: u8, n: u8, s: u8, g: u16) -> u32
+    ensures global_cost { result ≡ specs.globalCost k i n s g }
+{
+    if g < 26 { return 26; }
+    if s >= 2 { return 76; }
+    global_suffix(global_fee(k,i,n,s),g)
+}
+
+#[total]
+pub fn global_status(cost: u32, g: u16, s: u8) -> u8
+    ensures global_status { result ≡ specs.globalStatus cost g s }
+{
+    if cost <= g as u32 { global_fault(s) } else { 14 }
+}

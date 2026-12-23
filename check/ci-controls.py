@@ -20,6 +20,7 @@ import decision_map
 import exit_cases
 import flow_cases
 import gas_cases
+import global_cases
 import integer_load_cases
 import integer_store_cases
 import load_cases
@@ -760,6 +761,25 @@ def check_param_read():
 
 check_param_read()
 
+
+def check_global_regs():
+    obs = global_cases.observation
+    fails(obs, (0, 1, 2, 0, 1000), 0, 57, [1, 2, 1, 2])
+    fails(obs, (1, 1, 1, 0, 1000), 0, 57, [0, 1, 0])
+    fails(obs, (2, 1, 2, 6, 76), 7, 76, [0])
+    fails(obs, (2, 1, 2, 4, 76), 0, 57, [2, 1, 2])
+    fails(obs, (2, 3, 0, 1, 1000), 0, 61, [4, 0, 0, 0, 0])
+    fails(obs, (2, 3, 0, 0, 1000), 0, 61, [4, 0, 0, 1, 999])
+    fails(obs, (2, 3, 4, 1, 1000), 0, 57, [4, 1, 2, 3, 0])
+    fails(obs, (3, 1, 2, 0, 27), 14, 54, [54])
+    fails(obs, (3, 1, 2, 0, 58), 0, 59, [2, 1, 999])
+    if obs((3, 1, 2, 1, 59), 0, 59, [2, 1, 0]) != (0, 59, True, ["(1 null)"]):
+        raise ValueError("global tuple recovery")
+    print("PASS global register comparator restored")
+
+
+check_global_regs()
+
 with tempfile.TemporaryDirectory() as d:
     p = Path(d) / "inputs"
     fails(count_rows, p, 1)
@@ -768,7 +788,7 @@ with tempfile.TemporaryDirectory() as d:
     p.write_text('{"key":1}\n')
     count_rows(p, 1)
 for group, markers in GROUPS.items():
-    data = "Exit status: 0\n" + "\n".join(markers) + "\n" + "Rejected edit\n" * 237
+    data = "Exit status: 0\n" + "\n".join(markers) + "\n" + "Rejected edit\n" * 245
     data += "".join("0" * 64 + f"  bazel-bin/{n}/{n}.theorem\n" for n in TARGETS)
     for bad in (
         data.replace(markers[0], "WRONG"),
@@ -801,6 +821,7 @@ for group, markers in GROUPS.items():
             ("Machine.DataSize", 20),
             ("Machine.GasFlow", 20),
             ("Machine.ParamRead", 20),
+            ("Machine.GlobalReg", 20),
             ("Cells.MarkedCache", 8),
         ]:
             names = [m for m in markers if m.startswith(f"'{namespace}.")]
@@ -818,7 +839,7 @@ for group, markers in GROUPS.items():
                 for script in scripts
                 for line in script.read_text().splitlines()
             )
-            != 237
+            != 245
         ):
             raise ValueError("update mutation evidence count and documentation")
 records = (

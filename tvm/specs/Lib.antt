@@ -626,3 +626,32 @@ paramStatus k s g = cond (ltb g (paramCharge k s g)) 14 (paramError k s)
 
 abbrev pub paramWidth : ℕ → ℕ
 paramWidth k = cond (eqb k 17) 32 0
+
+-- Read or update an indexed c7 tuple, followed by PUSH c7.
+abbrev pub globalFault : ℕ → ℕ
+globalFault s = cond (ltb s 2) 0 (cond (eqb s 2) 7 (cond (ltb s 5) 5 2))
+
+abbrev pub globalFee : ℕ → ℕ → ℕ → ℕ → ℕ
+globalFee k i n s = cond (ltb k 2) 0
+  (cond (ltb i n) n (cond (eqb s 1) 0 (i + 1)))
+
+abbrev pub globalSize : ℕ → ℕ → ℕ → ℕ → ℕ
+globalSize k i n s = cond (ltb n (globalFee k i n s)) (globalFee k i n s) n
+
+abbrev pub globalRead : ℕ → ℕ → ℕ
+globalRead n j = cond (ltb j n) (j + 1) 0
+
+abbrev pub globalValue : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ
+globalValue k i n s j = cond (ltb k 2) (globalRead n j)
+  (cond (eqb i j) (cond (eqb s 1) 0 999) (globalRead n j))
+
+abbrev pub globalSuffix : ℕ → ℕ → ℕ
+globalSuffix fee g = cond (ltb g (26 + fee)) (26 + fee)
+  (cond (ltb g (52 + fee)) (52 + fee) (57 + fee))
+
+abbrev pub globalCost : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ
+globalCost k i n s g = cond (ltb g 26) 26
+  (cond (eqb (globalFault s) 0) (globalSuffix (globalFee k i n s) g) 76)
+
+abbrev pub globalStatus : ℕ → ℕ → ℕ → ℕ
+globalStatus cost g s = cond (ltb g cost) 14 (globalFault s)

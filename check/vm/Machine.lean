@@ -4044,3 +4044,135 @@ end Machine.ParamRead
 #print axioms Machine.ParamRead.unpaidReturn
 #print axioms Machine.ParamRead.configDict
 #print axioms Machine.ParamRead.nullValue
+
+namespace Machine.GlobalReg
+
+-- Zero represents null. All integers in the projected c7 tuple are positive.
+-- Before the operation slot j holds j+1. SET writes null or 999.
+def charge (k i n s : Nat) :=
+  if k < 2 then 0 else if i < n then n else if s = 1 then 0 else i + 1
+
+def size (k i n s : Nat) := max n (charge k i n s)
+
+def old (n j : Nat) := if j < n then j+1 else 0
+
+def item (k i n s j : Nat) :=
+  if k ≥ 2 ∧ i = j then (if s = 1 then 0 else 999) else old n j
+
+def values (k i n s : Nat) : List Nat :=
+  (List.range (size k i n s)).map (item k i n s)
+
+def stack (k i n s : Nat) : List Nat :=
+  let xs := values k i n s
+  let output := xs.length :: xs
+  if k < 2 then old n i :: output else output
+
+-- Shapes 2..4 encode a null, a negative and a too-large index. Shapes
+-- 5 and 6 omit all operands or supply only the index for SETGLOBVAR.
+def fault (s : Nat) :=
+  if s ≥ 5 then 2 else if s = 2 then 7 else if s ≥ 3 then 5 else 0
+
+abbrev Receipt := Nat × Nat × List Nat
+
+def run (k i n s g : Nat) : Receipt :=
+  if g < 26 then (14,26,[26])
+  else if fault s ≠ 0 then
+    if g < 76 then (14,76,[76]) else (fault s,76,[0])
+  else
+    let paid := 26 + charge k i n s
+    if g < paid then (14,paid,[paid])
+    else if g < paid+26 then (14,paid+26,[paid+26])
+    else if g < paid+31 then (14,paid+31,[paid+31])
+    else (0,paid+31,stack k i n s)
+
+theorem width (k i n s : Nat) : (values k i n s).length = size k i n s := by
+  simp [values]
+
+theorem getSize (k i n s : Nat) (h : k < 2) : size k i n s = n := by
+  simp [size, charge, h]
+
+theorem getUnchanged (k i n s : Nat) (h : k < 2) :
+    values k i n s = (List.range n).map (old n) := by
+  simp [values, item, getSize k i n s h, show ¬k ≥ 2 by omega]
+
+theorem getMissing (n i : Nat) (h : n ≤ i) : old n i = 0 := by
+  simp [old, Nat.not_lt.mpr h]
+
+theorem getPresent (n i : Nat) (h : i < n) : old n i = i+1 := by
+  simp [old, h]
+
+theorem replaceCharge (k i n s : Nat) (h : k ≥ 2) (present : i < n) :
+    charge k i n s = n := by simp [charge, Nat.not_lt.mpr h, present]
+
+theorem extend (k i n : Nat) (h : k ≥ 2) (outside : n ≤ i) :
+    size k i n 0 = i+1 := by
+  simp [size, charge, Nat.not_lt.mpr h, Nat.not_lt.mpr outside]
+  omega
+
+theorem nullOutside (k i n : Nat) (h : k ≥ 2) (outside : n ≤ i) :
+    charge k i n 1 = 0 ∧ size k i n 1 = n := by
+  simp [size, charge, Nat.not_lt.mpr h, Nat.not_lt.mpr outside]
+
+theorem untouched (k i n s j : Nat) (other : i ≠ j) :
+    item k i n s j = old n j := by simp [item, other]
+
+theorem padding (k i n s j : Nat) (a : n ≤ j) (b : j < i) :
+    item k i n s j = 0 := by
+  rw [untouched _ _ _ _ _ (by omega), getMissing _ _ a]
+
+theorem replacement (k i n s : Nat) (h : k ≥ 2) :
+    item k i n s i = if s = 1 then 0 else 999 := by simp [item,h]
+
+theorem atIndex (k i n s j : Nat) (h : j < size k i n s) :
+    (values k i n s)[j]? = some (item k i n s j) := by
+  simp [values, h]
+
+theorem bounded (k i n s : Nat) (a : i < 255) (b : n ≤ 255) :
+    size k i n s ≤ 255 := by
+  unfold size charge
+  repeat' first | omega | split
+
+theorem underflow (s : Nat) (h : 5 ≤ s) : fault s = 2 := by simp [fault,h]
+
+theorem badType : fault 2 = 7 := by decide
+
+theorem badIndex : fault 3 = 5 ∧ fault 4 = 5 := by decide
+
+theorem unpaid (k i n s g : Nat) (h : g < 26) : run k i n s g = (14,26,[26]) := by
+  simp [run,h]
+
+theorem failedHandler (k i n s g : Nat) (e : fault s ≠ 0) (a : 26 ≤ g) (b : g < 76) :
+    run k i n s g = (14,76,[76]) := by simp [run,e,Nat.not_lt.mpr a,b]
+
+theorem failedWrite (k i n s g : Nat) (e : fault s = 0) (a : 26 ≤ g)
+    (b : g < 26 + charge k i n s) :
+    run k i n s g = (14,26 + charge k i n s,[26 + charge k i n s]) := by
+  simp [run,e,Nat.not_lt.mpr a,b]
+
+theorem exactReturn (k i n s : Nat) (e : fault s = 0) :
+    run k i n s (26 + charge k i n s + 31) =
+      (0,26 + charge k i n s + 31,stack k i n s) := by
+  simp [run,e]
+  repeat' first | omega | split | rfl
+
+end Machine.GlobalReg
+#print axioms Machine.GlobalReg.width
+#print axioms Machine.GlobalReg.getSize
+#print axioms Machine.GlobalReg.getUnchanged
+#print axioms Machine.GlobalReg.getMissing
+#print axioms Machine.GlobalReg.getPresent
+#print axioms Machine.GlobalReg.replaceCharge
+#print axioms Machine.GlobalReg.extend
+#print axioms Machine.GlobalReg.nullOutside
+#print axioms Machine.GlobalReg.untouched
+#print axioms Machine.GlobalReg.padding
+#print axioms Machine.GlobalReg.replacement
+#print axioms Machine.GlobalReg.atIndex
+#print axioms Machine.GlobalReg.bounded
+#print axioms Machine.GlobalReg.underflow
+#print axioms Machine.GlobalReg.badType
+#print axioms Machine.GlobalReg.badIndex
+#print axioms Machine.GlobalReg.unpaid
+#print axioms Machine.GlobalReg.failedHandler
+#print axioms Machine.GlobalReg.failedWrite
+#print axioms Machine.GlobalReg.exactReturn

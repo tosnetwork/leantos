@@ -30,7 +30,8 @@ Eight cover argument binding, slice conversion and return stack splitting.
 Four count storage for ordinary cells and slices.
 Four cover gas limits, consumption and explicit commit.
 Thirty cover parameter reads through c7 and the incoming message tuple.
-The remaining 158 need body models. CLEVEL, XLOADQ,
+Four cover global variable access and c7 readback.
+The remaining 154 need body models. CLEVEL, XLOADQ,
 STBREFQ, STBREFRQ, integer stores, STZEROES, STONES and ENDXC have open
 native discrepancies.
 An interval can describe many parameterized instructions. No interval is
@@ -38,6 +39,18 @@ excluded on an assumption that its body is unreachable.
 
 ## Evidence
 
+* [Global registers](check/global_cases.py) cover GETGLOB, GETGLOBVAR,
+  SETGLOB and SETGLOBVAR. A trailing PUSH c7 exposes every slot and
+  the resulting length on success. Immediate indices span 1–31 and
+  stack indices span 0–254. The initial tuple contains consecutive
+  positive integers. Writes replace or extend it with 999, or clear
+  a slot with null. A null write past the end preserves the length
+  and incurs no tuple charge.
+  The [Lean](check/vm/Machine.lean) properties and eight AnTT contracts
+  cover this projection, including null padding, missing inputs, index
+  errors and gas boundaries. Each protocol version has 4,779 distinct
+  programs and contexts, for 9,558 calls per client. Arbitrary tuple
+  contents and subsequent register mutations are outside this model.
 * [Parameter reads](check/param_cases.py) exercise all 289 encodings
   in F820–F830, F839, F88100–F881FE and F890–F89F. These include the
   named short forms, GETPARAMLONG and CONFIGDICT, which pushes a

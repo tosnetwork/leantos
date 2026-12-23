@@ -405,6 +405,27 @@ GROUPS = {
         "'Machine.ParamRead.unpaidReturn'",
         "'Machine.ParamRead.configDict'",
         "'Machine.ParamRead.nullValue'",
+        "'Machine.GlobalReg.width'",
+        "'Machine.GlobalReg.getSize'",
+        "'Machine.GlobalReg.getUnchanged'",
+        "'Machine.GlobalReg.getMissing'",
+        "'Machine.GlobalReg.getPresent'",
+        "'Machine.GlobalReg.replaceCharge'",
+        "'Machine.GlobalReg.extend'",
+        "'Machine.GlobalReg.nullOutside'",
+        "'Machine.GlobalReg.untouched'",
+        "'Machine.GlobalReg.padding'",
+        "'Machine.GlobalReg.replacement'",
+        "'Machine.GlobalReg.atIndex'",
+        "'Machine.GlobalReg.bounded'",
+        "'Machine.GlobalReg.underflow'",
+        "'Machine.GlobalReg.badType'",
+        "'Machine.GlobalReg.badIndex'",
+        "'Machine.GlobalReg.unpaid'",
+        "'Machine.GlobalReg.failedHandler'",
+        "'Machine.GlobalReg.failedWrite'",
+        "'Machine.GlobalReg.exactReturn'",
+        "PASS slice global register rows 4779",
         "PASS slice parameter read rows 14256",
         "PASS slice gas flow rows 19888",
         "PASS slice data size rows 32960",
@@ -573,6 +594,11 @@ GROUPS = {
             "2a8bc571a73739d7c1d5fb78eaa70f5faf1d2cb161847721b645464a828f6991"
         ),
         (
+            "PASS slice global register calls per client 9558 "
+            "ebf3863464e4dc1a63bab9ef06ea2c3bae2c5df9 "
+            "2a8bc571a73739d7c1d5fb78eaa70f5faf1d2cb161847721b645464a828f6991"
+        ),
+        (
             "PASS slice loop flow calls per client 100728 "
             "ebf3863464e4dc1a63bab9ef06ea2c3bae2c5df9 "
             "2a8bc571a73739d7c1d5fb78eaa70f5faf1d2cb161847721b645464a828f6991"
@@ -734,7 +760,7 @@ def validate(group, text):
     for marker in GROUPS[group]:
         if marker not in text:
             raise ValueError(marker)
-    if group == "controls" and len(re.findall("^Rejected ", text, re.MULTILINE)) != 237:
+    if group == "controls" and len(re.findall("^Rejected ", text, re.MULTILINE)) != 245:
         raise ValueError("mutation count")
     if group == "proofs":
         for name in TARGETS:
