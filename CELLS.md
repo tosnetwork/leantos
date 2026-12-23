@@ -265,7 +265,7 @@ a different leaf is reachable it precedes this first leaf on the wire.
 An unreachable leaf disappears. The original root list and edge lists
 keep their order and repetitions, with indices updated.
 
-Cells.Order implements this two-layer rule. Nine Lean theorems cover
+Cells.Order implements this two-layer rule. Its original nine theorems cover
 lookup in each layer, discovery, dropping unused leaves, equality of
 targets, root and child observations in order, and serialization given a
 successful transformation and an input satisfying Wide.fits. The Rattle
@@ -274,6 +274,24 @@ checks the slot computation for both layers. The decision map proves
 that looking up this slot retrieves the original record under the
 layer membership condition. The traversal, domain guards and their
 correspondence to native allocation are checked by replay.
+
+Cells.Roots proves that relabelling reachable ordinary records preserves
+the ordered depth and digest observations. Supply a map on indices and
+a decreasing rank on each live edge. The destination must contain each
+mapped record with the same payload, flags and ordered references mapped
+through that function. Unreachable records need no destination. Sufficient
+traversal fuel ensures both computations succeed. This is a mathematical
+traversal bound per path. It does not bound total work on a shared DAG.
+
+For every successful Order.canonical call, Order.wireRoots derives these
+conditions from the actual reader and slot transformation. It proves
+that the output fits the selected widths, reparses both byte strings
+and obtains the same ordered list of root depths and digests, including
+duplicates, for any deterministic digest function. This profile uses two
+records per path. The Lean replay uses the identity function to expose
+the full nested representations. Python separately checks native SHA-256
+results. Neither the native digest implementation nor general graph
+ordering is proved here.
 
 Start with 30 nonempty edge lists per parent and four root orders.
 The 3,600 inputs have 3,600 distinct outputs, of which 2,732 add

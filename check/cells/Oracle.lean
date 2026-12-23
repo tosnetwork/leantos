@@ -36,7 +36,15 @@ def main : IO Unit := do
       if raw.length > 65535 || raw.any (· > 255) then throw (IO.userError "profile")
       let op := if fields.head? == some 258 then Order.canonical
         else if fields.head? == some 259 then Sharing.canonical else Chains.canonical
-      let out := (op raw).getD [256]
+      let accepted := op raw
+      if fields.head? == some 258 then
+        if let some canonical := accepted then
+          -- Identity keeps the complete child representation visible in this
+          -- small profile. Native digest checks use the separate Python oracle.
+          let some before := Order.observations id raw | throw (IO.userError "input roots")
+          unless Order.observations id canonical == some before do
+            throw (IO.userError "reordered roots")
+      let out := accepted.getD [256]
       IO.println (String.intercalate " " (out.map toString))
       continue
     let bytes := fields.takeWhile (· != 257)
