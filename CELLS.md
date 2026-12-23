@@ -341,10 +341,17 @@ b, the number of A descendants serialized before B's descendants is
 
 The AnTT contract checks this split. Lean connects it to unary weight
 recalculation and the root budget. The graph proofs cover forward,
-disjoint chain slots, lookup of both chains, and serialization given
-Wide.fits and a successful profile read. For every successful read,
-rootPreserved proves equality of the level-zero root digests for any
-deterministic digest function. The model uses descriptors, byte payloads,
+disjoint chain slots and lookup of both chains. Each unary record
+occupies four bytes except its three-byte terminal. With a five-byte
+root, the exact serialized body size is 3 + 4(a + b). The proof derives
+Wide.fits for the generated records, including the transition from 255
+to 259 bytes. It also proves that the reader recovers both lengths.
+
+Given only successful normalization by Chains.canonical, idempotent
+proves that normalizing the output again yields identical bytes.
+wireRoot reparses both encodings and proves that both root computations
+succeed with the same digest for any deterministic digest function.
+The model uses descriptors, byte payloads,
 two-byte child depths in order, then child digests in order. It assumes
 the digest implementation and its correspondence to the native clients.
 The native allocation procedure is checked by replay.

@@ -2153,3 +2153,141 @@ end Cells.Chains
 #print axioms Cells.Chains.outputRoot
 #print axioms Cells.Chains.inputRoot
 #print axioms Cells.Chains.rootPreserved
+
+namespace Cells.Chains
+
+theorem follow (cs : List Record) (label count : Nat)
+    (pos : Nat → Nat)
+    (h : ∀ j, j < count → cs[pos j]? = some (item label count j (pos (j+1))))
+    (inc : ∀ j, pos j < pos (j+1))
+    (fuel i : Nat) (len : count ≤ i + fuel) (lt : i < count) :
+    trace cs label fuel (pos i) = some (count-i) := by
+  induction fuel generalizing i with
+  | zero => omega
+  | succ fuel ih =>
+    rw [trace,h i lt]
+    by_cases z : i+1 < count
+    · simp [item,z,guard,inc i,ih (i+1) (by omega) z]
+      omega
+    · simp [item,z,guard]
+      omega
+
+theorem graphAccepted (a b : Nat) (h : domain a b) :
+    read (graph a b (cut a b)) = some (a,b) := by
+  let k := cut a b
+  obtain ⟨u,v,x,y⟩ := h
+  have d : domain a b := ⟨u,v,x,y⟩
+  have ha : trace (graph a b k) 65 95 1 = some a :=
+    follow _ 65 a (posA k b) (left a b k · d) (fun i => ascendA k b i x) 95 0 v (by omega)
+  have hb : trace (graph a b k) 66 32 2 = some b :=
+    follow _ 66 b (posB k) (fun i => right a b k i d (cutBound a b d)) (ascendB k) 32 0 y (by omega)
+  have l : (graph a b (cut a b)).length = 1+a+b := by simp [graph]
+  have small : 1+a+b ≤ 128 := by omega
+  simp [read,first,ha,hb,l,small,u,x,guard,k] at *
+
+theorem perSlot (a b k j : Nat) (h : domain a b) (c : k < a) (u : j < 1+a+b) :
+  let r := atSlot a b k j
+  Wide.valid 1 r ∧
+  (Wide.wire 1 r).length + (if j = posA k b (a-1) then 1 else 0) +
+    (if j = posB k (b-1) then 1 else 0) = 4 + (if j = 0 then 1 else 0) := by
+  unfold domain at h
+  simp only [atSlot]
+  have s : posB k (b-1) = 2+k+(b-1) := by simp [posB,show b-1≠0 by omega]
+  have t : posA k b (a-1) = (if k = a-1 then 2+(a-1) else 1+b+(a-1)) := by
+    unfold posA
+    repeat' first | omega | split
+  rw [s,t]
+  repeat' split
+  all_goals simp [item,Wide.valid,Record.valid,Wide.wire,Wide.many,Wide.emit,posA,posB]
+  all_goals repeat' first | omega | split
+  all_goals simp <;> omega
+
+theorem prefixSize (a b k n : Nat) (h : domain a b) (c : k < a) (u : n ≤ 1+a+b) :
+    (((List.range n).map (atSlot a b k)).flatMap (Wide.wire 1)).length +
+      (if posA k b (a-1) < n then 1 else 0) + (if posB k (b-1) < n then 1 else 0) =
+        4*n + (if 0 < n then 1 else 0) := by
+  induction n with
+  | zero => simp
+  | succ n ih =>
+    have e := (perSlot a b k n h c (by omega)).2
+    have prev := ih (by omega)
+    rw [List.range_succ,List.map_append,List.flatMap_append,List.length_append]
+    simp only [List.map_singleton,List.flatMap_cons,List.flatMap_nil,List.append_nil]
+    repeat' first | omega | split at e | split at prev | split
+
+theorem exactSize (a b k : Nat) (h : domain a b) (c : k < a) :
+    ((graph a b k).flatMap (Wide.wire 1)).length = 3+4*(a+b) := by
+  have t := prefixSize a b k (1+a+b) h c (by omega)
+  unfold domain at h
+  have ka : posA k b (a-1) < 1+a+b := by unfold posA; repeat' first | omega | split
+  have kb : posB k (b-1) < 1+a+b := by unfold posB; repeat' first | omega | split
+  rw [ite_eq_left ka,ite_eq_left kb,ite_eq_left (by omega : 0 < 1+a+b)] at t
+  unfold graph
+  omega
+
+theorem fits (a b k : Nat) (h : domain a b) (c : k < a) :
+    Wide.fits 1 (width a b) [0] (graph a b k) := by
+  have len : (graph a b k).length = 1+a+b := by simp [graph]
+  have valid : ∀ r ∈ graph a b k, Wide.valid 1 r := by
+    intro r hr
+    simp [graph] at hr
+    obtain ⟨j,u,rfl⟩ := hr
+    exact (perSlot a b k j h c u).1
+  unfold Wide.fits
+  rw [exactSize a b k h c,len]
+  unfold domain at h
+  unfold width
+  split <;> simp <;> exact ⟨by omega,by omega,valid⟩
+
+theorem fixed (a b : Nat) (h : domain a b) :
+    let wire := Wide.pack 1 (width a b) [0] (graph a b (cut a b))
+    canonical wire = some wire :=
+  serialized _ a b (fits a b _ h (cutBound a b h)) (graphAccepted a b h)
+
+theorem idempotent (raw out : List Nat) (h : canonical raw = some out) :
+    canonical out = some out := by
+  unfold canonical at h
+  simp only [bind,Option.bind_eq_some_iff] at h
+  obtain ⟨_,_,m⟩ := h
+  split at m
+  · simp only [Option.bind_eq_some_iff] at m
+    obtain ⟨⟨a,b⟩,hr,_,_,e⟩ := m
+    change some (Wide.pack 1 (width a b) [0] (graph a b (cut a b))) = some out at e
+    rw [← Option.some.inj e]
+    exact fixed a b (inputRoot id _ a b hr).1
+  · contradiction
+
+def digest (hash : Hash) (raw : List Nat) : Option (List Nat) := do
+  let ([0],cs) ← Wide.unpack raw | none
+  let (a,b) ← read cs
+  rootHash hash cs a b
+
+theorem wireRoot (hash : Hash) (raw out : List Nat) (h : canonical raw = some out) :
+    ∃ root, digest hash raw = some root ∧ digest hash out = some root := by
+  unfold canonical at h
+  simp only [bind,Option.bind_eq_some_iff] at h
+  obtain ⟨_,hu,m⟩ := h
+  split at m
+  · rename_i cs
+    simp only [Option.bind_eq_some_iff] at m
+    obtain ⟨⟨a,b⟩,hr,_,_,e⟩ := m
+    change some (Wide.pack 1 (width a b) [0] (graph a b (cut a b))) = some out at e
+    have hinput := inputRoot hash cs a b hr
+    have hfit := fits a b _ hinput.1 (cutBound a b hinput.1)
+    refine ⟨result hash a b,?_,?_⟩
+    · simp [digest,hu,hr,hinput.2]
+    · rw [← Option.some.inj e]
+      simp [digest,Wide.roundtrip 1 (width a b) [0] _ hfit,
+        graphAccepted a b hinput.1,outputRoot hash a b hinput.1]
+  · contradiction
+
+end Cells.Chains
+#print axioms Cells.Chains.follow
+#print axioms Cells.Chains.graphAccepted
+#print axioms Cells.Chains.perSlot
+#print axioms Cells.Chains.prefixSize
+#print axioms Cells.Chains.exactSize
+#print axioms Cells.Chains.fits
+#print axioms Cells.Chains.fixed
+#print axioms Cells.Chains.idempotent
+#print axioms Cells.Chains.wireRoot
