@@ -186,6 +186,27 @@ GROUPS = {
         "'Machine.RefFlow.firstLoad'",
         "'Machine.RefFlow.noMarkers'",
         "PASS slice reference flow rows 12394",
+        "'Machine.ArgFlow.allArgs'",
+        "'Machine.ArgFlow.boundedArgs'",
+        "'Machine.ArgFlow.preservesDepth'",
+        "'Machine.ArgFlow.savedAndSuffix'",
+        "'Machine.ArgFlow.returnPriority'",
+        "'Machine.ArgFlow.missingCount'",
+        "'Machine.ArgFlow.immediateType'",
+        "'Machine.ArgFlow.earlyDepth'",
+        "'Machine.ArgFlow.rangeEnds'",
+        "'Machine.ArgFlow.freeSplit'",
+        "'Machine.ArgFlow.fullMove'",
+        "'Machine.ArgFlow.copyCost'",
+        "'Machine.ArgFlow.freeReturn'",
+        "'Machine.ArgFlow.chargedReturn'",
+        "'Machine.ArgFlow.calleeDropsPrefix'",
+        "'Machine.ArgFlow.captureResumes'",
+        "'Machine.ArgFlow.callResumes'",
+        "'Machine.ArgFlow.lateShort'",
+        "'Machine.ArgFlow.lateExhausted'",
+        "'Machine.ArgFlow.returnSuffix'",
+        "PASS slice argument flow rows 27091",
         "PASS slice ENDXC rows 6896",
         "PASS slice ENDXC difference model rows 42",
         "PASS slice bit store rows 36455",
@@ -289,6 +310,11 @@ GROUPS = {
         ),
         (
             "PASS slice reference flow calls per client 24788 "
+            "ebf3863464e4dc1a63bab9ef06ea2c3bae2c5df9 "
+            "2a8bc571a73739d7c1d5fb78eaa70f5faf1d2cb161847721b645464a828f6991"
+        ),
+        (
+            "PASS slice argument flow calls per client 54182 "
             "ebf3863464e4dc1a63bab9ef06ea2c3bae2c5df9 "
             "2a8bc571a73739d7c1d5fb78eaa70f5faf1d2cb161847721b645464a828f6991"
         ),
@@ -444,7 +470,7 @@ def validate(group, text):
     for marker in GROUPS[group]:
         if marker not in text:
             raise ValueError(marker)
-    if group == "controls" and len(re.findall("^Rejected ", text, re.MULTILINE)) != 145:
+    if group == "controls" and len(re.findall("^Rejected ", text, re.MULTILINE)) != 154:
         raise ValueError("mutation count")
     if group == "proofs":
         for name in TARGETS:

@@ -1002,11 +1002,89 @@ fn reference_flow(key: u64, budget: u32, k: u8, sub: u8, refs: u8, c: u8, n: u8,
     println!();
 }
 
+// Ordinary targets push 7. Captured callers are either resumed explicitly
+// via JMPX or dropped by the callee. Only resumed callers can push 9.
+fn argument_flow(key: u64, budget: u32, k: u32, p: u32, r: u32, c: u32, n: u32) {
+    assert!(n <= 255);
+    let capture = k == 4 || k == 5 || k == 9;
+    let ret = k == 3 || k == 7;
+    let jump = k == 2 || k == 8;
+    let mut steps = Vec::new();
+    if c != 0 { steps.push(18u32); }
+    if k >= 6 && p != 259 {
+        steps.push(tvm::arg_literal(p));
+        if k == 6 || k == 9 { steps.push(tvm::arg_literal(r)); }
+    }
+    steps.push(if k == 5 { 34 } else { 26 });
+    let missing = c == 0 && !ret;
+    let mut err = tvm::arg_priority(p == 259 || (missing && n == 0),p,r);
+    if err == 0 {
+        err = tvm::arg_cont(missing,k == 5 || k == 8 || k == 9,p,n);
+    }
+    let mut prefix = 0u32;
+    let mut suffix = 0u32;
+    let mut seven = false;
+    let mut nine = false;
+    if err == 0 {
+        steps.push(tvm::arg_entry(k == 0 || k == 1 || k == 6,p,n));
+        let passed = tvm::arg_count(p,n);
+        assert!(passed <= n);
+        if ret {
+            suffix = passed;
+        } else if jump || c == 2 {
+            suffix = passed;
+            seven = true;
+            if c == 2 { steps.push(18); }
+            steps.push(18);
+            steps.push(5);
+        } else {
+            prefix = n - passed;
+            steps.push(18);
+            if !capture { steps.push(5); }
+            let available = if capture { passed } else { passed + 1 };
+            let wanted = tvm::arg_count(r,available);
+            if wanted > available {
+                err = 2;
+            } else {
+                steps.push(tvm::arg_restore(prefix,available,wanted));
+                let tail = tvm::arg_tail(capture,wanted);
+                suffix = tail.0;
+                seven = tail.1;
+                nine = true;
+                steps.push(18);
+                steps.push(5);
+            }
+        }
+    }
+    if err != 0 { steps.push(50); }
+    let mut used = 0u32;
+    for i in 0..steps.len() {
+        used += steps[i];
+        if used > budget { println!("{} 14 {} {}",key,used,used); return; }
+    }
+    if err != 0 { println!("{} {} {} 0",key,err,used); return; }
+    print!("{} 0 {} {} {}",key,used,prefix,suffix);
+    if seven { print!(" 7"); }
+    if nine { print!(" 9"); }
+    println!();
+}
+
 fn main() {
     let mut args = std::env::args().skip(1);
     while let Some(key) = args.next() {
         let mut next = || args.next().unwrap().parse::<u32>().unwrap();
         let op = next();
+        if op == 2019 {
+            let budget = next();
+            let k = next();
+            let p = next();
+            let r = next();
+            let c = next();
+            let n = next();
+            assert!(k < 10 && p <= 259 && r <= 258 && c <= 2 && n <= 255);
+            argument_flow(key.parse().unwrap(),budget,k,p,r,c,n);
+            continue;
+        }
         if op == 2018 {
             let budget = next();
             let k = next();

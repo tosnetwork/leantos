@@ -2606,3 +2606,133 @@ end Machine.RefFlow
 #print axioms Machine.RefFlow.returnData
 #print axioms Machine.RefFlow.firstLoad
 #print axioms Machine.RefFlow.noMarkers
+
+namespace Machine.ArgFlow
+
+-- Tokens 256..259 denote -1, -2, null and a missing operand respectively.
+def count (x depth : Nat) : Nat := if x = 256 then depth else x
+def bad (x : Nat) : Nat := if x = 258 then 7 else if x = 255 ∨ x = 257 then 5 else 0
+def capture (k : Nat) : Bool := k == 4 || k == 5 || k == 9
+def returns (k : Nat) : Bool := k == 3 || k == 7
+def jumps (k : Nat) : Bool := k == 2 || k == 8
+def fault (k p r c n : Nat) : Nat :=
+  if p = 259 ∨ (c = 0 ∧ n = 0 ∧ ¬returns k) then 2
+  else if bad r ≠ 0 then bad r
+  else if bad p ≠ 0 then bad p
+  else if c = 0 ∧ ¬returns k then
+    if (k = 5 ∨ k = 8 ∨ k = 9) ∧ p ≠ 256 ∧ n ≤ p then 2 else 7
+  else if count p n > n then 2 else 0
+
+def literal (x : Nat) : Nat := if 10 < x ∧ x < 256 then 34 else 18
+def charges (k p r c : Nat) : List Nat :=
+  let args := if k < 6 ∨ p = 259 then [] else if k = 6 ∨ k = 9 then
+    [literal p,literal r] else [literal p]
+  (if c = 0 then [] else [18]) ++ args ++ [if k = 5 then 34 else 26]
+
+-- Only actual stack copies pay for entries beyond the first 32.
+def entry (k p n : Nat) : Nat :=
+  if p = 256 then 0 else if k = 0 ∨ k = 1 ∨ k = 6 ∨ p < n then p - 32 else 0
+
+def restore (saved available takeN : Nat) : Nat :=
+  if saved > 0 ∨ takeN < available then saved + takeN - 32 else 0
+
+-- Keep a saved bottom prefix, then a suffix from the passed inputs,
+-- followed by any surviving callee and caller markers.
+def plan (k p r c n : Nat) : Nat × List Nat × List Nat :=
+  let a := count p n
+  let e := fault k p r c n
+  let pre := charges k p r c
+  let costs := pre ++ [entry k p n]
+  if e ≠ 0 then (e,pre ++ [50],[0])
+  else if returns k then (0,costs,[0,a])
+  else if jumps k then (0,costs ++ [18,5],[0,a,7])
+  else if c = 2 then (0,costs ++ [18,18,5],[0,a,7])
+  else
+    let saved := n - a
+    let available := if capture k then a else a+1
+    let t := count r available
+    let invoke := costs ++ (if capture k then [18] else [18,5])
+    if t > available then (2,invoke ++ [50],[0])
+    else
+      let marks := if capture k ∨ t = 0 then [9] else [7,9]
+      let suffix := if capture k then t else t - 1
+      (0,invoke ++ [restore saved available t,18,5],saved :: suffix :: marks)
+
+def run (g k p r c n : Nat) : Nat × Nat × List Nat :=
+  let (e,steps,vals) := plan k p r c n
+  let used := Builder.spend g 0 steps
+  if used > g then (14,used,[used]) else (e,used,vals)
+
+
+theorem allArgs (n : Nat) : count 256 n = n := by rfl
+
+theorem boundedArgs (p n : Nat) (hp : p ≤ 254) : count p n = p := by
+  simp [count, show p ≠ 256 by omega]
+
+theorem preservesDepth (p n : Nat) (h : count p n ≤ n) :
+    n - count p n + count p n = n := Nat.sub_add_cancel h
+
+theorem savedAndSuffix (n a t : Nat) (h : a ≤ n) (ht : t ≤ a+1) :
+    n-a+(t-1) ≤ n := by omega
+
+theorem returnPriority (p n : Nat) : fault 6 p 258 1 n = if p = 259 then 2 else 7 := by
+  unfold fault
+  by_cases h : p = 259 <;> simp [h,bad]
+
+theorem missingCount (k r c n : Nat) : fault k 259 r c n = 2 := by simp [fault]
+
+theorem immediateType (n : Nat) (hn : 0 < n) : fault 0 15 0 0 n = 7 := by
+  simp [fault,bad,returns,Nat.ne_of_gt hn]
+
+theorem earlyDepth (n : Nat) (h : n ≤ 15) : fault 5 15 0 0 n = 2 := by
+  by_cases z : n = 0 <;> simp [fault,bad,returns,z,h]
+
+theorem rangeEnds : bad 254 = 0 ∧ bad 255 = 5 ∧ bad 256 = 0 ∧ bad 257 = 5 := by decide
+
+theorem freeSplit (k p n : Nat) (h : p ≤ 32) : entry k p n = 0 := by
+  unfold entry
+  split <;> try rfl
+  split <;> omega
+
+theorem fullMove (n : Nat) : entry 9 n n = 0 := by simp [entry]
+
+theorem copyCost (p n : Nat) (h : p ≤ 254) : entry 6 p n = p - 32 := by
+  simp [entry, show p ≠ 256 by omega]
+
+theorem freeReturn (t : Nat) : restore 0 t t = 0 := by simp [restore]
+
+theorem chargedReturn (s a t : Nat) (h : s > 0) :
+    restore s a t = s + t - 32 := by simp [restore,h]
+
+theorem calleeDropsPrefix : run 85 4 256 256 2 3 = (0,85,[0,3,7]) := by rfl
+
+theorem captureResumes : run 93 5 2 1 1 3 = (0,93,[1,1,9]) := by rfl
+
+theorem callResumes : run 90 0 2 1 1 3 = (0,90,[1,0,7,9]) := by rfl
+
+theorem lateShort : run 117 0 2 4 1 3 = (2,117,[0]) := by rfl
+
+theorem lateExhausted : run 116 0 2 4 1 3 = (14,117,[117]) := by rfl
+
+theorem returnSuffix : run 26 3 2 256 0 3 = (0,26,[0,2]) := by rfl
+end Machine.ArgFlow
+#print axioms Machine.ArgFlow.allArgs
+#print axioms Machine.ArgFlow.boundedArgs
+#print axioms Machine.ArgFlow.preservesDepth
+#print axioms Machine.ArgFlow.savedAndSuffix
+#print axioms Machine.ArgFlow.returnPriority
+#print axioms Machine.ArgFlow.missingCount
+#print axioms Machine.ArgFlow.immediateType
+#print axioms Machine.ArgFlow.earlyDepth
+#print axioms Machine.ArgFlow.rangeEnds
+#print axioms Machine.ArgFlow.freeSplit
+#print axioms Machine.ArgFlow.fullMove
+#print axioms Machine.ArgFlow.copyCost
+#print axioms Machine.ArgFlow.freeReturn
+#print axioms Machine.ArgFlow.chargedReturn
+#print axioms Machine.ArgFlow.calleeDropsPrefix
+#print axioms Machine.ArgFlow.captureResumes
+#print axioms Machine.ArgFlow.callResumes
+#print axioms Machine.ArgFlow.lateShort
+#print axioms Machine.ArgFlow.lateExhausted
+#print axioms Machine.ArgFlow.returnSuffix

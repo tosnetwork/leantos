@@ -108,6 +108,15 @@ mutate '/if k == 11 { return if yes/s/{ 2 } else { 3 }/{ 3 } else { 2 }/' target
 mutate 's/path >= 2 \&\& path <= 4/path >= 2 \&\& path < 4/' selected_load
 mutate '/if k == 0 { (32,0) }/s/(32,0)/(16,0)/' residual_bits
 mutate '/if k == 0 { (32,0) }/s/(16,1)/(16,0)/' residual_refs
+mutate '/if x == 256 { depth }/s/256/255/' entire_stack
+mutate '/if x == 258 { 7 }/s/x == 257/x == 256/' count_error
+mutate '/if x > 10 .* x < 256/s/> 10/> 9/' count_price
+mutate '/if right != 0 { right }/s/{ right }/{ arg_bad(p) }/' count_priority
+mutate '/return if early .* p >= n/s/>= n/> n/' pass_priority
+mutate '/if p != 256 .* p > 32/s/p - 32/p - 31/' split_price
+mutate '/if depth > 32 .* wanted < available/s/depth - 32/depth - 31/' restore_price
+mutate '/if !capture .* t > 0/s/(t-1,true)/(t,true)/' argument_suffix
+mutate '/if !capture .* t > 0/s/(t-1,true)/(t-1,false)/' callee_marker
 cp tvm/src/lib.rt "$sandbox/tvm/src/"
 build
 echo 'PASS: tvm mutants rejected, original restored'

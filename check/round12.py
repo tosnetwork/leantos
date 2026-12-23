@@ -11,6 +11,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+from arg_flow_cases import arg_flows
 from arithmetic_cases import arithmetic
 from begins_cases import begins
 from bit_store_cases import bit_stores
@@ -392,7 +393,7 @@ def main(d):
     os.environ["LEAN_PATH"] = str(d)
     (d / "Machine.lean").write_bytes((HERE / "Machine.lean").read_bytes())
     log = run(d, "lean", "-DwarningAsError=true", "-o", "Machine.olean", "Machine.lean")
-    if b"sorryAx" in log or log.count(b"'Machine.") != 284:
+    if b"sorryAx" in log or log.count(b"'Machine.") != 304:
         raise ValueError(log)
     print(log.decode())
     inputs = list(rows())
@@ -457,6 +458,7 @@ def main(d):
     pushes(d, binary, "ELECTOR_VM" in os.environ)
     flows(d, binary, "ELECTOR_VM" in os.environ)
     ref_flows(d, binary, "ELECTOR_VM" in os.environ)
+    arg_flows(d, binary, "ELECTOR_VM" in os.environ)
 
 
 if __name__ == "__main__":

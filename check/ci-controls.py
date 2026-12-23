@@ -8,6 +8,7 @@ import tempfile
 from pathlib import Path
 from unittest.mock import patch
 
+import arg_flow_cases
 import begins_cases
 import bit_store_cases
 import builder_cases
@@ -473,6 +474,39 @@ def check_ref_flows():
 
 check_ref_flows()
 
+
+def check_arg_flows():
+    obs = arg_flow_cases.observation
+    row = (5, 2, 1, 1, 3, 93)
+    good = obs(row, 0, 93, [1, 1, 9])
+    if good != (0, 93, True, ["100", "102", "9"]):
+        raise ValueError("wrong captured prefix")
+    for wrong in ([2, 2], [1, -1, 9], [1, 1, 8], [1, 1, 9, 7], [1, 1, 7, 7, 9]):
+        fails(obs, row, 0, 93, wrong)
+    fails(obs, row, 14, 93, [93])
+    fails(obs, row, 5, 76, [76])
+    fails(obs, row, 0, 94, [1, 1, 9])
+    native = {
+        "exit_code": 0,
+        "gas_used": 93,
+        "committed": True,
+        "stack": ["100", "102", "9"],
+    }
+    for wrong in ([0, 2, 9], [2, 0, 9], [1, 1, 7, 9], [1, 1]):
+        fails(
+            slice_replay.check_results,
+            16,
+            [row],
+            [native],
+            [native],
+            [obs(row, 0, 93, wrong)],
+        )
+    slice_replay.check_results(16, [row], [native], [native], [good])
+    print("PASS argument flow comparator restored")
+
+
+check_arg_flows()
+
 with tempfile.TemporaryDirectory() as d:
     p = Path(d) / "inputs"
     fails(count_rows, p, 1)
@@ -481,7 +515,7 @@ with tempfile.TemporaryDirectory() as d:
     p.write_text('{"key":1}\n')
     count_rows(p, 1)
 for group, markers in GROUPS.items():
-    data = "Exit status: 0\n" + "\n".join(markers) + "\n" + "Rejected edit\n" * 145
+    data = "Exit status: 0\n" + "\n".join(markers) + "\n" + "Rejected edit\n" * 154
     data += "".join("0" * 64 + f"  bazel-bin/{n}/{n}.theorem\n" for n in TARGETS)
     for bad in (
         data.replace(markers[0], "WRONG"),
@@ -502,6 +536,7 @@ for group, markers in GROUPS.items():
             ("Machine.DataPush", 16),
             ("Machine.Flow", 17),
             ("Machine.RefFlow", 16),
+            ("Machine.ArgFlow", 20),
             ("Cells.MarkedCache", 8),
         ]:
             names = [m for m in markers if m.startswith(f"'{namespace}.")]
@@ -519,7 +554,7 @@ for group, markers in GROUPS.items():
                 for script in scripts
                 for line in script.read_text().splitlines()
             )
-            != 145
+            != 154
         ):
             raise ValueError("update mutation evidence count and documentation")
 records = (
