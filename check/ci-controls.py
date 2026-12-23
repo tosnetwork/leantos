@@ -22,6 +22,7 @@ import native_scope
 import open_cases
 import push_cases
 import read_cases
+import ref_flow_cases
 import slice_replay
 import special_end_cases
 import store_cases
@@ -434,6 +435,44 @@ def check_flows():
 
 check_flows()
 
+
+def check_ref_flows():
+    obs = ref_flow_cases.observation
+    row = (3, 0, 1, 0, (1,), 149)
+    good = obs(row, 0, 149, [1, 16, 1, 7])
+    if not good[3][1].endswith(":16-24:1-1"):
+        raise ValueError("wrong residual slice")
+    for wrong in (
+        [1, 0, 1, 7],
+        [1, 16, 0, 7],
+        [2, 16, 1, 7],
+        [1, 16, 1, 10],
+        [1, 16, 1, 7, 8, 9],
+    ):
+        fails(obs, row, 0, 149, wrong)
+    fails(obs, row, 14, 149, [149])
+    fails(obs, row, 6, 76, [76])
+    fails(obs, row, 0, 150, [1, 16, 1, 7])
+    call = (11, 0, 2, 0, (0,), 172)
+    fails(obs, call, 0, 172, [0, 16, 0, 8, 9])
+    native = {"exit_code": 0, "gas_used": 172, "committed": True, "stack": ["8", "9"]}
+    for wrong in ([0, 0, 0, 7, 9], [0, 0, 0, 8], [1, 0, 0, 8, 9]):
+        fails(
+            slice_replay.check_results,
+            16,
+            [call],
+            [native],
+            [native],
+            [obs(call, 0, 172, wrong)],
+        )
+    slice_replay.check_results(
+        16, [call], [native], [native], [obs(call, 0, 172, [0, 0, 0, 8, 9])]
+    )
+    print("PASS reference flow comparator restored")
+
+
+check_ref_flows()
+
 with tempfile.TemporaryDirectory() as d:
     p = Path(d) / "inputs"
     fails(count_rows, p, 1)
@@ -442,7 +481,7 @@ with tempfile.TemporaryDirectory() as d:
     p.write_text('{"key":1}\n')
     count_rows(p, 1)
 for group, markers in GROUPS.items():
-    data = "Exit status: 0\n" + "\n".join(markers) + "\n" + "Rejected edit\n" * 138
+    data = "Exit status: 0\n" + "\n".join(markers) + "\n" + "Rejected edit\n" * 145
     data += "".join("0" * 64 + f"  bazel-bin/{n}/{n}.theorem\n" for n in TARGETS)
     for bad in (
         data.replace(markers[0], "WRONG"),
@@ -462,6 +501,7 @@ for group, markers in GROUPS.items():
             ("Machine.SpecialEnd", 16),
             ("Machine.DataPush", 16),
             ("Machine.Flow", 17),
+            ("Machine.RefFlow", 16),
             ("Cells.MarkedCache", 8),
         ]:
             names = [m for m in markers if m.startswith(f"'{namespace}.")]
@@ -479,7 +519,7 @@ for group, markers in GROUPS.items():
                 for script in scripts
                 for line in script.read_text().splitlines()
             )
-            != 138
+            != 145
         ):
             raise ValueError("update mutation evidence count and documentation")
 records = (

@@ -174,7 +174,7 @@ and hardware assumptions read the pinned [Rattle threat model](https://github.co
 
 ## Reading the results
 
-During a successful `check/verify.sh` run 139 temporary mutants must fail their
+During a successful `check/verify.sh` run 146 temporary mutants must fail their
 functional postconditions. [The mutation test](check/negative.sh) changes a temporary copy to
 return `t / 3`. It requires a failed functional postcondition, then restores
 the code and builds again. [Validator mutations](check/validator-negative.sh)
@@ -183,8 +183,9 @@ exercise conflicts, missing skip certificates and early release.
 fixed prices, gas limits, unpaid rent and overflow. [Transfer mutations](check/transfer-negative.sh)
 check accounting and rejection paths. [Pool mutations](check/pool-negative.sh)
 check spend identifiers, reservations, payout phases and fee accounting.
-[TVM mutations](check/tvm-negative.sh) include five control flow checks.
-The total includes the standalone quorum test plus 138 cases in the
+[TVM mutations](check/tvm-negative.sh) include five initial control flow checks
+and seven checks for references, branches and residual code.
+The total includes the standalone quorum test plus 145 cases in the
 other negative test scripts. The comparison harness also rejects changed,
 missing, duplicate and extra rows before replaying real inputs.
 

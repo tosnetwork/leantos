@@ -17,13 +17,36 @@ appends and conversion. Eighteen cover reference, slice and builder
 stores and five cover integer stores. Three repeat bits and two store
 inline constants. One covers ENDXC. Eight push code constants.
 Sixteen model initial returns, conditional selection, calls and jumps.
-The remaining 317 need body models. CLEVEL, XLOADQ,
+Fourteen cover referenced control flow, residual code and bit jumps.
+The remaining 303 need body models. CLEVEL, XLOADQ,
 STBREFQ, STBREFRQ, integer stores, STZEROES, STONES and ENDXC have open
 native discrepancies.
 An interval can describe many parameterized instructions. No interval is
 excluded on an assumption that its body is unreachable.
 
 ## Evidence
+
+* [Referenced control flow](check/ref_flow_cases.py) covers DB35,
+  DB3C–DB3F, E300–E303, E30D–E30F and both 64-encoding groups E380–E3BF
+  and E3C0–E3FF. Short inline continuations push 6, the first and second
+  referenced children push 7 and 8, and the caller suffix pushes 9.
+  Only a selected, previously unloaded child costs 100 gas. Tests
+  distinguish a missing code reference (6), stack underflow (2), wrong
+  type (7) and the first unfunded charge (-14). For JMPXDATA, JMPREFDATA
+  and RETDATA the returned slice must name the original code cell with
+  the correct residual bit range and reference cursor.
+* Each native client receives 12,394 distinct requests per version,
+  24,788 in total. Both bit polarities cover all positions 0 through 31,
+  positive and negative words, null and missing input. Gas boundaries
+  include positions 0 and 31. The integer operand survives a bit jump.
+  Sixteen [Lean properties](check/vm/Machine.lean) cover branch inversion,
+  operand priority, gas, child order and residual code. Seven Rattle
+  postconditions check the two arities, fault priority, route, cold-load
+  decision and two cursor fields against AnTT. Signed bit extraction,
+  driver composition and rendering are compared by replay. The domain
+  uses ordinary child cells, initial return registers, magnitudes below
+  2^32 and at most two input slots. Warm references, saved stacks, NaN,
+  larger integers and general continuation bodies remain open.
 
 * [Control flow](check/flow_cases.py) covers D8–D9, DB30–DB32, DC–E2,
   E304–E305 and E308–E309 with the initial success and alternate return

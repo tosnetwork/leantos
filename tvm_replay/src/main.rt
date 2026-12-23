@@ -957,11 +957,70 @@ fn control_flow(key: u64, budget: u32, k: u8, count: u8, xs: Vec<u8>) {
     println!();
 }
 
+// The two ordinary referenced programs push 7 and 8. Inline code pushes
+// 6, and only a resumed caller reaches the instruction that pushes 9.
+fn reference_flow(key: u64, budget: u32, k: u8, sub: u8, refs: u8, c: u8, n: u8, tag: u8, m: u32) {
+    let need = tvm::target_refs(k);
+    let required = tvm::target_stack(k);
+    assert!(refs <= need && c <= required);
+    if c == 1 && budget < 18 { println!("{} 14 18 18",key); return; }
+    let mut used = 26 + 18 * c as u32;
+    if budget < used { println!("{} 14 {} {}",key,used,used); return; }
+    let test = if k >= 5 { 1u8 } else { 0 };
+    let err = tvm::target_fault(refs,need,n,c,test,required,test == 1 && tag == 2);
+    if err != 0 {
+        used += 50;
+        if budget < used { println!("{} 14 {} {}",key,used,used); }
+        else { println!("{} {} {} 0",key,err,used); }
+        return;
+    }
+    let mut yes = m != 0;
+    if k >= 12 {
+        let word = if tag == 1 { 4294967296u64 - m as u64 } else { m as u64 };
+        yes = ((word >> (sub % 32)) & 1 != 0) != (sub >= 32);
+    }
+    let path = tvm::target_path(k,yes);
+    if tvm::target_cold(path) {
+        used += 100;
+        if budget < used { println!("{} 14 {} {}",key,used,used); return; }
+    }
+    let call = path == 2 || path == 3 || path == 5;
+    let steps = if path == 0 { 0u8 } else if call { 2 } else { 1 };
+    for _ in 0..steps {
+        used += 18;
+        if budget < used { println!("{} 14 {} {}",key,used,used); return; }
+        used += 5;
+        if budget < used { println!("{} 14 {} {}",key,used,used); return; }
+    }
+    let keep = if k >= 5 && k <= 11 { n - 1 } else { n };
+    let view = tvm::target_view(k);
+    print!("{} 0 {} {} {} {}",key,used,keep,view.0,view.1);
+    if path == 2 || path == 4 { print!(" 7"); }
+    if path == 3 { print!(" 8"); }
+    if path == 5 || path == 6 { print!(" 6"); }
+    if call || path == 1 { print!(" 9"); }
+    println!();
+}
+
 fn main() {
     let mut args = std::env::args().skip(1);
     while let Some(key) = args.next() {
         let mut next = || args.next().unwrap().parse::<u32>().unwrap();
         let op = next();
+        if op == 2018 {
+            let budget = next();
+            let k = next();
+            let sub = next();
+            let refs = next();
+            let count = next();
+            let n = next();
+            let tag = next();
+            let m = next();
+            assert!(k < 14 && sub < 64 && (k >= 12 || sub == 0));
+            assert!(refs <= 2 && count <= 1 && n <= 2 && tag <= 2);
+            reference_flow(key.parse().unwrap(),budget,k as u8,sub as u8,refs as u8,count as u8,n as u8,tag as u8,m);
+            continue;
+        }
         if op == 2017 {
             let budget = next();
             let k = next();

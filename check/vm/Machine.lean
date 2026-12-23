@@ -2471,3 +2471,138 @@ end Machine.Flow
 #print axioms Machine.Flow.noBudget
 #print axioms Machine.Flow.checkedType
 #print axioms Machine.Flow.uncheckedType
+
+namespace Machine.RefFlow
+
+-- Routes distinguish inline, first and second child markers.
+inductive Route where
+  | done | skip | callFirst | callSecond | jumpFirst | callInline | jumpInline
+  deriving DecidableEq, Repr
+
+open Route
+
+def need (k : Nat) : Nat :=
+  if k = 11 then 2 else if k = 0 ∨ k = 4 ∨ k = 12 then 0 else 1
+
+def takes (k : Nat) : Bool := k == 0 || k == 9 || k == 10 || k == 12
+
+def fault (k refs cont n tag : Nat) : Nat :=
+  if refs < need k then 6
+  else if n + cont < (takes k).toNat + (if k ≥ 5 then 1 else 0) then 2
+  else if cont ≠ (takes k).toNat ∨ k ≥ 5 ∧ tag = 2 then 7 else 0
+
+def bit (m pos : Nat) (neg : Bool) : Bool :=
+  let x : Int := if neg then -(m : Int) else m
+  (x / (2 ^ pos : Int)) % 2 == 1
+
+def branch (m sub tag : Nat) : Bool :=
+  bit m (sub % 32) (tag == 1) != (sub ≥ 32)
+
+def route (k : Nat) (b : Bool) : Route :=
+  match k with
+  | 0 => jumpInline
+  | 1 => callFirst
+  | 2 | 3 => jumpFirst
+  | 4 => done
+  | 5 => if b then callFirst else skip
+  | 6 => if b then skip else callFirst
+  | 7 => if b then jumpFirst else skip
+  | 8 => if b then skip else jumpFirst
+  | 9 => if b then callFirst else callInline
+  | 10 => if b then callInline else callFirst
+  | 11 => if b then callFirst else callSecond
+  | 12 => if b then jumpInline else skip
+  | _ => if b then jumpFirst else skip
+
+def markers : Route → List Nat
+  | done => []
+  | skip => [9]
+  | callFirst => [7,9]
+  | jumpFirst => [7]
+  | callSecond => [8,9]
+  | callInline => [6,9]
+  | jumpInline => [6]
+
+def charge (r : Route) : List Nat :=
+  let load := if r = callFirst ∨ r = callSecond ∨ r = jumpFirst then [100] else []
+  load ++ (markers r).flatMap fun _ => [18,5]
+
+def view (k : Nat) : List Nat :=
+  match k with
+  | 0 => [32,0]
+  | 3 => [16,1]
+  | 4 => [16,0]
+  | _ => [0,0]
+
+def run (g k sub refs cont n tag m : Nat) : Nat × Nat × List Nat :=
+  let err := fault k refs cont n tag
+  let r := route k (if k ≥ 12 then branch m sub tag else m != 0)
+  let steps := if err = 0 then charge r else [50]
+  let used := Builder.spend g 0 (List.replicate cont 18 ++ [26] ++ steps)
+  let keep := if k ≥ 5 ∧ k ≤ 11 then n-1 else n
+  if used > g then (14,used,[used])
+  else if err ≠ 0 then (err,used,[0])
+  else (0,used,keep :: (view k ++ markers r))
+
+theorem missing (k r c n tag : Nat) (h : r < need k) :
+    fault k r c n tag = 6 := by simp [fault,h]
+
+theorem missingSecond (n tag : Nat) : fault 11 1 0 n tag = 6 := by rfl
+
+theorem shortBeforeType (tag : Nat) : fault 12 0 0 1 tag = 2 := by rfl
+
+theorem wrongBeforeBranch (tag : Nat) : fault 9 1 0 2 tag = 7 := by rfl
+
+theorem inverseCall (b : Bool) : route 5 b = route 6 (!b) := by cases b <;> rfl
+
+theorem inverseJump (b : Bool) : route 7 b = route 8 (!b) := by cases b <;> rfl
+
+theorem inverseMixed (b : Bool) : route 9 b = route 10 (!b) := by cases b <;> rfl
+
+theorem childOrder (b : Bool) :
+    markers (route 11 b) = [if b then 7 else 8,9] := by cases b <;> rfl
+
+theorem bitInverse (m sub tag : Nat) (h : sub < 32) :
+    branch m (sub+32) tag = (!(branch m sub tag)) := by
+  simp [branch, Nat.add_mod_right, show ¬ sub ≥ 32 by omega]
+
+theorem coldCall : (charge (route 9 true)).sum = (charge (route 9 false)).sum + 100 := by rfl
+
+theorem noRead : charge (route 7 false) = [18,5] := by rfl
+
+theorem bitSkip : charge (route 13 false) = charge (route 12 false) := by rfl
+
+theorem jumpData (n tag m : Nat) (g : Nat) (h : 149 ≤ g) :
+    run g 3 0 1 0 n tag m = (0,149,[n,16,1,7]) := by
+  simp [run, fault, need, takes, route, charge, markers, view, Builder.spend,
+    show ¬ g < 26 by omega, show ¬ g < 126 by omega, show ¬ g < 144 by omega,
+    show ¬ g < 149 by omega]
+
+theorem returnData (n tag m : Nat) (g : Nat) (h : 26 ≤ g) :
+    run g 4 0 0 0 n tag m = (0,26,[n,16,0]) := by
+  simp [run, fault, need, takes, route, charge, markers, view, Builder.spend, Nat.not_lt.mpr h]
+
+theorem firstLoad (n tag m g : Nat) (lo : 26 ≤ g) (hi : g < 126) :
+    run g 1 0 1 0 n tag m = (14,126,[126]) := by
+  simp [run, fault, need, takes, route, charge, markers, Builder.spend, Nat.not_lt.mpr lo,hi]
+
+theorem noMarkers (n tag m g : Nat) (h : g < 26) :
+    run g 4 0 0 0 n tag m = (14,26,[26]) := by simp [run, Builder.spend,h]
+
+end Machine.RefFlow
+#print axioms Machine.RefFlow.missing
+#print axioms Machine.RefFlow.missingSecond
+#print axioms Machine.RefFlow.shortBeforeType
+#print axioms Machine.RefFlow.wrongBeforeBranch
+#print axioms Machine.RefFlow.inverseCall
+#print axioms Machine.RefFlow.inverseJump
+#print axioms Machine.RefFlow.inverseMixed
+#print axioms Machine.RefFlow.childOrder
+#print axioms Machine.RefFlow.bitInverse
+#print axioms Machine.RefFlow.coldCall
+#print axioms Machine.RefFlow.noRead
+#print axioms Machine.RefFlow.bitSkip
+#print axioms Machine.RefFlow.jumpData
+#print axioms Machine.RefFlow.returnData
+#print axioms Machine.RefFlow.firstLoad
+#print axioms Machine.RefFlow.noMarkers

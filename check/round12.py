@@ -26,6 +26,7 @@ from native_scope import reviewed
 from open_cases import opens
 from push_cases import pushes
 from read_cases import reads
+from ref_flow_cases import ref_flows
 from round2 import RTOS, TOS
 from round5 import BINARIES
 from round11 import VM
@@ -391,7 +392,7 @@ def main(d):
     os.environ["LEAN_PATH"] = str(d)
     (d / "Machine.lean").write_bytes((HERE / "Machine.lean").read_bytes())
     log = run(d, "lean", "-DwarningAsError=true", "-o", "Machine.olean", "Machine.lean")
-    if b"sorryAx" in log or log.count(b"'Machine.") != 268:
+    if b"sorryAx" in log or log.count(b"'Machine.") != 284:
         raise ValueError(log)
     print(log.decode())
     inputs = list(rows())
@@ -455,6 +456,7 @@ def main(d):
     special_ends(d, binary, "ELECTOR_VM" in os.environ)
     pushes(d, binary, "ELECTOR_VM" in os.environ)
     flows(d, binary, "ELECTOR_VM" in os.environ)
+    ref_flows(d, binary, "ELECTOR_VM" in os.environ)
 
 
 if __name__ == "__main__":
