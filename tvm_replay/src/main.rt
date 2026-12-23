@@ -560,6 +560,46 @@ fn main() {
     while let Some(key) = args.next() {
         let mut next = || args.next().unwrap().parse::<u32>().unwrap();
         let op = next();
+        if op == 2010 {
+            let k = next();
+            let budget = next();
+            let tag = next();
+            let bits = next();
+            let refs = next();
+            let exotic = next() != 0;
+            assert!(k == 0xd0 || k == 0xd1 || k == 0xd5 || (0x39 <= k && k <= 0x3b));
+            assert!(tag <= 3 && bits <= 1023 && refs <= 4);
+            let slice = k == 0xd1 || k == 0xd5;
+            let mut fault = 0u8;
+            if tag == 0 { fault = 2; }
+            else if tag != (if slice { 2 } else { 3 }) { fault = 7; }
+            else if k == 0xd1 { fault = tvm::end_fault(bits as u16,refs as u8); }
+            else if k == 0xd5 && refs == 0 { fault = 9; }
+            let loads = fault == 0 && k != 0xd1;
+            if loads && exotic && (k == 0xd0 || k == 0x3a) { fault = 9; }
+            let base = if k >= 0xd0 { 18u8 } else { 26u8 };
+            let charged = tvm::cold_cost(base,budget,loads);
+            let used = if budget < charged as u32 { charged }
+                else { charged + if fault == 0 { 5u8 } else { 50u8 } };
+            let status = if budget < used as u32 { 14u8 } else { fault };
+            if status != 0 {
+                println!("{} {} {} {}",key,status,used,if status == 14 { used } else { 0 });
+                continue;
+            }
+            print!("{} 0 {}",key,used);
+            // A root slice starts at bit zero. The last field selects the first remaining ref.
+            if k == 0xd0 || k == 0x39 || k == 0xd5 {
+                print!(" 2 {} {} {}",bits,refs,if k == 0xd5 { 1 } else { 0 });
+                if k == 0x39 { print!(" {}",if exotic { -1 } else { 0 }); }
+                if k == 0xd5 { print!(" 3"); }
+            } else if k == 0x3a { print!(" 1"); }
+            else if k == 0x3b {
+                if tvm::quiet_items(!exotic) == 2 { print!(" 1 -1"); }
+                else { print!(" 0"); }
+            }
+            println!();
+            continue;
+        }
         if op == 2009 {
             let k = next();
             let budget = next();

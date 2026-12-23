@@ -338,3 +338,25 @@ pub fn slot_step(n: u8, bit: u8, level: u8, present: bool) -> u16
 {
     if bit < level && present { n as u16 + 1 } else { n as u16 }
 }
+
+#[total]
+pub fn cold_cost(base: u8, budget: u32, loads: bool) -> u8
+    requires { base ≤ 26 }
+    ensures load_charge { result ≡ specs.coldCost base budget loads }
+{
+    if loads && budget >= base as u32 { base + 100 } else { base }
+}
+
+#[total]
+pub fn end_fault(bits: u16, refs: u8) -> u8
+    ensures no_remainder { result ≡ specs.endFault bits refs }
+{
+    if bits == 0 && refs == 0 { 0 } else { 9 }
+}
+
+#[total]
+pub fn quiet_items(success: bool) -> u8
+    ensures quiet_stack { result ≡ specs.quietItems success }
+{
+    if success { 2 } else { 1 }
+}

@@ -66,6 +66,8 @@ for i, (start, assigned, bits, version) in enumerate(rows):
         status = (
             "cell metadata" if prefix != 0xD766 else "cell metadata (CLEVEL native gap)"
         )
+    if byte in (0xD0, 0xD1, 0xD5) or prefix in (0xD739, 0xD73A, 0xD73B):
+        status = "cell loads" if prefix != 0xD73B else "cell loads (XLOADQ native gap)"
     if assigned == "0":
         status = "unassigned"
     print(start, end, version, bits, "dispatch", status, sep="\t")

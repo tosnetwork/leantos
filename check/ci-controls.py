@@ -14,6 +14,7 @@ import integer_load_cases
 import load_cases
 import metadata_cases
 import native_scope
+import open_cases
 import read_cases
 import slice_replay
 import window_cases
@@ -166,6 +167,31 @@ def check_metadata():
 
 
 check_metadata()
+
+
+def check_open():
+    row = (0x3B, 131, 3, "", 0, 8)
+    c = {"exit_code": 0, "gas_used": 131, "committed": True, "stack": ["0"]}
+    root = open_cases.encode("", 0, 8)[1].hex().upper()
+    rust = {**c, "stack": ["cell:" + root, "0"]}
+    obs = (0, 131, True, ["0"])
+    gap = open_cases.check_gap
+    gap(17, row, c, rust, obs)
+    fails(slice_replay.check_results, 17, [row], [c], [rust], [obs])
+    fails(gap, 17, row, c, c, obs)
+    fails(gap, 17, row, rust, rust, obs)
+    fails(gap, 17, row, c, {**rust, "stack": ["cell:" + "0" * 64, "0"]}, obs)
+    fails(gap, 17, row, c, {**rust, "gas_used": 31}, obs)
+    sample = (0xD5, 123, 2, "1", 1, 0)
+    for bad in ([2, 1, 1, 0, 3], [2, 1, 1, 1], [3, 2, 1, 1, 1]):
+        fails(open_cases.observation, sample, 0, 123, bad)
+    fail = open_cases.observation(row, 0, 131, [0])
+    if fail != obs:
+        raise ValueError("quiet failure")
+    print("PASS cell open comparator restored")
+
+
+check_open()
 with tempfile.TemporaryDirectory() as d:
     p = Path(d) / "inputs"
     fails(count_rows, p, 1)
@@ -174,7 +200,7 @@ with tempfile.TemporaryDirectory() as d:
     p.write_text('{"key":1}\n')
     count_rows(p, 1)
 for group, markers in GROUPS.items():
-    data = "Exit status: 0\n" + "\n".join(markers) + "\n" + "Rejected edit\n" * 101
+    data = "Exit status: 0\n" + "\n".join(markers) + "\n" + "Rejected edit\n" * 104
     data += "".join("0" * 64 + f"  bazel-bin/{n}/{n}.theorem\n" for n in TARGETS)
     for bad in (
         data.replace(markers[0], "WRONG"),
@@ -196,7 +222,7 @@ for group, markers in GROUPS.items():
                 for script in scripts
                 for line in script.read_text().splitlines()
             )
-            != 101
+            != 104
         ):
             raise ValueError("update mutation evidence count and documentation")
 records = (

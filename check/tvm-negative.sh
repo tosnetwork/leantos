@@ -65,6 +65,9 @@ mutate '/byte as u16) + bit as u16/s/+ bit as u16/+ 0/' byte_order
 mutate 's/if mask >= 4/if mask > 4/' level_width
 mutate 's/if child >= depth/if child > depth/' slice_depth
 mutate 's/if bit < level && present/if bit <= level \&\& present/' compact_index
+mutate '/if loads /s/budget >=/budget >/' load_charge
+mutate '/if bits == 0 .* { 0 } else { 9 }/s/refs == 0/refs != 0/' no_remainder
+mutate 's/if success { 2 } else { 1 }/if success { 2 } else { 2 }/' quiet_stack
 cp tvm/src/lib.rt "$sandbox/tvm/src/"
 build
 echo 'PASS: tvm mutants rejected, original restored'

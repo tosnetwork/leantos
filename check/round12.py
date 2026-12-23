@@ -19,6 +19,7 @@ from literal_cases import literals
 from load_cases import loads
 from metadata_cases import metadata
 from native_scope import reviewed
+from open_cases import opens
 from read_cases import reads
 from round2 import RTOS, TOS
 from round5 import BINARIES
@@ -383,7 +384,7 @@ def main(d):
     os.environ["LEAN_PATH"] = str(d)
     (d / "Machine.lean").write_bytes((HERE / "Machine.lean").read_bytes())
     log = run(d, "lean", "-DwarningAsError=true", "-o", "Machine.olean", "Machine.lean")
-    if b"sorryAx" in log or log.count(b"'Machine.") != 147:
+    if b"sorryAx" in log or log.count(b"'Machine.") != 159:
         raise ValueError(log)
     print(log.decode())
     inputs = list(rows())
@@ -439,6 +440,7 @@ def main(d):
     loads(d, binary, "ELECTOR_VM" in os.environ)
     integers(d, binary, "ELECTOR_VM" in os.environ)
     metadata(d, binary, "ELECTOR_VM" in os.environ)
+    opens(d, binary, "ELECTOR_VM" in os.environ)
 
 
 if __name__ == "__main__":
