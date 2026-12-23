@@ -1557,6 +1557,38 @@ The other 74 are the zero-budget digest cases. The replay checks the
 native implementations only at the selected budgets. It does not
 extend the model theorem to the binaries or to other primitive inputs.
 
+### Returning through short literal continuations
+
+`Machine.Flow` composes CALLX and JMPX frames around a terminal return.
+A call saves its suffix on c0. A jump omits that suffix and keeps the earlier
+return target. RETALT through the default c1 skips all remaining frames.
+Each suffix tests RET, RETALT, RETBOOL, IFRET, IFNOTRET, IFRETALT or
+IFNOTRET. The conditional forms use literal booleans. A fallthrough pushes 9
+and pays the implicit return. A missing or null operand at the terminal test
+pays for the attempted operation and the default exception path.
+
+For arbitrary finite lists of these abstract frames, Lean relates recursive
+execution to reverse traversal of saved suffixes. It accounts for the first
+alternative exit, commitment, the two entry charges per frame, and the first
+unpaid fee. It relates the terminal rule to the existing one-operation model
+after operand setup on an empty stack. The byte round trip requires every
+embedded body to fit the one-to-fifteen byte short literal form.
+
+`check/return_chain.py` and `ReturnChain.lean` test 22 leaves, 24 possible
+frames, and all 13,222 programs up to two frames. Each program runs at the
+full bill and one below each cumulative cost. Twelve also run at every
+budget from 0 to 300. Deduplication requires identical observations.
+The original and current VM tools each replay 112,307 budgets paired with programs
+per version (16 and 17), checking exit, commitment, gas and integer stack.
+The representative theorem applies to the Lean schedule. The native
+comparison samples these inputs only. The adapter independently composes 2,424 Rattle
+step receipts for the same inputs. It identifies a saved suffix by the
+second marker in the CALLX projection and substitutes the nested body.
+It caps each one-step lookup at 100 gas, above the maximum single
+receipt cost of 82. AnTT remains on the constituent decisions, leaving
+the Python composition outside the proof. This composition does not model arbitrary
+control registers, captured arguments, exception handlers or chain effects.
+
 ### The 16 historical difference intervals
 
 The original pair has 5,596 differences per version. A separate main

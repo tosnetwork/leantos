@@ -16954,3 +16954,505 @@ end Machine.Digests
 #print axioms Machine.Digests.everyResult
 #print axioms Machine.Digests.noSpuriousReturn
 #print axioms Machine.Digests.allPrefixes
+
+namespace Machine.Flow
+open Path
+
+-- A short continuation ending in a conditional or unconditional return
+-- followed by a marker. c0 restores a saved suffix. c1 leaves all frames.
+structure Guard where
+  op : Nat
+  bit : Bool
+  deriving Repr, DecidableEq
+
+structure Frame where
+  call : Bool
+  guard : Guard
+  deriving Repr, DecidableEq
+
+def valid (a : Guard) := 2 ≤ a.op ∧ a.op ≤ 8 ∧ (a.op < 4 → a.bit = false)
+def branch (a : Guard) := route a.op a.bit
+def testCost (a : Guard) := if a.op < 4 then [26] else [18,width a.op]
+def fees (a : Guard) := testCost a ++ suffix (branch a)
+def leaves (a : Guard) := decide (branch a = alt)
+def kept (a : Guard) := markers (branch a) 0 0
+def resume (fs : List Frame) := fs.reverse.filterMap (fun f => if f.call then some f.guard else none)
+
+theorem branchRange (a : Guard) (ok : valid a) :
+    branch a = ret ∨ branch a = alt ∨ branch a = fall := by
+  rcases a with ⟨n,b⟩
+  simp only [valid] at ok
+  have : n = 2 ∨ n = 3 ∨ n = 4 ∨ n = 5 ∨ n = 6 ∨ n = 7 ∨ n = 8 := by omega
+  rcases this with h|h|h|h|h|h|h <;> subst n <;> cases b <;> decide
+
+-- The last instruction sequence may instead attempt to return with
+-- no operand or a null operand. The stack starts empty on this path.
+inductive Leaf where
+  | normal (a : Guard)
+  | failed (op : Nat) (null : Bool)
+  deriving Repr, DecidableEq
+
+structure Trail where
+  loads : List Nat
+  code : Nat
+  stack : List Nat
+  deriving Repr, DecidableEq
+
+def emptyTrail : Trail := ⟨[],0,[]⟩
+def act (a : Guard) : Trail := ⟨fees a, (leaves a).toNat, kept a⟩
+def leaf : Leaf → Trail
+  | .normal a => act a
+  | .failed op null =>
+    ⟨(if null then [18] else []) ++ [width op,50],if null then 7 else 2,[0]⟩
+
+def join (x y : Trail) : Trail :=
+  if x.code = 0 then ⟨x.loads++y.loads,y.code,x.stack++y.stack⟩ else x
+
+def later : List Guard → Trail
+  | [] => emptyTrail
+  | a::xs => join (act a) (later xs)
+
+def attach (n : Nat) (x : Trail) : Trail :=
+  {x with loads := List.replicate (2*n) 18 ++ x.loads}
+
+-- Walk from the outermost instruction to the leaf and unwind.
+def build : List Frame → Leaf → Trail
+  | [],z => leaf z
+  | f::fs,z =>
+    let child := build fs z
+    attach 1 (if f.call then join child (act f.guard) else child)
+
+def execute (x : Trail) (g : Nat) : Nat × Nat × List Nat :=
+  let n := Page.charge g 0 x.loads
+  if g < n then (14,n,[n]) else (x.code,n,x.stack)
+
+theorem directFees (a : Guard) (ok : valid a) :
+    fees a = testCost a ++ (if branch a = fall then [18,5] else []) := by
+  rcases branchRange a ok with e|e|e <;> simp [fees,suffix,e]
+
+theorem directStack (a : Guard) (ok : valid a) :
+    kept a = (if branch a = fall then [9] else []) := by
+  rcases branchRange a ok with e|e|e <;> simp [kept,markers,e]
+
+theorem shortAlt (a : Guard) (e : leaves a) :
+    act a = ⟨testCost a,1,[]⟩ := by
+  simp [leaves] at e
+  simp [act,leaves,fees,kept,e,markers,suffix]
+
+theorem joinAssoc (x y z : Trail) :
+    join (join x y) z = join x (join y z) := by
+  by_cases a : x.code = 0 <;> by_cases b : y.code = 0 <;>
+    simp [join,a,b,List.append_assoc]
+
+theorem joinRight (x : Trail) : join x emptyTrail = x := by
+  simp [join,emptyTrail]
+  intro h; rw [← h]
+
+theorem joined (as bs : List Guard) :
+    later (as++bs) = join (later as) (later bs) := by
+  induction as with
+  | nil => simp [later,emptyTrail,join]
+  | cons a as ih => simp [later,ih,joinAssoc]
+
+theorem attachJoin (n : Nat) (x y : Trail) :
+    attach n (join x y) = join (attach n x) y := by
+  unfold join attach
+  simp only [List.append_assoc]
+  split <;> rfl
+
+theorem replicateAppend (a b : Nat) : List.replicate (a+b) 18 = List.replicate a 18 ++ List.replicate b 18 := by
+    induction a with
+    | zero => simp
+    | succ a ih => rw [Nat.succ_add];simp only [List.replicate_succ,ih,List.cons_append]
+
+theorem attachAdd (n k : Nat) (x : Trail) :
+    attach n (attach k x) = attach (n+k) x := by
+  simp only [attach,Nat.mul_add,replicateAppend,List.append_assoc]
+
+theorem costEntry (n : Nat) (x : Trail) :
+    (attach n x).loads.sum = 36*n+x.loads.sum := by
+  simp [attach]
+  omega
+
+theorem reverseSlots (xs ys : List Frame) :
+    resume (xs++ys) = resume ys ++ resume xs := by
+  simp [resume]
+
+theorem pushed (f : Frame) (fs : List Frame) :
+    resume (f::fs) = resume fs ++ if f.call then [f.guard] else [] := by
+  cases h : f.call <;> simp [resume,h]
+
+theorem composition (fs : List Frame) (z : Leaf) :
+    build fs z = attach fs.length (join (leaf z) (later (resume fs))) := by
+  induction fs with
+  | nil => simp [build,resume,later,joinRight,attach]
+  | cons f fs ih =>
+    cases h : f.call <;>
+      simp [build,h,ih,pushed,joined,later,joinRight,← joinAssoc,← attachJoin,attachAdd,
+        Nat.add_comm 1]
+
+theorem descent (fs : List Frame) (z : Leaf) :
+    ∃ suffix, (build fs z).loads = List.replicate (2*fs.length) 18 ++ (leaf z).loads ++ suffix := by
+  rw [composition]
+  by_cases h : (leaf z).code = 0
+  · exact ⟨(later (resume fs)).loads,by simp [join,attach,h]⟩
+  exact ⟨[],by simp [join,attach,h]⟩
+
+theorem nested (outer inner : List Frame) (z : Leaf) :
+    build (outer++inner) z = attach outer.length (join (build inner z) (later (resume outer))) := by
+  simp [composition,reverseSlots,joined,← joinAssoc,← attachJoin,attachAdd]
+
+theorem throughJump (a : Guard) (fs : List Frame) (z : Leaf) :
+    build (⟨false,a⟩::fs) z = attach 1 (build fs z) := rfl
+
+theorem throughCall (a : Guard) (fs : List Frame) (z : Leaf) :
+    build (⟨true,a⟩::fs) z = attach 1 (join (build fs z) (act a)) := rfl
+
+theorem skipFrame (a b : Guard) (fs : List Frame) (z : Leaf) :
+    build (⟨false,a⟩::fs) z = build (⟨false,b⟩::fs) z := rfl
+
+theorem leaveFrames (fs : List Frame) (z : Leaf) (exit : (leaf z).code ≠ 0) :
+    build fs z = attach fs.length (leaf z) := by simp [composition,join,exit]
+
+theorem leavePrefix (outer inner : List Frame) (z : Leaf) (exit : (build inner z).code ≠ 0) :
+    build (outer++inner) z = attach outer.length (build inner z) := by
+  rw [nested]
+  simp [join,exit]
+
+theorem callOrJump (a : Guard) (fs : List Frame) (z : Leaf) (exit : (build fs z).code ≠ 0) :
+    build (⟨true,a⟩::fs) z = build (⟨false,a⟩::fs) z := by
+  simp [throughCall,throughJump,join,exit]
+
+theorem earlyAlt (as bs : List Guard) (a : Guard) (e : leaves a) :
+    later (as ++ a::bs) = join (later as) (act a) := by
+  rw [joined,later,shortAlt a e]
+  simp [join]
+
+theorem beforeAlt (xs : List Guard) (ok : ∀ a ∈ xs, leaves a = false) :
+    later xs = ⟨xs.flatMap fees,0,xs.flatMap kept⟩ := by
+  induction xs with
+  | nil => rfl
+  | cons a xs ih =>
+    simp at ok
+    simp [later,ih ok.2,join,act,ok.1]
+
+theorem terminalAlt (as bs : List Guard) (a : Guard)
+    (ok : ∀ g ∈ as, leaves g = false) (e : leaves a) :
+    later (as++a::bs) = ⟨as.flatMap fees ++ testCost a,1,as.flatMap kept⟩ := by
+  rw [earlyAlt as bs a e,beforeAlt as ok,shortAlt a e]
+  simp [join]
+
+theorem visits (fs : List Frame) (a : Guard) :
+    build fs (.normal a) = attach fs.length (later (a :: resume fs)) := by
+  rw [composition];rfl
+
+theorem finishes (fs : List Frame) (a : Guard) :
+    (build fs (.normal a)).code = 0 ↔ ∀ g ∈ a::resume fs, leaves g = false := by
+  have visit (xs : List Guard) : (later xs).code = 0 ↔ ∀ g ∈ xs, leaves g = false := by
+    induction xs with
+    | nil => simp [later,emptyTrail]
+    | cons g gs ih =>
+      cases h : leaves g <;> simp [later,join,act,h,ih]
+  rw [visits]
+  exact visit _
+
+theorem normalCodes (fs : List Frame) (a : Guard) :
+    (build fs (.normal a)).code ≤ 1 := by
+  have visit (xs : List Guard) : (later xs).code ≤ 1 := by
+    induction xs with
+    | nil => decide +revert
+    | cons g gs ih =>
+      cases h : leaves g <;> simp [later,join,act,h,ih]
+  rw [visits]
+  exact visit _
+
+theorem alternative (fs : List Frame) (a : Guard) :
+    (build fs (.normal a)).code = 1 ↔ ∃ g ∈ a::resume fs, leaves g := by
+  have h := finishes fs a
+  have b := normalCodes fs a
+  rw [show (build fs (.normal a)).code = 1 ↔ ¬(build fs (.normal a)).code = 0 by omega,h]
+  cases e : leaves a <;> simp [e]
+
+theorem dropSuffix (xs ys : List Frame) (a : Guard) (first : leaves a) :
+    build (xs++ys) (.normal a) = ⟨List.replicate (2*(xs.length+ys.length)) 18 ++ testCost a,1,[]⟩ := by
+  rw [visits,later,shortAlt a first]
+  simp [join,attach]
+
+theorem exactFrames (fs : List Frame) (a : Guard)
+    (ok : (build fs (.normal a)).code = 0) :
+    (build fs (.normal a)).loads.sum = 36*fs.length + ((a::resume fs).flatMap fees).sum ∧
+    (build fs (.normal a)).stack = (a::resume fs).flatMap kept := by
+  rw [visits,costEntry,beforeAlt _ ((finishes fs a).mp ok)]
+  exact ⟨rfl,rfl⟩
+
+theorem partialFrames (fs : List Frame) (a : Guard)
+    (exit : (build fs (.normal a)).code = 1) :
+    ∃ as b bs, a :: resume fs = as ++ b::bs ∧ leaves b ∧ (∀ g ∈ as, leaves g = false) ∧
+      (build fs (.normal a)).loads.sum = 36*fs.length + (as.flatMap fees).sum + (testCost b).sum ∧
+      (build fs (.normal a)).stack = as.flatMap kept := by
+  have first (xs : List Guard) (h : ∃ g ∈ xs, leaves g) :
+      ∃ as b bs, xs = as ++ b::bs ∧ leaves b ∧ ∀ g ∈ as, leaves g = false := by
+    induction xs with
+    | nil => simp at h
+    | cons g gs ih =>
+      cases e : leaves g with
+      | true => exact ⟨[],g,gs,rfl,e,by simp⟩
+      | false =>
+        have next : ∃ g ∈ gs, leaves g := by simpa [e] using h
+        obtain ⟨as,b,bs,shape,ok,p⟩ := ih next
+        exact ⟨g::as,b,bs,by rw [shape];rfl,ok,by simp [e];exact p⟩
+  obtain ⟨as,b,bs,shape,ok,p⟩ := first _ ((alternative fs a).mp exit)
+  refine ⟨as,b,bs,shape,ok,p,?_⟩
+  rw [visits,costEntry,shape,terminalAlt as bs b p ok]
+  exact ⟨by simp [Nat.add_assoc],rfl⟩
+
+-- Encode the original leaf receipt rule as a one-step execution on
+-- the empty stack. Condition setup is paid before entering run.
+def operands (a : Guard) := if a.op < 4 then [] else [a.bit.toNat]
+
+theorem placement (a : Guard) (ok : valid a) :
+    fault a.op 0 (operands a) = 0 ∧
+    route a.op (((operands a)[(operands a).length - args a.op]?.getD 0) != 0) = branch a ∧
+    (operands a).length = args a.op := by
+  rcases a with ⟨n,b⟩
+  simp only [valid] at ok
+  have : n = 2 ∨ n = 3 ∨ n = 4 ∨ n = 5 ∨ n = 6 ∨ n = 7 ∨ n = 8 := by omega
+  rcases this with h|h|h|h|h|h|h <;> subst n <;> cases b <;> decide
+
+theorem opCost (a : Guard) (ok : valid a) :
+    testCost a = (if a.op < 4 then [] else [18]) ++ [width a.op] := by
+  simp [testCost]
+  split
+  · unfold valid at ok;unfold width;split <;> simp <;> omega
+  rfl
+
+theorem correspondence (a : Guard) (ok : valid a) (g : Nat) :
+    run g a.op 0 (operands a) =
+      execute ⟨width a.op :: suffix (branch a),(leaves a).toNat,kept a⟩ g := by
+  obtain ⟨f,b,e⟩ := placement a ok
+  have b' : route a.op (((operands a)[0]?.getD 0) != 0) = branch a := by simpa [e] using b
+  simp [run,f,e,b',execute,Page.builderSpend,kept,leaves]
+  split
+  · rfl
+  split <;> simp_all
+  · rfl
+  rcases branchRange a ok with h|h|h <;> rw [h] <;> rfl
+
+theorem failedOp (k : Nat) (lo : 4 ≤ k) (hi : k ≤ 8) (g : Nat) (n : Bool) :
+    run g k 0 (if n then [3] else []) =
+    execute ⟨[width k,50],if n then 7 else 2,[0]⟩ g := by
+  have a : args k = 1 := by simp [args,Nat.not_lt.mpr lo,show k < 14 by omega]
+  have c : conts k = 0 := by simp [conts,show k ≠ 13 by omega,
+    show ¬k < 2 by omega,show ¬9 ≤ k by omega]
+  cases n <;> simp [run,execute,Page.builderSpend,fault,c,a,Nat.not_lt.mpr lo,show k ≠ 15 by omega]
+
+theorem failure (fs : List Frame) (k : Nat) (null : Bool) :
+    build fs (.failed k null) = attach fs.length (leaf (.failed k null)) := by
+  apply leaveFrames
+  cases null <;> simp [leaf]
+
+theorem failureAmount (fs : List Frame) (k : Nat) (null : Bool) :
+    (build fs (.failed k null)).loads.sum = 36*fs.length + (if null then 18 else 0) + width k + 50 := by
+  rw [failure,costEntry]
+  cases null <;> simp [leaf,Nat.add_assoc]
+
+def meter (x : Trail) : Digests.Meter := ⟨x.loads,0,x.stack⟩
+def finish (x : Trail) (result : Nat × Nat × List Nat) :=
+  (if result.1 = 14 then 14 else x.code,result.2)
+
+theorem reduction (x : Trail) (g : Nat) :
+    execute x g = finish x (Digests.settle (meter x) g) := by
+  simp [execute,finish,Digests.settle,meter]
+  split <;> rfl
+
+theorem traceBudget (x : Trail) (g : Nat) :
+    ∃ b ∈ Digests.witnesses (meter x), b ≤ x.loads.sum ∧ execute x g = execute x b := by
+  obtain ⟨b,h,s,e⟩ := Digests.representative (meter x) g
+  exact ⟨b,h,s,by rw [reduction,reduction,e]⟩
+
+theorem funded (x : Trail) (g : Nat) (ok : x.loads.sum ≤ g) :
+    execute x g = (x.code,x.loads.sum,x.stack) := by
+  rw [reduction,Digests.completedBill _ _ ok];rfl
+
+theorem shortBudget (x : Trail) (g : Nat) (low : g < x.loads.sum) :
+    ∃ a c b, x.loads = a++c::b ∧ a.sum ≤ g ∧ g < a.sum+c ∧
+      execute x g = (14,a.sum+c,[a.sum+c]) := by
+  obtain ⟨a,c,b,m,p,h,w⟩ := Page.firstUnpaid g x.loads low
+  exact ⟨a,c,b,m,p,h,by simp [execute,w,h]⟩
+
+theorem commitEnabled (fs : List Frame) (a : Guard) (g : Nat) :
+    (execute (build fs (.normal a)) g).1 ≤ 1 ↔ (build fs (.normal a)).loads.sum ≤ g := by
+  by_cases h : (build fs (.normal a)).loads.sum ≤ g
+  · simp [funded _ _ h,h,normalCodes fs a]
+  obtain ⟨_,_,_,_,_,_,w⟩ := shortBudget _ _ (Nat.lt_of_not_le h)
+  simp [w,h]
+
+theorem failedCommit (fs : List Frame) (k : Nat) (n : Bool) (g : Nat) :
+    (execute (build fs (.failed k n)) g).1 > 1 := by
+  by_cases h : (build fs (.failed k n)).loads.sum ≤ g
+  · rw [funded _ _ h,failure]
+    cases n <;> simp [attach,leaf]
+  obtain ⟨_,_,_,_,_,_,w⟩ := shortBudget _ _ (Nat.lt_of_not_le h)
+  simp [w]
+
+theorem budgetPrefix (a b : List Nat) (x : Trail) (fee g : Nat)
+    (shape : x.loads = a++fee::b) (lower : a.sum ≤ g) (upper : g < a.sum+fee) :
+    execute x g = (14,a.sum+fee,[a.sum+fee]) := by
+  rw [reduction,Digests.stepCost (meter x) g a.sum (a.sum+fee)
+    ⟨a,fee,b,shape,rfl,rfl,lower,upper⟩]
+  rfl
+
+theorem paidEntries (fs : List Frame) (z : Leaf) (g : Nat) (ready : 36*fs.length ≤ g) :
+    let body := join (leaf z) (later (resume fs))
+    Page.charge g 0 (build fs z).loads = Page.charge g (36*fs.length) body.loads := by
+  have amount : (List.replicate (2*fs.length) 18).sum = 36*fs.length := by
+    simp;omega
+  simp only [composition,attach,Page.builderSpend]
+  rw [ArgFlow.spliceBill _ _ g 0 (by simpa only [Nat.zero_add,amount] using ready),Nat.zero_add,amount]
+
+theorem entryExhausted (fs : List Frame) (z : Leaf) (g : Nat) (low : g < 36*fs.length) :
+    execute (build fs z) g = (14,18*(g/18+1),[18*(g/18+1)]) := by
+  have amount : (List.replicate (g/18) 18).sum+18 = 18*(g/18+1) := by simp;omega
+  rw [←amount]
+  apply budgetPrefix (List.replicate (g/18) 18)
+    (List.replicate (2*fs.length-(g/18+1)) 18 ++ (join (leaf z) (later (resume fs))).loads)
+  · rw [composition]
+    simp only [attach]
+    have part := replicateAppend (g/18) (2*fs.length-(g/18+1)+1)
+    rw [show g/18+(2*fs.length-(g/18+1)+1)=2*fs.length by omega] at part
+    rw [part,List.append_assoc,List.replicate_succ,List.cons_append]
+  · simp;omega
+  · omega
+
+def opcode : Nat → List Nat
+  | 2 => [219,48] | 3 => [219,49] | 4 => [219,50]
+  | 5 => [220] | 6 => [221] | 7 => [227,8] | 8 => [227,9]
+  | _ => []
+
+def ending : Leaf → List Nat
+  | .normal a =>
+    (if a.op < 4 then [] else [112+a.bit.toNat]) ++ opcode a.op ++ [121]
+  | .failed op null => (if null then [109] else []) ++ opcode op ++ [121]
+
+def lastOp : List Nat → Option Nat
+  | [219,48,121] => some 2 | [219,49,121] => some 3 | [219,50,121] => some 4
+  | [220,121] => some 5 | [221,121] => some 6
+  | [227,8,121] => some 7 | [227,9,121] => some 8
+  | _ => none
+
+def terminal (bs : List Nat) : Option Leaf := do
+  match bs with
+  | h::tail =>
+    if h = 109 || h = 112 || h = 113 then
+      let op ← lastOp tail
+      guard (op ≥ 4)
+      return if h = 109 then .failed op true else .normal ⟨op,h == 113⟩
+    else
+      let op ← lastOp bs
+      return if op < 4 then .normal ⟨op,false⟩ else .failed op false
+  | [] => none
+
+def eligible : Leaf → Prop
+  | .normal a => valid a
+  | .failed n _ => 4 ≤ n ∧ n ≤ 8
+
+theorem terminalRoundtrip (z : Leaf) (h : eligible z) : terminal (ending z) = some z := by
+  cases z with
+  | normal a =>
+    rcases a with ⟨k,b⟩
+    simp only [eligible,valid] at h
+    have : k = 2 ∨ k = 3 ∨ k = 4 ∨ k = 5 ∨ k = 6 ∨ k = 7 ∨ k = 8 := by omega
+    rcases this with h'|h'|h'|h'|h'|h'|h' <;> subst k <;> cases b <;>
+      first | decide | simp at h
+  | failed k b =>
+    simp only [eligible] at h
+    have : k = 4 ∨ k = 5 ∨ k = 6 ∨ k = 7 ∨ k = 8 := by omega
+    rcases this with h'|h'|h'|h'|h' <;> subst k <;> cases b <;> decide
+
+def control (a : Frame) := if a.call then 216 else 217
+
+def wire : List Frame → Leaf → List Nat
+  | [],z => ending z
+  | f::fs,z =>
+    let body := wire fs z
+    (144 + body.length)::(body ++ control f :: ending (.normal f.guard))
+
+def fits : List Frame → Leaf → Prop
+  | [],z => eligible z
+  | f::fs,z => valid f.guard ∧ 1 ≤ (wire fs z).length ∧ (wire fs z).length ≤ 15 ∧ fits fs z
+
+def parse : Nat → List Nat → Option (List Frame × Leaf)
+  | 0,bs => (terminal bs).map ([],·)
+  | _+1,[] => none
+  | n+1,h::bs => do
+    guard (145 ≤ h && h ≤ 159)
+    let (fs,z) ← parse n (bs.take (h-144))
+    let op::tail := bs.drop (h-144) | none
+    guard (op = 216 || op = 217)
+    let .normal a ← terminal tail | none
+    return (⟨op == 216,a⟩::fs,z)
+
+theorem wireRoundtrip (fs : List Frame) (z : Leaf) (h : fits fs z) :
+    parse fs.length (wire fs z) = some (fs,z) := by
+  induction fs with
+  | nil => simp [parse,wire,terminalRoundtrip z h]
+  | cons f fs ih =>
+    obtain ⟨vf,lo,hi,ok⟩ := h
+    have fit : (decide (145 ≤ 144+(wire fs z).length) && decide (144+(wire fs z).length ≤ 159)) = true := by
+      simp;omega
+    simp only [List.length_cons,wire,parse,fit,Nat.add_sub_cancel_left,List.take_left,List.drop_left,ih ok]
+    rcases f with ⟨b,a⟩
+    have t := terminalRoundtrip (.normal a) vf
+    cases b <;> simp [control,guard,t]
+
+end Machine.Flow
+
+#print axioms Machine.Flow.branchRange
+#print axioms Machine.Flow.directFees
+#print axioms Machine.Flow.directStack
+#print axioms Machine.Flow.shortAlt
+#print axioms Machine.Flow.joinAssoc
+#print axioms Machine.Flow.joinRight
+#print axioms Machine.Flow.joined
+#print axioms Machine.Flow.attachJoin
+#print axioms Machine.Flow.replicateAppend
+#print axioms Machine.Flow.attachAdd
+#print axioms Machine.Flow.costEntry
+#print axioms Machine.Flow.reverseSlots
+#print axioms Machine.Flow.pushed
+#print axioms Machine.Flow.composition
+#print axioms Machine.Flow.descent
+#print axioms Machine.Flow.nested
+#print axioms Machine.Flow.throughJump
+#print axioms Machine.Flow.throughCall
+#print axioms Machine.Flow.skipFrame
+#print axioms Machine.Flow.leaveFrames
+#print axioms Machine.Flow.leavePrefix
+#print axioms Machine.Flow.callOrJump
+#print axioms Machine.Flow.earlyAlt
+#print axioms Machine.Flow.beforeAlt
+#print axioms Machine.Flow.terminalAlt
+#print axioms Machine.Flow.visits
+#print axioms Machine.Flow.finishes
+#print axioms Machine.Flow.normalCodes
+#print axioms Machine.Flow.alternative
+#print axioms Machine.Flow.dropSuffix
+#print axioms Machine.Flow.exactFrames
+#print axioms Machine.Flow.partialFrames
+#print axioms Machine.Flow.placement
+#print axioms Machine.Flow.opCost
+#print axioms Machine.Flow.correspondence
+#print axioms Machine.Flow.failedOp
+#print axioms Machine.Flow.failure
+#print axioms Machine.Flow.failureAmount
+#print axioms Machine.Flow.reduction
+#print axioms Machine.Flow.traceBudget
+#print axioms Machine.Flow.funded
+#print axioms Machine.Flow.shortBudget
+#print axioms Machine.Flow.commitEnabled
+#print axioms Machine.Flow.failedCommit
+#print axioms Machine.Flow.budgetPrefix
+#print axioms Machine.Flow.paidEntries
+#print axioms Machine.Flow.entryExhausted
+#print axioms Machine.Flow.terminalRoundtrip
+#print axioms Machine.Flow.wireRoundtrip
