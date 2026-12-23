@@ -61,7 +61,7 @@ Three additional controls in the Lean job compile changed printers in
 a temporary directory. Reversing C++ branches, negating the Rust
 condition and changing addition to subtraction must break the matching
 proof. The original module is rebuilt before the final axiom audit.
-These checks run separately from 162 script mutations,
+These checks run separately from 169 script mutations,
 including the standalone quorum case.
 
 ### Attempt and finish
@@ -166,7 +166,7 @@ write permission. No logs, local paths or native material are posted.
 
 The runner requires the eighteen Lean modules, all fourteen theorem artifacts,
 the shared-expression and symbolic checks, native executions, comparator
-failures, the separate quorum failure, 161 other mutation failures and
+failures, the separate quorum failure, 168 other mutation failures and
 restoration. It checks
 the receipt counts and records their digests. See `manifest`, `revision`,
 `suite.log`, `controls.log` and `lean.log` in the output directory. Keep
