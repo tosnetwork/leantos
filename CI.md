@@ -1,6 +1,6 @@
 # Verification on pull requests and main
 
-GitHub Actions checks the seventeen Lean modules, comparator failure controls
+GitHub Actions checks the eighteen Lean modules, comparator failure controls
 and native quorum on both events. This public job needs only the pinned
 sources and Lean distribution. It has read-only permissions.
 
@@ -94,6 +94,31 @@ the fee split uses the message value. The clean file is checked last.
 The Lean job does not execute Kani or ESBMC, verify the Rust or C++
 compilers, or show that every caller satisfies the machine bounds.
 
+## Layout selection and publication
+
+[Layouts.lean](check/printer/Layouts.lean) uses the reader trace from
+Division and the printed attempt rules at 8498c70b. Eleven results cover
+the domain of the read budget, selection of the first terminating layout,
+the resulting action book and code, and conservation when firstFrac is at
+most 65536. The selection theorem works in both directions for any finite
+list. A prefix with no end can be dropped without changing the result.
+An exhausted list returns no end. A refusal deducts the fine once, emits
+no message and increments the skip count exactly when requested.
+
+The projection to Transfer.send requires the selected non-root size to
+match the send, the individual limits to hold and no total-size refusal.
+An individual size violation implies refusal 40. The examples also cover
+refusals 37 and 47, an ignored error, exhaustion and a successful retry.
+The Lean runner changes the size test, omits root bits, stops at a retry,
+charges for a retry and drops the ignore flag in separate runs. Each must
+invalidate both the corresponding universal proof and an evaluated example.
+
+This is a theorem about natural-number expressions. It assumes the reader
+trace and treats layout order, measured sizes and packing as inputs.
+Exhaustion, native exception handling and rollback still need separate
+evidence for each production caller. This check does not establish that
+the two implementations choose the same layout.
+
 ## Controlled run
 
 The coordinator runs a reviewed SHA on a trusted machine. Public pull
@@ -120,7 +145,7 @@ scripts. To post aggregate statuses with the authenticated GitHub CLI,
 pass `--publish` as the third argument. This option requires commit status
 write permission. No logs, local paths or native material are posted.
 
-The runner requires the seventeen Lean modules, all fourteen theorem artifacts,
+The runner requires the eighteen Lean modules, all fourteen theorem artifacts,
 the shared-expression and symbolic checks, native executions, comparator
 failures, the 87 mutation failures and restoration. It checks
 the receipt counts and records their digests. See `manifest`, `revision`,

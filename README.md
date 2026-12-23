@@ -108,7 +108,7 @@ four-way cases and 367 model-only fault and availability cases.
 
 ## Reproduce
 
-GitHub Actions checks the seventeen Lean modules, failure controls and the
+GitHub Actions checks the eighteen Lean modules, failure controls and the
 pinned Lean, C++ and Rust quorum comparison. [Full verification](CI.md)
 requires the separate `ratos/full` commit status from the trusted coordinator.
 Run the full checks below to include Rattle and the AnTT proofs.
