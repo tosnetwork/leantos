@@ -1011,7 +1011,7 @@ for group, markers in GROUPS.items():
             ("Cells.MarkedLegacy", 8),
             ("Cells.Order", 9),
             ("Cells.Sharing", 15),
-            ("Cells.Chains", 17),
+            ("Cells.Chains", 26),
         ]:
             names = [m for m in markers if m.startswith(f"'{namespace}.")]
             if len(set(names)) != count:
