@@ -331,6 +331,20 @@ StateInit. The transaction and shard account hashes differed. The
 independent 1106d8bf preview matched all 179 inputs. Check the actual
 merge tree again before marking this case resolved on main.
 
+After dispatch landed at b51632cc, rebuild all three tools for each
+of these trees. Start from b51632cc for each row. The combined tree
+must also be identical when merged in the reverse order.
+
+| RTOS revisions to merge | Full-tree prefix | Distinct StateInit differences vs C++ 5d810616 |
+|---|---|---:|
+| 8db0f1bb | c7346e54 | 1 |
+| 362babe1 | 8314bf20 | 0 |
+| 362babe1 then 8db0f1bb | 9e7e2913 | 0 |
+
+The same 179-input replay still differs on one input at b51632cc.
+Only the two previews with 362babe1 agree on that input. Keep the
+main result separate from these previews.
+
 For reuse, compare the **full** tree to the indicated build. Only
 formal/ and .github/workflows/formal.yml may differ. Require the
 full IDs in both registries and recheck the three artifact hashes.
