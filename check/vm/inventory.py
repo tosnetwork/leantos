@@ -192,6 +192,20 @@ for i, (start, assigned, bits, version) in enumerate(rows):
         or 0xF83400 <= int(start, 16) <= 0xF83402
     ):
         status = "configuration query (fixed c7 projection)"
+    if prefix in (
+        0xF40A,
+        0xF459,
+        0xF462,
+        0xF469,
+        0xF474,
+        0xF482,
+        0xF48A,
+        0xF492,
+        0xF49A,
+        0xF4A0,
+        0xF4BC,
+    ):
+        status = "dictionary read (zero to two leaves)"
     if assigned == "0":
         status = "unassigned"
     print(start, end, version, bits, "dispatch", status, sep="\t")

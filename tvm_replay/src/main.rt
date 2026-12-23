@@ -1844,11 +1844,72 @@ fn config_query(key: u64, k: u8, p: u8, a: u8, x: u16, mc: bool, g: u16) {
     println!("{} 0 {} {} {}",key,cost,form,value);
 }
 
+fn dict_read(key: u64, k: u8, i: u8, n: u8, x: u8, t: u8, g: u16) {
+    let mode = tvm::read_mode(k,i);
+    let a = tvm::read_rank(mode,42);
+    let b = tvm::read_rank(mode,170);
+    let hint = tvm::read_rank(mode,x);
+    let hit = tvm::read_choose(n > 0 && tvm::read_allowed(k,i,hint,a),
+                               n == 2 && tvm::read_allowed(k,i,hint,b),
+                               tvm::read_order(k,i) == (a < b));
+    let remove = k == 1 || k == 2 || k == 7 || k == 8;
+    let mask = tvm::read_mask(n,hit,if remove { 1 } else { 0 });
+    let route = tvm::read_route(k,i,hit);
+    let err = if t == 0 { 0 } else if t == 1 { 2 } else if t == 4 { 5 } else { 7 };
+    let mut costs = vec![26u16];
+    if err != 0 { costs.push(50); }
+    else {
+        for _ in 0..n { costs.push(100); }
+        if hit != 0 {
+            if k == 4 {
+                costs.push(tvm::read_neighbor(n,x,if hit == 1 { 42 } else { 170 }) as u16);
+            }
+            if k == 7 || k == 8 { for _ in 0..n { costs.push(25); } }
+            if remove && n == 2 { costs.push(100); costs.push(500); }
+            if k >= 4 && k <= 8 && mode == 0 { costs.push(500); }
+        }
+        if route != 0 { costs.push(18); }
+        if route == 2 { costs.push(5); costs.push(18); }
+        costs.push(5);
+    }
+    let mut used = 0u16;
+    for c in costs {
+        used += c;
+        if used > g {
+            println!("{} 14 {} {}",key,used,used);
+            return;
+        }
+    }
+    if err != 0 {
+        println!("{} {} {} 0",key,err,used);
+        return;
+    }
+    let value = if k == 3 { if hit == 0 { 3 } else { 2 } }
+        else if hit == 0 || k == 1 || k >= 9 { 0 }
+        else if k != 4 && i % 2 == 1 { 2 } else { 1 };
+    let result = if hit != 0 && k >= 4 && k <= 8 { mode+1 } else { 0 };
+    let flag = if k == 3 || k >= 9 { 0 } else if hit == 0 { 1 } else { 2 };
+    println!("{} 0 {} {} {} {} {} {} {}",key,used,hit,mask,value,result,flag,route);
+}
+
 fn main() {
     let mut args = std::env::args().skip(1);
     while let Some(key) = args.next() {
         let mut next = || args.next().unwrap().parse::<u32>().unwrap();
         let op = next();
+        if op == 2036 {
+            let k = next();
+            let i = next();
+            let n = next();
+            let x = next();
+            let t = next();
+            let g = next();
+            assert!(k <= 10 && n <= 2 && x <= 255 && t <= 4 && g <= 1400);
+            let width = if k == 1 || k == 3 { 3 } else if k == 4 { 12 } else if k >= 9 { 4 } else { 6 };
+            assert!(i < width);
+            dict_read(key.parse().unwrap(),k as u8,i as u8,n as u8,x as u8,t as u8,g as u16);
+            continue;
+        }
         if op == 2035 {
             let k = next();
             let p = next();

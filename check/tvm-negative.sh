@@ -240,6 +240,14 @@ mutate '/pub fn query_gas/,/^}/s/fee + 7/fee + 6/' query_gas
 mutate '/pub fn query_storage/,/^}/s/101/102/' query_storage
 mutate '/pub fn query_forward/,/^}/s/65535/65534/' query_forward
 mutate '/pub fn query_original/,/^}/s/49152/49153/' query_original
+mutate '/pub fn read_mode/,/^}/s/k == 3/k == 2/' read_mode
+mutate '/pub fn read_rank/,/^}/s/x-128/x-127/' read_rank
+mutate '/pub fn read_allowed/,/^}/s/i % 2 == 1/i % 2 == 0/' read_allowed
+mutate '/pub fn read_order/,/^}/s/i % 4 < 2/i % 4 < 3/' read_order
+mutate '/pub fn read_choose/,/^}/s/!first/first/' read_choose
+mutate '/pub fn read_mask/,/^}/s/3 } else/2 } else/' read_mask
+mutate '/pub fn read_neighbor/,/^}/s/25 }/26 }/' read_neighbor
+mutate '/pub fn read_route/,/^}/s/i >= 2/i > 2/' read_route
 cp tvm/src/lib.rt "$sandbox/tvm/src/"
 build
 echo 'PASS: tvm mutants rejected, original restored'
