@@ -1048,7 +1048,7 @@ with tempfile.TemporaryDirectory() as d:
     p.write_text('{"key":1}\n')
     count_rows(p, 1)
 for group, markers in GROUPS.items():
-    data = "Exit status: 0\n" + "\n".join(markers) + "\n" + "Rejected edit\n" * 332
+    data = "Exit status: 0\n" + "\n".join(markers) + "\n" + "Rejected edit\n" * 335
     data += "".join("0" * 64 + f"  bazel-bin/{n}/{n}.theorem\n" for n in TARGETS)
     for bad in (
         data.replace(markers[0], "WRONG"),
@@ -1102,6 +1102,7 @@ for group, markers in GROUPS.items():
             ("Cells.Roots", 5),
             ("Cells.Sharing", 36),
             ("Cells.Chains", 26),
+            ("Cells.Depth", 30),
         ]:
             names = [m for m in markers if m.startswith(f"'{namespace}.")]
             if len(set(names)) != count:
@@ -1118,7 +1119,7 @@ for group, markers in GROUPS.items():
                 for script in scripts
                 for line in script.read_text().splitlines()
             )
-            != 332
+            != 335
         ):
             raise ValueError("update mutation evidence count and documentation")
 records = (

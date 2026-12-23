@@ -45,6 +45,9 @@ mutate 's/^    label [*] 6 + first [*] 3 + tail$/    label * 6 + first * 3/' pac
 mutate '/pub fn chain_cut/,/^}/s/a >= 64/a >= 66/' cut
 mutate '/pub fn chain_cut/,/^}/s/a + b > 63/a + b > 62/' cut
 mutate '/pub fn chain_cut/,/^}/s/a - 64/a - 63/' cut
+mutate '/pub fn depth_step/,/^}/s/parent >= 1024/parent >= 1023/' height
+mutate '/pub fn depth_step/,/^}/s/parent + 1/parent + 0/' height
+mutate '/pub fn depth_step/,/^}/s/next > prior/next < prior/' height
 cp cells/src/lib.rt "$sandbox/cells/src/"
 build
 echo 'PASS: cells mutants rejected, original restored'

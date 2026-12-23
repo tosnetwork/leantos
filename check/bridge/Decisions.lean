@@ -291,6 +291,10 @@ theorem cellReverseSlot (first other i : Nat) (pair : Bool) (f : Nat → Cells.R
       some (f i) :=
   Cells.Order.lookup first other i pair f mem
 
+theorem cellDepthStep (parent prior : Nat) :
+    cell_depthStep parent prior = Cells.Depth.nextHeight parent prior := by
+  simp [cell_depthStep, Cells.Depth.nextHeight]
+
 theorem cellChainCut (a b : Nat) (h : Cells.Chains.domain a b) :
     cell_chainCut a b = (if Cells.Chains.unary (a-1) + 1 > Cells.Chains.budget a b then 0
       else if a ≤ 64 then a - 1 else a - 64) := Cells.Chains.cutWeight a b h
@@ -542,6 +546,7 @@ end DecisionMap
 #print axioms DecisionMap.cellMetadataSlot
 #print axioms DecisionMap.cellReverseSlot
 #print axioms DecisionMap.cellBranchKey
+#print axioms DecisionMap.cellDepthStep
 #print axioms DecisionMap.cellChainCut
 #print axioms DecisionMap.cellRoots
 #print axioms DecisionMap.cellShape

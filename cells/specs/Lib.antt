@@ -39,3 +39,7 @@ reverseSlot first last value = cond (eqb first value) last 0
 
 abbrev pub chainCut : ℕ → ℕ → ℕ
 chainCut a b = cond (ltb a 64) (cond (ltb (a + b) 64) (a - 1) 0) (a - 64)
+
+abbrev pub depthStep : ℕ → ℕ → ℕ
+depthStep parent prior =
+  cond (ltb parent 1024) (cond (ltb parent prior) prior (parent + 1)) 0

@@ -129,9 +129,9 @@ fn decode(bytes: &[u32], observations: &[u32]) -> Option<Vec<u32>> {
                 }
             }
             uses[target as usize] += 1;
-            let depth = heights[i as usize]+1;
-            if depth > 1024 { return None; }
-            if depth > heights[target as usize] { heights[target as usize] = depth; }
+            let depth = cells::depth_step(heights[i as usize], heights[target as usize]);
+            if depth == 0 { return None; }
+            heights[target as usize] = depth;
             emit(&mut out,target,w);
             at += w;
         }
