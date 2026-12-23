@@ -26,7 +26,9 @@ instructions add 214,828. TRY and TRYARGS add 111,492. Binding
 continuation arguments, converting slices and splitting the return
 stack add 158,044. Storage statistics add 65,920.
 Gas and commit programs add 39,776. Parameter reads add 28,512.
-Global variable operations with tuple readback add 9,558.
+Global variable operations with tuple readback add 9,558. Message
+address operations add 26,112 matching executions per client. A separate
+check requires 648 specific address store disagreements across both versions.
 Separate checks reproduce all 964 quiet
 builder discrepancies, 9,436 integer store discrepancies, 16 operand
 priority differences and 84 ENDXC differences in [TVM.md](TVM.md#evidence). The proof check
@@ -34,8 +36,8 @@ requires all 15 integer store, 16 bit store, 16 ENDXC, 16 data push
 and 17 initial control flow theorem names plus all 16 referenced control
 flow, 20 argument flow, 14 exception flow, 16 loop, 16 register and
 20 exit flow properties, 16 variable integer, 18 code page, 18 catch
-flow, 20 closure, 20 storage statistics, 20 gas flow, 20 parameter read and
-20 global register theorems.
+flow, 20 closure, 20 storage statistics, 20 gas flow, 20 parameter read,
+20 global register and 20 address theorems.
 The native checks use the same VM build with the D722 fix from RTOS #344.
 
 ## Settlement expressions
@@ -72,7 +74,7 @@ Three additional controls in the Lean job compile changed printers in
 a temporary directory. Reversing C++ branches, negating the Rust
 condition and changing addition to subtraction must break the matching
 proof. The original module is rebuilt before the final axiom audit.
-These checks run separately from 247 script mutations,
+These checks run separately from 255 script mutations,
 including the standalone quorum case.
 
 ### Attempt and finish
@@ -177,7 +179,7 @@ write permission. No logs, local paths or native material are posted.
 
 The runner requires the eighteen Lean modules, all fourteen theorem artifacts,
 the shared-expression and symbolic checks, native executions, comparator
-failures, the separate quorum failure, 246 other mutation failures and
+failures, the separate quorum failure, 254 other mutation failures and
 restoration. It checks
 the receipt counts and records their digests. See `manifest`, `revision`,
 `suite.log`, `controls.log` and `lean.log` in the output directory. Keep

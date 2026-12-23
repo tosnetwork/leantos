@@ -31,13 +31,41 @@ Four count storage for ordinary cells and slices.
 Four cover gas limits, consumption and explicit commit.
 Thirty cover parameter reads through c7 and the incoming message tuple.
 Four cover global variable access and c7 readback.
-The remaining 154 need body models. CLEVEL, XLOADQ,
-STBREFQ, STBREFRQ, integer stores, STZEROES, STONES and ENDXC have open
-native discrepancies.
+Sixteen cover message address loads, parsing, rewrites and stores.
+The remaining 138 need body models. CLEVEL, XLOADQ,
+STBREFQ, STBREFRQ, integer stores, STZEROES, STONES, ENDXC and
+FA52–FA55 have open native discrepancies.
 An interval can describe many parameterized instructions. No interval is
 excluded on an assumption that its body is unreachable.
 
 ## Evidence
+
+* [Message addresses](check/address_cases.py) cover FA40–FA49 and
+  FA50–FA55 on v16 and v17. Loads leave trailing bits and references
+  in the remainder. Parsing and rewriting require the complete slice.
+  Tests exercise all 512 external lengths on LDMSGADDR and PARSEMSGADDR
+  and their quiet forms, every signed workchain byte, absent and
+  truncated fields, disabled anycast and variable addresses, optional
+  nulls, builder space, operand errors and gas boundaries.
+  The [Lean model](check/vm/Machine.lean) has 20 properties. Eight
+  AnTT contracts cover spans, tags, slice boundaries, operand checks,
+  capacity, faults, flags and signed workchains. The model receives a
+  padded 11-bit header, actual length, reference count and eight payload
+  words. Python supplies these projections and renders slice windows,
+  tuples and builder hashes. The Rattle driver combines the helpers and
+  charges the setup, opcode, return or handler. These adapters, arbitrary
+  initial offsets and exotic cells remain outside the proofs.
+* Each version has 13,056 matching address requests and **324 open
+  differences**. For FA52–FA55 the C++ reference requires exactly 267 bits
+  and no references for a standard address. Rust accepts trailing bits or
+  references when the entire slice fits and appends them. With enough gas
+  a non-quiet store can change the exit code, fee and commit decision. Quiet
+  stores can change the output stack. The [separate comparison](check/address_cases.py)
+  requires the exact receipts from both engines, including exhausted
+  budgets. The 648 disagreements across versions do not count as matches.
+  See `5c96280f` in `crypto/vm/tosops.cpp` and `ce2b5d61` in
+  `vm/src/executor/serialization.rs`. Recheck the open cases when
+  changing either engine.
 
 * [Global registers](check/global_cases.py) cover GETGLOB, GETGLOBVAR,
   SETGLOB and SETGLOBVAR. A trailing PUSH c7 exposes every slot and

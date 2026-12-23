@@ -56,7 +56,7 @@ jobs:
           rev=$(PYTHONPATH=check python3 -c 'from printed import ATTEMPT; print(ATTEMPT)')
           [[ "$rev" =~ ^[0-9a-f]{40}$ ]]
           git -C "$RUNNER_TEMP/tos" fetch --depth=1 --no-tags --filter=blob:none origin "$rev"
-      - name: Check 762 Lean theorems across fourteen rounds
+      - name: Check 782 Lean theorems across fourteen rounds
         run: |
           mkdir "$RUNNER_TEMP/ratos"
           cp -R check "$RUNNER_TEMP/ratos/"

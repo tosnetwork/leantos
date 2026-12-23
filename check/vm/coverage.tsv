@@ -721,23 +721,23 @@ fa0500	fa0600	0	16	dispatch	variable integer loads and stores
 fa0600	fa0700	0	16	dispatch	variable integer loads and stores
 fa0700	fa0800	0	16	dispatch	variable integer loads and stores
 fa0800	fa4000	0	0	dispatch	unassigned
-fa4000	fa4100	0	16	dispatch	open
-fa4100	fa4200	0	16	dispatch	open
-fa4200	fa4300	0	16	dispatch	open
-fa4300	fa4400	0	16	dispatch	open
-fa4400	fa4500	0	16	dispatch	open
-fa4500	fa4600	0	16	dispatch	open
-fa4600	fa4700	0	16	dispatch	open
-fa4700	fa4800	0	16	dispatch	open
-fa4800	fa4900	12	16	dispatch	open
-fa4900	fa4a00	12	16	dispatch	open
+fa4000	fa4100	0	16	dispatch	message address (ordinary slices)
+fa4100	fa4200	0	16	dispatch	message address (ordinary slices)
+fa4200	fa4300	0	16	dispatch	message address (ordinary slices)
+fa4300	fa4400	0	16	dispatch	message address (ordinary slices)
+fa4400	fa4500	0	16	dispatch	message address (ordinary slices)
+fa4500	fa4600	0	16	dispatch	message address (ordinary slices)
+fa4600	fa4700	0	16	dispatch	message address (ordinary slices)
+fa4700	fa4800	0	16	dispatch	message address (ordinary slices)
+fa4800	fa4900	12	16	dispatch	message address (ordinary slices)
+fa4900	fa4a00	12	16	dispatch	message address (ordinary slices)
 fa4a00	fa5000	0	0	dispatch	unassigned
-fa5000	fa5100	12	16	dispatch	open
-fa5100	fa5200	12	16	dispatch	open
-fa5200	fa5300	12	16	dispatch	open
-fa5300	fa5400	12	16	dispatch	open
-fa5400	fa5500	12	16	dispatch	open
-fa5500	fa5600	12	16	dispatch	open
+fa5000	fa5100	12	16	dispatch	message address (ordinary slices)
+fa5100	fa5200	12	16	dispatch	message address (ordinary slices)
+fa5200	fa5300	12	16	dispatch	message address (ordinary slices) (native tail discrepancy)
+fa5300	fa5400	12	16	dispatch	message address (ordinary slices) (native tail discrepancy)
+fa5400	fa5500	12	16	dispatch	message address (ordinary slices) (native tail discrepancy)
+fa5500	fa5600	12	16	dispatch	message address (ordinary slices) (native tail discrepancy)
 fa5600	fb0000	0	0	dispatch	unassigned
 fb0000	fb0100	0	16	dispatch	open
 fb0100	fb0200	0	0	dispatch	unassigned

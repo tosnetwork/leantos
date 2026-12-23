@@ -11,6 +11,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+from address_cases import addresses
 from arg_flow_cases import arg_flows
 from arithmetic_cases import arithmetic
 from begins_cases import begins
@@ -405,7 +406,7 @@ def main(d):
     os.environ["LEAN_PATH"] = str(d)
     (d / "Machine.lean").write_bytes((HERE / "Machine.lean").read_bytes())
     log = run(d, "lean", "-DwarningAsError=true", "-o", "Machine.olean", "Machine.lean")
-    if b"sorryAx" in log or log.count(b"'Machine.") != 522:
+    if b"sorryAx" in log or log.count(b"'Machine.") != 542:
         raise ValueError(log)
     print(log.decode())
     inputs = list(rows())
@@ -483,6 +484,7 @@ def main(d):
     gas_flows(d, binary, "ELECTOR_VM" in os.environ)
     param_reads(d, binary, "ELECTOR_VM" in os.environ)
     global_regs(d, binary, "ELECTOR_VM" in os.environ)
+    addresses(d, binary, "ELECTOR_VM" in os.environ)
 
 
 if __name__ == "__main__":
