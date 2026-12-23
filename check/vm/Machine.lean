@@ -4703,3 +4703,153 @@ end Machine.ConfigQuery
 #print axioms Machine.ConfigQuery.cold
 #print axioms Machine.ConfigQuery.shortReturn
 #print axioms Machine.ConfigQuery.handler
+
+namespace Machine.DictRead
+
+-- Width-eight dictionaries with no keys, only 42, or 42 and 170.
+-- Tags 1 and 2 below identify these leaves. The mask for a two-leaf
+-- root is 3. Mask 4 means the operation does not return a root.
+def mode (k i : Nat) :=
+  if k = 1 ∨ k = 3 then i else if k = 4 then i/4
+  else if k < 9 then i/2 else 1+i%2
+
+def number (m x : Nat) : Int := if m = 1 ∧ x ≥ 128 then (x : Int)-256 else x
+
+def key (v : Nat) := if v = 1 then 42 else 170
+
+def present (n v : Nat) : Bool := v ≥ 1 && v ≤ 2 && v ≤ n
+
+def eligible (k i x v : Nat) : Bool :=
+  if 5 ≤ k ∧ k ≤ 8 then true
+  else if k ≠ 4 then x == key v
+  else
+    let d := number (mode k i) (key v) - number (mode k i) x
+    if i%4 < 2 then decide (0 < d ∨ (d = 0 ∧ i%2 = 1))
+    else decide (d < 0 ∨ (d = 0 ∧ i%2 = 1))
+
+def candidates (k i n x : Nat) : List Nat :=
+  let signed := mode k i == 1
+  let descending := if k = 4 then i%4 ≥ 2 else k%2 = 0
+  let ordered := if signed then [2,1] else [1,2]
+  (if descending then ordered.reverse else ordered).filter fun v => present n v && eligible k i x v
+
+def pick (k i n x : Nat) := (candidates k i n x).headD 0
+
+def removes (k : Nat) : Bool := k == 1 || k == 2 || k == 7 || k == 8
+
+def root (k n v : Nat) := if removes k then ((2^n-1) - v) else 4
+
+def route (k i v : Nat) := if k < 9 then 0 else if v = 0 then k-6 else if i < 2 then 1 else 2
+
+def layout (k i n v : Nat) : List Nat :=
+  let ref := k = 3 ∨ (k ≠ 4 ∧ i%2 = 1)
+  let item := if v = 0 then (if k = 3 then 3 else 0) else
+    if k = 1 ∨ k ≥ 9 then 0 else if ref then 2 else 1
+  let tag := if v ≠ 0 ∧ 4 ≤ k ∧ k ≤ 8 then mode k i + 1 else 0
+  let flag := if k = 3 ∨ k ≥ 9 then 0 else if v = 0 then 1 else 2
+  [v, root k n v, item, tag, flag, route k i v]
+
+def reads (k i n x v : Nat) : List Nat :=
+  let near := if k = 4 ∧ x ≠ key v then
+    [if n = 2 ∧ x / 128 ≠ key v / 128 then 100 else 25] else []
+  let again := if k = 7 ∨ k = 8 then List.replicate n 25 else []
+  let rebuild := if removes k ∧ n = 2 then [100,500] else []
+  let slice := if 4 ≤ k ∧ k ≤ 8 ∧ mode k i = 0 then [500] else []
+  List.replicate n 100 ++ if v = 0 then [] else near ++ again ++ rebuild ++ slice
+
+def continuation (k i v : Nat) : List Nat :=
+  if k < 9 then [5] else if i ≥ 2 ∧ v ≠ 0 then [18,5,18,5] else [18,5]
+
+def run (k i n x t g : Nat) : Nat × Nat × List Nat :=
+  let e := if t = 0 then 0 else if t = 1 then 2 else if t = 4 then 5 else 7
+  let v := pick k i n x
+  let costs := if e ≠ 0 then [50] else reads k i n x v ++ continuation k i v
+  let used := Page.charge g 0 (26::costs)
+  if g < used then (14,used,[used]) else if e ≠ 0 then (e,used,[0]) else (0,used,layout k i n v)
+
+theorem member (k i n x : Nat) (h : pick k i n x ≠ 0) :
+    pick k i n x ∈ candidates k i n x := by
+  unfold pick at *
+  cases hc : candidates k i n x
+  · rw [hc] at h; exact False.elim (h rfl)
+  · simp
+
+theorem found (k i n x : Nat) (h : pick k i n x ≠ 0) :
+    present n (pick k i n x) = true ∧ eligible k i x (pick k i n x) = true := by
+  have m := member k i n x h
+  simp only [candidates, List.mem_filter, Bool.and_eq_true] at m
+  exact m.2
+
+theorem empty (k i x : Nat) : pick k i 0 x = 0 := by
+  apply Classical.byContradiction
+  intro h
+  have := (found k i 0 x h).1
+  simp [present] at this
+  omega
+
+theorem exact (k i n x : Nat) (kind : k < 4 ∨ k ≥ 9) (h : pick k i n x ≠ 0) :
+    key (pick k i n x) = x := by
+  have := (found k i n x h).2
+  simp [eligible,show ¬ (5 ≤ k ∧ k ≤ 8) by omega,show k ≠ 4 by omega] at this
+  exact this.symm
+
+theorem strict (i n x : Nat) (s : i%2 = 0) (h : pick 4 i n x ≠ 0) :
+    number (mode 4 i) (key (pick 4 i n x)) ≠ number (mode 4 i) x := by
+  have := (found 4 i n x h).2
+  simp [eligible,s] at this
+  split at this <;> omega
+
+theorem signedMin : pick 5 2 2 0 = 2 := by decide
+
+theorem signedMax : pick 6 2 2 0 = 1 := by decide
+
+theorem unsignedMin : pick 5 4 2 0 = 1 := by decide
+
+theorem unsignedMax : pick 6 4 2 0 = 2 := by decide
+
+theorem next : pick 4 0 2 42 = 2 ∧ pick 4 1 2 42 = 1 := by decide
+
+theorem previous : pick 4 2 2 170 = 1 ∧ pick 4 3 2 170 = 2 := by decide
+
+theorem noDelete (k n : Nat) (h : removes k) : root k n 0 = 2^n - 1 := by simp [root,h]
+
+theorem survivor (k v : Nat) (h : removes k) (w : v = 1 ∨ v = 2) :
+    root k 2 v + v = 3 ∧ root k 2 v ≠ v := by
+  rcases w with rfl|rfl <;> simp [root,h]
+
+theorem deleteLast : root 2 1 1 = 0 := by decide
+
+theorem keySlice : reads 5 0 2 42 1 = [100,100,500] := by decide
+
+theorem rebuild : reads 7 0 2 42 1 = [100,100,25,25,100,500,500] := by decide
+
+theorem sameBranch : reads 4 2 2 43 1 = [100,100,25,500] := by decide
+
+theorem call : continuation 9 2 1 = [18,5,18,5] ∧ route 9 2 1 = 2 := by decide
+
+theorem retained : layout 10 0 1 0 = [0,4,0,0,0,4] := by decide
+
+theorem unpaid : run 7 0 2 42 0 375 = (14,376,[376]) := by decide
+
+end Machine.DictRead
+
+#print axioms Machine.DictRead.member
+#print axioms Machine.DictRead.found
+#print axioms Machine.DictRead.empty
+#print axioms Machine.DictRead.exact
+#print axioms Machine.DictRead.strict
+#print axioms Machine.DictRead.signedMin
+#print axioms Machine.DictRead.signedMax
+#print axioms Machine.DictRead.unsignedMin
+#print axioms Machine.DictRead.unsignedMax
+#print axioms Machine.DictRead.next
+#print axioms Machine.DictRead.previous
+#print axioms Machine.DictRead.noDelete
+#print axioms Machine.DictRead.survivor
+#print axioms Machine.DictRead.deleteLast
+#print axioms Machine.DictRead.keySlice
+#print axioms Machine.DictRead.rebuild
+#print axioms Machine.DictRead.sameBranch
+#print axioms Machine.DictRead.call
+#print axioms Machine.DictRead.retained
+#print axioms Machine.DictRead.unpaid

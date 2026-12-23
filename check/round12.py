@@ -22,6 +22,7 @@ from closure_cases import closures
 from compare import ROOT, compare, controls, parse, run, source
 from config_cases import config_queries
 from data_size_cases import data_sizes
+from dict_read_cases import dict_reads
 from dict_wire_cases import dict_wires
 from division_cases import divisions
 from exit_cases import exits
@@ -410,7 +411,7 @@ def main(d):
     os.environ["LEAN_PATH"] = str(d)
     (d / "Machine.lean").write_bytes((HERE / "Machine.lean").read_bytes())
     log = run(d, "lean", "-DwarningAsError=true", "-o", "Machine.olean", "Machine.lean")
-    if b"sorryAx" in log or log.count(b"'Machine.") != 602:
+    if b"sorryAx" in log or log.count(b"'Machine.") != 622:
         raise ValueError(log)
     print(log.decode())
     verify_maps(d)
@@ -493,6 +494,7 @@ def main(d):
     dict_wires(d, binary, "ELECTOR_VM" in os.environ)
     divisions(d, binary, "ELECTOR_VM" in os.environ)
     config_queries(d, binary, "ELECTOR_VM" in os.environ)
+    dict_reads(d, binary, "ELECTOR_VM" in os.environ)
 
 
 if __name__ == "__main__":

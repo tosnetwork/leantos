@@ -524,7 +524,7 @@ f40500	f40600	0	16	dispatch	dictionary wrapper (tag and reference)
 f40600	f40700	0	16	dispatch	dictionary wrapper (tag and reference)
 f40700	f40800	0	16	dispatch	dictionary wrapper (tag and reference)
 f40800	f40a00	0	0	dispatch	unassigned
-f40a00	f41000	0	16	dispatch	open
+f40a00	f41000	0	16	dispatch	dictionary read (zero to two leaves)
 f41000	f41200	0	0	dispatch	unassigned
 f41200	f41800	0	16	dispatch	open
 f41800	f41a00	0	0	dispatch	unassigned
@@ -550,27 +550,27 @@ f45100	f45400	0	16	dispatch	open
 f45400	f45500	0	0	dispatch	unassigned
 f45500	f45800	0	16	dispatch	open
 f45800	f45900	0	0	dispatch	unassigned
-f45900	f45c00	0	16	dispatch	open
+f45900	f45c00	0	16	dispatch	dictionary read (zero to two leaves)
 f45c00	f46200	0	0	dispatch	unassigned
-f46200	f46800	0	16	dispatch	open
+f46200	f46800	0	16	dispatch	dictionary read (zero to two leaves)
 f46800	f46900	0	0	dispatch	unassigned
-f46900	f46c00	0	16	dispatch	open
+f46900	f46c00	0	16	dispatch	dictionary read (zero to two leaves)
 f46c00	f46d00	0	0	dispatch	unassigned
 f46d00	f47000	0	16	dispatch	open
 f47000	f47100	0	16	dispatch	open
 f47100	f47200	0	16	dispatch	open
 f47200	f47300	0	16	dispatch	open
 f47300	f47400	0	16	dispatch	open
-f47400	f48000	0	16	dispatch	open
+f47400	f48000	0	16	dispatch	dictionary read (zero to two leaves)
 f48000	f48200	0	0	dispatch	unassigned
-f48200	f48800	0	16	dispatch	open
+f48200	f48800	0	16	dispatch	dictionary read (zero to two leaves)
 f48800	f48a00	0	0	dispatch	unassigned
-f48a00	f49000	0	16	dispatch	open
+f48a00	f49000	0	16	dispatch	dictionary read (zero to two leaves)
 f49000	f49200	0	0	dispatch	unassigned
-f49200	f49800	0	16	dispatch	open
+f49200	f49800	0	16	dispatch	dictionary read (zero to two leaves)
 f49800	f49a00	0	0	dispatch	unassigned
-f49a00	f4a000	0	16	dispatch	open
-f4a000	f4a400	0	16	dispatch	open
+f49a00	f4a000	0	16	dispatch	dictionary read (zero to two leaves)
+f4a000	f4a400	0	16	dispatch	dictionary read (zero to two leaves)
 f4a400	f4a800	0	24	dispatch	open
 f4a800	f4a900	0	16	dispatch	open
 f4a900	f4aa00	0	16	dispatch	open
@@ -582,7 +582,7 @@ f4b100	f4b400	0	16	dispatch	open
 f4b400	f4b500	0	0	dispatch	unassigned
 f4b500	f4b800	0	16	dispatch	open
 f4b800	f4bc00	0	0	dispatch	unassigned
-f4bc00	f4c000	0	16	dispatch	open
+f4bc00	f4c000	0	16	dispatch	dictionary read (zero to two leaves)
 f4c000	f80000	0	0	dispatch	unassigned
 f80000	f80100	0	16	dispatch	gas flow (zero credit and default registers)
 f80100	f80200	0	16	dispatch	gas flow (zero credit and default registers)

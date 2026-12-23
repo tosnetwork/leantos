@@ -517,6 +517,27 @@ GROUPS = {
         "'Machine.ConfigQuery.cold'",
         "'Machine.ConfigQuery.shortReturn'",
         "'Machine.ConfigQuery.handler'",
+        "'Machine.DictRead.member'",
+        "'Machine.DictRead.found'",
+        "'Machine.DictRead.empty'",
+        "'Machine.DictRead.exact'",
+        "'Machine.DictRead.strict'",
+        "'Machine.DictRead.signedMin'",
+        "'Machine.DictRead.signedMax'",
+        "'Machine.DictRead.unsignedMin'",
+        "'Machine.DictRead.unsignedMax'",
+        "'Machine.DictRead.next'",
+        "'Machine.DictRead.previous'",
+        "'Machine.DictRead.noDelete'",
+        "'Machine.DictRead.survivor'",
+        "'Machine.DictRead.deleteLast'",
+        "'Machine.DictRead.keySlice'",
+        "'Machine.DictRead.rebuild'",
+        "'Machine.DictRead.sameBranch'",
+        "'Machine.DictRead.call'",
+        "'Machine.DictRead.retained'",
+        "'Machine.DictRead.unpaid'",
+        "PASS slice dictionary read rows 14314",
         "PASS slice configuration rows 2736",
         "PASS slice division rows 27328",
         "PASS slice dictionary wrapper rows 6288",
@@ -764,6 +785,11 @@ GROUPS = {
             "2a8bc571a73739d7c1d5fb78eaa70f5faf1d2cb161847721b645464a828f6991"
         ),
         (
+            "PASS slice dictionary read calls per client 28628 "
+            "ebf3863464e4dc1a63bab9ef06ea2c3bae2c5df9 "
+            "2a8bc571a73739d7c1d5fb78eaa70f5faf1d2cb161847721b645464a828f6991"
+        ),
+        (
             "OPEN FA52-55 address tail discrepancies 648 v16 v17 "
             "ebf3863464e4dc1a63bab9ef06ea2c3bae2c5df9 "
             "2a8bc571a73739d7c1d5fb78eaa70f5faf1d2cb161847721b645464a828f6991"
@@ -942,7 +968,7 @@ def validate(group, text):
     for marker in GROUPS[group]:
         if marker not in text:
             raise ValueError(marker)
-    if group == "controls" and len(re.findall("^Rejected ", text, re.MULTILINE)) != 288:
+    if group == "controls" and len(re.findall("^Rejected ", text, re.MULTILINE)) != 296:
         raise ValueError("mutation count")
     if group == "proofs":
         for name in TARGETS:

@@ -37,13 +37,32 @@ Sixteen cover message address loads, parsing, rewrites and stores.
 Eight cover dictionary wrappers.
 Thirteen cover signed division and remainder.
 Thirteen cover configuration queries with fixed c7 witnesses.
-The remaining 104 need body models. CLEVEL, XLOADQ,
+Eleven cover small dictionary reads, removals and dispatch.
+The remaining 93 need body models. CLEVEL, XLOADQ,
 STBREFQ, STBREFRQ, integer stores, STZEROES, STONES, ENDXC and
 FA52–FA55 have open native discrepancies.
 An interval can describe many parameterized instructions. No interval is
 excluded on an assumption that its body is unreachable.
 
 ## Evidence
+
+* [Dictionary reads](check/dict_read_cases.py) cover the eleven intervals
+  starting at F40A, F459, F462, F469, F474, F482, F48A, F492, F49A,
+  F4A0 and F4BC. Each client replays 14,314 requests per version on
+  v16 and v17. The three input roots have no entries, key 42 alone,
+  or keys 42 and 170 in separate branches. Signed ordering reverses
+  these two keys. Tests distinguish inclusive and exclusive neighbors,
+  reference and inline values, unchanged and rebuilt roots, cold
+  loads, reloads, key materialization and handler or continuation gas.
+  A body pushes 7 or 8. An instruction after the dispatch pushes 6,
+  making a jump distinguishable from a call or miss.
+  The 20 Lean properties cover key eligibility, order, removal and
+  selected cost and continuation paths. Eight AnTT contracts cover
+  mode, signed rank, eligibility, order, selection, root mask, neighbor
+  charge and routing. These functions await dual-kernel mappings.
+  The projection assumes eight-bit keys and ordinary cells. Driver
+  composition, stack rendering and hashes, arbitrary tries and
+  general continuation execution are outside these proofs.
 
 * [Configuration queries](check/config_cases.py) cover F832–F833,
   F83400–F83402, F835–F838, F83A–F83C and F880. Each client executes

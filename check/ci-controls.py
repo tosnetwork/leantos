@@ -19,6 +19,7 @@ import compare
 import config_cases
 import data_size_cases
 import decision_map
+import dict_read_cases
 import dict_wire_cases
 import division_cases
 import exit_cases
@@ -934,6 +935,28 @@ def check_config_queries():
 
 check_config_queries()
 
+
+def check_dict_reads():
+    obs = dict_read_cases.observation
+    fails(obs, (0, 0, 2, 42, 0, 231), 0, 231, [1, 4, 2, 0, 2, 0])
+    fails(obs, (1, 0, 2, 42, 0, 831), 0, 831, [1, 1, 0, 0, 2, 0])
+    fails(obs, (2, 0, 1, 42, 0, 131), 0, 131, [1, 0, 0, 0, 2, 0])
+    fails(obs, (3, 0, 0, 42, 0, 31), 0, 31, [0, 4, 0, 0, 1, 0])
+    fails(obs, (4, 0, 2, 42, 0, 831), 0, 731, [1, 4, 1, 1, 2, 0])
+    fails(obs, (4, 2, 2, 43, 0, 1400), 0, 831, [1, 4, 1, 1, 2, 0])
+    fails(obs, (5, 2, 2, 42, 0, 231), 0, 231, [1, 4, 1, 2, 2, 0])
+    fails(obs, (6, 4, 2, 42, 0, 231), 0, 231, [1, 4, 1, 3, 2, 0])
+    fails(obs, (7, 0, 2, 42, 0, 375), 14, 876, [876])
+    fails(obs, (8, 1, 2, 42, 0, 1400), 0, 1381, [2, 1, 1, 1, 2, 0])
+    fails(obs, (9, 2, 2, 42, 0, 272), 0, 249, [1, 4, 0, 0, 0, 1])
+    fails(obs, (10, 0, 2, 255, 0, 1400), 0, 249, [0, 4, 0, 0, 0, 3])
+    if obs((10, 0, 2, 255, 0, 1400), 0, 249, [0, 4, 0, 0, 0, 4])[3] != ["-1", "6"]:
+        raise ValueError("dictionary dispatch miss")
+    print("PASS dictionary read comparator restored")
+
+
+check_dict_reads()
+
 with tempfile.TemporaryDirectory() as d:
     p = Path(d) / "inputs"
     fails(count_rows, p, 1)
@@ -942,7 +965,7 @@ with tempfile.TemporaryDirectory() as d:
     p.write_text('{"key":1}\n')
     count_rows(p, 1)
 for group, markers in GROUPS.items():
-    data = "Exit status: 0\n" + "\n".join(markers) + "\n" + "Rejected edit\n" * 288
+    data = "Exit status: 0\n" + "\n".join(markers) + "\n" + "Rejected edit\n" * 296
     data += "".join("0" * 64 + f"  bazel-bin/{n}/{n}.theorem\n" for n in TARGETS)
     for bad in (
         data.replace(markers[0], "WRONG"),
@@ -983,6 +1006,7 @@ for group, markers in GROUPS.items():
             ("Machine.DictWire", 20),
             ("Machine.Division", 20),
             ("Machine.ConfigQuery", 20),
+            ("Machine.DictRead", 20),
             ("Cells.MarkedCache", 8),
             ("Cells.MarkedLegacy", 8),
             ("Cells.Order", 9),
@@ -1004,7 +1028,7 @@ for group, markers in GROUPS.items():
                 for script in scripts
                 for line in script.read_text().splitlines()
             )
-            != 288
+            != 296
         ):
             raise ValueError("update mutation evidence count and documentation")
 records = (

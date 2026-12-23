@@ -791,3 +791,35 @@ queryForward n b mc simple = (cond simple 0 (cond mc 23 17)) +
 
 abbrev pub queryOriginal : ℕ → Bool → ℕ
 queryOriginal x mc = (x * 65536) / (cond mc 49152 43691)
+
+-- Dictionary lookups over keys 42 and 170. Selectors count from the
+-- assigned start of each range. Modes are slice, signed and unsigned.
+abbrev pub readMode : ℕ → ℕ → ℕ
+readMode k i = cond (eqb k 1) i (cond (eqb k 3) i (cond (eqb k 4) (i / 4)
+  (cond (ltb k 9) (i / 2) (1 + i % 2))))
+
+abbrev pub readRank : ℕ → ℕ → ℕ
+readRank m x = cond (eqb m 1) (cond (ltb x 128) (128 + x) (x - 128)) x
+
+abbrev pub readAllowed : ℕ → ℕ → ℕ → ℕ → Bool
+readAllowed k i x y = cond (eqb k 4)
+  (cond (eqb x y) (eqb (i % 2) 1) (cond (ltb (i % 4) 2) (ltb x y) (ltb y x)))
+  (cond (ltb k 5) (eqb x y) (cond (ltb k 9) true (eqb x y)))
+
+abbrev pub readOrder : ℕ → ℕ → Bool
+readOrder k i = cond (eqb k 4) (ltb (i % 4) 2) (eqb (k % 2) 1)
+
+abbrev pub readChoose : Bool → Bool → Bool → ℕ
+readChoose a b first = cond a (cond b (cond first 1 2) 1) (cond b 2 0)
+
+abbrev pub readMask : ℕ → ℕ → ℕ → ℕ
+readMask n hit remove = cond (eqb remove 0) 4
+  ((cond (eqb n 2) 3 n) - hit)
+
+abbrev pub readNeighbor : ℕ → ℕ → ℕ → ℕ
+readNeighbor n x y = cond (eqb x y) 0 (cond (eqb n 2)
+  (cond (eqb (x / 128) (y / 128)) 25 100) 25)
+
+abbrev pub readRoute : ℕ → ℕ → ℕ → ℕ
+readRoute k i hit = cond (ltb k 9) 0 (cond (eqb hit 0)
+  (k - 6) (cond (ltb i 2) 1 2))
