@@ -58,7 +58,7 @@ of broken links and exact fee summation and output concatenation for
 arbitrary finite accepted lists. AnTT checks the Rattle link, charge and
 publish functions. The runner limits fields to u64, with a u128 fee
 accumulator below 2^120 before each charge. The tests compare receipt
-order, inbound references and ordered outbound queue additions, as well
+order, inbound references and ordered transaction outputs, as well
 as the atomic publication. The root is an opaque authenticated value.
 Neither model executes TVM, derives the Merkle update, proves correctness
 of the queue import policy or derives every native reason from raw bytes.

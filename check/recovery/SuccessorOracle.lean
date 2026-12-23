@@ -608,9 +608,40 @@ def transit (stdin : IO.FS.Stream) (n : Nat) : IO Unit := do
     IO.println (String.intercalate " " (fields.map toString))
   unless (← stdin.getLine).isEmpty do throw (IO.userError "trailing transit")
 
+def immediate (stdin : IO.FS.Stream) (n : Nat) : IO Unit := do
+  for _ in [:n] do
+    let size::count::fields ← parse (← stdin.getLine) | throw (IO.userError "queue fields")
+    let mut fields := fields
+    let mut rev : List Immediate.Entry := []
+    for _ in [:count] do
+      let msg::src::dst::created::fee::rem::imp::total::depth::origin::lt::rest := fields
+        | throw (IO.userError "immediate fields")
+      rev := ⟨msg,src,dst,created,fee,rem,imp,total,depth,origin,lt⟩ :: rev
+      fields := rest
+    let (_,events) ← accountEvents fields
+    let ds := rev.reverse
+    unless Immediate.accept events ds size do throw (IO.userError "immediate import")
+    if Immediate.accept events ds (size+1) then throw (IO.userError "queue size")
+    for (e,i) in ds.zipIdx do
+      for edit in [
+        {e with key := 0}, {e with sender := 0}, {e with recipient := 0},
+        {e with created := e.created + 1}, {e with fee := e.fee + 1},
+        {e with remaining := e.remaining + 1}, {e with imported := e.imported + 1},
+        {e with collected := e.collected + 1}, {e with depth := e.depth + 1},
+        {e with origin := e.origin + 1}, {e with started := e.started + 1}
+      ] do
+        if Immediate.accept events (ds.set i edit) size then throw (IO.userError "changed import")
+      if Immediate.accept events (ds.eraseIdx i) size || Immediate.accept events (e::ds) size then
+        throw (IO.userError "changed export list")
+    let counts := [0,1,2].map fun k => (ds.filter fun e => e.depth == k).length
+    let result := ds.length :: (ds.map Immediate.Entry.collected).sum :: counts
+    IO.println (String.intercalate " " (result.map toString))
+  unless (← stdin.getLine).isEmpty do throw (IO.userError "trailing import")
+
 def main (args : List String) : IO Unit := do
   let stdin ← IO.getStdin
   let [n] ← parse (← stdin.getLine) | throw (IO.userError "size")
+  if args == ["immediate"] then return ← immediate stdin n
   if args == ["causal"] then return ← causal stdin n
   if args == ["refunds"] then return ← refunds stdin n
   if args == ["accounts"] then return ← accounts stdin n

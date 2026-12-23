@@ -38,6 +38,7 @@ import flow_cases
 import footprint
 import gas_cases
 import global_cases
+import immediate
 import integer_load_cases
 import integer_store_cases
 import load_cases
@@ -515,6 +516,19 @@ def check_recovery_snapshots():
             ):
                 fails(refusal.validate, "\n".join(bad), paired)
             refusal.validate("\n".join(diagnosed), paired)
+            deliveries = [immediate.marker(*entry) for entry in paired]
+            for bad in (
+                deliveries[:-1],
+                deliveries + [deliveries[-1]],
+                deliveries[::-1],
+                [
+                    deliveries[0].replace("1434 cells", "1433 cells"),
+                    *deliveries[1:],
+                ],
+                [*deliveries[:-1], deliveries[-1] + "0"],
+            ):
+                fails(immediate.validate, "\n".join(bad), paired)
+            immediate.validate("\n".join(deliveries), paired)
     fails(receipts.publish, "frozen-cpp", frozen[0][1], ["wrong", *checkpoints[1:]])
     print("PASS recovery snapshot manifest controls restored")
 
@@ -1880,6 +1894,7 @@ for group, markers in GROUPS.items():
             ("Lease", 25),
             ("Cleanup", 33),
             ("Outbound", 35),
+            ("Immediate", 15),
         ]:
             prefix = (
                 f"'{namespace}"

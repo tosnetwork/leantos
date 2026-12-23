@@ -138,7 +138,7 @@ def project(d, rows, commands, labels):
         "PASS 79 local 356 cross-block links 112 deliveries 55 receiver-first 659 edits",
         flush=True,
     )
-    return requests
+    return requests, data.splitlines()[1:]
 
 
 def marker(label, digest, pin):
