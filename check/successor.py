@@ -42,12 +42,15 @@ def model(d):
         raise ValueError(cells)
     for name, src, count in (
         ("Block", ROOT / "check/block/Block.lean", 5),
-        ("Successor", HERE / "Successor.lean", 68),
+        ("Successor", HERE / "Successor.lean", 81),
     ):
         proof = run(
             ROOT, "lean", "-DwarningAsError=true", "-o", d / f"{name}.olean", src
         )
-        if proof.count(b"depends on axioms:") != count or b"sorryAx" in proof:
+        total = proof.count(b"depends on axioms:") + proof.count(
+            b"does not depend on any axioms"
+        )
+        if total != count or b"sorryAx" in proof:
             raise ValueError(proof)
     print(proof.decode(), flush=True)
 

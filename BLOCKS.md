@@ -64,7 +64,9 @@ the serialized update, its child observations and the published root.
 It also [checks prior logical times and message causality](RECOVERY.md#account-continuity-and-message-order)
 across the authenticated transaction cells and verifies [block value and validator fees](RECOVERY.md#block-value-and-validator-fees).
 The [six aborted transactions](RECOVERY.md#failed-transfers-and-terminal-refunds)
-link back to their original senders through terminal refunds. Equivalence
+link back to their original senders through terminal refunds.
+[Account paths](RECOVERY.md#account-paths-and-balances) link all 576 postings
+to their opening and closing dictionary entries. Equivalence
 of the full production transition remains M3.
 
 ## Reproduce

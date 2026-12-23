@@ -881,3 +881,175 @@ end Refund
 #print axioms Refund.funded
 #print axioms Refund.sent
 #print axioms Refund.execute
+
+namespace AccountPath
+
+-- A cursor is the selected ShardAccount and its native currency balance.
+structure Cursor where
+  hash : Nat
+  prior : Nat
+  lt : Nat
+  funds : Nat
+  deriving DecidableEq
+
+structure Entry where
+  tx : Block.Tx
+  priorLT : Nat
+  credit : Nat
+  sent : Nat
+
+def owed (e : Entry) := e.sent + e.tx.fee
+def next (s : Cursor) (e : Entry) : Cursor :=
+  ⟨e.tx.after,e.tx.hash,e.tx.lt,s.funds + e.credit - owed e⟩
+
+def permitted (key : Nat) (s : Cursor) (e : Entry) := decide (
+  e.tx.account = key ∧ e.tx.before = s.hash ∧ e.tx.prior = s.prior ∧
+  e.priorLT = s.lt ∧ s.lt < e.tx.lt ∧ owed e ≤ s.funds + e.credit)
+
+def walk (key : Nat) (s : Cursor) : List Entry → Option Cursor
+  | [] => some s
+  | e::es => if permitted key s e then walk key (next s e) es else none
+
+def inputs (es : List Entry) := (es.map Entry.credit).sum
+def outputs (es : List Entry) := (es.map Entry.sent).sum
+def fees (es : List Entry) := (es.map (fun e => e.tx.fee)).sum
+
+variable {k : Nat} {s t : Cursor} {e f : Entry} {es xs ys : List Entry}
+
+theorem first (h : walk k s (e::es) = some t) :
+    permitted k s e ∧ walk k (next s e) es = some t := by
+  rw [walk] at h
+  split at h
+  · exact ⟨by assumption,h⟩
+  · contradiction
+
+theorem bind (k : Nat) (s : Cursor) (xs ys : List Entry) :
+    walk k s (xs++ys) = (walk k s xs).bind (fun u => walk k u ys) := by
+  induction xs generalizing s with
+  | nil => rfl
+  | cons e xs ih =>
+    rw [List.cons_append,walk,walk]
+    split
+    · exact ih _
+    · rfl
+
+theorem cut (h : walk k s (xs++ys) = some t) :
+    ∃ u, walk k s xs = some u ∧ walk k u ys = some t := by
+  rw [bind] at h
+  cases p : walk k s xs with
+  | none => simp [p] at h
+  | some u => exact ⟨u,rfl,by simpa [p] using h⟩
+
+theorem stopped (h : walk k s xs = none) : walk k s (xs++ys) = none := by
+  rw [bind,h]
+  rfl
+
+theorem stepFunds (h : permitted k s e) :
+    (next s e).funds + e.sent + e.tx.fee = s.funds + e.credit := by
+  simp only [permitted,decide_eq_true_eq] at h
+  unfold owed at h
+  simp only [next,owed]
+  omega
+
+theorem conserved (h : walk k s es = some t) :
+    t.funds + outputs es + fees es = s.funds + inputs es := by
+  induction es generalizing s with
+  | nil =>
+    simp only [walk,Option.some.injEq] at h
+    simp [h,outputs,fees,inputs]
+  | cons e es ih =>
+    have ⟨p,q⟩ := first h
+    have a := stepFunds p
+    have b := ih q
+    simp only [outputs,fees,inputs,List.map_cons,List.sum_cons] at b ⊢
+    omega
+
+theorem solvent (h : walk k s (xs++ys) = some t) :
+    outputs xs + fees xs ≤ s.funds + inputs xs := by
+  obtain ⟨u,p,_⟩ := cut h
+  have a := conserved p
+  omega
+
+theorem monotone (h : walk k s es = some t) : s.lt ≤ t.lt := by
+  induction es generalizing s with
+  | nil => simp [walk] at h; simp [h]
+  | cons e es ih =>
+    have ⟨safe,rest⟩ := first h
+    simp only [permitted,decide_eq_true_eq] at safe
+    exact Nat.le_trans (Nat.le_of_lt safe.2.2.2.2.1) (ih rest)
+
+theorem member (h : walk k s es = some t) (m : e ∈ es) :
+    e.tx.account = k ∧ s.lt < e.tx.lt ∧ e.tx.lt ≤ t.lt := by
+  induction es generalizing s with
+  | nil => contradiction
+  | cons f fs ih =>
+    have ⟨p,q⟩ := first h
+    simp only [permitted,decide_eq_true_eq] at p
+    rcases List.mem_cons.mp m with rfl|tail
+    · refine ⟨p.1,p.2.2.2.2.1,?_⟩
+      exact monotone q
+    · have ⟨acc,lt,le⟩ := ih q tail
+      exact ⟨acc,Nat.lt_trans p.2.2.2.2.1 lt,le⟩
+
+theorem consecutive (h : walk k s (xs++e::f::ys) = some t) :
+    Block.linked f.tx (some e.tx) ∧ f.priorLT = e.tx.lt := by
+  obtain ⟨_,_,p⟩ := cut h
+  have q := (first (first p).2).1
+  simp only [permitted,decide_eq_true_eq] at q
+  simp only [next] at q
+  simp only [Block.linked,Bool.and_eq_true,beq_iff_eq,decide_eq_true_eq]
+  exact ⟨⟨⟨q.2.1,q.2.2.1⟩,q.2.2.2.2.1⟩,q.2.2.2.1⟩
+
+theorem ending (h : walk k s (xs++[e]) = some t) :
+    t.hash = e.tx.after ∧ t.prior = e.tx.hash ∧ t.lt = e.tx.lt := by
+  obtain ⟨u,_,p⟩ := cut h
+  have q := (first p).2
+  simp only [walk,Option.some.injEq] at q
+  rw [← q]
+  exact ⟨rfl,rfl,rfl⟩
+
+theorem applied (h : walk k s es = some t) (a : Block.State) (ok : a.code = 0)
+    (priorOk : ∀ b, a.last k = some b → b.after = s.hash ∧ b.hash = s.prior ∧ b.lt = s.lt) :
+    ((es.map Entry.tx).foldl Block.step a).code = 0 := by
+  induction es generalizing s a with
+  | nil => exact ok
+  | cons e es ih =>
+    have ⟨p,q⟩ := first h
+    simp only [permitted,decide_eq_true_eq] at p
+    have link : Block.linked e.tx (a.last e.tx.account) := by
+      rw [p.1]
+      cases r : a.last k with
+      | none => rfl
+      | some b =>
+        obtain ⟨one,two,three⟩ := priorOk b r
+        simp [Block.linked,one,two,three,p.2.1,p.2.2.1,p.2.2.2.2.1]
+    rw [List.map_cons,List.foldl_cons]
+    apply ih q
+    · simp [Block.step,ok,link]
+    · intro b eq
+      simp only [Block.step,ok,ne_eq,not_true_eq_false,ite_false,link,ite_true] at eq
+      simp [p.1] at eq
+      simp [← eq,next]
+
+theorem publication (h : walk k s es = some t) :
+    let final := (es.map Entry.tx).foldl Block.step (Block.empty 0)
+    final.code = 0 ∧ t.funds + outputs es + final.fees = s.funds + inputs es := by
+  have ok := applied h (Block.empty 0) rfl (by simp [Block.empty])
+  have p := (Block.ordered (Block.empty 0) _ ok).1
+  simp only [Block.empty,Nat.zero_add,List.map_map] at p
+  exact ⟨ok,by unfold Block.empty; rw [p]; exact conserved h⟩
+
+end AccountPath
+#print axioms AccountPath.first
+#print axioms AccountPath.bind
+#print axioms AccountPath.cut
+#print axioms AccountPath.stopped
+#print axioms AccountPath.stepFunds
+#print axioms AccountPath.conserved
+#print axioms AccountPath.solvent
+#print axioms AccountPath.monotone
+#print axioms AccountPath.member
+#print axioms AccountPath.consecutive
+#print axioms AccountPath.ending
+#print axioms AccountPath.applied
+#print axioms AccountPath.publication
