@@ -48,6 +48,12 @@ for i, (start, assigned, bits, version) in enumerate(rows):
         0xD74B,
     ):
         status = "slice capacity"
+    if (
+        0xD720 <= prefix <= 0xD724
+        or 0xD730 <= prefix <= 0xD734
+        or prefix in (0xD736, 0xD737)
+    ):
+        status = "slice windows"
     if assigned == "0":
         status = "unassigned"
     print(start, end, version, bits, "dispatch", status, sep="\t")

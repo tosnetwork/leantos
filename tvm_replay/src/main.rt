@@ -495,11 +495,76 @@ fn slice_result(op: u32, x: &Vec<u8>, y: &Vec<u8>, refs: u8) -> i32 {
     if result { -1 } else { 0 }
 }
 
+fn slice_arg(tag: u32, limit: u32) -> u8 {
+    if tag == 1 { 7 } else if tag < 3 || tag > limit + 3 { 5 } else { 0 }
+}
+
+fn window_row(key: u64, op: u32, budget: u32, tag: u32, bits: u32, refs: u32,
+              a: u32, b: u32, c: u32, d: u32) {
+    assert!((0x20 <= op && op <= 0x24) || (0x30 <= op && op <= 0x37 && op != 0x35));
+    assert!(tag <= 2 && bits <= 1023 && refs <= 4);
+    let pair = op >= 0x30;
+    let sub = op == 0x24 || op == 0x34;
+    let quiet = op == 0x37;
+    let mut fault = 0u8;
+    if tag == 0 || a == 0 || (pair && b == 0) || (sub && c == 0) || (op == 0x34 && d == 0) {
+        fault = 2;
+    } else {
+        if op == 0x34 { fault = slice_arg(d,4); }
+        if fault == 0 && sub { fault = slice_arg(c,1023); }
+        if fault == 0 && pair { fault = slice_arg(b,4); }
+        if fault == 0 { fault = slice_arg(a,1023); }
+        if fault == 0 && tag != 2 { fault = 7; }
+    }
+    let mut out = Vec::new();
+    if fault == 0 {
+        let x = (a - 3) as u16;
+        let y = if pair { (b - 3) as u16 } else { 0 };
+        let z = if sub { (c - 3) as u16 } else { 0 };
+        let w = if op == 0x34 { (d - 3) as u16 } else { 0 };
+        let fits = tvm::window_fits(bits as u16,x,z) && tvm::window_fits(refs as u16,y,w);
+        fault = tvm::slice_fault(quiet,fits);
+        if fits {
+            let split = op >= 0x36;
+            let count = if split { 2 } else { 1 };
+            for i in 0..count {
+                let mode = if split { i } else { (op % 16) as u8 };
+                let (lo, hi) = tvm::window(mode,bits as u16,x,z);
+                let (first, last) = tvm::window(mode,refs as u16,y,w);
+                out.push(lo as i32);
+                out.push(hi as i32);
+                out.push(first as i32);
+                out.push(last as i32);
+            }
+            if quiet { out.push(-1); }
+        } else if quiet {
+            out.push(0);
+            out.push(bits as i32);
+            out.push(0);
+            out.push(refs as i32);
+            out.push(0);
+        }
+    }
+    let (status,gas) = tvm::meter(26,budget,fault);
+    if status != 0 {
+        println!("{} {} {} {}",key,status,gas,if status == 14 { gas } else { 0 });
+        return;
+    }
+    print!("{} 0 {}",key,gas);
+    for v in out { print!(" {}",v); }
+    println!();
+}
+
 fn main() {
     let mut args = std::env::args().skip(1);
     while let Some(key) = args.next() {
         let mut next = || args.next().unwrap().parse::<u32>().unwrap();
         let op = next();
+        if op == 2004 {
+            window_row(key.parse().unwrap(),next(),next(),next(),next(),next(),
+                       next(),next(),next(),next());
+            continue;
+        }
         if op == 2003 {
             let k = next();
             let budget = next();
