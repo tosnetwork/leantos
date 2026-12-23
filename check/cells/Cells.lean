@@ -8799,3 +8799,366 @@ end Cells.Admit
 #print axioms Cells.Admit.malformed
 #print axioms Cells.Admit.specialHeader
 #print axioms Cells.Admit.specialPair
+
+
+namespace Cells.Derived
+open Roots Visit Admit
+
+-- Reverse traversal stores only the suffix of already computed observations.
+-- Edges in the decoded table still use absolute, zero-based row numbers.
+def step (hash : Hash) (base : Nat) (tail : List Observation) (c : Record) : Observation :=
+  let children := c.refs.map (fun j => view tail (j - base))
+  (height children, hash (reprBytes c children))
+
+def build (hash : Hash) : Nat → List Record → List Observation
+  | _, [] => []
+  | i, c::cs =>
+    let tail := build hash (i+1) cs
+    step hash (i+1) tail c :: tail
+
+variable {cs : List Record} {c : Record} {i j : Nat} {rs : List Nat}
+  {xs ys : List Observation} {hash : Hash}
+
+theorem size (hash : Hash) (i : Nat) (cs : List Record) :
+    (build hash i cs).length = cs.length := by
+  induction cs generalizing i <;> simp [build, *]
+
+theorem remaining (hash : Hash) (cs : List Record) (base n : Nat) :
+    (build hash base cs).drop n = build hash (base+n) (cs.drop n) := by
+  induction n generalizing cs base with
+  | zero => simp
+  | succ n ih =>
+    cases cs with
+    | nil => simp [build]
+    | cons c cs =>
+      simp only [build,List.drop_succ_cons,ih]
+      rw [show base+1+n = base+(n+1) by omega]
+
+theorem select (xs : List Observation) (base j : Nat) (h : base ≤ j) :
+    view (xs.drop base) (j-base) = view xs j := by
+  simp [view,List.getElem?_drop,Nat.add_sub_of_le h]
+
+theorem headRow (hash : Hash) (e : cs[i]? = some c) :
+    view (build hash 0 cs) i = step hash (i+1) ((build hash 0 cs).drop (i+1)) c := by
+  rw [←select (build hash 0 cs) i i (by omega),remaining,remaining]
+  simp only [Nat.zero_add,Nat.sub_self]
+  rw [List.drop_eq_getElem_cons (List.getElem?_eq_some_iff.mp e).choose]
+  obtain ⟨b,h⟩ := List.getElem?_eq_some_iff.mp e
+  simp [view,build,h]
+
+theorem row (hash : Hash) (v : Depth.Valid cs) (e : cs[i]? = some c) :
+    view (build hash 0 cs) i = calculate hash (build hash 0 cs) c := by
+  rw [headRow hash e]
+  have eq : c.refs.map (fun j => view ((build hash 0 cs).drop (i+1)) (j-(i+1))) =
+      kids (build hash 0 cs) c := by
+    refine List.map_congr_left ?_
+    intro j hj
+    exact select _ _ _ (v _ (Depth.listed e) j hj).1
+  simp only [step,calculate,eq]
+
+theorem sameAt {i : Nat} (v : Depth.Valid cs) (h : Consistent hash cs xs) (a : i < cs.length) :
+    view (build hash 0 cs) i = view xs i := by
+  rw [row hash v (Visit.listed a),h.row i _ (Visit.listed a)]
+  have eq : kids (build hash 0 cs) (cell cs i) = kids xs (cell cs i) := by
+    refine List.map_congr_left ?_
+    intro j hj
+    obtain ⟨lt,b⟩ := Visit.forward v a hj
+    exact sameAt v h b
+  simp only [calculate,eq]
+termination_by cs.length - i
+decreasing_by omega
+
+theorem matchesTable (v : Depth.Valid cs) (h : Consistent hash cs xs) :
+    build hash 0 cs = xs := by
+  apply List.ext_getElem?
+  intro i
+  by_cases b : i < cs.length
+  · have eq := sameAt v h b
+    have a : i < (build hash 0 cs).length := by rw [size];exact b
+    rw [lookup h b,←eq]
+    simp [view,a]
+  rw [List.getElem?_eq_none_iff.mpr (by rw [size];omega),
+    List.getElem?_eq_none_iff.mpr (by rw [h.size];omega)]
+
+theorem atDepth {i : Nat} (hash : Hash) (v : Depth.Valid cs) (a : i < cs.length) :
+    (view (build hash 0 cs) i).1 = Depth.depth (strip cs) (fun _ => []) i := by
+  have e := Visit.listed a
+  have all : (edges cs i).map (fun j => (view (build hash 0 cs) j).1 + 1) =
+      (edges cs i).map (fun j => Depth.depth (strip cs) (fun _ => []) j + 1) := by
+    refine List.map_congr_left ?_
+    intro j hj
+    obtain ⟨lt,b⟩ := Visit.forward v a hj
+    rw [atDepth hash v b]
+  rw [row hash v e,Depth.depth,Depth.valueEq (Admit.forward v) (plainRows cs) _ (Admit.listed e)]
+  unfold edges Depth.depth at all
+  simp only [calculate,height,kids,Admit.plain,combine,List.map_map,Function.comp_def,all]
+termination_by cs.length - i
+decreasing_by omega
+
+theorem within (hash : Hash) (v : Depth.Valid cs) (limit : Nat) :
+    Graph.suffixBound cs limit = true ↔
+      ∀ i, i < cs.length → (view (build hash 0 cs) i).1 ≤ limit := by
+  rw [←suffix,Graph.suffixIff (Admit.forward v) (plainRows cs) (fun _ => []),
+    show (strip cs).length = cs.length by simp [strip]]
+  exact forall_congr' fun _ => forall_congr' fun a => by rw [atDepth hash v a]
+
+def Digest (hash : Hash) := ∀ bs, (hash bs).length = 32 ∧ Inverse.Bytes (hash bs)
+
+theorem fits (digest : Digest hash) (v : Depth.Valid cs) (bound : Graph.suffixBound cs 65535) :
+    Consistent hash cs (build hash 0 cs) := by
+  refine ⟨size hash 0 cs,?_,fun _ _ e => row hash v e⟩
+  intro x hx
+  obtain ⟨i,a,h⟩ := List.mem_iff_getElem.mp hx
+  have b : i < cs.length := by rwa [size] at a
+  have e : view (build hash 0 cs) i = x := by simp [view,a,h]
+  rw [←e]
+  refine ⟨Nat.lt_succ_of_le ((within hash v 65535).mp bound i b),?_⟩
+  rw [row hash v (Visit.listed b)]
+  exact digest _
+
+theorem necessary (v : Depth.Valid cs) (h : Consistent hash cs xs) :
+    Graph.suffixBound cs 65535 := by
+  apply (bounded v h 65535).mpr
+  intro i hi
+  exact Nat.le_of_lt_succ (h.valid _ (List.mem_of_getElem? (lookup h hi))).1
+
+theorem existsIff (digest : Digest hash) (v : Depth.Valid cs) :
+    (∃ xs, Consistent hash cs xs) ↔ Graph.suffixBound cs 65535 := by
+  exact ⟨fun ⟨_,h⟩ => necessary v h,fun b => ⟨_,fits digest v b⟩⟩
+
+def admit (hash : Hash) (rs : List Nat) (cs : List Record) (limit : Nat) :=
+  let xs := build hash 0 cs
+  if xs.all Admit.good && allowed rs cs xs limit then some (rs.map (view xs)) else none
+
+theorem irregular (hash : Hash) (v : ¬ Depth.Valid cs) (rs : List Nat) (limit : Nat) :
+    admit hash rs cs limit = none := by
+  simp [admit,allowed,noLinks v]
+
+theorem checked (hash : Hash) (rs : List Nat) (cs : List Record) (limit : Nat) :
+    admit hash rs cs limit =
+      let xs := build hash 0 cs
+      if verify hash cs xs && allowed rs cs xs limit then some (rs.map (view xs)) else none := by
+  by_cases v : Depth.Valid cs
+  · have eq : (build hash 0 cs).all Admit.good = verify hash cs (build hash 0 cs) := by
+      apply Bool.eq_iff_iff.mpr
+      simp only [List.all_eq_true,goodIff,verifyIff]
+      exact ⟨fun g => ⟨size hash 0 cs,g,fun _ _ e => row hash v e⟩,fun h => h.valid⟩
+    simp [admit,eq]
+  simp [irregular hash v,allowed,noLinks v]
+
+def decode (hash : Hash) (mode : Frames.Kind) (crc : Bool) (w z limit : Nat)
+    (raw : List Nat) := do
+  let (rs,cs) ← Frames.read mode crc w z raw
+  admit hash rs cs limit
+
+variable {mode : Frames.Kind} {crc : Bool} {w z limit : Nat} {raw : List Nat}
+
+theorem decoded (hash : Hash) (e : Frames.read mode crc w z raw = some (rs,cs)) :
+    decode hash mode crc w z limit raw =
+      certified hash mode crc w z limit (build hash 0 cs) raw := by
+  simp only [decode,certified,e,checked]
+  rfl
+
+theorem recover (h : certified hash mode crc w z limit xs raw = some ys) :
+    decode hash mode crc w z limit raw = some ys := by
+  obtain ⟨rs,cs,e,k,_,v,_⟩ := certifiedIff.mp h
+  rw [decoded hash e,matchesTable v k,h]
+
+theorem witness (h : decode hash mode crc w z limit raw = some ys) :
+    ∃ xs, certified hash mode crc w z limit xs raw = some ys := by
+  cases e : Frames.read mode crc w z raw with
+  | none => simp [decode,e] at h
+  | some q =>
+    obtain ⟨rs,cs⟩ := q
+    exact ⟨_,(decoded hash e).symm.trans h⟩
+
+theorem equivalence :
+    decode hash mode crc w z limit raw = some ys ↔
+      ∃ xs, certified hash mode crc w z limit xs raw = some ys :=
+  ⟨witness,fun ⟨_,h⟩ => recover h⟩
+
+theorem refused :
+    decode hash mode crc w z limit raw = none ↔
+      ∀ xs, certified hash mode crc w z limit xs raw = none := by
+  constructor
+  · intro no xs
+    cases e : certified hash mode crc w z limit xs raw with
+    | none => rfl
+    | some ys => rw [recover e] at no; contradiction
+  intro all
+  cases e : decode hash mode crc w z limit raw with
+  | none => rfl
+  | some ys =>
+    obtain ⟨xs,h⟩ := witness e
+    rw [all xs] at h
+    contradiction
+
+theorem badFrame (hash : Hash) (e : Frames.read mode crc w z raw = none) :
+    decode hash mode crc w z limit raw = none := by simp [decode,e]
+
+theorem badLinks (hash : Hash) (e : Frames.read mode crc w z raw = some (rs,cs))
+    (v : ¬ Depth.Valid cs) : decode hash mode crc w z limit raw = none := by
+  simp [decode,e,irregular hash v]
+
+theorem result (hash : Hash) (e : Frames.read mode crc w z raw = some (rs,cs)) :
+    decode hash mode crc w z limit raw = some ys ↔
+      Consistent hash cs (build hash 0 cs) ∧ (rs ≠ [] ∧ Visit.starts cs rs) ∧
+      Depth.Valid cs ∧ (∀ c ∈ cs, Special.judge (build hash 0 cs) c = true ∧ Graph.complete c = true) ∧
+      (∀ i, i < cs.length → (view (build hash 0 cs) i).1 ≤ limit) ∧
+      rs.map (view (build hash 0 cs)) = ys := by
+  rw [decoded hash e,certifiedIff]
+  constructor
+  · rintro ⟨a,b,f,p⟩
+    rw [e] at f
+    cases f
+    exact p
+  exact fun h => ⟨rs,cs,e,h⟩
+
+theorem written (hash : Hash) (fit : Frames.fits mode w z rs cs) :
+    decode hash mode crc w z limit (Frames.write mode crc w z rs cs) =
+      admit hash rs cs limit := by simp [decode,Frames.reads fit crc]
+
+theorem roundTrip (fit : Frames.fits mode w z rs cs) (h : Consistent hash cs xs)
+    (ok : allowed rs cs xs limit = true) :
+    decode hash mode crc w z limit (Frames.write mode crc w z rs cs) =
+      some (rs.map (view xs)) := by
+  apply recover (xs := xs)
+  simp [certified,Frames.reads fit crc,verifyIff.mpr h,ok]
+
+theorem exact (digest : Digest hash) (e : Frames.read mode crc w z raw = some (rs,cs))
+    (small : limit < 65536) :
+    decode hash mode crc w z limit raw = some ys ↔
+      (rs ≠ [] ∧ Visit.starts cs rs) ∧ Depth.Valid cs ∧
+      (∀ c ∈ cs, Special.judge (build hash 0 cs) c = true ∧ Graph.complete c = true) ∧
+      Graph.suffixBound cs limit = true ∧ rs.map (view (build hash 0 cs)) = ys := by
+  rw [result hash e]
+  constructor
+  · exact fun ⟨_,r,v,k,b,t⟩ => ⟨r,v,k,(within hash v limit).mpr b,t⟩
+  rintro ⟨r,v,k,b,t⟩
+  have a := (within hash v limit).mp b
+  refine ⟨fits digest v ((within hash v 65535).mpr ?_),r,v,k,a,t⟩
+  exact fun i h => Nat.le_trans (a i h) (Nat.le_of_lt_succ small)
+
+theorem excessive (hash : Hash) (e : Frames.read mode crc w z raw = some (rs,cs))
+    (bad : Graph.suffixBound cs limit = false) :
+    decode hash mode crc w z limit raw = none := by
+  cases h : decode hash mode crc w z limit raw with
+  | none => rfl
+  | some ys =>
+    obtain ⟨_,_,v,_,b,_⟩ := (result hash e).mp h
+    rw [(within hash v limit).mpr b] at bad
+    contradiction
+
+theorem stable (h : decode hash mode crc w z limit raw = some ys)
+    (e : Frames.read mode crc w z raw = some (rs,cs))
+    (fit : Frames.fits mode' w' z' rs cs) (crc' : Bool) :
+    decode hash mode' crc' w' z' limit (Frames.write mode' crc' w' z' rs cs) = some ys := by
+  rw [written hash fit]
+  simpa [decode,e] using h
+
+-- Only the representations encountered in the original traversal matter.
+def Agrees (a b : Hash) (cs : List Record) :=
+  ∀ p ∈ trace cs (build a 0 cs), a p.2 = b p.2
+
+theorem congruent (v : Depth.Valid cs) (h : Consistent hash cs xs)
+    (eq : Agrees hash other cs) : Consistent other cs xs := by
+  unfold Agrees at eq
+  rw [matchesTable v h] at eq
+  apply observed h.valid
+  have same : evaluate other cs xs = evaluate hash cs xs := by
+    refine List.map_congr_left ?_
+    intro p hp
+    exact congrArg (Prod.mk p.1) (eq p hp).symm
+  rw [same,fixed h]
+
+theorem sameTable (v : Depth.Valid cs) (h : Consistent hash cs xs)
+    (eq : Agrees hash other cs) : build other 0 cs = build hash 0 cs := by
+  rw [matchesTable v (congruent v h eq),matchesTable v h]
+
+theorem sameDecode (h : decode hash mode crc w z limit raw = some ys)
+    (e : Frames.read mode crc w z raw = some (rs,cs))
+    (eq : Agrees hash other cs) : decode other mode crc w z limit raw = some ys := by
+  obtain ⟨k,_,v,_⟩ := (result hash e).mp h
+  simp [decode,e,admit,sameTable v k eq] at *
+  exact h
+
+theorem sameRejection (digest : Digest hash) (v : Depth.Valid cs)
+    (bound : Graph.suffixBound cs 65535)
+    (e : Frames.read mode crc w z raw = some (rs,cs)) (eq : Agrees hash other cs) :
+    decode other mode crc w z limit raw = decode hash mode crc w z limit raw := by
+  simp [decode,e]
+  unfold admit
+  rw [sameTable v (fits digest v bound) eq]
+
+theorem wireIff (digest : Digest hash) (bytes : Inverse.Bytes raw)
+    (widths : Inverse.Widths w z) (small : limit < 65536) :
+    decode hash mode crc w z limit raw = some ys ↔
+      ∃ rs cs, Frames.fits mode w z rs cs ∧ Frames.write mode crc w z rs cs = raw ∧
+      (rs ≠ [] ∧ Visit.starts cs rs) ∧ Depth.Valid cs ∧
+      (∀ c ∈ cs, Special.judge (build hash 0 cs) c = true ∧ Graph.complete c = true) ∧
+      Graph.suffixBound cs limit = true ∧ rs.map (view (build hash 0 cs)) = ys := by
+  constructor
+  · intro ok
+    cases e : Frames.read mode crc w z raw with
+    | none => rw [badFrame hash e] at ok; contradiction
+    | some q =>
+      obtain ⟨rs,cs⟩ := q
+      obtain ⟨fit,encoded⟩ := (Frames.readIff bytes widths).mp e
+      exact ⟨rs,cs,fit,encoded,(exact digest e small).mp ok⟩
+  rintro ⟨rs,cs,fit,encoded,h⟩
+  exact (exact digest ((Frames.readIff bytes widths).mpr ⟨fit,encoded⟩) small).mpr h
+
+theorem found (h : decode hash mode crc w z limit raw = some ys)
+    (e : Frames.read mode crc w z raw = some (rs,cs)) (a : cs[i]? = some c) :
+    (hash (reprBytes c (kids (build hash 0 cs) c))).length = 32 := by
+  have k := ((result hash e).mp h).1
+  have b := (List.getElem?_eq_some_iff.mp a).choose
+  have ok := k.valid _ (List.mem_of_getElem? (lookup k b))
+  rw [k.row _ _ a] at ok
+  exact ok.2.1
+
+theorem missing (e : Frames.read mode crc w z raw = some (rs,cs)) (a : cs[i]? = some c)
+    (bad : hash (reprBytes c (kids (build hash 0 cs) c)) = []) :
+    decode hash mode crc w z limit raw = none := by
+  cases ok : decode hash mode crc w z limit raw with
+  | none => rfl
+  | some ys =>
+    have h := found ok e a
+    simp [bad] at h
+
+end Cells.Derived
+
+#print axioms Cells.Derived.size
+#print axioms Cells.Derived.remaining
+#print axioms Cells.Derived.select
+#print axioms Cells.Derived.headRow
+#print axioms Cells.Derived.row
+#print axioms Cells.Derived.sameAt
+#print axioms Cells.Derived.matchesTable
+#print axioms Cells.Derived.atDepth
+#print axioms Cells.Derived.within
+#print axioms Cells.Derived.fits
+#print axioms Cells.Derived.necessary
+#print axioms Cells.Derived.existsIff
+#print axioms Cells.Derived.irregular
+#print axioms Cells.Derived.checked
+#print axioms Cells.Derived.decoded
+#print axioms Cells.Derived.recover
+#print axioms Cells.Derived.witness
+#print axioms Cells.Derived.equivalence
+#print axioms Cells.Derived.refused
+#print axioms Cells.Derived.badFrame
+#print axioms Cells.Derived.badLinks
+#print axioms Cells.Derived.result
+#print axioms Cells.Derived.written
+#print axioms Cells.Derived.roundTrip
+#print axioms Cells.Derived.exact
+#print axioms Cells.Derived.excessive
+#print axioms Cells.Derived.stable
+#print axioms Cells.Derived.congruent
+#print axioms Cells.Derived.sameTable
+#print axioms Cells.Derived.sameDecode
+#print axioms Cells.Derived.sameRejection
+#print axioms Cells.Derived.wireIff
+#print axioms Cells.Derived.found
+#print axioms Cells.Derived.missing

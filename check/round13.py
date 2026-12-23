@@ -170,7 +170,7 @@ def model(d, rows):
     os.environ["LEAN_PATH"] = str(d)
     (d / "Cells.lean").write_bytes((HERE / "Cells.lean").read_bytes())
     audit = run(d, "lean", "-DwarningAsError=true", "-o", "Cells.olean", "Cells.lean")
-    if b"sorryAx" in audit or audit.count(b"'Cells.") != 614:
+    if b"sorryAx" in audit or audit.count(b"'Cells.") != 648:
         raise ValueError(audit)
     print(audit.decode())
     total = len(rows)

@@ -94,6 +94,8 @@ def samples():
 def verify(line, aux, ok):
     status, length, *fields = map(int, line.split())
     expected = aux[:34] if ok else b""
+    if ok and len(aux) <= 8 * 34:
+        expected += aux[-34:] + aux[:34] * 2
     if (
         status != int(ok)
         or length != len(expected)
@@ -154,6 +156,12 @@ def replay(d, oracle, roots):
         raise ValueError("admission control")
     if total != 8586:
         raise ValueError(("admission count", total))
+    counts = sum(ok and len(aux) <= 8 * 34 for _, _, aux, ok, _ in rows)
+    if counts != 36:
+        raise ValueError("computed roots")
+    print(
+        "PASS computed observations 192 frames 36 repeated root lists 36 truncations 36 missing digests"
+    )
     return rows
 
 
