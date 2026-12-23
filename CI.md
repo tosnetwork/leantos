@@ -264,6 +264,27 @@ The hosted evidence controls require a matching codec entry for each
 pair of transaction and block executors. The sole codec-only entry is
 the frozen 44ef2486 tree. The controlled run checks the actual binaries.
 
+### Combined RTOS previews from c696d0a3
+
+Start at c696d0a3 and merge each input into the preceding result in
+table order. Compare `git merge-tree --write-tree` with the full tree
+ID in both manifests. The short IDs below identify the rows. Only the
+actual fetched main tree can select a preview in a main run.
+
+| Input | Tree prefix | Build |
+|---|---|---|
+| 4245c036 | c871f338 | rebuild after the Merkle depth change |
+| d18f9d78 | 123da1b0 | rebuild after recovery changes |
+| f3872f75 | f48f5d20 | rebuild with new account handling |
+| ce9f4354 | 14dfec00 | rebuild with the revised listed account rules |
+
+Use a clean checkout for each row, a separate Cargo target directory,
+Rust 1.94.1 and Clang 21. Build `txn_execute`, `block_conformance` and
+`codec_conformance` together as locked release examples of `rtos_executor`.
+Check all three digests. Repeat the native replay and codec checks for
+any new tree. The recovery cases exercise block replay and journal cuts.
+They do not establish validator session recovery correctness.
+
 ## Integrated C++ sends
 
 Three TOS trees require a second C++ execution. The send call site in
