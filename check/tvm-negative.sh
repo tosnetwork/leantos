@@ -62,6 +62,9 @@ mutate '/if preload { if fits/s/else if fits { 2 }/else if fits { 1 }/' slice_co
 mutate 's/if signed { 257 } else { 256 }/if signed { 256 } else { 256 }/' dynamic_bits
 mutate 's/(1 + field as u16)/(0 + field as u16)/' zero_fill
 mutate '/byte as u16) + bit as u16/s/+ bit as u16/+ 0/' byte_order
+mutate 's/if mask >= 4/if mask > 4/' level_width
+mutate 's/if child >= depth/if child > depth/' slice_depth
+mutate 's/if bit < level && present/if bit <= level \&\& present/' compact_index
 cp tvm/src/lib.rt "$sandbox/tvm/src/"
 build
 echo 'PASS: tvm mutants rejected, original restored'

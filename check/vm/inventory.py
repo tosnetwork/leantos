@@ -62,6 +62,10 @@ for i, (start, assigned, bits, version) in enumerate(rows):
         status = "slice loads"
     if byte in (0xD2, 0xD3) or prefix in (0xD700, 0xD708, 0xD710, 0xD750):
         status = "integer loads"
+    if 0xD764 <= prefix <= 0xD771:
+        status = (
+            "cell metadata" if prefix != 0xD766 else "cell metadata (CLEVEL native gap)"
+        )
     if assigned == "0":
         status = "unassigned"
     print(start, end, version, bits, "dispatch", status, sep="\t")

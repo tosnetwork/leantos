@@ -152,3 +152,12 @@ paddedWidth field = 32 * (field + 1)
 
 abbrev pub littleSource : ℕ → ℕ → ℕ → ℕ
 littleSource width byte bit = width - 8 * (byte + 1) + bit
+
+abbrev pub cellLevel : ℕ → ℕ
+cellLevel m = cond (ltb m 4) (cond (ltb m 2) m 2) 3
+
+abbrev pub depthStep : ℕ → ℕ → ℕ
+depthStep d h = cond (ltb h d) d (h + 1)
+
+abbrev pub slotStep : ℕ → ℕ → ℕ → Bool → ℕ
+slotStep n bit level set = cond set (cond (ltb bit level) (n + 1) n) n

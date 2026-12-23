@@ -1365,3 +1365,102 @@ end Machine.Numbers
 #print axioms Machine.Numbers.unsignedLimit
 #print axioms Machine.Numbers.signedLimit
 #print axioms Machine.Numbers.truncated
+
+namespace Machine.Metadata
+
+def level (mask : Nat) : Nat :=
+  if mask = 0 then 0 else if mask < 2 then 1 else if mask < 4 then 2 else 3
+
+def rank (mask i : Nat) : Nat :=
+  ((List.range i).filter fun b => mask.testBit b).length
+
+def sliceDepth : List Nat → Nat
+  | [] => 0
+  | d :: rest => max (d+1) (sliceDepth rest)
+
+def step (k tag t m : Nat) (children slots : List Nat) : Nat × List Nat :=
+  let bad := if k ≥ 0x70 then Capacity.arg t 3 else 0
+  if bad ≠ 0 then (bad, [])
+  else if tag = 0 then (2, [])
+  else if k = 0x64 then if tag = 2 then (0, [sliceDepth children]) else (7, [])
+  else if k = 0x65 ∧ tag = 1 then (0, [0])
+  else if tag ≠ 3 then (7, [])
+  else if k = 0x66 then (0, [level m])
+  else if k = 0x67 then (0, [m])
+  else
+    let i := if k ≥ 0x70 then t - 3 else if k = 0x65 then 3 else k % 4
+    let entry := slots.drop (33 * rank m i)
+    if k = 0x70 ∨ (0x68 ≤ k ∧ k < 0x6c) then (0, (entry.drop 1).take 32)
+    else (0, entry.take 1)
+
+theorem width (m : Nat) (h : m < 8) :
+    m < 2^(level m) ∧ (m ≠ 0 → 2^(level m - 1) ≤ m) := by
+  unfold level
+  split <;> try split <;> try split
+  all_goals simp_all <;> omega
+
+theorem rankStep (m i : Nat) :
+    rank m (i+1) = rank m i + if m.testBit i then 1 else 0 := by
+  cases h : m.testBit i <;> simp [rank,List.range_succ,h]
+
+theorem rankBound (m i : Nat) : rank m i ≤ i := by
+  induction i with
+  | zero => simp [rank]
+  | succ i ih => rw [rankStep]; split <;> omega
+
+theorem rankMonotone (m i j : Nat) (h : i ≤ j) : rank m i ≤ rank m j := by
+  induction h with
+  | refl => exact Nat.le_refl _
+  | step _ ih => rw [rankStep]; omega
+
+theorem gap : level 4 = 3 ∧ rank 4 3 = 1 := by decide
+
+theorem dominates (ds : List Nat) (d : Nat) (h : d ∈ ds) : d < sliceDepth ds := by
+  induction ds with
+  | nil => contradiction
+  | cons x xs ih =>
+    simp only [List.mem_cons] at h
+    rw [sliceDepth]
+    rcases h with rfl | h
+    · omega
+    · have := ih h
+      omega
+
+theorem depthBound (ds : List Nat) (n : Nat) (h : ∀ d ∈ ds, d < n) : sliceDepth ds ≤ n := by
+  induction ds with
+  | nil => simp [sliceDepth]
+  | cons x xs ih =>
+    have a := h x (by simp)
+    have b := ih (fun d hd => h d (by simp [hd]))
+    rw [sliceDepth]
+    omega
+
+theorem depthNull (m : Nat) (ds xs : List Nat) : step 0x65 1 0 m ds xs = (0,[0]) := by rfl
+
+theorem typeFirst (m : Nat) (ds xs : List Nat) : step 0x70 0 1 m ds xs = (7,[]) := by rfl
+
+theorem rangeFirst (m : Nat) (ds xs : List Nat) : step 0x71 0 7 m ds xs = (5,[]) := by rfl
+
+theorem hashIndex (i m : Nat) (ds xs : List Nat) (h : i < 4) :
+    step 0x70 3 (i+3) m ds xs = step (0x68+i) 3 0 m ds xs := by
+  have : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 := by omega
+  rcases this with rfl | rfl | rfl | rfl <;> rfl
+
+theorem depthIndex (i m : Nat) (ds xs : List Nat) (h : i < 4) :
+    step 0x71 3 (i+3) m ds xs = step (0x6c+i) 3 0 m ds xs := by
+  have : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 := by omega
+  rcases this with rfl | rfl | rfl | rfl <;> rfl
+
+end Machine.Metadata
+#print axioms Machine.Metadata.width
+#print axioms Machine.Metadata.rankStep
+#print axioms Machine.Metadata.rankBound
+#print axioms Machine.Metadata.rankMonotone
+#print axioms Machine.Metadata.gap
+#print axioms Machine.Metadata.dominates
+#print axioms Machine.Metadata.depthBound
+#print axioms Machine.Metadata.depthNull
+#print axioms Machine.Metadata.typeFirst
+#print axioms Machine.Metadata.rangeFirst
+#print axioms Machine.Metadata.hashIndex
+#print axioms Machine.Metadata.depthIndex

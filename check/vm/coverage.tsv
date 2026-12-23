@@ -348,14 +348,14 @@ d76000	d76100	0	16	dispatch	slice reads
 d76100	d76200	0	16	dispatch	slice reads
 d76200	d76300	0	16	dispatch	slice reads
 d76300	d76400	0	0	dispatch	unassigned
-d76400	d76500	0	16	dispatch	open
-d76500	d76600	0	16	dispatch	open
-d76600	d76700	6	16	dispatch	open
-d76700	d76800	6	16	dispatch	open
-d76800	d76c00	6	16	dispatch	open
-d76c00	d77000	6	16	dispatch	open
-d77000	d77100	6	16	dispatch	open
-d77100	d77200	6	16	dispatch	open
+d76400	d76500	0	16	dispatch	cell metadata
+d76500	d76600	0	16	dispatch	cell metadata
+d76600	d76700	6	16	dispatch	cell metadata (CLEVEL native gap)
+d76700	d76800	6	16	dispatch	cell metadata
+d76800	d76c00	6	16	dispatch	cell metadata
+d76c00	d77000	6	16	dispatch	cell metadata
+d77000	d77100	6	16	dispatch	cell metadata
+d77100	d77200	6	16	dispatch	cell metadata
 d77200	d80000	0	0	dispatch	unassigned
 d80000	d90000	0	8	dispatch	open
 d90000	da0000	0	8	dispatch	open
