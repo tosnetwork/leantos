@@ -2,6 +2,22 @@ import Recovery
 open Recovery
 
 def main (args : List String) : IO Unit := do
+  if args.head! == "archive" then
+    let mut rest := args.tail!
+    while !rest.isEmpty do
+      match rest with
+      | size :: master :: shard :: target :: pos :: flags :: tail =>
+        let n := size.toNat!
+        let s : Archive.State := ⟨master.toNat!, shard.toNat!⟩
+        let f := flags.toNat!
+        if s.master > n || s.shard > s.master || target.toNat! > 1 || f > 3 then
+          throw <| IO.userError "archive bounds"
+        let a : Archive.Attempt := ⟨target == "1",⟨pos.toNat!,f.testBit 0,f.testBit 1⟩⟩
+        let t := Archive.step n s a
+        IO.println s!"{t.master} {t.shard} {Archive.receipt n s a}"
+        rest := tail
+      | _ => throw <| IO.userError "archive event"
+    return
   if args.head! == "delivery" then
     let mut rest := args.tail!
     while !rest.isEmpty do

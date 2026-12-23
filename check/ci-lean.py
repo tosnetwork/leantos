@@ -24,7 +24,7 @@ EXPECTED = {
     "elector/Elector": 13,
     "vm/Machine": 782,
     "cells/Cells": 276,
-    "recovery/Recovery": 44,
+    "recovery/Recovery": 59,
     "printer/Expressions": 20,
     "printer/Attempt": 8,
     "printer/Division": 11,

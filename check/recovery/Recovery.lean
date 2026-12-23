@@ -415,3 +415,155 @@ end Recovery
 #print axioms Recovery.singleCrossing
 #print axioms Recovery.sourceOrder
 #print axioms Recovery.retryAfterCut
+
+namespace Recovery.Archive
+
+-- A published masterchain height authorizes at most that many shard
+-- checkpoints. Both cursors count entries after the same immutable origin.
+structure State where
+  master : Nat
+  shard : Nat
+
+structure Attempt where
+  client : Bool
+  event : Event
+
+def valid (n : Nat) (s : State) := s.shard ≤ s.master ∧ s.master ≤ n
+
+def step (n : Nat) (s : State) (a : Attempt) : State :=
+  if a.client then {s with shard := advance s.master s.shard a.event}
+  else {s with master := advance n s.master a.event}
+
+def finish (n : Nat) := List.foldl (step n)
+
+-- Emit the applied shard position on a successful client advance. The
+-- local cap is a moving value, so the global sentinel must stay distinct.
+def receipt (n : Nat) (s : State) (a : Attempt) :=
+  if a.client && emit s.master s.shard a.event < s.master then s.shard else n
+
+def applied {α : Type} (chain : List α) (s : State) : List Attempt → List α
+  | [] => []
+  | a :: rest => chain[receipt chain.length s a]?.toList ++ applied chain (step chain.length s a) rest
+
+theorem safe {n : Nat} {s : State} (ok : valid n s) (a : Attempt) :
+    valid n (step n s a) ∧ s.master ≤ (step n s a).master ∧ s.shard ≤ (step n s a).shard := by
+  have := single n s.master a.event
+  have := single s.master s.shard a.event
+  unfold valid at *
+  unfold step
+  split <;> simp only <;> omega
+
+theorem progress {n : Nat} {s : State} (ok : valid n s) (xs : List Attempt) :
+    valid n (finish n s xs) ∧ s.master ≤ (finish n s xs).master ∧ s.shard ≤ (finish n s xs).shard := by
+  induction xs generalizing s with
+  | nil => exact ⟨ok, Nat.le_refl _, Nat.le_refl _⟩
+  | cons a rest ih =>
+    obtain ⟨next,m,c⟩ := safe ok a
+    obtain ⟨final,m',c'⟩ := ih next
+    exact ⟨final, Nat.le_trans m m', Nat.le_trans c c'⟩
+
+theorem checkpoint (n : Nat) (s : State) (left right : List Attempt) :
+    finish n s (left ++ right) = finish n (finish n s left) right := List.foldl_append
+
+theorem interrupted (n : Nat) (s : State) (b : Bool) (e : Event) :
+    step n s ⟨b,{e with durable := false}⟩ = s := by
+  cases b <;> simp [step,advance]
+
+theorem blocked (n : Nat) (s : State) (e : Event) (ahead : s.master ≤ e.pos) :
+    step n s ⟨true,e⟩ = s := by
+  have unchanged : advance s.master s.shard e = s.shard := by
+    unfold advance
+    split <;> omega
+  simp [step,unchanged]
+
+theorem independent (n : Nat) (s : State) (e : Event) :
+    (step n s ⟨false,e⟩).shard = s.shard ∧ (step n s ⟨true,e⟩).master = s.master := by
+  simp [step]
+
+theorem receiptIff {n : Nat} {s : State} (a : Attempt) :
+    receipt n s a = if (step n s a).shard = s.shard then n else s.shard := by
+  have := single s.master s.shard a.event
+  simp [receipt,emission,step]
+  grind
+
+theorem follow {α : Type} (chain : List α) (s : State) (a : Attempt) :
+    chain.take s.shard ++ chain[receipt chain.length s a]?.toList =
+      chain.take (step chain.length s a).shard := by
+  rw [receiptIff]
+  have next : (step chain.length s a).shard = s.shard ∨
+      (step chain.length s a).shard = s.shard+1 := by
+    have := single s.master s.shard a.event
+    unfold step
+    split <;> simp only <;> grind
+  rcases next with h|h <;> simp [h,List.take_add_one]
+
+theorem resumed {α : Type} (chain : List α) {s : State} (ok : valid chain.length s) (xs : List Attempt) :
+    chain.take s.shard ++ applied chain s xs =
+      chain.take (finish chain.length s xs).shard := by
+  induction xs generalizing s with
+  | nil => simp [applied,finish]
+  | cons a rest ih =>
+    rw [applied, ← List.append_assoc, follow chain s, ih (safe ok a).1]
+    rfl
+
+theorem pending {α : Type} (chain : List α) {s : State} (ok : valid chain.length s) (xs : List Attempt) :
+    let final := finish chain.length s xs
+    chain.take s.shard ++ applied chain s xs ++
+        (chain.take final.master).drop final.shard = chain.take final.master := by
+  rw [resumed chain ok xs]
+  have bounded := (progress ok xs).1.1
+  simpa only [List.take_take,Nat.min_eq_left bounded] using
+    List.take_append_drop (finish chain.length s xs).shard (chain.take (finish chain.length s xs).master)
+
+theorem complete {α : Type} (chain : List α) {s : State} (ok : valid chain.length s)
+    (xs : List Attempt) (done : (finish chain.length s xs).shard = chain.length) :
+    chain.take s.shard ++ applied chain s xs = chain := by
+  rw [resumed chain ok xs,done,List.take_length]
+
+theorem checkpointEffects {α : Type} (chain : List α) (s : State) (left right : List Attempt) :
+    applied chain s (left ++ right) =
+      applied chain s left ++ applied chain (finish chain.length s left) right := by
+  induction left generalizing s with
+  | nil => simp [applied,finish]
+  | cons a rest ih =>
+    simp only [List.cons_append,applied,ih,List.append_assoc]
+    rfl
+
+theorem noDoubleApply {α β : Type} (chain : List α) (txs : α → List β) {s : State}
+    (ok : valid chain.length s) (xs : List Attempt) (unique : (chain.flatMap txs).Nodup) :
+    let posted := (chain.take s.shard ++ applied chain s xs).flatMap txs
+    posted.Nodup ∧ ∀ t ∈ posted, t ∉ (chain.drop (finish chain.length s xs).shard).flatMap txs := by
+  have all : (chain.take s.shard ++ applied chain s xs) ++
+      chain.drop (finish chain.length s xs).shard = chain := by
+    rw [resumed chain ok xs,List.take_append_drop]
+  rw [← all,List.flatMap_append,List.nodup_append] at unique
+  exact ⟨unique.1,fun t ht hp => unique.2.2 t ht t hp rfl⟩
+
+theorem fees {α : Type} (chain : List α) (charge : α → Nat) {s : State} (ok : valid chain.length s)
+    (xs : List Attempt) :
+    let final := finish chain.length s xs
+    ((chain.take s.shard).map charge).sum + ((applied chain s xs).map charge).sum +
+        (((chain.take final.master).drop final.shard).map charge).sum =
+      ((chain.take final.master).map charge).sum := by
+  simp only
+  rw [← List.sum_append,← List.map_append,← List.sum_append,← List.map_append,pending chain ok xs]
+
+theorem gap : finish 4 ⟨4,2⟩ [⟨true,⟨2,true,false⟩⟩,⟨false,⟨2,true,true⟩⟩,
+     ⟨true,⟨2,true,true⟩⟩,⟨true,⟨2,true,true⟩⟩] = ⟨4,3⟩ := rfl
+
+end Recovery.Archive
+#print axioms Recovery.Archive.safe
+#print axioms Recovery.Archive.progress
+#print axioms Recovery.Archive.checkpoint
+#print axioms Recovery.Archive.interrupted
+#print axioms Recovery.Archive.blocked
+#print axioms Recovery.Archive.independent
+#print axioms Recovery.Archive.receiptIff
+#print axioms Recovery.Archive.follow
+#print axioms Recovery.Archive.resumed
+#print axioms Recovery.Archive.pending
+#print axioms Recovery.Archive.complete
+#print axioms Recovery.Archive.checkpointEffects
+#print axioms Recovery.Archive.noDoubleApply
+#print axioms Recovery.Archive.fees
+#print axioms Recovery.Archive.gap

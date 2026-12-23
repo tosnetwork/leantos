@@ -6,6 +6,7 @@ import json
 import re
 from pathlib import Path
 
+import recovery_archive
 import recovery_boot
 import recovery_history
 import vm_catalog
@@ -1000,6 +1001,22 @@ GROUPS = {
         "PASS shared graph order 6332 domain refusals 15",
         "PASS cells 24153 structural rows",
         "PASS cell observation controls 3408",
+        "PASS recovery archive 1408 independent cursor profiles",
+        "'Recovery.Archive.safe'",
+        "'Recovery.Archive.progress'",
+        "'Recovery.Archive.checkpoint'",
+        "'Recovery.Archive.interrupted'",
+        "'Recovery.Archive.blocked'",
+        "'Recovery.Archive.independent'",
+        "'Recovery.Archive.receiptIff'",
+        "'Recovery.Archive.follow'",
+        "'Recovery.Archive.resumed'",
+        "'Recovery.Archive.pending'",
+        "'Recovery.Archive.complete'",
+        "'Recovery.Archive.checkpointEffects'",
+        "'Recovery.Archive.noDoubleApply'",
+        "'Recovery.Archive.fees'",
+        "'Recovery.Archive.gap'",
         "PASS recovery transition rows 2330",
         "PASS recovery outbox edge trace 8",
         "PASS recovery publication profiles 128",
@@ -1317,6 +1334,7 @@ GROUPS = {
         *recovery_boot.tool_marks(),
         *recovery_boot.MARKERS,
         *recovery_history.MARKERS,
+        *recovery_archive.MARKERS,
         "PASS native recovery 9 log edits rejected and restored",
         storage_marker("TRANSFER_CLI"),
         storage_marker("BLOCK_RUST"),
