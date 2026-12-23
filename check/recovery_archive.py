@@ -59,7 +59,11 @@ def model(d):
     rows = list(profiles())
     if len(rows) != 1408 or len(set(rows)) != len(rows):
         raise ValueError("archive profile count")
+    # A decimal selector can be padded. Exercise both branches with visible effects.
     args = ["archive", *(str(arg) for row in rows for arg in row)]
+    for target, pos in (("00", 3), ("01", 1)):
+        rows.append((4, 3, 1, int(target), pos, 3))
+        args.extend(["4", "3", "1", target, str(pos), "3"])
     for tool in (
         ["lean", "--run", ROOT / "check/recovery/Oracle.lean"],
         [ROOT / "bazel-bin/recovery_replay/recovery_replay"],

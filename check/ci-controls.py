@@ -1338,6 +1338,7 @@ for group, markers in GROUPS.items():
         for marker in (
             "Refuted shared payload edit in AnTT and Lean",
             "PASS Rattle payload decisions 65536 inputs and 768 ordinary frames",
+            "PASS recovery padded selectors 2 archive 2 queue",
         ):
             fails(validate, group, data.replace(marker, ""))
         for namespace, count in [

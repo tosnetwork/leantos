@@ -22,7 +22,18 @@ PINS = {
     "rtos": "acf7df99ebcf1c882c8141ae4daa8e5c0ab1eaa28117db59e5e1c6563bd14f28",
 }
 # Each profile is independent. Do not compare C++ and Rust fixture roots.
-CPP = ("manager", "joined", "cut1", "cut2", "cut3", "cut4", "cut5", "continue")
+CPP = (
+    "manager",
+    "joined",
+    "cut1",
+    "cut2",
+    "cut3",
+    "cut4",
+    "cut5",
+    "continue",
+    "cut6",
+    "accept",
+)
 DB_TESTS = (
     "node_db_counter_wal_import_preserves_existing_dynamic_cells",
     "node_db_counter_wal_archival_mode_preserves_existing_dynamic_cells",
@@ -43,8 +54,10 @@ DURABILITY = (
     "storage_shutdown_joins_held_metadata_writer_before_reopen",
 )
 MARKERS = (
-    "PASS native recovery Manager/RootDb 8 cases 4 publication cuts",
+    "PASS native recovery Manager/RootDb 10 cases 4 publication cuts",
+    "PASS native recovery standalone acceptance 2 refusals CheckProof 2 startup 3",
     "PASS native recovery InternalDb 15 cases 2 interrupted boots 1 refused",
+    "PASS native recovery 19 log edits rejected and restored",
 )
 HEX = r"[A-F0-9]{64}"
 BLOCK = rf"\(-1,8000000000000000,1\):{HEX}:{HEX}"
@@ -112,6 +125,59 @@ def unique(log, pattern, count=1):
     return values[0]
 
 
+def validate_accept(log, block):
+    if sum(line.startswith("N5_ACCEPT_BLOCK_") for line in log.splitlines()) != 6:
+        raise ValueError("standalone acceptance receipt count")
+    unique(log, r"N5_ACCEPT_BLOCK_DB_ROOT=.+/n5-accept-block-[A-Za-z0-9]{6}")
+    unique(log, f"N5_ACCEPT_BLOCK_QUERY_OK block={re.escape(block)}")
+    unique(log, f"N5_ACCEPT_BLOCK_WRITTEN_PROOF_HASH={HEX}")
+    for mode, detail in (
+        ("bad-hash", "0 : N5 cold BlockProof bytes differ from writer"),
+        ("absent", "651 : N5 cold handle: block handle not in db"),
+    ):
+        unique(
+            log,
+            rf"N5_ACCEPT_BLOCK_COLD_NEGATIVE_OK mode=--n5-reopen-{mode} error=\[Error : {detail}\]",
+        )
+
+
+def validate_consumer(log, session, cert, proof):
+    if sum(line.startswith("N5_CUT6_") for line in log.splitlines()) != 9:
+        raise ValueError("consumer receipt count")
+    source = unique(log, r"N5_JOINED_DB_ROOT=(.+/n5-joined-finalcert-[A-Za-z0-9]{6})")
+    unique(log, f"N5_CUT6_WRITER_EXIT_OK root={re.escape(source)} proof={proof}")
+    unique(log, f"N5_CUT6_CHECKPROOF_OK source={re.escape(source)} proof={proof}")
+    unique(log, f"N5_CUT6_SOURCE_PROOF_MATCHES_FINALCERT cert={cert} signatures=3")
+    unique(log, f"N5_CUT1_MANAGER_RESTORED_FROM_ROOTDB root={session}", 5)
+    error = re.escape("[Error : 0 : pq signatures: invalid signature]")
+    consumer = re.escape(str(Path(source).parent)) + r"/n5-cut6-consumer-[A-Za-z0-9]{6}"
+    good = unique(
+        log,
+        rf"N5_CUT6_CHECK label=valid accepted=1 proof_present=1 proof_absent=0 error=none root=({consumer})",
+    )
+    bad = unique(
+        log,
+        rf"N5_CUT6_CHECK label=altered-signature accepted=0 proof_present=0 proof_absent=1 error={error} root=({consumer})",
+    )
+    if len({good, bad, source}) != 3:
+        raise ValueError("consumer root reuse")
+    tip = re.escape(f"(-1,8000000000000000,0):{session}:{PINS['genesis.boc'].upper()}")
+    for label, verdict, handle in (
+        ("valid", "verified", "present proof=true received=false applied=false"),
+        (
+            "altered-signature",
+            error,
+            "present proof=false received=false applied=false",
+        ),
+        ("moved-tip", "frontier-moved", "absent"),
+    ):
+        unique(
+            log,
+            f"N5_CUT6_STARTUP_PROBE label={label} ok=1 verdict={verdict} effects=tip={tip} handle={handle}",
+        )
+    unique(log, "N5_CUT6_STARTUP_PROBE_OK")
+
+
 def validate_cpp(logs, stages):
     manager = logs["manager"]
     unique(
@@ -133,10 +199,15 @@ def validate_cpp(logs, stages):
             rf"N5_ACCEPT_BLOCK_COLD_OK block=({BLOCK}) root=({HEX})",
             2 if name in ("cut3", "cut4") else 1,
         )
+        if name == "accept":
+            if (block, root) != reference[:2]:
+                raise ValueError("standalone block or state")
+            validate_accept(log, block)
+            continue
         candidate, cert = unique(
             log,
             rf"N5_JOINED_COLD_JOURNAL_MARKER_OK slot=0 candidate_hash=({HEX}) finalcert_hash=({HEX})",
-            {"joined": 2, "cut4": 4, "cut5": 4, "continue": 4}.get(name, 1),
+            {"joined": 2, "cut4": 4, "cut5": 4, "continue": 4, "cut6": 3}.get(name, 1),
         )
         if name == "joined":
             reference = block, root, candidate
@@ -184,6 +255,9 @@ def validate_cpp(logs, stages):
                 )
                 unique(log, "N5_CUT5_WRONG_ROOT_CERT_ABSENT_OK")
                 unique(log, "N5_CUT5_JOURNAL_ONLY_ROOTDB_ABSENT_OK")
+            elif name == "cut6":
+                validate_consumer(log, session, cert, proof)
+                continue
             elif name == "continue":
                 unique(log, "N5_CONTINUE_SEQ1_REPLAY_ONCE_NO_REAPPLY_OK")
                 unique(log, "N5_CONTINUE_TWO_FINALCERTS_ONLY first=1 second=1")
@@ -242,6 +316,24 @@ def cpp_controls(logs, stages, block, root):
         ("cut4", "N5_CUT4_EXACT_REPLAY_NO_REAPPLY_OK", "missing"),
         ("cut5", "N5_CUT5_JOURNAL_ONLY_ROOTDB_ABSENT_OK", "missing"),
         ("continue", "first=1 second=1", "first=2 second=1"),
+        ("accept", "--n5-reopen-bad-hash", "--n5-reopen-absent"),
+        ("accept", "block handle not in db", "unknown"),
+        ("cut6", "N5_CUT6_CHECKPROOF_OK source=", "N5_CUT6_CHECKPROOF_OK source=other"),
+        ("cut6", "signatures=3", "signatures=2"),
+        ("cut6", "accepted=0 proof_present=0", "accepted=0 proof_present=1"),
+        ("cut6", "proof=true received=false", "proof=true received=true"),
+        ("cut6", "proof=false received=false", "proof=true received=false"),
+        ("cut6", "handle=absent", "handle=present"),
+        (
+            "accept",
+            "N5_ACCEPT_BLOCK_DB_ROOT=",
+            "N5_ACCEPT_BLOCK_OTHER\nN5_ACCEPT_BLOCK_DB_ROOT=",
+        ),
+        (
+            "cut6",
+            "N5_CUT6_STARTUP_PROBE_OK",
+            "N5_CUT6_STARTUP_PROBE_OK\nN5_CUT6_STARTUP_PROBE_OK",
+        ),
     ]:
         altered(
             lambda revised, name=name: validate_cpp({**logs, name: revised}, stages),
@@ -275,6 +367,7 @@ def replay(d):
     cpp_controls(logs, stages, block, root)
     print("Cold C++ replay", block, root, candidate, flush=True)
     print(MARKERS[0], flush=True)
+    print(MARKERS[1], flush=True)
     for index, name in enumerate((*DB_TESTS, *DURABILITY)):
         module = "node_db_recovery_tests" if name in DB_TESTS else "durability_tests"
         case = f"internal_db::{module}::{name}"
@@ -304,6 +397,6 @@ def replay(d):
             )
             validate_boot(log)
         print("Recovery fixture passed", case, flush=True)
-    print(MARKERS[1], flush=True)
-    print("PASS native recovery 9 log edits rejected and restored", flush=True)
+    print(MARKERS[2], flush=True)
+    print(MARKERS[3], flush=True)
     return tools
