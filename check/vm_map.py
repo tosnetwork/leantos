@@ -13,7 +13,7 @@ from bridge import ANTT, LIB
 from compare import ROOT, run
 from decision_map import render_maps
 
-PIN = "ea85431a400eb17b7fc8ae0b8b6f921441505f8184735da32b26fce8041941b8"
+PIN = "41bf2699d477d4899e13e3d6568160fae1e3b6f567069b487575d7bdd6fca891"
 SPEC = [
     "charge",
     "gate",
@@ -90,6 +90,55 @@ SPEC = [
     "dataOctets",
     "dataFault",
     "dataCold",
+    "flowConts",
+    "flowArgs",
+    "flowPrice",
+    "flowFault",
+    "flowPath",
+    "targetRefs",
+    "targetStack",
+    "targetFault",
+    "targetPath",
+    "targetCold",
+    "targetView",
+    "targetCursor",
+    "argCount",
+    "argBad",
+    "argLiteral",
+    "argPriority",
+    "argCont",
+    "argEntry",
+    "argRestore",
+    "argTail",
+    "argMarker",
+    "throwPrice",
+    "throwArg",
+    "throwFault",
+    "throwTaken",
+    "throwGas",
+    "throwExit",
+    "loopFault",
+    "loopCount",
+    "loopPrice",
+    "loopSkip",
+    "loopAlt",
+    "loopTail",
+    "loopStep",
+    "regWeight",
+    "regSaved",
+    "regValid",
+    "regFault",
+    "regMarker",
+    "regDestination",
+    "regLiteral",
+    "exitSlot",
+    "exitSaved",
+    "exitHook",
+    "exitThen",
+    "exitSame",
+    "exitResume",
+    "exitPrice",
+    "exitFault",
 ]
 PROOFS = {
     "decode": "decode",
@@ -162,6 +211,48 @@ PROOFS = {
     "data_octets": "dataOctets",
     "data_fault": "dataFault",
     "data_cold": "dataCold",
+    "flow_conts": "flowConts",
+    "flow_args": "flowArgs",
+    "flow_price": "flowPrice",
+    "flow_fault": "flowFault",
+    "flow_path": "flowPath",
+    "target_refs": "targetRefs",
+    "target_stack": "targetStack",
+    "target_fault": "targetFault",
+    "target_path": "targetPath",
+    "target_cold": "targetCold",
+    "target_view": "targetView",
+    "arg_count": "argCount",
+    "arg_bad": "argBad",
+    "arg_literal": "argLiteral",
+    "arg_priority": "argPriority",
+    "arg_cont": "argCont",
+    "arg_entry": "argEntry",
+    "arg_restore": "argRestore",
+    "arg_tail": "argTail",
+    "throw_form": "throwForm",
+    "throw_fault": "throwFault",
+    "throw_taken": "throwTaken",
+    "throw_finish": "throwFinish",
+    "loop_count": "loopCount",
+    "loop_price": "loopPrice",
+    "loop_skip": "loopSkip",
+    "loop_return": "loopReturn",
+    "loop_step": "loopStep",
+    "register_valid": "registerValid",
+    "register_saved": "registerSaved",
+    "register_fault": "registerFault",
+    "register_marker": "registerMarker",
+    "register_destination": "registerDestination",
+    "register_literal": "registerLiteral",
+    "exit_slot": "exitSlot",
+    "exit_saved": "exitSaved",
+    "exit_hook": "exitHook",
+    "exit_then": "exitThen",
+    "exit_same": "exitSame",
+    "exit_resume": "exitResume",
+    "exit_price": "exitPrice",
+    "exit_fault": "exitFault",
 }
 AUXILIARY = ["magnitude", "widthRange", "shifted"]
 EDITS = {
@@ -172,13 +263,16 @@ EDITS = {
     "ref_fault": ("refFault", "ltb i refs", "ltb refs i"),
     "builder_fits": ("builderFits", "ltb 1023 (n + x)", "ltb 1024 (n + x)"),
     "data_header": ("dataHeader", "139) 12", "139) 13"),
+    "flow_price": ("flowPrice", "ltb k 5) 26", "ltb k 4) 26"),
+    "throw_fault": ("throwFault", "ltb 65535 x", "ltb 65534 x"),
+    "register_valid": ("regValid", "ltb i 6", "ltb i 7"),
 }
 
 
 def contracts():
     source = (ROOT / "tvm/src/lib.rt").read_text()
     # Other VM families can grow without enrolling unreviewed contracts here.
-    prefix, sep, _ = source.partition("pub fn flow_conts(")
+    prefix, sep, _ = source.partition("pub fn var_prefix(")
     checked = prefix.rsplit("#[total]", 1)[0]
     if not sep or hashlib.sha256(checked.encode()).hexdigest() != PIN:
         raise ValueError("review TVM widths, preconditions and result clauses")
@@ -201,7 +295,7 @@ def inventory():
 def programs(edit=None):
     contracts()
     specs, sep, _ = (
-        (ROOT / "tvm/specs/Lib.antt").read_text().partition("abbrev pub flowConts :")
+        (ROOT / "tvm/specs/Lib.antt").read_text().partition("abbrev pub varPrefix :")
     )
     if not sep:
         raise ValueError("missing TVM specification boundary")
@@ -240,7 +334,7 @@ def verify(d):
     )
     proofs = "\n".join(
         (ROOT / "check/bridge" / file).read_text()
-        for file in ("VMDecisions.lean", "VMCells.lean")
+        for file in ("VMDecisions.lean", "VMCells.lean", "VMFlow.lean")
     )
     for edit in [None, *EDITS, None]:
         lean, antt = programs(edit)
@@ -282,7 +376,7 @@ def verify(d):
         ):
             raise ValueError(b.stdout)
         print(b.stdout)
-    print("PASS 70 VM decision maps, seven shared mutants rejected and restored")
+    print("PASS 112 VM decision maps, ten shared mutants rejected and restored")
 
 
 if __name__ == "__main__":

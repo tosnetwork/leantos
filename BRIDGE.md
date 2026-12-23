@@ -215,8 +215,8 @@ Entries marked `pending` still lack this dual-kernel check. The
 contracts.
 
 [VMMap](check/bridge/VMDecisions.lean) imports the actual [Lean
-machine](check/vm/Machine.lean). The runner pins 70 Rattle
-declarations and parses 75 corresponding [AnTT definitions](tvm/specs/Lib.antt).
+machine](check/vm/Machine.lean). The runner pins 112 Rattle
+declarations and parses 124 corresponding [AnTT definitions](tvm/specs/Lib.antt).
 Each expression tree supplies both renderings. The Lean proofs use
 unbounded naturals for the values of the unsigned inputs. The
 Rattle contract still requires its declared input widths and any
@@ -309,6 +309,58 @@ when that operation returns status zero.
 | tvm.data_fault | dataFault | DataPush.run on this layout with at most four required references and budget covering the exception | truncation exactly on code 6 with base plus 50 spent |
 | tvm.data_cold | dataCold | DataPush.run with exact byte and reference counts, at most four references and no follow-up call | spent gas including optional cold read and final charge |
 
+### Control flow, loops and registers
+
+[VMFlow](check/bridge/VMFlow.lean) assigns a numeric code to each
+Lean continuation route. The fault projections use the argument order
+and tags of the replay driver. The register and exit projections below
+state where the driver restricts an otherwise wider Rattle input.
+
+| Rattle function | AnTT | Lean target and input relation | Result or refusal |
+| --- | --- | --- | --- |
+| tvm.flow_conts | flowConts | Flow.conts on the operation index | required continuations |
+| tvm.flow_args | flowArgs | Flow.args on the operation index | required stack arguments |
+| tvm.flow_price | flowPrice | Flow.width on the operation index | base gas |
+| tvm.flow_fault | flowFault | Flow.fault using both arities, stack length, null test and mixed tags on operation 15 | exact underflow and type priorities |
+| tvm.flow_path | flowPath | Flow.route on the same condition | route encoded by pathCode |
+| tvm.target_refs | targetRefs | RefFlow.need | reference count |
+| tvm.target_stack | targetStack | RefFlow.takes | continuation count |
+| tvm.target_fault | targetFault | RefFlow.fault using reference and continuation arities with the conditional operand tag | truncation before stack and type checks |
+| tvm.target_path | targetPath | RefFlow.route on the selected branch | route encoded by targetCode |
+| tvm.target_cold | targetCold | RefFlow.charge for each encoded route | optional 100-unit load and marker charges |
+| tvm.target_view | targetView, targetCursor | RefFlow.view | residual bits and reference cursor |
+| tvm.arg_count | argCount | ArgFlow.count with token 256 denoting all available elements | selected count |
+| tvm.arg_bad | argBad | ArgFlow.bad on a count token | type or range fault |
+| tvm.arg_literal | argLiteral | ArgFlow.literal on a count token | literal price |
+| tvm.arg_priority | argPriority | ArgFlow.fault with missing argument and continuation flags | any nonzero preliminary fault is final |
+| tvm.arg_cont | argCont | ArgFlow.fault after zero preliminary fault | remaining continuation and pass-count checks |
+| tvm.arg_entry | argEntry | ArgFlow.entry with split operations 0, 1 and 6 | entry copy charge |
+| tvm.arg_restore | argRestore | ArgFlow.restore with at most 255 saved and 256 requested elements | restore copy charge |
+| tvm.arg_tail | argTail, argMarker | ArgFlow.plan after successful argument checks on a returning call, excluding jumps, direct returns and continuation count 2 | saved length, surviving suffix length and markers |
+| tvm.throw_form | throwPrice, throwArg | ThrowFlow.price and hasArg on indices 0–14 | price and explicit argument bit |
+| tvm.throw_fault | throwFault | ThrowFlow.fault on number and condition tokens | underflow before type and range checks |
+| tvm.throw_taken | throwTaken | ThrowFlow.takeBranch on indices 0–14 | selected condition |
+| tvm.throw_finish | throwGas, throwExit | ThrowFlow.run using its price, operand fault and branch decision | gas and exit including the 65536 exhaustion sentinel |
+| tvm.loop_count | loopFault, loopCount | LoopFlow.fault and count on the encoded argument | operand fault and normalized count |
+| tvm.loop_price | loopPrice | LoopFlow.setup | final setup charge |
+| tvm.loop_skip | loopSkip | LoopFlow.plan skip predicate with normalized repeat count or original input | initial skip bit used in loopReturn |
+| tvm.loop_return | loopAlt, loopTail | LoopFlow.plan for status 0 or 1 using the initial skip and early-exit conditions | return code and final stack length including the optional caller marker |
+| tvm.loop_step | loopStep | Builder.spend from zero with cumulative gas as the first charge, budget at most 4096 | cumulative gas including a new charge exactly when the previous total is covered |
+| tvm.register_valid | regValid | Register.legal | permitted register index |
+| tvm.register_saved | regSaved, regWeight | Register.saved on indices 0–7 | corresponding mask bit |
+| tvm.register_fault | regFault | Register.fault with legal immediate indices below operation 9, index validity for 9–11 and mask validity thereafter | exact fault order including immediate mask priority |
+| tvm.register_marker | regMarker | Register.tag with the live-value flag | marker value |
+| tvm.register_destination | regDestination | Register.selfSave with destination comparison on operations 6–8 | exact self-save condition |
+| tvm.register_literal | regLiteral | Register.op on operations 9–11 or 13 | literal charge before the trailing 26 |
+| tvm.exit_slot | exitSlot | ExitFlow.slot on operations 0–2 with the selected return and occupied flag | saved marker or zero |
+| tvm.exit_saved | exitSaved | ExitFlow.saved with the selected return | slot saved bit |
+| tvm.exit_hook | exitHook | ExitFlow.hook on operation at least 3, modes 0–1 | hook bit |
+| tvm.exit_then | exitThen | ExitFlow.plan on operations 6–7 outside fault modes 2–5 | exit status |
+| tvm.exit_same | exitSame | ExitFlow.same on operations 10–11 | additional marker or zero |
+| tvm.exit_resume | exitResume | ExitFlow.resumes through operation 15, modes 0–1 | resume bit |
+| tvm.exit_price | exitPrice | ExitFlow.price | instruction price |
+| tvm.exit_fault | exitFault | ExitFlow.plan in modes 2–5 | stack or type error code |
+
 Three auxiliary proofs relate natural logarithms to magnitude width,
 signed and unsigned widths to mathematical bounds, and multiplication
 by a positive power of two to widening the destination. These are not
@@ -318,7 +370,8 @@ The controls raise the enabled decode charge, lower the dynamic
 operand limit, accept a negative unsigned input, and reverse the
 slice data capacity check. Three more reverse the reference-index
 comparison, allow a 1024th builder bit and increase a data header by
-one bit. Each must fail its named AnTT equality
+one bit. The control-flow edits lower a price boundary, reject throw
+number 65535 and permit register 6. Each must fail its named AnTT equality
 and Lean theorem before the original succeeds again. The unsigned
 interpretation, extraction and rendering code, input projections and
 manual choice of corresponding contract clauses are trusted. The
