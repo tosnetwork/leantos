@@ -88,6 +88,7 @@ SEND_GAS = (
     "a1e2acdb4474326448e66e673a0425509f8066aa",  # publication + gas
     "8a527622f09693403303befdb1b68325634ad10c",  # entry + gas
     "d764eeefebae597e0fb91ea112b4181933865e63",  # trial + gas
+    "34f79ab6b5543ca335ea04618ac10287127fa6fb",  # storage + gas
 )
 SEND_TREES = (*SEND_BASE, *SEND_GAS)
 ATTEMPT_TREES = (
