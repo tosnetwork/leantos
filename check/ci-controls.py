@@ -8,6 +8,7 @@ import tempfile
 from pathlib import Path
 from unittest.mock import patch
 
+import action_cases
 import address_cases
 import arg_flow_cases
 import begins_cases
@@ -43,6 +44,7 @@ import recovery_boot
 import recovery_store
 import ref_flow_cases
 import register_cases
+import runvm_cases
 import slice_replay
 import special_end_cases
 import store_cases
@@ -1005,6 +1007,39 @@ def check_dict_prefixes():
 
 check_dict_prefixes()
 
+
+def check_vm_effects():
+    observe = action_cases.observation
+    fails(observe, (1, 0, 5, 0, 1200), 5, 76, [0])
+    fails(observe, (4, 3, 0, 3, 1200), 7, 76, [0])
+    fails(observe, (5, 1, 1, 0, 1200), 0, 531, [1, 3, 0, 0x26FA1DD4, 0])
+    fails(observe, (6, 1024, 2, 0, 1200), 0, 256, [1, 0, 18, 0x0EC3C86D, 0])
+    fails(observe, (6, 0, 2, 0, 1200), 0, 756, [1, 0, 17, 0x0EC3C86D, 0])
+    row = (6, 0, 2, 0, 1200)
+    out = observe(row, 0, 756, [1, 0, 18, 0x0EC3C86D, 0])
+    empty = action_cases.digest("", []).hex().upper()
+    fails(action_cases.output, row, out, {"c4_hash": empty, "c5_hash": empty})
+    check = runvm_cases.observation
+    fails(check, (0, 512, 1, 300, 0, 600), 5, 124, [0])
+    fails(check, (0, 300, 1, 0, 0, 600), 0, 80, [14, 1, 7, 18])
+    fails(check, (0, 300, 1, 300, 6, 600), 0, 155, [13, 76, 0, 0])
+    fails(check, (0, 300, 4, 300, 0, 600), 0, 102, [0, 23, 7, 10, 11, 7])
+    fails(check, (0, 3, 1, 300, 0, 600), 0, 102, [0, 23, 0, 10, 11, 7])
+    fails(check, (1, 3, 1, 300, 0, 600), 0, 102, [0, 23, 0, 10, 11, 0, 7])
+    if check((0, 300, 1, 0, 0, 600), 0, 80, [14, 18, 7, 18])[3] != [
+        "99",
+        "18",
+        "-14",
+        "null",
+        "null",
+        "18",
+    ]:
+        raise ValueError("child output")
+    print("PASS VM effect comparators restored")
+
+
+check_vm_effects()
+
 with tempfile.TemporaryDirectory() as d:
     p = Path(d) / "inputs"
     fails(count_rows, p, 1)
@@ -1013,7 +1048,7 @@ with tempfile.TemporaryDirectory() as d:
     p.write_text('{"key":1}\n')
     count_rows(p, 1)
 for group, markers in GROUPS.items():
-    data = "Exit status: 0\n" + "\n".join(markers) + "\n" + "Rejected edit\n" * 316
+    data = "Exit status: 0\n" + "\n".join(markers) + "\n" + "Rejected edit\n" * 332
     data += "".join("0" * 64 + f"  bazel-bin/{n}/{n}.theorem\n" for n in TARGETS)
     for bad in (
         data.replace(markers[0], "WRONG"),
@@ -1059,6 +1094,8 @@ for group, markers in GROUPS.items():
             ("Machine.DictRead", 20),
             ("Machine.DictWrite", 20),
             ("Machine.DictPrefix", 20),
+            ("Machine.Action", 20),
+            ("Machine.Child", 20),
             ("Cells.MarkedCache", 8),
             ("Cells.MarkedLegacy", 8),
             ("Cells.Order", 24),
@@ -1081,7 +1118,7 @@ for group, markers in GROUPS.items():
                 for script in scripts
                 for line in script.read_text().splitlines()
             )
-            != 316
+            != 332
         ):
             raise ValueError("update mutation evidence count and documentation")
 records = (

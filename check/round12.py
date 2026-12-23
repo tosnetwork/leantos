@@ -11,6 +11,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+from action_cases import actions
 from address_cases import addresses
 from arg_flow_cases import arg_flows
 from arithmetic_cases import arithmetic
@@ -48,6 +49,7 @@ from register_cases import registers
 from round2 import RTOS, TOS
 from round5 import BINARIES
 from round11 import VM
+from runvm_cases import child_calls
 from slice_cases import slices
 from special_end_cases import special_ends
 from store_cases import stores
@@ -413,7 +415,7 @@ def main(d):
     os.environ["LEAN_PATH"] = str(d)
     (d / "Machine.lean").write_bytes((HERE / "Machine.lean").read_bytes())
     log = run(d, "lean", "-DwarningAsError=true", "-o", "Machine.olean", "Machine.lean")
-    if b"sorryAx" in log or log.count(b"'Machine.") != 662:
+    if b"sorryAx" in log or log.count(b"'Machine.") != 702:
         raise ValueError(log)
     print(log.decode())
     verify_maps(d)
@@ -499,6 +501,8 @@ def main(d):
     dict_reads(d, binary, "ELECTOR_VM" in os.environ)
     dict_writes(d, binary, "ELECTOR_VM" in os.environ)
     dict_prefixes(d, binary, "ELECTOR_VM" in os.environ)
+    actions(d, binary, "ELECTOR_VM" in os.environ)
+    child_calls(d, binary, "ELECTOR_VM" in os.environ)
 
 
 if __name__ == "__main__":

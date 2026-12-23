@@ -264,6 +264,22 @@ mutate '/pub fn trie_fault/,/^}/s/k == 7/k == 6/' trie_fault
 mutate '/pub fn trie_route/,/^}/s/4 } else/3 } else/' trie_route
 mutate '/pub fn trie_cut/,/^}/s/x < n/x <= n/' trie_cut
 mutate '/pub fn trie_used/,/^}/s/3 } else/2 } else/' trie_used
+mutate '/pub fn action_legal/,/^}/s/m < 1280/m < 1279/' action_legal
+mutate '/pub fn action_append/,/^}/s/m < 1024/m <= 1024/' action_append
+mutate '/pub fn action_mode/,/^}/s/k == 4 { 1/k == 4 { 0/' action_mode
+mutate '/pub fn action_fee/,/^}/s/23 }/22 }/' action_fee
+mutate '/pub fn action_fault/,/^}/s/return 8/return 5/' action_fault
+mutate '/pub fn action_tag/,/^}/s/2907562126/2907562125/' action_tag
+mutate '/pub fn action_bytes/,/^}/s/15 }/14 }/' action_bytes
+mutate '/pub fn action_depth/,/^}/s/2 } else/1 } else/' action_depth
+mutate '/pub fn child_base/,/^}/s/34 }/33 }/' child_base
+mutate '/pub fn child_reject/,/^}/s/m >= 512/m > 512/' child_reject
+mutate '/pub fn child_limit/,/^}/s/m \/ 8/m \/ 4/' child_limit
+mutate '/pub fn child_spent/,/^}/s/limit < 18/limit <= 18/' child_spent
+mutate '/pub fn child_charge/,/^}/s/limit + 1/limit + 0/' child_charge
+mutate '/pub fn child_extra/,/^}/s/== 3/== 2/' child_extra
+mutate '/pub fn child_status/,/^}/s/want > have/want >= have/' child_status
+mutate '/pub fn child_slots/,/^}/s/\*4/*3/' child_slots
 cp tvm/src/lib.rt "$sandbox/tvm/src/"
 build
 echo 'PASS: tvm mutants rejected, original restored'

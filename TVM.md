@@ -40,13 +40,34 @@ Thirteen cover configuration queries with fixed c7 witnesses.
 Eleven cover small dictionary reads, removals and dispatch.
 Thirteen cover small dictionary writes.
 Twelve cover prefix dictionaries, constants and one-bit subdictionary cuts.
-The remaining 68 need body models. CLEVEL, XLOADQ,
+Seven cover VM output actions and two cover child invocations.
+The remaining 59 need body models. CLEVEL, XLOADQ,
 STBREFQ, STBREFRQ, integer stores, STZEROES, STONES, ENDXC and
 FA52–FA55 have open native discrepancies.
 An interval can describe many parameterized instructions. No interval is
 excluded on an assumption that its body is unreachable.
 
 ## Evidence
+
+* [VM actions](check/action_cases.py) cover FB00, FB02–FB04 and FB06–FB08.
+  The 1,451 cases per version include mode, reference and value errors,
+  zero, one, two and fifteen-byte reserve amounts, fee estimates
+  versus appends and a referenced body. Each receipt is checked against
+  an independently serialized action in c5, including mode and reference
+  order. c4 stays empty on success. This uses one action, ordinary cells
+  and fixed prices in the configuration profile. It does not execute the
+  transaction action phase or prove the serializer and digest.
+* [Child calls](check/runvm_cases.py) cover the DB4 and DB50 ranges.
+  The 1,894 cases per version include both entry forms at all 512 legal
+  modes, out-of-range examples, omitted arguments, parent exhaustion,
+  child gas limits, a throwing child, and return count underflow. A
+  single child starts with two integers and executes PUSHINT 7 or
+  THROW 13. The parent retains a sentinel. The child gas returned on
+  the stack can exceed the debit to the parent. No recursive execution,
+  general continuation, cross-frame cache or arbitrary c7 claim.
+  Each group contributes 20 Lean properties and eight AnTT contracts
+  for decisions on the projected inputs. Their dual-kernel mappings,
+  byte decoding and driver correspondence remain open.
 
 * [Prefix dictionaries](check/dict_prefix_cases.py) cover F470–F473,
   F4A4, F4A8–F4AC and the two ranges F4B1–F4B3 and F4B5–F4B7.

@@ -1969,11 +1969,102 @@ fn dict_prefix(key: u64, k: u8, n: u8, x: u8, t: u8, g: u16) {
     }
 }
 
+fn action(key: u64, k: u8, m: u16, x: u8, t: u8, g: u16) {
+    let valid = tvm::action_legal(k,m);
+    let err = tvm::action_fault(k,valid,x,t);
+    let append = tvm::action_append(k,m);
+    let mut costs = vec![26u16];
+    if err != 0 { costs.push(50); }
+    else {
+        let cells = tvm::action_depth(k,x);
+        if cells > 0 { costs.extend([100,25]); }
+        if cells == 2 { costs.push(100); }
+        if append { costs.push(500); }
+        costs.push(5);
+    }
+    let mut used = 0u16;
+    for c in costs {
+        used += c;
+        if used > g {
+            println!("{} 14 {} {}",key,used,used);
+            return;
+        }
+    }
+    if err != 0 {
+        println!("{} {} {} 0",key,err,used);
+        return;
+    }
+    let size = if k == 1 || k == 2 { tvm::action_bytes(x) } else { 0 };
+    println!("{} 0 {} {} {} {} {} {}",key,used,append as u8,tvm::action_mode(k,m),
+             tvm::action_fee(k,x),tvm::action_tag(k),size);
+}
+
+fn child(key: u64, k: u8, m: u16, r: u8, l: u16, t: u8, g: u16) {
+    let mut used = tvm::child_base(k);
+    let mut err = tvm::child_reject(m,t);
+    if err == 0 && used <= g {
+        used += 40;
+        err = if t == 1 { 2 } else if t == 2 { 7 } else if t == 3 { 5 } else { 0 };
+    }
+    if err != 0 && used <= g { used += 50; }
+    if used > g {
+        println!("{} 14 {} {}",key,used,used);
+        return;
+    }
+    if err != 0 {
+        println!("{} {} {} 0",key,err,used);
+        return;
+    }
+    let limit = tvm::child_limit(m,l,g-used);
+    let spent = tvm::child_spent(limit,t);
+    used += tvm::child_charge(limit,spent);
+    if used <= g { used += 5; }
+    if used > g {
+        println!("{} 14 {} {}",key,used,used);
+        return;
+    }
+    let mut values = vec![10u16,11];
+    if tvm::child_extra(m) { values.push(0); }
+    values.push(7);
+    let want = if m >= 256 { r } else { values.len() as u8 };
+    let result = tvm::child_status(limit,spent,t,want,values.len() as u8);
+    print!("{} 0 {} {} {} {}",key,used,result,spent,tvm::child_slots(m));
+    if result == 0 {
+        for x in &values[values.len()-want as usize..] { print!(" {}",x); }
+    } else if result == 14 { print!(" {}",spent); }
+    else { print!(" 0"); }
+    println!();
+}
+
 fn main() {
     let mut args = std::env::args().skip(1);
     while let Some(key) = args.next() {
         let mut next = || args.next().unwrap().parse::<u32>().unwrap();
         let op = next();
+        if op == 2040 {
+            let k = next();
+            let m = next();
+            let r = next();
+            let l = next();
+            let t = next();
+            let g = next();
+            assert!(k < 2 && m < 4096 && r <= 5 && l <= 300 && t <= 6 && g <= 600);
+            assert!(k == 1 || (t != 4 && t != 5));
+            child(key.parse().unwrap(),k as u8,m as u16,r as u8,l as u16,t as u8,g as u16);
+            continue;
+        }
+        if op == 2039 {
+            let k = next();
+            let m = next();
+            let x = next();
+            let t = next();
+            let g = next();
+            assert!(k <= 6 && m <= 2048 && t <= 4 && g <= 1200);
+            assert!(x < [3,7,7,1,1,4,3][k as usize]);
+            assert!((k != 3 || (m == 0 && t < 3)) && (t != 4 || k == 2));
+            action(key.parse().unwrap(),k as u8,m as u16,x as u8,t as u8,g as u16);
+            continue;
+        }
         if op == 2038 {
             let k = next();
             let i = next();

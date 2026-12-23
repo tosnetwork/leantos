@@ -379,8 +379,8 @@ db3c00	db3d00	0	16	dispatch	reference flow (cold children and residual code)
 db3d00	db3e00	0	16	dispatch	reference flow (cold children and residual code)
 db3e00	db3f00	0	16	dispatch	reference flow (cold children and residual code)
 db3f00	db4000	0	16	dispatch	reference flow (cold children and residual code)
-db4000	db5000	4	24	dispatch	open
-db5000	db5100	4	16	dispatch	open
+db4000	db5000	4	24	dispatch	child VM (one frame)
+db5000	db5100	4	16	dispatch	child VM (one frame)
 db5100	dc0000	0	0	dispatch	unassigned
 dc0000	dd0000	0	8	dispatch	control flow (initial returns, short continuations)
 dd0000	de0000	0	8	dispatch	control flow (initial returns, short continuations)
@@ -739,15 +739,15 @@ fa5300	fa5400	12	16	dispatch	message address (ordinary slices) (native tail disc
 fa5400	fa5500	12	16	dispatch	message address (ordinary slices) (native tail discrepancy)
 fa5500	fa5600	12	16	dispatch	message address (ordinary slices) (native tail discrepancy)
 fa5600	fb0000	0	0	dispatch	unassigned
-fb0000	fb0100	0	16	dispatch	open
+fb0000	fb0100	0	16	dispatch	output actions (single action)
 fb0100	fb0200	0	0	dispatch	unassigned
-fb0200	fb0300	0	16	dispatch	open
-fb0300	fb0400	0	16	dispatch	open
-fb0400	fb0500	0	16	dispatch	open
+fb0200	fb0300	0	16	dispatch	output actions (single action)
+fb0300	fb0400	0	16	dispatch	output actions (single action)
+fb0400	fb0500	0	16	dispatch	output actions (single action)
 fb0500	fb0600	0	0	dispatch	unassigned
-fb0600	fb0700	0	16	dispatch	open
-fb0700	fb0800	0	16	dispatch	open
-fb0800	fb0900	4	16	dispatch	open
+fb0600	fb0700	0	16	dispatch	output actions (single action)
+fb0700	fb0800	0	16	dispatch	output actions (single action)
+fb0800	fb0900	4	16	dispatch	output actions (single action)
 fb0900	fe0000	0	0	dispatch	unassigned
 fe0000	fef000	0	16	dispatch	debug and code page selection (CP0, tracing disabled)
 fef000	ff0000	0	16	dispatch	debug and code page selection (CP0, tracing disabled)
