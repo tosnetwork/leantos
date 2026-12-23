@@ -286,9 +286,41 @@ Only the two models receive a leading 258 for the ordering operation.
 Fifteen additional out-of-profile requests must fail that operation.
 These include valid BOCs outside the two-layer domain.
 
+## Equal contents in a depth-two graph
+
+Selector 259 requests a separate normalization from the two models.
+Use generic mode-zero BOCs with one-byte widths and one ordinary root R
+whose two to four references visit every branch. One or two ordinary
+branches labelled A or B each reference one or two ordinary leaves
+labelled C or D. The input holds one or two leaf records. Repeated
+labels and repeated references are allowed at both layers.
+
+Read the root edges from right to left and allocate each distinct branch
+once. Traverse the branches in allocation order and their child edges
+from right to left to allocate distinct leaves. Emit each layer in
+reverse allocation order. Rewrite references to the resulting slots,
+preserving the original edge order and multiplicity. Discard unused leaves.
+Native allocation uses hashes. The models compare structural content,
+assuming distinct content has distinct native hashes on these inputs.
+
+Lean proves the packed key preserves the label and ordered child content,
+that retained records are unique and reachable, and that the rewritten
+indices retrieve those records in order. Serialization assumes Wide.fits
+and successful profile decoding. The AnTT contract and decision map check
+the arithmetic key for binary labels and a three-way tail code representing
+absence, C or D. Parsing, traversal correspondence and native hash behavior
+are checked by replay.
+
+Start with two branches and two leaves, using label pairs AB or AA and CD
+or CC. Each branch has six edge lists. The root has 22 lists visiting
+both branches. Of 3,168 inputs, 528 yield three records, 1,452 yield four
+and 1,188 yield five. Include all 1,140 distinct outputs for a total of
+4,011 distinct inputs. Check stable normalization and unchanged root hashes.
+The models also reject 16 out-of-profile requests for this selector.
+
 ## Verification scope
 
-Compare 18,402 keyed
+Compare 22,413 keyed
 cases across Lean, Rattle and both native clients, including the original
 compact examples. Lean and Rattle additionally reject 3,408 invalid
 observation tables. Compare complete native results, ordered root hashes,

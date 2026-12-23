@@ -24,6 +24,8 @@ from cells.cases import (
     merkle_children,
     ordered_graphs,
     outside_order,
+    outside_sharing,
+    shared_graphs,
     special_layouts,
     stored_roots,
     wide,
@@ -36,6 +38,7 @@ from round5 import BINARIES
 
 HERE = ROOT / "check/cells"
 ORDER = ordered_graphs()
+SHARED = shared_graphs()
 
 
 def sha(data):
@@ -94,6 +97,8 @@ def roots(raw, *, observations=False):
 
 
 def canonical(key, raw):
+    if key.startswith("sharing-"):
+        return SHARED[raw]
     if key.startswith("order-"):
         return ORDER[raw]
     if key.startswith("marked-"):
@@ -141,7 +146,7 @@ def model(d, rows):
     os.environ["LEAN_PATH"] = str(d)
     (d / "Cells.lean").write_bytes((HERE / "Cells.lean").read_bytes())
     audit = run(d, "lean", "-DwarningAsError=true", "-o", "Cells.olean", "Cells.lean")
-    if b"sorryAx" in audit or audit.count(b"'Cells.") != 95:
+    if b"sorryAx" in audit or audit.count(b"'Cells.") != 110:
         raise ValueError(audit)
     print(audit.decode())
     total = len(rows)
@@ -166,6 +171,13 @@ def model(d, rows):
         raise ValueError("ordering scope")
     inputs.extend([258, *raw] for raw in excluded)
     rows.extend(("outside-order", raw, False) for raw in excluded)
+    inputs.extend([259, *raw] for raw in SHARED)
+    rows.extend(("deduplicate", raw, True) for raw in SHARED)
+    outside = list(outside_sharing())
+    if len(set(outside)) != 16 or set(outside).intersection(SHARED):
+        raise ValueError("sharing scope")
+    inputs.extend([259, *raw] for raw in outside)
+    rows.extend(("outside-sharing", raw, False) for raw in outside)
     data = "".join(" ".join(map(str, b)) + "\n" for b in inputs).encode()
     results = subprocess.check_output(
         ["lean", "-DwarningAsError=true", "--run", HERE / "Oracle.lean"],
@@ -179,12 +191,15 @@ def model(d, rows):
         expected = list(raw) if good else [256]
         if key == "project":
             expected = list(ORDER[raw])
+        if key == "deduplicate":
+            expected = list(SHARED[raw])
         actual = run(d, binary, *map(str, args))
         if expected != list(map(int, line.split())) or expected != list(
             map(int, actual.split())
         ):
             raise ValueError((key, line, actual))
     print("PASS cell observation controls", len(controls))
+    print("PASS shared content", len(SHARED), "domain refusals", len(outside))
     print("PASS shared graph order", len(ORDER), "domain refusals", len(excluded))
     print(
         f"PASS cells {total} structural rows",
@@ -362,11 +377,12 @@ if __name__ == "__main__":
         + list(marked_frames(library=2))
         + list(marked_frames(library=5))
         + [(f"order-{i}", raw, True) for i, raw in enumerate(ORDER)]
+        + [(f"sharing-{i}", raw, True) for i, raw in enumerate(SHARED)]
     )
     if (
-        len({k for k, _, _ in rows}) != 18402
-        or len({raw for _, raw, _ in rows}) != 18402
-        or len(rows) != 18402
+        len({k for k, _, _ in rows}) != 22413
+        or len({raw for _, raw, _ in rows}) != 22413
+        or len(rows) != 22413
     ):
         raise ValueError("coverage")
     if (
@@ -375,6 +391,12 @@ if __name__ == "__main__":
         or any(roots(b) != roots(c) or ORDER[c] != c for b, c in ORDER.items())
     ):
         raise ValueError("canonical graph order")
+    if (
+        len(SHARED) != 4011
+        or len(set(SHARED.values())) != 1140
+        or any(roots(b) != roots(c) or SHARED[c] != c for b, c in SHARED.items())
+    ):
+        raise ValueError("canonical content")
     with tempfile.TemporaryDirectory() as tmp:
         model(Path(tmp), rows)
         if "CODEC_TOOLS" in os.environ:

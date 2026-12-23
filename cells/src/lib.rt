@@ -124,3 +124,19 @@ pub fn reverse_slot(first: u8, last: u8, value: u8) -> u8
 {
     if value == first { last } else { 0 }
 }
+
+// Two possible branch labels, two possible first leaves, and either
+// no second leaf (zero) or one of two labels (one and two).
+#[total]
+pub fn branch_key(label: u8, first: u8, tail: u8) -> u8
+    requires { label ≤ 1 }
+    requires { first ≤ 1 }
+    requires { tail ≤ 2 }
+    ensures packed { result ≡ label * 6 + first * 3 + tail }
+    ensures small { result < 12 }
+    ensures parent { result / 6 ≡ label }
+    ensures head { (result / 3) % 2 ≡ first }
+    ensures second { result % 3 ≡ tail }
+{
+    label * 6 + first * 3 + tail
+}
