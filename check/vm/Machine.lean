@@ -4314,3 +4314,125 @@ end Machine.Address
 #print axioms Machine.Address.loud
 #print axioms Machine.Address.restored
 #print axioms Machine.Address.handlerGas
+
+namespace Machine.DictWire
+
+-- HashmapE wrappers only. A store appends one bit to a builder and a
+-- reference iff the root is present. Reads keep the original cell identity.
+def tag (k t bit : Nat) := if k = 0 then if t = 2 then 0 else 1 else bit
+
+def fits (k n r a : Nat) : Prop :=
+  if k = 0 then n+1 ≤ 1023 ∧ r+a ≤ 4 else 1 ≤ n ∧ a ≤ r
+
+instance (k n r a : Nat) : Decidable (fits k n r a) := by
+  unfold fits
+  split <;> infer_instance
+
+def error (k t n r bit b : Nat) : Nat :=
+  if t = 0 ∨ (k = 0 ∧ b = 0) then 2
+  else if (k = 0 ∧ (b = 2 ∨ t = 1)) ∨ (k ≠ 0 ∧ t ≠ 3) then 7
+  else if fits k n r (tag k t bit) then 0
+  else if k = 0 then 8 else if k ≤ 5 then 9 else 0
+
+-- First field selects output layout, next two are builder size or
+-- consumed slice prefix, last field encodes no flag, false, or true.
+def output (k t n r bit : Nat) : List Nat :=
+  if k = 0 then [1,n+1,r+tag k t bit,0]
+  else if fits k n r bit then
+    [if k ≤ 5 then k+2 else k,1,bit,if k ≤ 5 then 0 else 2]
+  else [if k = 7 then 0 else 2,0,0,1]
+
+def run (k t n r bit b g : Nat) : Nat × Nat × List Nat :=
+  let code := error k t n r bit b
+  let setup := if b = 1 then [18,18] else []
+  let used := Page.charge g 0 (setup ++ [26,if code = 0 then 5 else 50])
+  if g < used then (14,used,[used])
+  else if code = 0 then (0,used,output k t n r bit) else (code,used,[0])
+
+theorem missing (k n r bit b : Nat) : error k 0 n r bit b = 2 := by simp [error]
+
+theorem builderMissing (t n r : Nat) : error 0 t n r 0 0 = 2 := by simp [error]
+
+theorem badSlice (k t n r bit : Nat) (h : k ≠ 0) (u : t ≠ 0) (v : t ≠ 3) :
+    error k t n r bit 0 = 7 := by simp [error,h,u,v]
+
+theorem badBuilder (t n r : Nat) (u : t ≠ 0) : error 0 t n r 0 2 = 7 := by simp [error,u]
+
+theorem badRoot (n r : Nat) : error 0 1 n r 0 1 = 7 := by simp [error]
+
+theorem emptyRoot (n r : Nat) : error 0 2 n r 0 1 = 0 ↔ n < 1023 ∧ r ≤ 4 := by
+  simp [error,fits,tag] <;> omega
+
+theorem presentRoot (n r : Nat) : error 0 3 n r 0 1 = 0 ↔ n < 1023 ∧ r < 4 := by
+  simp [error,fits,tag] <;> omega
+
+theorem full (t n r : Nat) (u : t = 2 ∨ t = 3) (h : n ≥ 1023 ∨ r + tag 0 t 0 > 4) :
+    run 0 t n r 0 1 112 = (8,112,[0]) := by
+  have z : ¬ fits 0 n r (tag 0 t 0) := by simp [fits]; omega
+  rcases u with rfl|rfl <;> simp [run,error,z] <;> rfl
+
+theorem stored (t n r : Nat) (u : t = 2 ∨ t = 3) (h : fits 0 n r (tag 0 t 0)) :
+    run 0 t n r 0 1 67 = (0,67,[1,n+1,r+tag 0 t 0,0]) := by
+  rcases u with rfl|rfl <;> simp [run,error,h,output] <;> rfl
+
+theorem decodeSuffix (t n r : Nat) (u : t = 2 ∨ t = 3) (h : fits 0 n r (tag 0 t 0)) :
+    let xs := (run 0 t n r 0 1 67).2.2
+    run 4 3 (xs[1]! - n) (xs[2]! - r) (tag 0 t 0) 0 31 = (0,31,[6,1,tag 0 t 0,0]) := by
+  rw [stored t n r u h]
+  change run 4 3 (n + 1 - n) (r + tag 0 t 0 - r) (tag 0 t 0) 0 31 = _
+  rw [Nat.add_sub_cancel_left, Nat.add_sub_cancel_left]
+  rcases u with rfl|rfl <;> rfl
+
+theorem loud (k n r bit : Nat) (h : k ≠ 0) (u : k ≤ 5) :
+    error k 3 n r bit 0 = 9 ↔ n = 0 ∨ r < bit := by
+  simp [error,tag,fits,h,u] <;> omega
+
+theorem skip (n r bit : Nat) (h : fits 1 n r bit) :
+    output 1 3 n r bit = [3,1,bit,0] := by simp [output,h]
+
+theorem wrapper (n r bit : Nat) (h : fits 2 n r bit) :
+    output 2 3 n r bit = [4,1,bit,0] := by simp [output,h]
+
+theorem preWrapper (n r bit : Nat) (h : fits 3 n r bit) :
+    output 3 3 n r bit = [5,1,bit,0] := by simp [output,h]
+
+theorem root (k n r bit : Nat) (h : fits k n r bit) (u : k = 4 ∨ k = 5) :
+    output k 3 n r bit = [k+2,1,bit,0] := by rcases u with rfl|rfl <;> simp [output,h]
+
+theorem quiet (k n r bit : Nat) (h : fits k n r bit) (u : k = 6 ∨ k = 7) :
+    run k 3 n r bit 0 31 = (0,31,[k,1,bit,2]) := by
+  rcases u with rfl|rfl <;> simp [run,error,output,tag,h] <;> rfl
+
+theorem restored (n r bit : Nat) (h : ¬ fits 6 n r bit) :
+    run 6 3 n r bit 0 31 = (0,31,[2,0,0,1]) := by simp [run,error,output,tag,h] <;> rfl
+
+theorem preFailure (n r bit : Nat) (h : ¬ fits 7 n r bit) :
+    run 7 3 n r bit 0 31 = (0,31,[0,0,0,1]) := by simp [run,error,output,tag,h] <;> rfl
+
+theorem setupGas (t n r : Nat) : run 0 t n r 0 1 35 = (14,36,[36]) := by rfl
+
+theorem handlerGas (k t n r bit : Nat) (h : error k t n r bit 0 ≠ 0) :
+    run k t n r bit 0 75 = (14,76,[76]) := by simp [run,h] <;> rfl
+
+end Machine.DictWire
+
+#print axioms Machine.DictWire.missing
+#print axioms Machine.DictWire.builderMissing
+#print axioms Machine.DictWire.badSlice
+#print axioms Machine.DictWire.badBuilder
+#print axioms Machine.DictWire.badRoot
+#print axioms Machine.DictWire.emptyRoot
+#print axioms Machine.DictWire.presentRoot
+#print axioms Machine.DictWire.full
+#print axioms Machine.DictWire.stored
+#print axioms Machine.DictWire.decodeSuffix
+#print axioms Machine.DictWire.loud
+#print axioms Machine.DictWire.skip
+#print axioms Machine.DictWire.wrapper
+#print axioms Machine.DictWire.preWrapper
+#print axioms Machine.DictWire.root
+#print axioms Machine.DictWire.quiet
+#print axioms Machine.DictWire.restored
+#print axioms Machine.DictWire.preFailure
+#print axioms Machine.DictWire.setupGas
+#print axioms Machine.DictWire.handlerGas

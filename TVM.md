@@ -32,13 +32,31 @@ Four cover gas limits, consumption and explicit commit.
 Thirty cover parameter reads through c7 and the incoming message tuple.
 Four cover global variable access and c7 readback.
 Sixteen cover message address loads, parsing, rewrites and stores.
-The remaining 138 need body models. CLEVEL, XLOADQ,
+Eight cover dictionary wrappers.
+The remaining 130 need body models. CLEVEL, XLOADQ,
 STBREFQ, STBREFRQ, integer stores, STZEROES, STONES, ENDXC and
 FA52–FA55 have open native discrepancies.
 An interval can describe many parameterized instructions. No interval is
 excluded on an assumption that its body is unreachable.
 
 ## Evidence
+
+* [Dictionary wrappers](check/dict_wire_cases.py) cover F400–F407.
+  STDICT appends a tag and an optional root reference. SKIPDICT,
+  LDDICTS and PLDDICTS consume or extract that wrapper. LDDICT and
+  PLDDICT return the root or null. A short wrapper makes LDDICTQ keep
+  the input with a false flag and PLDDICTQ return only the flag.
+  Each client replays 6,288 requests per version on v16 and v17,
+  including the four-reference and 1,023-bit boundaries, missing
+  roots, nulls, operand errors and gas cutoffs.
+  The 20 Lean properties cover the chosen projection, including
+  decoding the size of an appended suffix. Eight AnTT contracts
+  cover entry, capacity, faults, layout, flags, consumed or stored
+  dimensions and cost. The driver supplies the presence bit and
+  combines results. Python renders stack objects and their hashes.
+  Inputs use ordinary cells, zero initial offsets and fixed root
+  witnesses. The proofs exclude those adapters, content identity,
+  dictionary trie validity and arbitrary VM execution.
 
 * [Message addresses](check/address_cases.py) cover FA40–FA49 and
   FA50–FA55 on v16 and v17. Loads leave trailing bits and references

@@ -157,6 +157,8 @@ for i, (start, assigned, bits, version) in enumerate(rows):
         status = "message address (ordinary slices)"
         if prefix >= 0xFA52:
             status += " (native tail discrepancy)"
+    if 0xF400 <= prefix <= 0xF407:
+        status = "dictionary wrapper (tag and reference)"
     if assigned == "0":
         status = "unassigned"
     print(start, end, version, bits, "dispatch", status, sep="\t")

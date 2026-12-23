@@ -696,3 +696,35 @@ addressFlag k ok = cond (eqb (k % 2) 0) 0
 
 abbrev pub addressWorkchain : ℕ → ℕ
 addressWorkchain h = cond (ltb h 1152) ((h - 1024) + 128) (h - 1152)
+
+-- F400..07. The HashmapE tag consumes one bit and zero or one reference.
+abbrev pub wireEntry : ℕ → ℕ → ℕ → ℕ
+wireEntry k t b = cond (eqb t 0) 2
+  (cond (eqb k 0) (cond (eqb b 0) 2 (cond (eqb b 2) 7 (cond (eqb t 1) 7 0)))
+    (cond (eqb t 3) 0 7))
+
+abbrev pub wireValid : ℕ → ℕ → ℕ → ℕ → Bool
+wireValid k n r a = cond (eqb k 0) (cond (ltb n 1023) (ltb (r + a) 5) false)
+  (cond (eqb n 0) false (cond (ltb r a) false true))
+
+abbrev pub wireFault : ℕ → ℕ → Bool → ℕ
+wireFault k e ok = cond (eqb e 0)
+  (cond ok 0 (cond (eqb k 0) 8 (cond (ltb k 6) 9 0))) e
+
+abbrev pub wireForm : ℕ → Bool → ℕ
+wireForm k ok = cond ok (cond (eqb k 0) 1 (cond (ltb k 6) (k + 2) (6 + k % 2)))
+  (cond (eqb k 6) 2 0)
+
+abbrev pub wireFlag : ℕ → Bool → ℕ
+wireFlag k ok = cond (ltb k 6) 0 (cond ok 2 1)
+
+abbrev pub wireBits : ℕ → ℕ → Bool → ℕ
+wireBits k n ok = cond ok (cond (eqb k 0) (n + 1) 1) 0
+
+abbrev pub wireRefs : ℕ → ℕ → ℕ → Bool → ℕ
+wireRefs k r a ok = cond ok (cond (eqb k 0) (r + a) a) 0
+
+abbrev pub wireCost : ℕ → ℕ → ℕ → ℕ
+wireCost b e g = cond (eqb b 1)
+  (cond (ltb g 18) 18 (cond (ltb g 36) 36 (cond (ltb g 62) 62 (cond (eqb e 0) 67 112))))
+  (cond (ltb g 26) 26 (cond (eqb e 0) 31 76))

@@ -21,6 +21,7 @@ from catch_cases import catches
 from closure_cases import closures
 from compare import ROOT, compare, controls, parse, run, source
 from data_size_cases import data_sizes
+from dict_wire_cases import dict_wires
 from exit_cases import exits
 from flow_cases import flows
 from gas_cases import gas_flows
@@ -406,7 +407,7 @@ def main(d):
     os.environ["LEAN_PATH"] = str(d)
     (d / "Machine.lean").write_bytes((HERE / "Machine.lean").read_bytes())
     log = run(d, "lean", "-DwarningAsError=true", "-o", "Machine.olean", "Machine.lean")
-    if b"sorryAx" in log or log.count(b"'Machine.") != 542:
+    if b"sorryAx" in log or log.count(b"'Machine.") != 562:
         raise ValueError(log)
     print(log.decode())
     inputs = list(rows())
@@ -485,6 +486,7 @@ def main(d):
     param_reads(d, binary, "ELECTOR_VM" in os.environ)
     global_regs(d, binary, "ELECTOR_VM" in os.environ)
     addresses(d, binary, "ELECTOR_VM" in os.environ)
+    dict_wires(d, binary, "ELECTOR_VM" in os.environ)
 
 
 if __name__ == "__main__":

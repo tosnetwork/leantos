@@ -1510,3 +1510,81 @@ pub fn address_workchain(h: u16) -> u16
     if h < 1024 { return 128; }
     if h < 1152 { h - 896 } else { h - 1152 }
 }
+
+// F400..07. Source tags are missing, integer, null, and a cell or slice.
+// A store builds its destination with NEWC followed by STSLICE.
+#[total]
+pub fn wire_entry(k: u8, t: u8, b: u8) -> u8
+    ensures wire_entry { result ≡ specs.wireEntry k t b }
+{
+    if t == 0 { return 2; }
+    if k != 0 { return if t == 3 { 0 } else { 7 }; }
+    if b == 0 { return 2; }
+    if b == 2 || t == 1 { 7 } else { 0 }
+}
+
+#[total]
+pub fn wire_valid(k: u8, n: u16, r: u8, a: u8) -> bool
+    ensures wire_valid { result ≡ specs.wireValid k n r a }
+{
+    if k == 0 { return n < 1023 && r as u16 + a as u16 <= 4; }
+    n != 0 && a <= r
+}
+
+#[total]
+pub fn wire_fault(k: u8, e: u8, ok: bool) -> u8
+    ensures wire_fault { result ≡ specs.wireFault k e ok }
+{
+    if e != 0 { return e; }
+    if ok || k >= 6 { return 0; }
+    if k == 0 { 8 } else { 9 }
+}
+
+// Forms encode flag only, builder, unchanged source, remainder,
+// wrapper with or without remainder and root with or without remainder.
+#[total]
+pub fn wire_form(k: u8, ok: bool) -> u8
+    ensures wire_form { result ≡ specs.wireForm k ok }
+{
+    if !ok { return if k == 6 { 2 } else { 0 }; }
+    if k == 0 { return 1; }
+    if k >= 6 { 6 + k % 2 } else { k + 2 }
+}
+
+#[total]
+pub fn wire_flag(k: u8, ok: bool) -> u8
+    ensures wire_flag { result ≡ specs.wireFlag k ok }
+{
+    if k < 6 { return 0; }
+    if ok { 2 } else { 1 }
+}
+
+#[total]
+pub fn wire_bits(k: u8, n: u16, ok: bool) -> u32
+    ensures wire_bits { result ≡ specs.wireBits k n ok }
+{
+    if !ok { return 0; }
+    if k == 0 { n as u32 + 1 } else { 1 }
+}
+
+#[total]
+pub fn wire_refs(k: u8, r: u8, a: u8, ok: bool) -> u16
+    ensures wire_refs { result ≡ specs.wireRefs k r a ok }
+{
+    if !ok { return 0; }
+    if k == 0 { r as u16 + a as u16 } else { a as u16 }
+}
+
+#[total]
+pub fn wire_cost(b: u8, e: u8, g: u16) -> u16
+    ensures wire_cost { result ≡ specs.wireCost b e g }
+{
+    if b == 1 {
+        if g < 18 { return 18; }
+        if g < 36 { return 36; }
+        if g < 62 { return 62; }
+        return if e == 0 { 67 } else { 112 };
+    }
+    if g < 26 { return 26; }
+    if e == 0 { 31 } else { 76 }
+}
