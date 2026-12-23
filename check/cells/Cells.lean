@@ -11007,3 +11007,275 @@ end Cells.Reached
 #print axioms Cells.Reached.ready
 #print axioms Cells.Reached.accepted
 #print axioms Cells.Reached.prepared
+
+namespace Cells.Recompute
+open Roots Marked
+
+def raw (items : List Item) := items.map Prod.fst
+
+def load (hash : Hash) : Nat → List Item → Option (List Observation)
+  | _, [] => some []
+  | i, a::xs => do
+    let tail ← load hash (i+1) xs
+    let x := Derived.step hash (i+1) tail a.1
+    if a.2 = [] ∨ a.2 = Special.entry x then some (x::tail) else none
+
+def Agree (items : List Item) (obs : List Observation) :=
+  ∀ (i : Nat) (a : Item) (x : Observation), items[i]? = some a → obs[i]? = some x → a.2 = [] ∨ a.2 = Special.entry x
+
+variable {items : List Item} {obs : List Observation} {i w z limit : Nat}
+  {a : Item} {x : Observation} {hash : Hash} {idx crc : Bool} {rs bs : List Nat}
+
+theorem cons :
+    Agree (a::items) (x::obs) ↔
+      (a.2 = [] ∨ a.2 = Special.entry x) ∧ Agree items obs := by
+  constructor
+  · intro h
+    exact ⟨h 0 _ _ rfl rfl,fun i b y => h (i+1) b y⟩
+  rintro ⟨head,tail⟩ (_|j) b y hb hy
+  · simp only [List.getElem?_cons_zero,Option.some.injEq] at hb hy
+    subst b y
+    exact head
+  exact tail _ _ _ hb hy
+
+theorem rebuild (hash : Hash) (i : Nat) (items : List Item) :
+    load hash i items = some obs ↔
+      obs = Derived.build hash i (raw items) ∧ Agree items obs := by
+  induction items generalizing i obs with
+  | nil =>
+    simp [load,raw,Derived.build]
+    intro e
+    subst obs
+    simp [Agree]
+  | cons a items ih =>
+    rw [load]
+    constructor
+    · intro h
+      obtain ⟨tail,e,b⟩ := Option.bind_eq_some_iff.mp h
+      obtain ⟨rfl,ok⟩ := (ih _).mp e
+      dsimp only at b
+      split at b
+      · rename_i matchHead
+        cases b
+        exact ⟨rfl,cons.mpr ⟨matchHead,ok⟩⟩
+      contradiction
+    rintro ⟨rfl,ok⟩
+    simp only [raw,List.map_cons,Derived.build,cons] at ok
+    rw [(ih (i+1)).mpr ⟨rfl,ok.2⟩]
+    simp [raw,Derived.build,ok.1]
+
+theorem rejected (hash : Hash) (i : Nat) (items : List Item) :
+    load hash i items = none ↔ ¬Agree items (Derived.build hash i (raw items)) := by
+  constructor
+  · intro bad ok
+    rw [(rebuild hash i items).mpr ⟨rfl,ok⟩] at bad
+    contradiction
+  intro bad
+  cases e : load hash i items with
+  | none => rfl
+  | some ys =>
+    obtain ⟨rfl,ok⟩ := (rebuild _ _ _).mp e
+    contradiction
+
+theorem mismatch (h : items[i]? = some a)
+    (e : (Derived.build hash 0 (raw items))[i]? = some x)
+    (stored : a.2 ≠ []) (bad : a.2 ≠ Special.entry x) :
+    load hash 0 items = none := by
+  rw [rejected]
+  intro ok
+  exact bad ((ok _ _ _ h e).resolve_left stored)
+
+theorem separated {y : Observation} (h : Special.good x) (g : Special.good y) :
+    Special.entry x = Special.entry y ↔ x = y := by
+  constructor
+  · intro eq
+    have digest := congrArg (List.take 32) eq
+    have depth := congrArg (List.drop 32) eq
+    have first (z : Observation) (ok : Special.good z) :
+        (Special.entry z).take 32 = z.2 := by rw [Special.entry,←ok.2.1,List.take_left]
+    have digestEq : x.2 = y.2 := by simpa only [first x h,first y g] using digest
+    have depthEq : Special.depthBytes x = Special.depthBytes y := by
+      simpa [Special.entry,digestEq,← g.2.1] using depth
+    exact Prod.ext (Special.depthEq.mp depthEq) digestEq
+  exact congrArg _
+
+theorem slot (good : Special.valid obs) (e : obs[i]? = some x) :
+    metadataOk (Special.table obs) a i = true ↔ a.2 = [] ∨ a.2 = Special.entry x := by
+  have size := Special.size (good x (List.mem_of_getElem? e))
+  obtain ⟨suffix,eq⟩ := Special.atSlot good e
+  have grab : (Special.entry x ++ suffix).take 34 = Special.entry x := by
+    rw [← size,List.take_left]
+  simp [metadataOk,eq,grab]
+  grind
+
+theorem table (good : Special.valid obs) (len : obs.length = items.length) :
+    items.zipIdx.all (fun (a,i) => metadataOk (Special.table obs) a i) = true ↔
+      Agree items obs := by
+  rw [List.all_eq_true]
+  constructor
+  · intro k i a x row entry
+    have hx : (a,i) ∈ items.zipIdx := by
+      obtain ⟨hi,e⟩ := List.getElem?_eq_some_iff.mp row
+      exact List.mem_iff_getElem.mpr ⟨i,by simp [hi],by simp [e]⟩
+    exact (slot good entry).mp (k _ hx)
+  rintro h ⟨a,i⟩ hx
+  obtain ⟨j,hj,eq⟩ := List.mem_iff_getElem.mp hx
+  simp at hj eq
+  have hi : j < obs.length := by rwa [len]
+  obtain ⟨rfl,rfl⟩ := eq
+  exact (slot good (List.getElem?_eq_getElem hi)).mpr
+    (h j items[j] obs[j] (List.getElem?_eq_getElem hj) (List.getElem?_eq_getElem hi))
+
+def observations (hash : Hash) (items : List Item) := Derived.build hash 0 (raw items)
+def decode (hash : Hash) (idx crc : Bool) (w z : Nat) (bs : List Nat) := do
+  let (roots,items) ← parse idx crc w z bs
+  let obs ← load hash 0 items
+  pure (roots,items,obs)
+
+theorem accepted (p : parse idx crc w z bs = some (rs,items))
+    (good : Special.valid (observations hash items)) :
+    decode hash idx crc w z bs = some (rs,items,observations hash items) ↔
+    checked idx crc w z (Special.table (observations hash items)) bs = some (rs,items) := by
+  have len : (observations hash items).length = items.length := by
+    simp [observations,Derived.size,raw]
+  simp only [decode,checked,p,Option.bind_eq_bind,Option.bind_some]
+  simp [Special.bytes good,len,Option.bind_eq_some_iff,rebuild,table good len]
+  intro; rfl
+
+theorem calculated (p : parse idx crc w z bs = some (rs,items))
+    (digest : Derived.Digest hash) (v : Depth.Valid (raw items))
+    (bound : Graph.suffixBound (raw items) 65535) :
+    decode hash idx crc w z bs = some (rs,items,observations hash items) ↔
+    checked idx crc w z (Special.table (observations hash items)) bs = some (rs,items) :=
+  accepted p (Derived.fits digest v bound).valid
+
+theorem canonical (p : parse idx crc w z bs = some (rs,items))
+    (digest : Derived.Digest hash) (v : Depth.Valid (raw items))
+    (bound : Graph.suffixBound (raw items) 65535)
+    (ok : decode hash idx crc w z bs = some (rs,items,observations hash items)) :
+    frame idx crc w z rs items = bs :=
+  (Marked.accepted _ _ _ _ _ _ _ _ ((calculated p digest v bound).mp ok)).1
+
+theorem mismatchAt (p : parse idx crc w z bs = some (rs,items))
+    (row : items[i]? = some a) (e : (observations hash items)[i]? = some x)
+    (stored : a.2 ≠ []) (bad : a.2 ≠ Special.entry x) :
+    decode hash idx crc w z bs = none := by
+  simp [decode,p,mismatch row e stored bad]
+
+theorem inverse (p : parse idx crc w z bs = some (rs,items)) :
+    decode hash idx crc w z bs = some (rs,items,obs) ↔
+      obs = observations hash items ∧ Agree items obs := by
+  simp [decode,p,Option.bind_eq_some_iff,rebuild,observations]
+
+theorem arbitraryMarks {others : List Item} (same : raw items = raw others)
+    (a : load hash 0 items = some obs) :
+    load hash 0 others = some obs ↔ Agree others obs := by
+  rw [rebuild,← same,← ((rebuild _ _ _).mp a).1]
+  simp
+
+def verified (hash : Hash) (rs : List Nat) (items : List Item) (limit : Nat) := do
+  let obs ← load hash 0 items
+  if obs.all Admit.good && Admit.allowed rs (raw items) obs limit then
+    pure (rs.map (Admit.view obs))
+  else none
+
+theorem verifiedIff :
+    verified hash rs items limit = some obs ↔
+      Agree items (observations hash items) ∧
+      Derived.admit hash rs (raw items) limit = some obs := by
+  unfold verified
+  cases e : load hash 0 items with
+  | none => simp [observations,(rejected _ _ _).mp e]
+  | some xs =>
+    obtain ⟨rfl,ok⟩ := (rebuild _ _ _).mp e
+    simp [Derived.admit,observations,ok]
+
+theorem asserted {y : Observation} (h : items[i]? = some a)
+    (e : (observations hash items)[i]? = some x)
+    (stored : a.2 = Special.entry y) (actual : Special.good x) (claim : Special.good y)
+    (bad : x ≠ y) : load hash 0 items = none := by
+  apply mismatch h e
+  · have := Special.size claim
+    rw [stored]
+    intro emp
+    rw [emp] at this
+    contradiction
+  rw [stored,ne_eq,separated claim actual]
+  exact Ne.symm bad
+
+theorem components (ok : verified hash rs items limit = some obs) :
+    Admit.Consistent hash (raw items) (observations hash items) ∧
+    Admit.allowed rs (raw items) (observations hash items) limit = true ∧
+    rs.map (Admit.view (observations hash items)) = obs := by
+  have h := (verifiedIff.mp ok).2
+  rw [Derived.checked] at h
+  simp [observations,Admit.verifyIff,and_assoc] at *
+  exact h
+
+theorem proof {bs' : List Nat} (ok : verified hash rs items limit = some obs)
+    (p : (⟨true,false,3::bs',[i]⟩ : Record) ∈ raw items) :
+    bs' = Special.entry (Admit.view (observations hash items) i) := by
+  obtain ⟨h,k,_⟩ := components ok
+  exact Admit.proofAt h k p
+
+theorem update {j : Nat} {bs' : List Nat} (ok : verified hash rs items limit = some obs)
+    (p : (⟨true,false,4::bs',[i,j]⟩ : Record) ∈ raw items) :
+    bs' = Special.fields [Admit.view (observations hash items) i,
+      Admit.view (observations hash items) j] := by
+  obtain ⟨h,k,_⟩ := components ok
+  exact Admit.updateAt h k p
+
+def file (hash : Hash) (idx crc : Bool) (w z limit : Nat) (bs : List Nat) := do
+  let (roots,items) ← parse idx crc w z bs
+  if Reached.walk (raw items) roots then verified hash roots items limit else none
+
+theorem fileIff (p : parse idx crc w z bs = some (rs,items)) :
+    file hash idx crc w z limit bs = some obs ↔
+      (∀ j < items.length, Reindex.Reach (raw items) rs j) ∧
+      Agree items (observations hash items) ∧ Derived.admit hash rs (raw items) limit = some obs := by
+  by_cases v : Depth.Valid (raw items)
+  · simp [file,p,Reached.all v,verifiedIff,show (raw items).length = items.length by simp [raw]]
+  simp [file,p,verifiedIff,Derived.irregular hash v]
+
+theorem restore (h : file hash idx crc w z limit bs = some obs) :
+    ∃ rs items, frame idx crc w z rs items = bs ∧ Agree items (observations hash items) ∧
+      rs.map (Admit.view (observations hash items)) = obs := by
+  cases p : parse idx crc w z bs with
+  | none => simp [file,p] at h
+  | some pair =>
+    obtain ⟨rs,items⟩ := pair
+    obtain ⟨_,marks,ok⟩ := (fileIff p).mp h
+    obtain ⟨cert,_,roots⟩ := components (verifiedIff.mpr ⟨marks,ok⟩)
+    have parsed := (inverse p).mpr (show observations hash items = _ ∧ _ from ⟨rfl,marks⟩)
+    exact ⟨rs,items,(Marked.accepted _ _ _ _ _ _ _ _
+      ((accepted p cert.valid).mp parsed)).1,marks,roots⟩
+
+theorem formats (fit : fits w z rs items) (idx crc : Bool) :
+    file hash idx crc w z limit (frame idx crc w z rs items) = some obs ↔
+      (∀ j < items.length, Reindex.Reach (raw items) rs j) ∧
+      Agree items (observations hash items) ∧ Derived.admit hash rs (raw items) limit = some obs :=
+  fileIff (Marked.roundtrip _ _ _ _ _ _ fit)
+
+end Cells.Recompute
+
+#print axioms Cells.Recompute.cons
+#print axioms Cells.Recompute.rebuild
+#print axioms Cells.Recompute.rejected
+#print axioms Cells.Recompute.mismatch
+#print axioms Cells.Recompute.separated
+#print axioms Cells.Recompute.slot
+#print axioms Cells.Recompute.table
+#print axioms Cells.Recompute.accepted
+#print axioms Cells.Recompute.calculated
+#print axioms Cells.Recompute.canonical
+#print axioms Cells.Recompute.mismatchAt
+#print axioms Cells.Recompute.inverse
+#print axioms Cells.Recompute.arbitraryMarks
+#print axioms Cells.Recompute.verifiedIff
+#print axioms Cells.Recompute.asserted
+#print axioms Cells.Recompute.components
+#print axioms Cells.Recompute.proof
+#print axioms Cells.Recompute.update
+#print axioms Cells.Recompute.fileIff
+#print axioms Cells.Recompute.restore
+#print axioms Cells.Recompute.formats

@@ -48,6 +48,7 @@ from cells import (
     payload,
     reached,
     readers,
+    recompute,
     reindex,
     special,
     states,
@@ -176,7 +177,7 @@ def model(d, rows):
     os.environ["LEAN_PATH"] = str(d)
     (d / "Cells.lean").write_bytes((HERE / "Cells.lean").read_bytes())
     audit = run(d, "lean", "-DwarningAsError=true", "-o", "Cells.olean", "Cells.lean")
-    if b"sorryAx" in audit or audit.count(b"'Cells.") != 801:
+    if b"sorryAx" in audit or audit.count(b"'Cells.") != 822:
         raise ValueError(audit)
     print(audit.decode())
     total = len(rows)
@@ -505,6 +506,10 @@ if __name__ == "__main__":
             extra_graphs = admission.replay(Path(tmp), HERE / "Admission.lean", roots)
             shared_special = mixed.replay(Path(tmp), HERE / "Pairs.lean", roots)
             payload.replay(Path(tmp))
+            recompute.replay(Path(tmp), HERE / "Rebuilt.lean")
+            print(
+                "PASS stored recomputation 744 frames 48 accepted 1260 Rust rows 150 mismatches 4 edits restored"
+            )
             reached.replay(Path(tmp), HERE / "Reach.lean")
             print(
                 "PASS reach bitmap 32823 graphs 10140 fully reached 22683 first misses 4 edits restored"
