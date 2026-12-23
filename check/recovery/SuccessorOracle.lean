@@ -513,6 +513,38 @@ def refusals (stdin : IO.FS.Stream) (n : Nat) : IO Unit := do
     IO.println s!"{Refusal.reason x} {(Refusal.missing x).length}"
   unless (← stdin.getLine).isEmpty do throw (IO.userError "trailing refusals")
 
+def leaseAction (tag : Nat) : Lease.Action :=
+  if tag == 54 then .reopen else
+  let op := match tag/18 with | 0 => Lease.Op.allocate | 1 => .custody | _ => .release
+  let result := match (tag/2)%3 with | 0 => Recovery.Close.Result.ok | 1 => .missed | _ => .stored
+  .write ⟨op,(tag/6)%3,tag%2 == 1,result⟩
+
+def leaseSlot : Option Bool → Nat
+  | none => 0
+  | some false => 1
+  | some true => 2
+
+def leases (stdin : IO.FS.Stream) (n : Nat) : IO Unit := do
+  for _ in [:n] do
+    let high::slots::blocked::tags ← parse (← stdin.getLine)
+      | throw (IO.userError "lease fields")
+    unless high ≤ 2 && slots < 3^high && blocked ≤ 1 && !tags.isEmpty && tags.all (· ≤ 54) do
+      throw (IO.userError "lease range")
+    let owner := fun i => match (slots / 3^i)%3 with
+      | 0 => none | 1 => some false | _ => some true
+    let mut s : Lease.State := ⟨⟨high,owner⟩,blocked == 1⟩
+    for tag in tags do
+      let a := leaseAction tag
+      let e := Lease.event s a
+      let flags := e.linked.toNat + 2 * e.durable.toNat
+      let enabled := match a with
+        | .reopen => false
+        | .write q => Lease.enabled 2 s q
+      s := Lease.step 2 s a
+      let slots := leaseSlot (s.disk.owner 0) + 3 * leaseSlot (s.disk.owner 1)
+      IO.println s!"{e.pos} {flags} {enabled.toNat} {s.disk.high} {slots} {s.blocked.toNat}"
+  unless (← stdin.getLine).isEmpty do throw (IO.userError "trailing leases")
+
 def main (args : List String) : IO Unit := do
   let stdin ← IO.getStdin
   let [n] ← parse (← stdin.getLine) | throw (IO.userError "size")
@@ -523,6 +555,7 @@ def main (args : List String) : IO Unit := do
   if args == ["footprints"] then return ← footprints stdin n
   if args == ["state-roots"] then return ← stateRoots stdin n false
   if args == ["refusals"] then return ← refusals stdin n
+  if args == ["leases"] then return ← leases stdin n
   if args == ["history"] then return ← stateRoots stdin n true
   if args == ["flows"] then return ← flows stdin n
   if args == ["roots"] then return ← roots stdin n

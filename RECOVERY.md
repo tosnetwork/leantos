@@ -852,6 +852,42 @@ entry for this identity. The tests do not prove the implementation of
 the batch API or exercise real disk exhaustion, live transmission or
 the separate storage and recovery of a remote receipt.
 
+## Persistent repair leases
+
+Several repair records can protect the same dependency. Releasing
+one generation must leave every other holder intact. The
+[Lean ledger](check/recovery/Successor.lean) uses zero-based positions
+for the positive generation numbers. A new generation protects before
+custody. Either active state permits an exact release. Live records
+can disappear, but the highest committed generation never decreases.
+
+The three write outcomes distinguish success, failure with the old
+disk contents, and failure with the new disk contents. Both failures
+block writes and deletion even if the last release reached disk. A
+successful cold validation reopens the surviving image. Lean proves
+that a committed deletion cannot be undone by any suffix of operations.
+A stale release cannot remove a later holder. When the ledger is open,
+its own barrier clears exactly when no live owner remains.
+
+The [driver](check/recovery_lease.py) compares Python and Lean on
+all 78,650 two-action traces at a generation limit of two. They span
+each possible disk image, both writer states and 55 actions, including
+a position beyond the two slots. A six-step trace confirms that after
+an uncertain release reaches disk, reopening and allocating a new
+generation leaves the old release harmless. Rattle checks the 36
+distinct inputs to the generation cursor using the archive driver.
+Only this counter projects to the existing cursor proof.
+
+Ten isolated tests of the frozen Rust ledger exercise the binding
+codec, generation checks, exact release, shared counts, read contention,
+cold recovery and failure paths. Each requires a separate passing result.
+These are native assertions, separate from the two-generation traces.
+Admission abstracts identity, gates, dependency digests, budget and
+capacity checks. An existing binding can return its generation without
+a new write. The model describes the state change and leaves response
+codes, lock interleavings, database implementation, other garbage
+collection barriers and C++ behavior outside its scope.
+
 ## Archive resume and independent progress
 
 A checked masterchain head may be ahead of the shard client. A newly

@@ -2482,3 +2482,259 @@ end Refusal
 #print axioms Refusal.refused
 #print axioms Refusal.kept
 #print axioms Refusal.retry
+
+namespace Lease
+
+-- One shared dependency. Index g denotes generation g+1. Absent slots below
+-- high were released. Some false protects before custody, some true after it.
+structure Ledger where
+  high : Nat
+  owner : Nat → Option Bool
+
+structure State where
+  disk : Ledger
+  blocked : Bool
+
+inductive Op where
+  | allocate | custody | release
+  deriving DecidableEq
+
+structure Request where
+  op : Op
+  pos : Nat
+  admitted : Bool
+  result : Recovery.Close.Result
+
+inductive Action where
+  | write (r : Request)
+  | reopen
+
+def valid (limit : Nat) (s : State) :=
+  s.disk.high ≤ limit ∧ ∀ g, s.disk.owner g ≠ none → g < s.disk.high
+
+-- Eligibility here concerns this ledger only. Other GC gates are external.
+def clear (s : State) := s.blocked = false ∧ ∀ g, s.disk.owner g = none
+
+-- The caller supplies the lock, exact identity, veto, capacity and budget
+-- decisions. Duplicate begin returns the old generation without a new write.
+def enabled (limit : Nat) (s : State) (r : Request) : Bool :=
+  !s.blocked && r.admitted &&
+    if r.op = .allocate then r.pos == s.disk.high && decide (s.disk.high < limit)
+    else (s.disk.owner r.pos).isSome
+
+def value : Op → Option Bool
+  | .allocate => some false
+  | .custody => some true
+  | .release => none
+
+def install (d : Ledger) (r : Request) : Ledger :=
+  ⟨if r.op = .allocate then d.high+1 else d.high,
+   fun g => if g = r.pos then value r.op else d.owner g⟩
+
+-- Missed and stored represent both possible disk images after a failed sync.
+-- Reopen means a successful cold validation of the surviving image.
+def step (limit : Nat) (s : State) : Action → State
+  | .reopen => {s with blocked := false}
+  | .write r =>
+    if enabled limit s r then
+      ⟨if r.result = .missed then s.disk else install s.disk r,r.result != .ok⟩
+    else s
+
+def run (limit : Nat) := List.foldl (step limit)
+
+def event (s : State) : Action → Recovery.Event
+  | .reopen => ⟨0,false,false⟩
+  | .write r => ⟨r.pos,!s.blocked && r.admitted && r.op == .allocate,r.result != .missed⟩
+
+variable {limit : Nat} {s : State} {r : Request} {g : Nat}
+
+theorem projected (n : Nat) (t : State) (a : Action) :
+    (step n t a).disk.high = Recovery.advance n t.disk.high (event t a) := by
+  cases a with
+  | reopen => simp [step,Recovery.advance,event]
+  | write q =>
+    simp [step,Recovery.advance,event,enabled,install]
+    split <;> split <;> simp_all <;> grind
+
+theorem monotone (n : Nat) (t : State) (a : Action) :
+    t.disk.high ≤ (step n t a).disk.high := by
+  rw [projected]
+  have := Recovery.single n t.disk.high (event t a)
+  omega
+
+theorem refuses (h : enabled limit s r = false) : step limit s (.write r) = s := by
+  simp [step,h]
+
+theorem blocked (h : s.blocked) (n : Nat) (q : Request) : step n s (.write q) = s := by
+  apply refuses
+  simp [enabled,h]
+
+theorem veto (h : r.admitted = false) (n : Nat) (t : State) : step n t (.write r) = t := by
+  apply refuses
+  simp [enabled,h]
+
+theorem exhausted (h : limit ≤ s.disk.high) (a : r.op = .allocate) :
+    step limit s (.write r) = s := by
+  apply refuses
+  simp [enabled,a,Nat.not_lt.mpr h]
+
+theorem uncertain (h : enabled limit s r) (e : r.result ≠ .ok) :
+    (step limit s (.write r)).blocked = true ∧ ¬clear (step limit s (.write r)) := by
+  simp [step,h,clear,e]
+
+theorem cold (h : enabled limit s r) :
+    step limit (step limit s (.write r)) .reopen =
+      ⟨if r.result = .missed then s.disk else install s.disk r,false⟩ := by
+  simp [step,h]
+
+theorem persisted (h : enabled limit s r) (e : r.result ≠ .missed) :
+    (step limit s (.write r)).disk.owner r.pos = value r.op := by
+  simp [step,h,e,install]
+
+theorem other (h : g ≠ r.pos) (n : Nat) (t : State) :
+    (step n t (.write r)).disk.owner g = t.disk.owner g := by
+  simp [step]
+  split
+  · split <;> simp [install,h]
+  · rfl
+
+theorem shared (h : g ≠ r.pos) (a : s.disk.owner g ≠ none) (n : Nat) :
+    ¬ clear (step n s (.write r)) := by
+  intro c
+  exact a ((other h n s).symm.trans (c.2 g))
+
+theorem last (h : enabled limit s r) (op : r.op = .release) (e : r.result = .ok) :
+    clear (step limit s (.write r)) ↔ ∀ i, i ≠ r.pos → s.disk.owner i = none := by
+  simp [step,h,op,e,clear,install,value]
+
+theorem preserved (h : valid limit s) (a : Action) : valid limit (step limit s a) := by
+  cases a with
+  | reopen => exact h
+  | write q =>
+    simp only [step]
+    split
+    · rename_i ok
+      split
+      · exact h
+      · simp [enabled] at ok
+        unfold valid at *
+        simp [install]
+        grind [Option.isSome]
+    · exact h
+
+theorem bounds (h : valid limit s) (xs : List Action) :
+    valid limit (run limit s xs) ∧ s.disk.high ≤ (run limit s xs).disk.high := by
+  induction xs generalizing s with
+  | nil => exact ⟨h,Nat.le_refl _⟩
+  | cons a rest ih =>
+    have next := ih (preserved h a)
+    exact ⟨next.1,Nat.le_trans (monotone limit s a) next.2⟩
+
+theorem retired (old : g < s.disk.high) (gone : s.disk.owner g = none) (a : Action) (n : Nat) :
+    (step n s a).disk.owner g = none := by
+  cases a with
+  | reopen => exact gone
+  | write q =>
+    by_cases eq : g = q.pos
+    · have off : enabled n s q = false := by
+        subst g
+        simp [enabled,gone,Nat.ne_of_lt old]
+      rw [refuses off]
+      exact gone
+    · exact (other eq n s).trans gone
+
+theorem neverReused (old : g < s.disk.high) (gone : s.disk.owner g = none)
+    (n : Nat) (xs : List Action) : (run n s xs).disk.owner g = none := by
+  induction xs generalizing s with
+  | nil => exact gone
+  | cons a rest ih =>
+    exact ih (Nat.lt_of_lt_of_le old (monotone n s a)) (retired old gone a n)
+
+theorem staleRelease (ok : valid limit s) (h : enabled limit s r) (op : r.op = .release)
+    (e : r.result ≠ .missed) (xs : List Action) (q : Request) (same : q.pos = r.pos)
+    (del : q.op = .release) :
+    let t := run limit (step limit s (.write r)) xs
+    step limit t (.write q) = t := by
+  have active : s.disk.owner r.pos ≠ none := by
+    simp [enabled,op] at h
+    grind
+  have old := Nat.lt_of_lt_of_le (ok.2 _ active) (monotone limit s (.write r))
+  have gone := persisted h e
+  rw [op,value] at gone
+  have forever := neverReused old gone limit xs
+  apply refuses
+  simp [enabled,same,del,forever]
+
+theorem protecting (h : enabled limit s r) (op : r.op = .allocate) (e : r.result = .ok) :
+    (step limit s (.write r)).disk.owner r.pos = some false ∧
+    (step limit s (.write r)).disk.high = r.pos + 1 := by
+  simp [step,h,e,install,op,value]
+  simp [enabled,op] at h
+  grind
+
+theorem held (h : enabled limit s r) (op : r.op = .custody) (e : r.result = .ok) :
+    (step limit s (.write r)).disk.owner r.pos = some true ∧
+    (step limit s (.write r)).disk.high = s.disk.high := by
+  simp [step,h,e,install,op,value]
+
+theorem noWrite (h : r.result = .missed) (n : Nat) (t : State) :
+    (step n t (.write r)).disk = t.disk := by
+  simp [step,h]
+  split <;> rfl
+
+theorem stored (h : enabled limit s r) (e : r.result = .stored) :
+    step limit (step limit s (.write r)) .reopen = ⟨install s.disk r,false⟩ := by
+  simp [cold h,e]
+
+def events (n : Nat) (t : State) : List Action → List Recovery.Event
+  | [] => []
+  | a :: rest => event t a :: events n (step n t a) rest
+
+theorem whole (n : Nat) (t : State) (xs : List Action) :
+    (run n t xs).disk.high = Recovery.run n t.disk.high (events n t xs) := by
+  induction xs generalizing t with
+  | nil => rfl
+  | cons a rest ih =>
+    change (run n (step n t a) rest).disk.high =
+      Recovery.run n (Recovery.advance n t.disk.high (event t a)) (events n (step n t a) rest)
+    rw [ih,projected]
+
+theorem fresh (b : s.blocked = false) (h : r.admitted) (op : r.op = .allocate)
+    (same : r.pos = s.disk.high) (room : s.disk.high < limit) :
+    enabled limit s r = true := by
+  simp [enabled,b,h,op,same,room]
+
+theorem allocated (b : s.blocked = false) (h : r.admitted) (op : r.op ≠ .allocate)
+    (n : Nat) : enabled n s r = true ↔ s.disk.owner r.pos ≠ none := by
+  cases e : s.disk.owner r.pos <;> simp [enabled,b,h,op,e]
+
+theorem reopened (n : Nat) (t : State) :
+    clear (step n t .reopen) ↔ ∀ g, t.disk.owner g = none := by
+  simp [step,clear]
+
+end Lease
+#print axioms Lease.projected
+#print axioms Lease.monotone
+#print axioms Lease.refuses
+#print axioms Lease.blocked
+#print axioms Lease.veto
+#print axioms Lease.exhausted
+#print axioms Lease.uncertain
+#print axioms Lease.cold
+#print axioms Lease.persisted
+#print axioms Lease.other
+#print axioms Lease.shared
+#print axioms Lease.last
+#print axioms Lease.preserved
+#print axioms Lease.bounds
+#print axioms Lease.retired
+#print axioms Lease.neverReused
+#print axioms Lease.staleRelease
+#print axioms Lease.protecting
+#print axioms Lease.held
+#print axioms Lease.noWrite
+#print axioms Lease.stored
+#print axioms Lease.whole
+#print axioms Lease.fresh
+#print axioms Lease.allocated
+#print axioms Lease.reopened

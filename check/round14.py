@@ -17,6 +17,7 @@ import recovery_archive
 import recovery_boot
 import recovery_close
 import recovery_history
+import recovery_lease
 import recovery_receipts
 import recovery_store
 import refund
@@ -164,6 +165,7 @@ def model(d, sizes):
     check_reader(d)
     recovery_archive.model(d)
     recovery_close.model(d)
+    recovery_lease.model(d)
     high = 2**32 - 1
     recovery_store.queue_model(
         d,
@@ -432,6 +434,7 @@ def replay(d, tips):
     recovery_history.replay(d, tools)
     recovery_archive.replay(d, tools)
     recovery_close.replay(d, tools)
+    recovery_lease.replay(d, tools)
 
     def execute(label, name, digest):
         binary = Path(os.environ[name])
