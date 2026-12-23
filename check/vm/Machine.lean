@@ -6251,3 +6251,145 @@ end Machine.Credit
 #print axioms Machine.Credit.tooLow
 #print axioms Machine.Credit.exact
 #print axioms Machine.Credit.acceptedException
+
+namespace Machine.Credit
+
+-- Signed gas fields in the extracted update code. Arithmetic uses Int.
+-- limit is the purchased limit, base is the total including credit.
+structure Meter where
+  credit : Int
+  limit : Int
+  base : Int
+  remaining : Int
+
+def fields (s : State) : Meter :=
+  ⟨s.credit,(s.budget : Int)-s.credit,s.budget,(s.budget : Int)-s.used⟩
+
+def used (g : Meter) : Int := g.base-g.remaining
+def debit (g : Meter) (n : Int) := {g with remaining := g.remaining-n}
+
+def change (g : Meter) (total : Int) : Meter :=
+  ⟨0,total,total,g.remaining+(total-g.base)⟩
+
+def advanceMeter (cap : Int) (g : Meter) (op : Nat) : Meter × Bool :=
+  let charged := debit g 26
+  if charged.remaining < 0 then (charged,false)
+  else if op = 1 then (charged,true)
+  else
+    let requested := if op = 0 then cap else ((op : Int)-2)
+    if requested < used charged then (charged,false)
+    else (change charged (min requested cap),true)
+
+def meterRun (cap : Int) (g : Meter) : List Nat → Meter × Bool
+  | [] => (g,true)
+  | k::ks =>
+    let (g',ok) := advanceMeter cap g k
+    if ok then meterRun cap g' ks else (g',false)
+
+theorem initialFields (c : Nat) : fields ⟨c,c,0,0⟩ = ⟨c,0,c,c⟩ := by simp [fields]
+theorem consumed (s : State) : used (fields s) = s.used := by
+  simp only [used,fields]
+  omega
+
+theorem charged (s : State) (n : Nat) :
+    debit (fields s) n = fields {s with used := s.used+n} := by
+  simp [fields,debit]
+  omega
+
+theorem conserved (g : Meter) (total : Int) :
+    used (change g total) = used g := by
+  simp only [used,change]
+  omega
+
+theorem debitUsed (g : Meter) (n : Int) :
+    used (debit g n) = used g + n := by
+  simp only [used,debit]
+  omega
+
+theorem updateFields (s : State) (k m : Nat) (h : k ≠ 1) :
+    fields (update m s k) =
+    change (debit (fields s) 26) (limit k s.budget m) := by
+  simp [fields,update,left,h,change,debit]
+  omega
+
+theorem meterStep (s : State) (k m : Nat) (cap : s.budget ≤ m) :
+    advanceMeter m (fields s) k =
+    if allowed m s k then (fields (update m s k),true)
+    else (fields {s with used := s.used+26},false) := by
+  by_cases h : k = 1
+  · subst k
+    simp [advanceMeter,allowed,pay,fields,debit,update,left,limit]
+    split <;> split <;> simp_all <;> omega
+  rw [updateFields s k m h,← charged]
+  simp only [advanceMeter,h,ite_false,debitUsed,consumed,paid]
+  have r : (debit (fields s) 26).remaining = (s.budget : Int)-s.used-26 := rfl
+  rw [r]
+  by_cases a : k = 0
+  · simp [a,limit]
+    grind
+  simp [a,h,limit]
+  grind
+
+theorem meterTrace (s : State) (xs : List Nat) (m : Nat) (cap : s.budget ≤ m) :
+    meterRun m (fields s) xs =
+      (fields (execute m s xs).1,(execute m s xs).2) := by
+  induction xs generalizing s with
+  | nil => rfl
+  | cons k ks ih =>
+    rw [meterRun,meterStep s k m cap]
+    by_cases h : allowed m s k
+    · simpa [execute,h] using ih (update m s k) (capped k _ _ cap)
+    · simp [execute,h]
+
+theorem finalCharge (s : State) (n : Nat) :
+    (debit (fields s) n).remaining < 0 ↔ s.budget < s.used+n := by
+  simp only [debit,fields]
+  omega
+
+theorem controlledRange (s : State) (m k : Nat)
+    (cap : s.budget ≤ m) (paidSoFar : s.used ≤ s.budget) (bound : m ≤ 10000) :
+    let g := debit (fields s) 26
+    let total := (limit k s.budget m : Int)
+    (-26) ≤ g.remaining ∧ g.remaining ≤ 10000 ∧
+    0 ≤ used g ∧ used g ≤ 10026 ∧
+    -10000 ≤ total-g.base ∧ total-g.base ≤ 10000 ∧
+    -10026 ≤ (change g total).remaining ∧ (change g total).remaining ≤ 10000 := by
+  have h := capped k s.budget m cap
+  simp only [used,fields,debit,change]
+  omega
+
+theorem creditWithin (s : State) (ops : List Nat) (m : Nat) (h : s.credit ≤ s.budget) :
+    (execute m s ops).1.credit ≤ (execute m s ops).1.budget := by
+  induction ops generalizing s with
+  | nil => exact h
+  | cons k ks ih =>
+    by_cases ok : allowed m s k
+    · have step : (update m s k).credit ≤ (update m s k).budget := by
+        by_cases a : k = 1
+        · simpa [a,commit] using h
+        · simp [update,left,a]
+      simpa [execute,ok] using ih _ step
+    · simp [execute,ok,h]
+
+theorem terminalRange (s : State) (n : Nat)
+    (cap : s.budget ≤ 10000) (credit : s.credit ≤ s.budget)
+    (funded : s.used ≤ s.budget) (amount : n ≤ 50) :
+    let g := debit (fields s) n
+    0 ≤ g.limit ∧ g.limit ≤ 10000 ∧
+    -50 ≤ g.remaining ∧ g.remaining ≤ 10000 ∧ 0 ≤ used g ∧ used g ≤ 10050 := by
+  simp only [used,fields,debit]
+  omega
+
+end Machine.Credit
+#print axioms Machine.Credit.initialFields
+#print axioms Machine.Credit.consumed
+#print axioms Machine.Credit.charged
+#print axioms Machine.Credit.conserved
+#print axioms Machine.Credit.debitUsed
+#print axioms Machine.Credit.updateFields
+#print axioms Machine.Credit.meterStep
+#print axioms Machine.Credit.meterTrace
+#print axioms Machine.Credit.finalCharge
+#print axioms Machine.Credit.controlledRange
+#print axioms Machine.Credit.creditWithin
+#print axioms Machine.Credit.terminalRange

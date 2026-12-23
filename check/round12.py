@@ -25,6 +25,7 @@ from commit_cases import checkpoints
 from compare import ROOT, compare, controls, parse, run, source
 from config_cases import config_queries
 from credit_cases import credits
+from credit_native import replay as gas_fields
 from custom_cases import extension_calls
 from data_size_cases import data_sizes
 from dict_prefix_cases import dict_prefixes
@@ -422,7 +423,7 @@ def main(d):
     os.environ["LEAN_PATH"] = str(d)
     (d / "Machine.lean").write_bytes((HERE / "Machine.lean").read_bytes())
     log = run(d, "lean", "-DwarningAsError=true", "-o", "Machine.olean", "Machine.lean")
-    if b"sorryAx" in log or log.count(b"'Machine.") != 846:
+    if b"sorryAx" in log or log.count(b"'Machine.") != 858:
         raise ValueError(log)
     print(log.decode())
     verify_maps(d)
@@ -468,6 +469,7 @@ def main(d):
         )
     if "ELECTOR_VM" in os.environ:
         native(d, inputs[9072:43757], expected)
+        gas_fields(d)
     else:
         print("SKIPPED native VM")
     literals(d, binary, "ELECTOR_VM" in os.environ)

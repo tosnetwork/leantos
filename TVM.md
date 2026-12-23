@@ -1135,6 +1135,33 @@ A VM commit alone does not imply external-message acceptance.
 The projection excludes early termination on acceptance, arbitrary
 integer encodings, account charging and transaction settlement.
 
+### Compiled gas-state excerpts
+
+[Credit replay](check/credit_native.py) also checks the five gas fields
+behind the VM receipts. The harness reads six pinned source files at
+f076bc6d and 8db0f1bb and compiles the gas constructors, exact consumed
+gas accessors, debit and limit updates, the SETGASLIMIT guard and the
+ACCEPT update. It supplies the decoded requests and charge schedule
+for the same 13,824 programs. Each engine runs the field check once
+per program because these source fragments have no version selector.
+
+Each result gives outstanding credit, purchased limit, total gas base,
+signed remaining gas and cumulative gas use. At a budget of 52 the
+next 26-gas operation leaves -26 remaining, even though the amount
+charged is 78. The comparator requires every field in order. Six
+temporary source edits alter credit clearing, rebasing or equality at
+the cumulative limit. Each must cause its exact first counterexample,
+and the restored source must agree on every row.
+
+The twelve additional `Machine.Credit` facts model the signed updates
+with Lean integers. For arbitrary lists of the three control operations,
+`meterTrace` relates fields and termination to the natural-number model
+when the initial budget is at most the cap. The range proofs use a cap
+of at most 10,000 and charges of at most 50. The source-to-equation
+translation is reviewed manually. These checks omit logging, instruction
+loading, stack decoding, early exit on acceptance and the transaction
+executor. They do not establish compiled-client equivalence.
+
 ## Reproduce
 
 In the [elector environment](ELECTOR.md) also build

@@ -21,6 +21,7 @@ import commit_cases
 import compare
 import config_cases
 import credit_cases
+import credit_native
 import custom_cases
 import data_size_cases
 import decision_map
@@ -229,6 +230,27 @@ def check_credit():
 
 
 check_credit()
+
+
+def check_gas_fields():
+    rows = [(1, 1, 0, 83, 10000), (1, 54, 0, 128, 10000)]
+    output = b"83 0 83 0 83\n0 52 52 -26 78\n"
+    check = credit_native.check
+    fails(check, [], b"")
+    fails(check, rows, output.splitlines()[0])
+    fails(check, rows, output + output)
+    fails(check, rows, output.replace(b"-26 ", b""))
+    for field in range(5):
+        changed = output.splitlines()[1].split()
+        changed[field] = b"77"
+        if check(rows, output.splitlines()[0] + b"\n" + b" ".join(changed)) is None:
+            raise ValueError("gas field comparison")
+    if check(rows, output) is not None:
+        raise ValueError("gas comparison restoration")
+    print("PASS gas field comparisons restored")
+
+
+check_gas_fields()
 
 
 def check_decisions():
@@ -1360,6 +1382,7 @@ for group, markers in GROUPS.items():
         for mark in (
             *readers.MARKERS,
             *payload.MARKERS,
+            *credit_native.MARKERS,
             "PASS reindexed frames 2304 native calls per engine",
             *recovery_boot.tool_marks(),
             *recovery_boot.MARKERS,
@@ -1414,7 +1437,7 @@ for group, markers in GROUPS.items():
             ("Machine.VMExtensions", 20),
             ("Machine.Checkpoint", 20),
             ("Machine.Nested", 22),
-            ("Machine.Credit", 22),
+            ("Machine.Credit", 34),
             ("Cells.MarkedCache", 8),
             ("Cells.MarkedLegacy", 8),
             ("Cells.Order", 24),

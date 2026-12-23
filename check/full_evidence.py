@@ -6,6 +6,7 @@ import json
 import re
 from pathlib import Path
 
+import credit_native
 import recovery_archive
 import recovery_boot
 import recovery_history
@@ -791,6 +792,18 @@ GROUPS = {
         "'Machine.Credit.tooLow'",
         "'Machine.Credit.exact'",
         "'Machine.Credit.acceptedException'",
+        "'Machine.Credit.initialFields'",
+        "'Machine.Credit.consumed'",
+        "'Machine.Credit.charged'",
+        "'Machine.Credit.conserved'",
+        "'Machine.Credit.debitUsed'",
+        "'Machine.Credit.updateFields'",
+        "'Machine.Credit.meterStep'",
+        "'Machine.Credit.meterTrace'",
+        "'Machine.Credit.finalCharge'",
+        "'Machine.Credit.controlledRange'",
+        "'Machine.Credit.creditWithin'",
+        "'Machine.Credit.terminalRange'",
         "PASS slice credit rows 13824",
         "PASS slice BLS API rows 770",
         "PASS slice public operations rows 5248",
@@ -1496,6 +1509,7 @@ GROUPS = {
         "PASS cells native 24153 cases and 5040 fixtures per engine",
         *readers.MARKERS,
         *payload.MARKERS,
+        *credit_native.MARKERS,
         "PASS reindexed frames 2304 native calls per engine",
         *recovery_boot.tool_marks(),
         *recovery_boot.MARKERS,

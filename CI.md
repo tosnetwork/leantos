@@ -44,7 +44,10 @@ Seed and digest operations add 6,596 and public operations add 10,496.
 BLS public fixtures add 1,540 and the PQ and Poseidon2 examples add 252.
 Checkpoint programs add 5,152 calls per client and 20 Lean properties.
 Nested TRY adds 94,728 calls per client and 22 Lean properties.
-Initial gas credit adds 27,648 calls per client and 22 Lean properties.
+Initial gas credit adds 27,648 calls per client and 34 Lean properties.
+The [signed gas replay](TVM.md#compiled-gas-state-excerpts) checks 13,824
+field rows per compiled excerpt and six source edits separately from
+the Rattle script mutations.
 Separate checks reproduce all 964 quiet
 builder discrepancies, 9,436 integer store discrepancies, 16 operand
 priority differences and 84 ENDXC differences in [TVM.md](TVM.md#evidence). The proof check
