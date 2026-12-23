@@ -4,6 +4,7 @@ import base64
 import json
 
 from cells.cases import bag
+from reference_chain import reference_chains
 from slice_replay import replay
 from store_cases import digest, leaves
 
@@ -140,3 +141,5 @@ def ref_flows(d, binary, native):
         name="reference flow",
         plural="reference flow rows",
     )
+    if native:
+        reference_chains(d)

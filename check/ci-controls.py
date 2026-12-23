@@ -1723,6 +1723,7 @@ for group, markers in GROUPS.items():
         for mark in (
             *readers.MARKERS,
             *payload.MARKERS,
+            "PASS reference chains per client 49840 18859 programs 6061 budget rows per version",
             "PASS mask unions 357 graphs 2142 frames 1386 refusals 6048 compressed decodes",
             "PASS compressed Merkle 716 direct packets 244 ordered roots 1188 native refusals",
             "PASS argument chains per client 73472 15808 calls 20928 bindings per version",
@@ -1781,7 +1782,7 @@ for group, markers in GROUPS.items():
             ("Machine.SpecialEnd", 16),
             ("Machine.DataPush", 16),
             ("Machine.Flow", 17),
-            ("Machine.RefFlow", 16),
+            ("Machine.RefFlow", 84),
             ("Machine.ArgFlow", 66),
             ("Machine.ThrowFlow", 14),
             ("Machine.LoopFlow", 16),
