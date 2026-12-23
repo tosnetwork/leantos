@@ -13,6 +13,7 @@ from pathlib import Path
 
 from arithmetic_cases import arithmetic
 from begins_cases import begins
+from bit_store_cases import bit_stores
 from builder_cases import builders
 from compare import ROOT, compare, controls, parse, run, source
 from integer_load_cases import integers
@@ -387,7 +388,7 @@ def main(d):
     os.environ["LEAN_PATH"] = str(d)
     (d / "Machine.lean").write_bytes((HERE / "Machine.lean").read_bytes())
     log = run(d, "lean", "-DwarningAsError=true", "-o", "Machine.olean", "Machine.lean")
-    if b"sorryAx" in log or log.count(b"'Machine.") != 203:
+    if b"sorryAx" in log or log.count(b"'Machine.") != 219:
         raise ValueError(log)
     print(log.decode())
     inputs = list(rows())
@@ -447,6 +448,7 @@ def main(d):
     builders(d, binary, "ELECTOR_VM" in os.environ)
     stores(d, binary, "ELECTOR_VM" in os.environ)
     integer_stores(d, binary, "ELECTOR_VM" in os.environ)
+    bit_stores(d, binary, "ELECTOR_VM" in os.environ)
 
 
 if __name__ == "__main__":

@@ -72,6 +72,12 @@ for i, (start, assigned, bits, version) in enumerate(rows):
         status = "builder capacity"
     if byte in (0xCA, 0xCB) or 0xCF00 <= prefix <= 0xCF0F or 0xCF28 <= prefix <= 0xCF2B:
         status = "integer stores (priority and NaN native gaps)"
+    if prefix in (0xCF40, 0xCF41, 0xCF42):
+        status = "repeated bits"
+        if prefix != 0xCF42:
+            status += " (operand priority native gap)"
+    if prefix in (0xCF20, 0xCF80):
+        status = "inline stores"
     if byte in (0xCC, 0xCD) or 0xCF10 <= prefix <= 0xCF1F:
         status = "builder stores"
         if prefix in (0xCF19, 0xCF1D):

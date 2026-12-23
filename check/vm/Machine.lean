@@ -1909,3 +1909,144 @@ end Machine.IntegerStore
 #print axioms Machine.IntegerStore.invalidWidth
 #print axioms Machine.IntegerStore.firstUnpaid
 #print axioms Machine.IntegerStore.emptyStackGas
+
+namespace Machine.BitStore
+
+-- Delete the last one and every following zero. No marker means empty.
+def trim (data : List Int) : List Int :=
+  ((data.reverse.dropWhile (· == 0)).drop 1).reverse
+
+def literal (words raw : Nat) : List Int :=
+  let width := 2 + 8*words
+  trim ((List.range width).reverse.map fun i => if raw.testBit i then 1 else 0)
+
+-- The first field of each success is the count of appended references.
+def append (n r refs : Nat) (xs : List Int) : Nat × List Int :=
+  if Builder.fits n r xs.length refs then (0,Int.ofNat refs :: xs) else (8,[0])
+
+def valueFault (t limit : Nat) : Nat :=
+  if t = 0 then 7 else if t < 2 ∨ limit+2 < t then 5 else 0
+
+def fill (k tag n r x y : Nat) : Nat × List Int :=
+  if tag = 0 ∨ tag = 3 then (2,[0])
+  else if k = 66 ∧ valueFault y 1 ≠ 0 then (valueFault y 1,[0])
+  else if valueFault x 1023 ≠ 0 then (valueFault x 1023,[0])
+  else if tag = 1 then (7,[0])
+  else
+    let bit := if k = 65 ∨ (k = 66 ∧ y = 3) then 1 else 0
+    append n r 0 (List.replicate (x-2) bit)
+
+def inline (k tag n r x y z raw : Nat) : Nat × List Int :=
+  let refs := if k = 128 then y else k-31
+  if z < refs ∨ (k = 128 ∧ 2^(2+8*x) ≤ raw) then (6,[0])
+  else if tag = 0 then (2,[0])
+  else if tag = 1 then (7,[0])
+  else append n r refs (if k = 128 then literal x raw else [])
+
+def run (k budget tag n r x y z raw : Nat) : Nat × Nat × List Int :=
+  let repeatOp := decide (64 ≤ k ∧ k ≤ 66)
+  let (code,stack) := if repeatOp then fill k tag n r x y else inline k tag n r x y z raw
+  let setup := (if tag = 2 then [18,18] else []) ++
+    (if repeatOp ∧ (tag = 1 ∨ tag = 2) then [18] else [])
+  let gas := Builder.spend budget 0 (setup ++ [if k = 128 then 24 else 26,if code = 0 then 5 else 50])
+  if budget < gas then (14,gas,[Int.ofNat gas]) else (code,gas,stack)
+
+theorem marked (xs : List Int) (padding : Nat) :
+    trim (xs ++ [1] ++ List.replicate padding 0) = xs := by simp [trim]
+
+theorem blank (n : Nat) : trim (List.replicate n 0) = [] := by simp [trim]
+
+theorem markerBound (xs : List Int) (h : 0 < xs.length) :
+    (trim xs).length < xs.length := by
+  have le := (List.dropWhile_suffix (l := xs.reverse) (fun x : Int => x == 0)).sublist.length_le
+  rw [List.length_reverse] at le
+  simp only [trim, List.length_reverse, List.length_drop]
+  omega
+
+theorem widthBound (words raw : Nat) :
+    (literal words raw).length < 2+8*words := by
+  let xs : List Int := (List.range (2+8*words)).reverse.map fun i => if raw.testBit i then 1 else 0
+  have len : xs.length = 2+8*words := by simp [xs]
+  exact len ▸ markerBound xs (by omega)
+
+theorem byteWidth (words : Nat) (h : words < 8) :
+    14 + (2+8*words) = 8*(2+words) ∧ 2 + 8*words ≤ 58 := by omega
+
+theorem validValue (t limit : Nat) :
+    valueFault t limit = 0 ↔ 2 ≤ t ∧ t-2 ≤ limit := by
+  unfold valueFault
+  split <;> try split
+  all_goals omega
+
+theorem successIff (n r refs : Nat) (xs : List Int) :
+    (append n r refs xs).1 = 0 ↔ n+xs.length ≤ 1023 ∧ r+refs ≤ 4 := by
+  unfold append
+  split <;> simp_all [Builder.fits]
+
+theorem fullRefs (n r refs : Nat) (xs : List Int) (h : r+refs > 4) :
+    append n r refs xs = (8,[0]) := by simp [append,Builder.fits,Nat.not_le.mpr h]
+
+theorem fillPayload (k n r x y : Nat) (hx : 2 ≤ x ∧ x ≤ 1025)
+    (hy : k = 66 → 2 ≤ y ∧ y ≤ 3) (hr : r ≤ 4) (hn : n+(x-2) ≤ 1023) :
+    fill k 2 n r x y =
+    (0,0 :: List.replicate (x-2) (if k = 65 ∨ (k = 66 ∧ y = 3) then 1 else 0)) := by
+  have ok : valueFault x 1023 = 0 := (validValue ..).2 (by omega)
+  have bit : ¬(k = 66 ∧ valueFault y 1 ≠ 0) := by
+    intro ⟨eq,ne⟩
+    exact ne ((validValue ..).2 (by have := hy eq; omega))
+  simp [fill, bit, ok, append, Builder.fits, hn, hr]
+
+theorem fillUnderflow (k tag n r x y : Nat) (h : tag = 0 ∨ tag = 3) :
+    fill k tag n r x y = (2,[0]) := by simp [fill, h]
+
+theorem bitFirst (tag n r x y : Nat) (h : tag = 1 ∨ tag = 2) (hy : valueFault y 1 ≠ 0) :
+    fill 66 tag n r x y = (valueFault y 1,[0]) := by
+  rcases h with rfl | rfl <;> simp [fill,hy]
+
+theorem sizeFirst (k n r x y : Nat) (h : k ≠ 66) (bad : x = 1 ∨ 1025 < x) :
+    fill k 1 n r x y = (5,[0]) := by
+  have fault : valueFault x 1023 = 5 := by
+    unfold valueFault
+    split
+    · omega
+    · split <;> omega
+  simp [fill, h, fault]
+
+theorem missingRefs (k tag n r x y z raw : Nat)
+    (h : z < (if k = 128 then y else k-31)) :
+    inline k tag n r x y z raw = (6,[0]) := by simp [inline,h]
+
+theorem truncated (tag n r x y z raw : Nat) (h : 2^(2+8*x) ≤ raw) :
+    inline 128 tag n r x y z raw = (6,[0]) := by simp [inline,h]
+
+theorem refOnly (k n r z : Nat) (hk : k = 32 ∨ k = 33) (hz : k-31 ≤ z)
+    (hn : n ≤ 1023) (hr : r+(k-31) ≤ 4) :
+    inline k 2 n r 0 0 z 0 = (0,[Int.ofNat (k-31)]) := by
+  have ne : k ≠ 128 := by rcases hk with rfl | rfl <;> decide
+  simp [inline, ne, Nat.not_lt.mpr hz, append, Builder.fits, hn, hr]
+
+theorem competingGas (k x g : Nat) (hk : k = 64 ∨ k = 65)
+    (bad : x = 1 ∨ 1025 < x) (hg : 44 ≤ g) :
+    run k g 1 0 0 x 0 0 0 = if g < 94 then (14,94,[94]) else (5,94,[0]) := by
+  have h := sizeFirst k 0 0 x 0 (by omega) bad
+  have fillOp : 64 ≤ k ∧ k ≤ 66 := by omega
+  simp [run, fillOp, h, show k ≠ 128 by omega, Builder.spend, show ¬g < 18 by omega, Nat.not_lt.mpr hg]
+
+end Machine.BitStore
+
+#print axioms Machine.BitStore.marked
+#print axioms Machine.BitStore.blank
+#print axioms Machine.BitStore.markerBound
+#print axioms Machine.BitStore.widthBound
+#print axioms Machine.BitStore.byteWidth
+#print axioms Machine.BitStore.validValue
+#print axioms Machine.BitStore.successIff
+#print axioms Machine.BitStore.fullRefs
+#print axioms Machine.BitStore.fillPayload
+#print axioms Machine.BitStore.fillUnderflow
+#print axioms Machine.BitStore.bitFirst
+#print axioms Machine.BitStore.sizeFirst
+#print axioms Machine.BitStore.missingRefs
+#print axioms Machine.BitStore.truncated
+#print axioms Machine.BitStore.refOnly
+#print axioms Machine.BitStore.competingGas

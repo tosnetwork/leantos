@@ -208,3 +208,18 @@ writeIndex width pos = width - (pos + 1)
 
 abbrev pub littleIndex : ℕ → ℕ → ℕ
 littleIndex byte pos = 8 * byte + (7 - pos)
+
+abbrev pub inlineWidth : ℕ → ℕ
+inlineWidth words = 2 + 8 * words
+
+abbrev pub markStep : ℕ → ℕ → Bool → ℕ
+markStep old pos set = cond set pos old
+
+abbrev pub repeatFault : ℕ → ℕ → ℕ
+repeatFault t limit = cond (eqb t 0) 7 (cond (ltb t 2) 5 (cond (ltb (limit + 2) t) 5 0))
+
+abbrev pub repeatBit : ℕ → ℕ → Bool
+repeatBit k t = cond (eqb k 66) (eqb t 3) (eqb k 65)
+
+abbrev pub inlineFault : Bool → ℕ → ℕ → ℕ
+inlineFault complete given needed = cond complete (cond (ltb given needed) 6 0) 6

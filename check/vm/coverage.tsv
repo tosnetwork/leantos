@@ -268,7 +268,7 @@ cf1c00	cf1d00	0	16	dispatch	builder stores
 cf1d00	cf1e00	0	16	dispatch	builder stores (source builder native gap)
 cf1e00	cf1f00	0	16	dispatch	builder stores
 cf1f00	cf2000	0	16	dispatch	builder stores
-cf2000	cf2200	0	16	dispatch	open
+cf2000	cf2200	0	16	dispatch	inline stores
 cf2200	cf2300	0	0	dispatch	unassigned
 cf2300	cf2400	0	16	dispatch	open
 cf2400	cf2800	0	0	dispatch	unassigned
@@ -290,13 +290,13 @@ cf3c00	cf3d00	0	24	dispatch	builder capacity
 cf3d00	cf3e00	0	16	dispatch	builder capacity
 cf3e00	cf3f00	0	16	dispatch	builder capacity
 cf3f00	cf4000	0	16	dispatch	builder capacity
-cf4000	cf4100	0	16	dispatch	open
-cf4100	cf4200	0	16	dispatch	open
-cf4200	cf4300	0	16	dispatch	open
+cf4000	cf4100	0	16	dispatch	repeated bits (operand priority native gap)
+cf4100	cf4200	0	16	dispatch	repeated bits (operand priority native gap)
+cf4200	cf4300	0	16	dispatch	repeated bits
 cf4300	cf5000	0	0	dispatch	unassigned
 cf5000	cf5100	12	16	dispatch	builder capacity
 cf5100	cf8000	0	0	dispatch	unassigned
-cf8000	d00000	0	14	dispatch	open
+cf8000	d00000	0	14	dispatch	inline stores
 d00000	d10000	0	8	dispatch	cell loads
 d10000	d20000	0	8	dispatch	cell loads
 d20000	d30000	0	16	dispatch	integer loads

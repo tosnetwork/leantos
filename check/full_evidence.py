@@ -102,6 +102,24 @@ GROUPS = {
         "'Machine.IntegerStore.invalidWidth'",
         "'Machine.IntegerStore.firstUnpaid'",
         "'Machine.IntegerStore.emptyStackGas'",
+        "'Machine.BitStore.marked'",
+        "'Machine.BitStore.blank'",
+        "'Machine.BitStore.markerBound'",
+        "'Machine.BitStore.widthBound'",
+        "'Machine.BitStore.byteWidth'",
+        "'Machine.BitStore.validValue'",
+        "'Machine.BitStore.successIff'",
+        "'Machine.BitStore.fullRefs'",
+        "'Machine.BitStore.fillPayload'",
+        "'Machine.BitStore.fillUnderflow'",
+        "'Machine.BitStore.bitFirst'",
+        "'Machine.BitStore.sizeFirst'",
+        "'Machine.BitStore.missingRefs'",
+        "'Machine.BitStore.truncated'",
+        "'Machine.BitStore.refOnly'",
+        "'Machine.BitStore.competingGas'",
+        "PASS slice bit store rows 36455",
+        "PASS slice fill priority model rows 8",
         "PASS slice integer store rows 36584",
         "PASS slice integer store priority model rows 4718",
         "PASS slice store rows 24456",
@@ -178,6 +196,16 @@ GROUPS = {
         "PASS slice capacity calls per client 7788",
         (
             "PASS slice window calls per client 22520 "
+            "ebf3863464e4dc1a63bab9ef06ea2c3bae2c5df9 "
+            "2a8bc571a73739d7c1d5fb78eaa70f5faf1d2cb161847721b645464a828f6991"
+        ),
+        (
+            "PASS slice bit store calls per client 72910 "
+            "ebf3863464e4dc1a63bab9ef06ea2c3bae2c5df9 "
+            "2a8bc571a73739d7c1d5fb78eaa70f5faf1d2cb161847721b645464a828f6991"
+        ),
+        (
+            "OPEN STZEROES STONES discrepancies 16 operand priority v16 v17 "
             "ebf3863464e4dc1a63bab9ef06ea2c3bae2c5df9 "
             "2a8bc571a73739d7c1d5fb78eaa70f5faf1d2cb161847721b645464a828f6991"
         ),
@@ -313,7 +341,7 @@ def validate(group, text):
     for marker in GROUPS[group]:
         if marker not in text:
             raise ValueError(marker)
-    if group == "controls" and len(re.findall("^Rejected ", text, re.MULTILINE)) != 117:
+    if group == "controls" and len(re.findall("^Rejected ", text, re.MULTILINE)) != 122:
         raise ValueError("mutation count")
     if group == "proofs":
         for name in TARGETS:

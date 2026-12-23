@@ -9,6 +9,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import begins_cases
+import bit_store_cases
 import builder_cases
 import compare
 import integer_load_cases
@@ -281,6 +282,42 @@ def check_integer_stores():
 
 
 check_integer_stores()
+
+
+def check_bit_stores():
+    observe = bit_store_cases.observation
+    gap = bit_store_cases.check_gap
+    for k in (0x40, 0x41):
+        for x in (1, 1026):
+            row = (k, 94, 1, 0, 0, x, 0, 0, 0)
+            expected = observe(row, 5, 94, [0])
+            cpp = {"exit_code": 5, "gas_used": 94, "committed": False, "stack": ["0"]}
+            rust = {**cpp, "exit_code": 7}
+            fails(slice_replay.check_results, 17, [row], [cpp], [rust], [expected])
+            for wrong in (
+                cpp,
+                {**rust, "gas_used": 93},
+                {**rust, "stack": []},
+                {**rust, "committed": True},
+            ):
+                fails(gap, 17, row, cpp, wrong, expected)
+            for wrong_row in (
+                (k, 93, *row[2:]),
+                (0x42, *row[1:]),
+                (k, 94, 2, *row[3:]),
+                (k, 94, 1, 0, 0, 1025, 0, 0, 0),
+            ):
+                fails(gap, 17, wrong_row, cpp, rust, expected)
+            gap(17, row, cpp, rust, expected)
+    row = (0x80, 1000, 2, 1022, 3, 0, 1, 1, 3)
+    for bad in ([0, 1], [1, 2], [1, 1, 1]):
+        fails(observe, row, 0, 65, bad)
+    fails(observe, row, 14, 60, [0])
+    observe(row, 0, 65, [1, 1])
+    print("PASS bit store comparator restored")
+
+
+check_bit_stores()
 with tempfile.TemporaryDirectory() as d:
     p = Path(d) / "inputs"
     fails(count_rows, p, 1)
@@ -289,7 +326,7 @@ with tempfile.TemporaryDirectory() as d:
     p.write_text('{"key":1}\n')
     count_rows(p, 1)
 for group, markers in GROUPS.items():
-    data = "Exit status: 0\n" + "\n".join(markers) + "\n" + "Rejected edit\n" * 117
+    data = "Exit status: 0\n" + "\n".join(markers) + "\n" + "Rejected edit\n" * 122
     data += "".join("0" * 64 + f"  bazel-bin/{n}/{n}.theorem\n" for n in TARGETS)
     for bad in (
         data.replace(markers[0], "WRONG"),
@@ -302,7 +339,7 @@ for group, markers in GROUPS.items():
         fails(validate, group, bad)
     validate(group, data)
     if group == "proofs":
-        for namespace, count in [("Store", 13), ("IntegerStore", 15)]:
+        for namespace, count in [("Store", 13), ("IntegerStore", 15), ("BitStore", 16)]:
             names = [m for m in markers if m.startswith(f"'Machine.{namespace}.")]
             if len(set(names)) != count:
                 raise ValueError(f"missing {namespace} theorem names")
@@ -318,7 +355,7 @@ for group, markers in GROUPS.items():
                 for script in scripts
                 for line in script.read_text().splitlines()
             )
-            != 117
+            != 122
         ):
             raise ValueError("update mutation evidence count and documentation")
 records = (
