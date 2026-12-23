@@ -404,6 +404,44 @@ higher masks or the contents of pruned branches follows. This replay
 requires both the native tools and BLOCK_LOG. The private evidence
 gate rejects a missing receipt.
 
+## Pruned branches and shifted proof levels
+
+[Cells.Levels](check/cells/Cells.lean) compares two ways to process
+the four possible observation levels. Each set bit of the three-bit
+mask separates adjacent levels. Selecting the lower endpoint of each
+occupied interval and filling from its upper endpoint give the same
+slot. For a Merkle proof the parent mask shifts right. Both traversals
+use the same restricted descriptor and child observation one level
+higher, including when the index saturates at level three. The sweeps
+agree for any common digest function. The first round uses the original
+proof payload. Subsequent rounds reuse the prior digest and retain the
+original length descriptor.
+
+An anchor stores a digest and a two-byte depth for each set bit. Its
+last slot contains the computed representation digest and depth zero.
+For masks 1 through 7, the minimum number of proof wrappers that
+produces mask zero is the highest set bit's position, counting from
+one. The resulting root depth equals this wrapper count. For a source
+slot ending at level i the largest observed depth is the stored depth
+plus the smaller of i and the wrapper count. Checking those maxima
+is equivalent to testing the depth limit at every layer.
+
+[The replay](check/cells/levels.py) builds 47 chains covering every
+nonzero mask, including sparse masks. It varies one stored depth at a
+time across zero, the last permitted value, its successor and direct
+overflow. The [Lean driver](check/cells/Layers.lean) checks all
+observations using supplied representation-to-digest pairs. Python
+computes SHA-256 over those representations and checks the entire
+transcript. Three altered final digests must change the result.
+
+Six envelopes give 282 distinct native frames. The selected codecs
+must accept 186 and refuse 96. Successful inputs also exercise storage
+and 1,488 cross-client decompressions. Lean operates on projected
+branch fields. This test does not extend the Rattle frame parser or
+the level-zero admission theorem to arbitrary exotic graphs. It does
+not open a pruned commitment or model virtualization, multiple child
+masks, stored hash metadata or higher-level root acceptance.
+
 ## Stored root metadata
 
 Cells.Stored extends the compact profile to a single level-zero root
