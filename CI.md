@@ -313,12 +313,15 @@ Merge each subsequent input into the preceding result in order.
 | 47ff0aeb | bade24a5 | reuse 7ff7af91 |
 | 42aa7712 | 68d4e889 | reuse 7ff7af91 |
 | e6878f2e | 7e883d03 | reuse 7ff7af91 |
+| 0a0e5638 | c23a25ea | reuse 7ff7af91 |
 
-The final two rows add the paired-send proof and field readers
-to bade24a5. Merging
-42aa7712 directly into 382e8420 gives 2f71844d. Merging e6878f2e
-directly into 382e8420 gives 13365447. Both direct previews exclude
-the SDCUTLAST change and reuse 7de405a0.
+The final three rows add the paired-send, field reader and reference
+window proofs to bade24a5. For direct previews on 382e8420, merge each
+revision separately. The resulting tree for 42aa7712 is 2f71844d,
+for e6878f2e it is 13365447 and for 0a0e5638 it is cce94b33. The last
+tree also results from merging 0a0e5638 directly into b51632cc after
+dispatch landed. All three direct previews exclude the SDCUTLAST
+change and reuse 7de405a0.
 
 There is also an independent StateInit preview. Merge 362babe1
 directly into 382e8420 to get 1106d8bf. Rebuild all three tools for
