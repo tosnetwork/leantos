@@ -649,6 +649,10 @@ The [proof frame audit](RECOVERY.md#stored-proof-serialization) requires
 366 frame comparisons across 245,516 cell records and 1,470 rejected
 edits. The first readback runs Lean. Every other executor must match
 the same frame bytes, graph inputs and ordered results exactly.
+The [settlement and restart replay](RECOVERY.md#settlements-across-restarts)
+binds the same 366 blocks, 576 transactions and 112 reimports to the
+ten restores, 26 refusal checkpoints and 2,117 rejected edits per
+executor. Its input and output digests supplement the 506-row history.
 The [refusal checker](RECOVERY.md#refusal-order-from-projected-fields)
 requires 26 rejected contexts, four accepted controls, 240 extra cases
 and 164 cell results for each paired codec.

@@ -796,6 +796,48 @@ and no index, cache bits, stored hashes or checksum. It checks the
 witness supplied for each observed frame. Other cell orders, base64
 transport and the digest function remain outside this proof.
 
+## Settlements across restarts
+
+The [joint replay](check/composition.py) feeds one immutable plan to
+the [Lean driver](check/recovery/SuccessorOracle.lean). For each of 366
+closed blocks it compares the two ordered transaction projections,
+replaces only the old and new root labels by the corresponding full
+root values and checks the candidate against the state update. The
+account postings and delivery descriptors must agree on every message ID
+and forwarding fee, including multiplicity. The driver uses the preceding
+row's post balances and stored proof for all 319 links. The 47 segment
+starts instead use their supplied origins.
+
+The 50 [Composition results](check/recovery/Successor.lean) connect
+this acceptance rule with publication and restart. A changing step
+requires a successful verdict, a checked settlement and local delivery
+report, the exact successor tree and a durable attempt at the current
+cursor. It preserves previous claims and appends local receipt IDs in
+transaction order. The on-chain outbound queue remains empty. A pair
+of consecutive advances with the supplied prior balance and checkpoint
+must agree on the intervening state tree and balance. Total accounts
+plus validator balances grow only by created value and imported fees.
+The fee ledger accounts for forwarding charges separately.
+
+An arbitrary sequence of these attempts and claims projects to a
+history on the same plan. A rejected verdict preserves the whole
+image. Successful publication cannot be repeated. Reopening an
+accepted stored frame after a prefix and processing the suffix gives
+the same result as uninterrupted replay. This uses the frame witnesses,
+fixed plan, supplied balances, verdicts and durable cursor observations.
+The theorem does not derive native execution, validator consensus,
+database crash atomicity or nonempty network queue behavior.
+
+Each executor produces 506 existing history observations and 26 extra
+refusal observations. Immediately after the second restore the driver
+applies each native refusal code to an otherwise eligible next entry
+and compares the unchanged tree root, fees, IDs and queue against the
+executor checkpoint. This exercises the rejection gate without assuming
+a valid settlement for a rejected context. The driver also rejects
+1,098 changes to reported fees, queue sizes and roots, 319 missing
+prior balances, 222 shortened transaction lists, 112 fee changes that
+preserve the local descriptor equations and 366 altered successor trees.
+
 ## Refusal order from projected fields
 
 The [negative reader](check/block/refusal_inputs.py) receives the 26

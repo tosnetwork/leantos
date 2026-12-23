@@ -8,6 +8,7 @@ from pathlib import Path
 
 import account_path
 import causal
+import composition
 import credit_native
 import credit_return
 import footprint
@@ -3414,6 +3415,56 @@ GROUPS = {
         "'StateFrame.effects'",
         "'StateFrame.restored'",
         "'StateFrame.resume'",
+        "'Composition.inputs'",
+        "'Composition.settled'",
+        "'Composition.localOnly'",
+        "'Composition.paths'",
+        "'Composition.closed'",
+        "'Composition.balanced'",
+        "'Composition.routeFees'",
+        "'Composition.payment'",
+        "'Composition.forwarded'",
+        "'Composition.fees'",
+        "'Composition.ids'",
+        "'Composition.ordered'",
+        "'Composition.accounts'",
+        "'Composition.posting'",
+        "'Composition.unchangedFunds'",
+        "'Composition.full'",
+        "'Composition.denied'",
+        "'Composition.refused'",
+        "'Composition.retry'",
+        "'Composition.blocked'",
+        "'Composition.authorized'",
+        "'Composition.viaFrame'",
+        "'Composition.projects'",
+        "'Composition.preserved'",
+        "'Composition.interrupted'",
+        "'Composition.accepted'",
+        "'Composition.applied'",
+        "'Composition.verified'",
+        "'Composition.progress'",
+        "'Composition.previous'",
+        "'Composition.next'",
+        "'Composition.encoded'",
+        "'Composition.effects'",
+        "'Composition.duplicate'",
+        "'Composition.collected'",
+        "'Composition.funds'",
+        "'Composition.realize'",
+        "'Composition.validState'",
+        "'Composition.split'",
+        "'Composition.restart'",
+        "'Composition.cold'",
+        "'Composition.failed'",
+        "'Composition.recovered'",
+        "'Composition.unique'",
+        "'Composition.once'",
+        "'Composition.partition'",
+        "'Composition.rooted'",
+        "'Composition.supply'",
+        "'Composition.adjacent'",
+        "'Composition.twoSteps'",
         "'Causal.stopped'",
         "'Causal.goodStep'",
         "'Causal.goodPrefix'",
@@ -4085,6 +4136,7 @@ def audit(d):
     tree_history.validate(log, engines)
     stored_tree.validate(log, engines)
     state_frame.validate(log, engines)
+    composition.validate(log, engines)
     root_update.validate(log, engines, revisions[-1])
     paired = [
         (label, sha, root_update.codec(label, sha, revisions[-1]))

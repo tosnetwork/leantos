@@ -3,6 +3,7 @@
 import hashlib
 import subprocess
 
+import composition
 from compare import ROOT
 
 PREFIX = "Tree history transcript"
@@ -45,7 +46,7 @@ def project(rows, updates, actions, snapshots):
     return ("\n".join(records) + "\n").encode(), expected
 
 
-def replay(d, rows, updates, wire, actions, snapshots, stored):
+def replay(d, rows, updates, wire, actions, snapshots, stored, joint):
     records, expected = project(rows, updates, actions, snapshots)
     data = wire + records
     actual = subprocess.check_output(
@@ -57,8 +58,9 @@ def replay(d, rows, updates, wire, actions, snapshots, stored):
             "history",
         ],
         cwd=d,
-        input=wire + stored + records,
+        input=wire + stored + joint + records,
     )
+    actual = composition.verify(joint, actual, actions, snapshots, rows)
     for i, (line, want) in enumerate(zip(actual.splitlines(), expected, strict=True)):
         if list(map(int, line.split())) != want:
             raise ValueError(("tree history", i, line[:150], want[:7]))

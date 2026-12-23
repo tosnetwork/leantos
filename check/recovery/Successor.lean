@@ -4574,3 +4574,466 @@ end StateFrame
 #print axioms StateFrame.effects
 #print axioms StateFrame.restored
 #print axioms StateFrame.resume
+
+namespace Composition
+open History
+
+-- An observed closed block. The actual queue contains no published outputs.
+-- The durable test outbox separately records immediate local deliveries.
+structure Witness where
+  cash : Settlement.BlockCase
+  events : List Causal.Event
+  descriptors : List Immediate.Entry
+  size : Nat
+
+def sent (w : Witness) :=
+  (Settlement.outbox w.cash.accounts).map (fun m => (m.id,m.fee))
+
+def routes (w : Witness) :=
+  w.descriptors.map (fun d => (d.key,d.fee))
+
+def compatible (b : Successor.Candidate) (w : Witness) :=
+  decide (w.cash.flow.block = b ∧ b.txs = w.events.map Causal.Event.tx ∧
+    (Successor.evaluate b).code = 0) &&
+    Settlement.accepted w.cash && Immediate.accept w.events w.descriptors w.size &&
+    decide ((sent w).Perm (routes w))
+
+def linked (prior : Option BalanceFlow.Balance) (w : Witness) :=
+  w.cash.flow.block.first || decide (prior = some w.cash.flow.old)
+
+variable {b : Successor.Candidate} {w : Witness} (ok : compatible b w)
+include ok
+
+theorem inputs : w.cash.flow.block = b ∧ b.txs = w.events.map Causal.Event.tx ∧
+    (Successor.evaluate b).code = 0 := by
+  simp only [compatible,Bool.and_eq_true,decide_eq_true_eq] at ok
+  exact ok.1.1.1
+
+theorem settled : Settlement.accepted w.cash := by
+  simp only [compatible,Bool.and_eq_true] at ok
+  exact ok.1.1.2
+
+theorem localOnly : Immediate.accept w.events w.descriptors w.size := by
+  simp only [compatible,Bool.and_eq_true] at ok
+  exact ok.1.2
+
+theorem paths : Settlement.paths w.cash := by
+  have h := settled ok
+  simp only [Settlement.accepted,Bool.and_eq_true] at h
+  exact h.1.1.1
+
+theorem closed : Settlement.closed w.cash := by
+  have h := settled ok
+  simp only [Settlement.accepted,Bool.and_eq_true] at h
+  exact h.1.1.2
+
+theorem balanced : BalanceFlow.checked w.cash.flow := by
+  have h := settled ok
+  simp only [Settlement.accepted,Bool.and_eq_true] at h
+  exact h.1.2
+
+theorem routeFees : (sent w).Perm (routes w) := by
+  simp only [compatible,Bool.and_eq_true,decide_eq_true_eq] at ok
+  exact ok.2
+
+theorem payment (key fee : Nat) :
+    (∃ m ∈ Settlement.outbox w.cash.accounts, m.id = key ∧ m.fee = fee) ↔
+    ∃ d ∈ w.descriptors, d.key = key ∧ d.fee = fee := by
+  have h := (routeFees ok).mem_iff (a := (key,fee))
+  simpa [sent,routes] using h
+
+theorem forwarded :
+    w.cash.flow.forwarded = (w.descriptors.map Immediate.Entry.collected).sum := by
+  rw [← (Settlement.delivered (closed ok)).2,←Immediate.totalFees _ _ _ (localOnly ok)]
+  simpa [sent,routes,Settlement.forwarding,Function.comp_def] using
+    Settlement.sumPerm Prod.snd (routeFees ok)
+
+theorem fees :
+    w.cash.flow.collected = w.cash.flow.importedFees + w.cash.flow.created +
+      (Successor.charge b + (w.descriptors.map Immediate.Entry.collected).sum) := by
+  have h := (BalanceFlow.accounting _ (balanced ok)).2.2.2
+  rw [←forwarded ok,←(inputs ok).1]
+  exact h
+
+theorem ids :
+    (Successor.evaluate b).sent = w.descriptors.map Immediate.Entry.key := by
+  rw [(Successor.accepted (Successor.initial 0).ledger b (inputs ok).2.2).2]
+  exact Immediate.descriptorOrder _ _ _ (localOnly ok) _ (inputs ok).2.1
+
+theorem ordered :
+    w.size = 0 ∧ (Successor.evaluate b).sent.Nodup := by
+  rw [ids ok]
+  exact ⟨Immediate.emptyQueue _ _ _ (localOnly ok),Immediate.once _ _ _ (localOnly ok)⟩
+
+theorem accounts (t : Block.Tx) :
+    t ∈ b.txs ↔ ∃ g ∈ w.cash.accounts, ∃ i ∈ g.items, i.tx = t := by
+  rw [←(inputs ok).1]
+  exact Settlement.coverage (paths ok) t
+
+theorem posting :
+    Settlement.after w.cash.accounts + Successor.charge b +
+      (w.descriptors.map Immediate.Entry.collected).sum =
+    Settlement.before w.cash.accounts + w.cash.flow.returned := by
+  rw [←forwarded ok,←(inputs ok).1,Nat.add_assoc]
+  exact Settlement.touched (paths ok) (closed ok)
+
+theorem unchangedFunds :
+    w.cash.flow.old.accounts - Settlement.before w.cash.accounts =
+    w.cash.flow.post.accounts - Settlement.after w.cash.accounts :=
+  (Settlement.residue (settled ok)).2.2
+
+omit ok
+
+structure Request where
+  report : Witness
+  prior : Option BalanceFlow.Balance
+  wanted : String
+  source : Option StoredTree.Slot
+  post : Rebind.Tree
+  code : Nat
+  durable : Bool
+
+def ready (r : Request) (e : Entry) :=
+  r.code == 0 && compatible e.candidate r.report && linked r.prior r.report &&
+    (build e).any (fun t => same t r.post)
+
+def submit (plan : Plan) (s : Image) (i : Nat) (r : Request) :=
+  match plan[i]? with
+  | none => s
+  | some e =>
+    if ready r e then StoredTree.submit s r.wanted r.source plan i r.durable else s
+
+variable {plan : Plan} {s : Image} {i : Nat} {r : Request} {e : Entry}
+
+theorem full : ready r e ↔
+    r.code = 0 ∧ compatible e.candidate r.report ∧ linked r.prior r.report ∧
+    build e = some r.post := by
+  cases h : build e <;> simp [ready,h,identical,and_assoc]
+
+theorem denied (bad : r.code ≠ 0) : submit plan s i r = s := by
+  cases pos : plan[i]? with
+  | none => simp [submit,pos]
+  | some e => simp [submit,pos,ready,bad]
+
+theorem refused (x : Refusal.Input) (eq : r.code = Refusal.reason x)
+    (bad : Refusal.reason x ≠ 0) : submit plan s i r = s :=
+  denied (eq.symm ▸ bad)
+
+theorem retry (bad : r.code ≠ 0) (xs : List Action) :
+    finish plan (submit plan s i r) xs = finish plan s xs := by rw [denied bad]
+
+theorem blocked (pos : plan[i]? = some e)
+    (bad : ¬ compatible e.candidate r.report ∨ ¬ linked r.prior r.report ∨
+      build e ≠ some r.post) : submit plan s i r = s := by
+  have h : ¬ ready r e := by rw [full];grind
+  simp [submit,pos,h]
+
+theorem authorized (pos : plan[i]? = some e) (admit : ready r e) :
+    submit plan s i r = StoredTree.submit s r.wanted r.source plan i r.durable :=
+  by simp [submit,pos,admit]
+
+theorem viaFrame (pos : plan[i]? = some e) (admit : ready r e)
+    (slot : StoredTree.Slot) (read : r.source = some slot)
+    (packet : StateFrame.Packet) (bs : List Nat) (good : StateFrame.accept packet slot.tree bs) :
+    submit plan s i r = StateFrame.submit packet bs s r.wanted slot plan i r.durable :=
+  by rw [authorized pos admit,read,StateFrame.reduces good]
+
+theorem projects :
+    submit plan s i r = s ∨ submit plan s i r = persist plan s i r.durable := by
+  cases pos : plan[i]? with
+  | none => exact .inl (by simp [submit,pos])
+  | some e =>
+    by_cases a : ready r e
+    · rw [authorized pos a]
+      exact StoredTree.projects _ _ _ _ _ _
+    · exact .inl (by simp [submit,pos,a])
+
+theorem preserved (origin : Nat) (v : valid plan origin s) :
+    valid plan origin (submit plan s i r) := by
+  rcases projects (i:=i) (r:=r) (s:=s) (plan:=plan) with a|a
+  · rwa [a]
+  rw [a]
+  exact kept _ _ _ _ _ v
+
+theorem interrupted (bad : i ≠ s.store.q.done ∨ ¬r.durable) :
+    submit plan s i r = s := by
+  rcases projects (i:=i) (r:=r) (s:=s) (plan:=plan) with a|a
+  · exact a
+  exact a.trans (History.refused _ _ _ _ bad)
+
+variable (pos : plan[i]? = some e) (change : submit plan s i r ≠ s)
+include pos change
+
+theorem accepted : ready r e := by
+  apply Classical.byContradiction
+  intro h
+  exact change (by simp [submit,pos,h])
+
+theorem applied : StoredTree.submit s r.wanted r.source plan i r.durable ≠ s :=
+  fun h => change ((authorized pos (accepted pos change)).trans h)
+
+theorem verified : compatible e.candidate r.report := (full.mp (accepted pos change)).2.1
+
+theorem progress : i = s.store.q.done ∧ r.durable :=
+  StoredTree.position _ _ _ _ _ _ (applied pos change)
+
+theorem previous (more : ¬e.candidate.first) :
+    r.prior = some r.report.cash.flow.old ∧
+      r.source = some ⟨r.wanted,e.previous⟩ ∧ s.tree = some e.previous := by
+  have h := (full.mp (accepted pos change)).2.2.1
+  simp [linked,(inputs (verified pos change)).1,more] at h
+  exact ⟨h,StoredTree.required _ _ _ _ _ _ _ (applied pos change) pos more⟩
+
+theorem next (data : Cells.Inverse.Bytes e.evidence.data) :
+    (submit plan s i r).tree = some r.post ∧
+    (submit plan s i r).store.ledger.root = (Rebind.root r.post).hash := by
+  rw [authorized pos (accepted pos change)]
+  obtain ⟨t,a,b,c⟩ := StoredTree.successor _ _ _ _ _ _ _ (applied pos change) pos data
+  have h := Option.some.inj (b.symm.trans (full.mp (accepted pos change)).2.2.2)
+  subst t
+  exact ⟨a,c⟩
+
+theorem encoded (packet : StateFrame.Packet) (bs : List Nat)
+    (a : StateFrame.accept packet r.post bs) (data : Cells.Inverse.Bytes e.evidence.data) :
+    let t := submit plan s i r
+    t.tree = some r.post ∧ t.store.ledger.root = (Rebind.root r.post).hash ∧
+    StateFrame.read packet bs = some ([0],StateFrame.body packet r.post) :=
+  ⟨(next pos change data).1,(next pos change data).2,StateFrame.decoded a⟩
+
+theorem effects (v : s.store.q.box.valid) :
+    let store := (submit plan s i r).store
+    store.ledger = Successor.extend s.store.ledger e.candidate ∧
+      store.q.box.claimed = s.store.q.box.claimed ∧
+      store.q.box.pending = s.store.q.box.pending ++ r.report.descriptors.map Immediate.Entry.key ∧
+      r.report.size = 0 := by
+  rw [authorized pos (accepted pos change)]
+  have ⟨a,b,c⟩ := StoredTree.effects _ _ _ _ _ _ _ (applied pos change) pos v
+  rw [ids (verified pos change)] at c
+  exact ⟨a,b,c,(ordered (verified pos change)).1⟩
+
+theorem duplicate (xs : List Action) (other : Request) :
+    let t := finish plan (submit plan s i r) xs
+    submit plan t i other = t := by
+  obtain ⟨eq,diff⟩ := StoredTree.published _ _ _ _ _ _ (applied pos change)
+  rw [authorized pos (accepted pos change),eq]
+  let t := finish plan (persist plan s i r.durable) xs
+  rcases projects (r:=other) (plan:=plan) (s:=t) (i:=i) with a|a
+  · exact a
+  exact a.trans (History.once plan s i r.durable xs other.durable diff)
+
+theorem collected (v : s.store.q.box.valid) :
+    s.store.ledger.fees + r.report.cash.flow.collected =
+      (submit plan s i r).store.ledger.fees +
+      (r.report.descriptors.map Immediate.Entry.collected).sum +
+      r.report.cash.flow.created + r.report.cash.flow.importedFees := by
+  rw [(effects pos change v).1,fees (verified pos change)]
+  simp only [Successor.extend]
+  omega
+
+theorem funds :
+    let b := r.report.cash
+    Settlement.after b.accounts + b.flow.post.validators =
+      Settlement.before b.accounts + b.flow.old.validators + b.flow.created + b.flow.importedFees :=
+  Settlement.validators (settled (verified pos change))
+
+omit pos change
+
+-- These actions share the receipt state and permit arbitrary late attempts.
+inductive Action where
+  | publish (index : Nat) (request : Request)
+  | claim (index msg : Nat) (durable : Bool)
+
+def handle (plan : Plan) (s : Image) : Action → Image
+  | .publish p q => submit plan s p q
+  | .claim p m d => update plan s (.acknowledge p m d)
+
+def run (plan : Plan) (s : Image) (xs : List Action) := xs.foldl (handle plan) s
+
+variable {xs ys : List Action} {origin : Nat}
+
+theorem realize (plan : Plan) (s : Image) (xs : List Action) :
+    ∃ ys, run plan s xs = finish plan s ys := by
+  induction xs generalizing s with
+  | nil => exact ⟨[],rfl⟩
+  | cons a xs ih =>
+    obtain ⟨ys,h⟩ := ih (handle plan s a)
+    change run plan (handle plan s a) xs = _ at h
+    change ∃ zs, run plan (handle plan s a) xs = finish plan s zs
+    rw [h]
+    cases a with
+    | claim i m d => exact ⟨.acknowledge i m d::ys,rfl⟩
+    | publish i r =>
+      simp only [handle]
+      rcases projects (r:=r) (plan:=plan) (s:=s) (i:=i) with e|e
+      · exact ⟨ys,by rw [e]⟩
+      exact ⟨.store i r.durable::ys,by rw [e];rfl⟩
+
+theorem validState : valid plan origin (run plan (empty origin) xs) := by
+  obtain ⟨zs,h⟩ := realize plan (empty origin) xs
+  rw [h]
+  exact start _ _ _
+
+theorem split (plan : Plan) (s : Image) (xs ys : List Action) :
+    run plan s (xs++ys) = run plan (run plan s xs) ys := List.foldl_append
+
+theorem restart (plan : Plan) (origin : Nat) (xs ys : List Action) :
+    let t := (run plan (empty origin) xs).store
+    run plan (restore plan origin t.q.done t.q.box.claimed.length) ys =
+      run plan (empty origin) (xs++ys) := by
+  dsimp only
+  rw [restored _ _ _ validState,split]
+
+theorem cold (packet : StateFrame.Packet) (bs : List Nat) (wanted : String)
+    (slot : StoredTree.Slot) (ok : StateFrame.accept packet slot.tree bs)
+    (text : slot.text = wanted) (tree : (run plan (empty origin) xs).tree = some slot.tree) :
+    let s := run plan (empty origin) xs
+    StateFrame.reopen packet bs wanted slot plan origin s.store.q.done s.store.q.box.claimed.length =
+      some s := (StateFrame.restored _ validState).mpr ⟨ok,tree,text⟩
+
+theorem failed (origin done sent : Nat) (packet : StateFrame.Packet)
+    (bs : List Nat) (wanted : String) (slot : StoredTree.Slot)
+    (bad : ¬StateFrame.accept packet slot.tree bs ∨ slot.text ≠ wanted) :
+    StateFrame.reopen packet bs wanted slot plan origin done sent = none := by
+  unfold StateFrame.reopen
+  split
+  · rename_i a
+    let image := restore plan origin done sent
+    exact StoredTree.changedText image wanted slot.tree slot.text (bad.resolve_left (by simp [a]))
+  · rfl
+
+theorem recovered (plan : Plan) (origin : Nat) (xs ys : List Action)
+    (packet : StateFrame.Packet) (bs : List Nat) (wanted : String) (slot : StoredTree.Slot)
+    (post : Image) (ok : let s := run plan (empty origin) xs
+      StateFrame.reopen packet bs wanted slot plan origin s.store.q.done s.store.q.box.claimed.length =
+        some post) :
+    run plan post ys = run plan (empty origin) (xs++ys) := by
+  obtain ⟨zs,h⟩ := realize plan (empty origin) xs
+  rw [split,h]
+  rw [h] at ok
+  have eq := StateFrame.resume (p:=packet) (bs:=bs) (wanted:=wanted) (slot:=slot) (plan:=plan)
+    origin zs [] post ok
+  rw [List.append_nil] at eq
+  exact congrArg (fun s => run plan s ys) eq
+
+theorem unique (blocks : (run plan (empty origin) xs).store.q.done =
+      (run plan (empty origin) ys).store.q.done)
+    (acks : (run plan (empty origin) xs).store.q.box.claimed.length =
+      (run plan (empty origin) ys).store.q.box.claimed.length) :
+    run plan (empty origin) xs = run plan (empty origin) ys := by
+  obtain ⟨a,h⟩ := realize plan (empty origin) xs
+  obtain ⟨b,k⟩ := realize plan (empty origin) ys
+  rw [h,k] at blocks acks ⊢
+  exact functional plan origin a b blocks acks
+
+theorem once (p : plan[i]? = some e) (diff : submit plan s i r ≠ s)
+    (xs : List Action) (other : Request) :
+    let t := run plan (submit plan s i r) xs
+    submit plan t i other = t := by
+  obtain ⟨zs,h⟩ := realize plan (submit plan s i r) xs
+  rw [h]
+  exact duplicate p diff zs other
+
+theorem partition (plan : Plan) (origin : Nat) (xs : List Action) :
+    let t := (run plan (empty origin) xs).store
+    t.ledger.applied ++ ((chain plan).drop t.q.done).flatMap Successor.ids =
+      (chain plan).flatMap Successor.ids ∧
+    t.ledger.fees + (((chain plan).drop t.q.done).map Successor.charge).sum =
+      ((chain plan).map Successor.charge).sum ∧
+    t.q.box.claimed ++ t.q.box.pending ++ ((chain plan).drop t.q.done).flatMap Successor.messages =
+      (chain plan).flatMap Successor.messages := by
+  obtain ⟨zs,h⟩ := realize plan (empty origin) xs
+  rw [h]
+  exact History.partition _ _ _
+
+theorem rooted (ok : History.bytes plan) : present (run plan (empty origin) xs) := by
+  obtain ⟨zs,h⟩ := realize plan (empty origin) xs
+  rw [h]
+  exact exposedRoot _ _ ok (Or.inl ⟨rfl,rfl⟩) zs
+
+-- For linked entries the driver takes the balance from the previous
+-- accepted row, including when the stored image has just been reopened.
+theorem supply (atRow : plan[i]? = some e) (advanced : submit plan s i r ≠ s) :
+    let b := r.report.cash.flow
+    BalanceFlow.total b.post = BalanceFlow.total b.old + b.created + b.importedFees := by
+  have h := funds atRow advanced
+  have ⟨a,b,c⟩ := Settlement.residue (settled (verified atRow advanced))
+  dsimp only [BalanceFlow.total] at h ⊢
+  omega
+
+theorem adjacent {f : Entry} {q : Request} {t : Image}
+    (a : plan[i]? = some e) (b : plan[i+1]? = some f)
+    (advance : submit plan s i r ≠ s) (more : ¬f.candidate.first)
+    (checkpoint : t = submit plan s i r)
+    (parent : q.prior = some r.report.cash.flow.post)
+    (step : submit plan t (i+1) q ≠ t) (data : Cells.Inverse.Bytes e.evidence.data) :
+    r.report.cash.flow.post = q.report.cash.flow.old ∧ r.post = f.previous := by
+  obtain ⟨balances,_,tree⟩ := previous b step more
+  rw [checkpoint] at tree
+  exact ⟨Option.some.inj (parent.symm.trans balances),
+    Option.some.inj ((next a advance data).1.symm.trans tree)⟩
+
+theorem twoSteps {f : Entry} {q : Request} {t : Image}
+    (a : plan[i]? = some e) (b : plan[i+1]? = some f)
+    (advance : submit plan s i r ≠ s) (more : ¬f.candidate.first)
+    (checkpoint : t = submit plan s i r)
+    (parent : q.prior = some r.report.cash.flow.post)
+    (step : submit plan t (i+1) q ≠ t) (data : Cells.Inverse.Bytes e.evidence.data) :
+    let first := r.report.cash.flow
+    let second := q.report.cash.flow
+    BalanceFlow.total second.post = BalanceFlow.total first.old +
+      first.created + first.importedFees + second.created + second.importedFees := by
+  have h := (adjacent a b advance more checkpoint parent step data).1
+  dsimp only
+  rw [supply b step,←h,supply a advance]
+
+end Composition
+#print axioms Composition.inputs
+#print axioms Composition.settled
+#print axioms Composition.localOnly
+#print axioms Composition.paths
+#print axioms Composition.closed
+#print axioms Composition.balanced
+#print axioms Composition.routeFees
+#print axioms Composition.payment
+#print axioms Composition.forwarded
+#print axioms Composition.fees
+#print axioms Composition.ids
+#print axioms Composition.ordered
+#print axioms Composition.accounts
+#print axioms Composition.posting
+#print axioms Composition.unchangedFunds
+#print axioms Composition.full
+#print axioms Composition.denied
+#print axioms Composition.refused
+#print axioms Composition.retry
+#print axioms Composition.blocked
+#print axioms Composition.authorized
+#print axioms Composition.viaFrame
+#print axioms Composition.projects
+#print axioms Composition.preserved
+#print axioms Composition.interrupted
+#print axioms Composition.accepted
+#print axioms Composition.applied
+#print axioms Composition.verified
+#print axioms Composition.progress
+#print axioms Composition.previous
+#print axioms Composition.next
+#print axioms Composition.encoded
+#print axioms Composition.effects
+#print axioms Composition.duplicate
+#print axioms Composition.collected
+#print axioms Composition.funds
+#print axioms Composition.realize
+#print axioms Composition.validState
+#print axioms Composition.split
+#print axioms Composition.restart
+#print axioms Composition.cold
+#print axioms Composition.failed
+#print axioms Composition.recovered
+#print axioms Composition.unique
+#print axioms Composition.once
+#print axioms Composition.partition
+#print axioms Composition.rooted
+#print axioms Composition.supply
+#print axioms Composition.adjacent
+#print axioms Composition.twoSteps
