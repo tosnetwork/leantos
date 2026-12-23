@@ -1081,3 +1081,96 @@ end Machine.Begins
 #print axioms Machine.Begins.shortFirst
 #print axioms Machine.Begins.missingFirst
 #print axioms Machine.Begins.samePrefix
+
+namespace Machine.Reads
+
+def leading (b : Nat) (xs : List Nat) := (xs.takeWhile (· == b)).length
+
+def run (b refs : Nat) (xs : List Nat) : Nat × List Int :=
+  let n := Int.ofNat (leading b xs)
+  (0,[n,n,Int.ofNat xs.length,0,Int.ofNat refs])
+
+-- The first result is the slot in the original list of references.
+def reference (load : Bool) (i refs bits : Nat) : Nat × List Int :=
+  if i < refs then
+    (0,[Int.ofNat i] ++ (if load then [0,Int.ofNat bits,1,Int.ofNat refs] else []))
+  else (9,[])
+
+def step (k tag top refs : Nat) (xs : List Nat) : Nat × List Int :=
+  let dyn := k = 0x48 ∨ k = 0x62
+  let err := Capacity.arg top (if k = 0x48 then 3 else 1)
+  if tag = 0 ∨ (dyn ∧ top = 0) then (2,[])
+  else if dyn ∧ err ≠ 0 then (err,[])
+  else if tag ≠ 2 then (7,[])
+  else if k = 0xd4 then reference true 0 refs xs.length
+  else if k = 0x48 then reference false (top - 3) refs xs.length
+  else if k < 0x60 then reference false (k - 0x4c) refs xs.length
+  else run (if k = 0x62 then top - 3 else k - 0x60) refs xs
+
+theorem bounded (b : Nat) (xs : List Nat) : leading b xs ≤ xs.length := by
+  have h := congrArg List.length (List.takeWhile_append_dropWhile (p := (· == b)) (l := xs))
+  rw [List.length_append] at h
+  exact Nat.le.intro h
+
+theorem allEqual (n b : Nat) : leading b (List.replicate n b) = n := by
+  simp [leading]
+
+theorem firstChange (n b c : Nat) (rest : List Nat) (h : c ≠ b) :
+    leading b (List.replicate n b ++ c :: rest) = n := by
+  simp [leading,h]
+
+theorem reconstruct (b : Nat) (xs : List Nat) :
+    List.replicate (leading b xs) b ++ xs.drop (leading b xs) = xs := by
+  induction xs with
+  | nil => rfl
+  | cons x xs ih =>
+    by_cases h : x = b
+    · subst x
+      unfold leading at *
+      simp [List.replicate_succ,ih]
+    · simp [leading,h]
+
+theorem preload (i refs n : Nat) (h : i < refs) :
+    reference false i refs n = (0,[Int.ofNat i]) := by simp [reference,h]
+
+theorem shortage (load : Bool) (i refs n : Nat) (h : refs ≤ i) :
+    reference load i refs n = (9,[]) := by simp [reference,Nat.not_lt.mpr h]
+
+theorem consume (refs : Nat) (xs : List Nat) :
+    step 0xd4 2 0 (refs+1) xs =
+      (0,[0,0,Int.ofNat xs.length,1,Int.ofNat (refs+1)]) := by rfl
+
+theorem fixedIndex (i refs : Nat) (xs : List Nat) (h : i < 4) :
+    step (0x4c + i) 2 0 refs xs = step 0x48 2 (3+i) refs xs := by
+  have hi : 0x4c + i < 0x60 := by omega
+  have ha : 0x4c + i ≠ 0x48 := by omega
+  have hb : 0x4c + i ≠ 0x62 := by omega
+  have hc : 0x4c + i ≠ 0xd4 := by omega
+  have ht : Capacity.arg (3+i) 3 = 0 := by
+    unfold Capacity.arg
+    split
+    · omega
+    split <;> omega
+  simp [step,ha,hb,hc,hi,ht]
+
+theorem dynamicBit (b refs : Nat) (xs : List Nat) (h : b ≤ 1) :
+    step 0x62 2 (3+b) refs xs = step (0x60+b) 2 0 refs xs := by
+  have : b = 0 ∨ b = 1 := by omega
+  rcases this with rfl|rfl <;> rfl
+
+theorem missingFirst (r : Nat) (xs : List Nat) : step 0x48 1 0 r xs = (2,[]) := by rfl
+
+theorem rangeFirst (r : Nat) (xs : List Nat) : step 0x62 1 5 r xs = (5,[]) := by rfl
+
+end Machine.Reads
+#print axioms Machine.Reads.bounded
+#print axioms Machine.Reads.allEqual
+#print axioms Machine.Reads.firstChange
+#print axioms Machine.Reads.reconstruct
+#print axioms Machine.Reads.preload
+#print axioms Machine.Reads.shortage
+#print axioms Machine.Reads.consume
+#print axioms Machine.Reads.fixedIndex
+#print axioms Machine.Reads.dynamicBit
+#print axioms Machine.Reads.missingFirst
+#print axioms Machine.Reads.rangeFirst

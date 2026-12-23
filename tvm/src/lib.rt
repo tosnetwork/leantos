@@ -262,3 +262,17 @@ pub fn prefix_cut(hit: bool, n: u16) -> u16
 {
     if hit { n } else { 0 }
 }
+
+#[total]
+pub fn ref_fault(index: u8, refs: u8) -> u8
+    ensures reference_bound { result ≡ specs.refFault index refs }
+{
+    if index >= refs { 9 } else { 0 }
+}
+
+#[total]
+pub fn run_step(n: u16, bit: u8, want: u8) -> u32
+    ensures leading_count { result ≡ specs.runStep n bit want }
+{
+    if bit == want { n as u32 + 1 } else { n as u32 }
+}

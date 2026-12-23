@@ -10,11 +10,27 @@ models, eight have integer literal models, 26 have comparison or NaN
 models, 20 have bit logic or width models, ten have shifts or powers,
 eight have extrema or absolute value models, 18 have slice comparisons,
 nine inspect slice capacity, twelve cut or split slices, three remove a
-prefix and 418 still need body models.
+prefix, six read references or runs of equal bits and 412 still need body models.
 An interval can describe many parameterized instructions. No interval is
 excluded on an assumption that its body is unreachable.
 
 ## Evidence
+
+* D4 consumes the first reference and returns the child below the
+  remaining slice. D748 and D74C–D74F fetch just the selected child.
+  D760–D762 count leading equal bits and return the count below the
+  remaining slice. The [read replay](check/read_cases.py) uses distinct
+  child bytes A0 through A3 so a wrong slot changes the observed cell.
+  Each version has 4,451 distinct requests including empty and full
+  slices, missing or null operands, invalid selectors, depleted
+  references, runs up to 1,023 bits and gas boundaries.
+  Lean proves that the count stops at the first change and that the
+  run and suffix reconstruct the input. It also checks reference bounds,
+  consumption, selector equivalence and exception priority. AnTT checks
+  the reference fault and a single counting step. Iteration, decoding,
+  the correspondence between slot and cell, and stack assembly are
+  checked by replay. The data cells here are ordinary, with whole
+  input slices and zero to four leaf children.
 
 * D726 and D727 take a prefix from the stack. D728–D72F encode
   it in the instruction. The [prefix replay](check/begins_cases.py)
@@ -287,7 +303,7 @@ excluded on an assumption that its body is unreachable.
 
 In the [elector environment](ELECTOR.md) also build
 `ninja -C "$BUILD" test-vm-opcode-table`. Use the same build as
-TRANSFER_CLI. For native windows and prefixes build the conformance example in an
+TRANSFER_CLI. For native windows, prefixes and reads build the conformance example in an
 RTOS checkout at 8db0f1bb66b7f867266a2f994a56fef40ca97a48 with
 `CC=clang CXX=clang++ cargo build --release --locked -p rtos_vm --example conformance`.
 Place the reviewed executable at

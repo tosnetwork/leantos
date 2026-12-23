@@ -4,13 +4,9 @@ import base64
 import hashlib
 import itertools as it
 import json
-import os
-import subprocess
-from pathlib import Path
 
-from compare import run
 from slice_cases import bag, item, samples
-from window_cases import TREE, VM, check_results
+from slice_replay import replay
 
 
 def rows():
@@ -166,48 +162,16 @@ def begins(d, binary, native):
     # Missing operands can encode the same short stack. Compare each
     # distinct native operation once, including truncated immediates.
     cases = list({(r[1], tuple(r[2]), r[3]): r for r in rows()}.values())
-    lines = [model(i, r) for i, r in enumerate(cases)]
-    if len(cases) != 9116:
-        raise ValueError("prefix inventory")
-    oracle = Path(__file__).parent / "vm/Begins.lean"
-    lean = subprocess.check_output(
-        ["lean", "-DwarningAsError=true", "--run", oracle],
-        input="".join(lines).encode(),
-        cwd=d,
-    ).splitlines()
-    if len(lean) != len(cases):
-        raise ValueError("prefix oracle row count")
-    expected = []
-    for start in range(0, len(cases), 64):
-        output = run(
-            d, binary, *"".join(lines[start : start + 64]).split()
-        ).splitlines()
-        for i, (a, b) in enumerate(
-            zip(lean[start : start + 64], output, strict=True), start
-        ):
-            key, status, gas, *values = map(int, a.split())
-            if key != i or a != b:
-                raise ValueError((i, cases[i], a, b))
-            expected.append(observation(cases[i], status, gas, values))
-    print("PASS slice prefixes", len(cases))
-    if not native:
-        return
-    rust = Path(os.environ["RATOS_MAIN_TOOLS"]) / TREE / "conformance"
-    if hashlib.sha256(rust.read_bytes()).hexdigest() != VM:
-        raise ValueError(rust)
-    for v in (16, 17):
-        payload = [request(r, v) for r in cases]
-        if len(set(payload)) != 9116:
-            raise ValueError("distinct prefix requests")
-        data = "".join(payload).encode()
-        cpp, rs = (
-            [
-                json.loads(x)
-                for x in subprocess.check_output(
-                    [client, "vm"], input=data, cwd=d
-                ).splitlines()
-            ]
-            for client in (os.environ["TRANSFER_CLI"], rust)
-        )
-        check_results(v, cases, cpp, rs, expected)
-    print("PASS slice prefix calls per client", len(cases) * 2, TREE, VM)
+    replay(
+        d,
+        binary,
+        native,
+        cases=cases,
+        count=9116,
+        model=model,
+        observation=observation,
+        request=request,
+        oracle_name="Begins",
+        name="prefix",
+        plural="prefixes",
+    )

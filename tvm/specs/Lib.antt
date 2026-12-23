@@ -131,3 +131,9 @@ prefixWidth n = 8 * n + 3
 
 abbrev pub prefixCut : Bool → ℕ → ℕ
 prefixCut hit n = cond hit n 0
+
+abbrev pub refFault : ℕ → ℕ → ℕ
+refFault i refs = cond (ltb i refs) 0 9
+
+abbrev pub runStep : ℕ → ℕ → ℕ → ℕ
+runStep n bit want = cond (eqb bit want) (n + 1) n
