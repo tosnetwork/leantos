@@ -587,6 +587,8 @@ binds each block executable to its approved codec and all 1,830
 ordered codec results. The
 [transaction transcript](RECOVERY.md#account-continuity-and-message-order)
 adds 860 typed transaction and message cell observations per codec.
+The [balance transcript](RECOVERY.md#block-value-and-validator-fees)
+adds 1,109 flow, state and fee return cell observations per codec.
 Round 14 reuses CODEC_TOOLS and the frozen
 FEE_TOS Python environment prepared by round 7.
 VM instruction and codec tests retain their own pins. This replay does

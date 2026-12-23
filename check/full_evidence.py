@@ -15,6 +15,7 @@ import recovery_history
 import recovery_receipts
 import root_update
 import successor
+import value_flow
 import vm_catalog
 from compare import ROOT, SEND_TREES, tos_tree
 from native_scope import cpp_receipt
@@ -1530,6 +1531,18 @@ GROUPS = {
         "PASS recovery padded selectors 2 archive 2 queue",
         recovery_close.PROFILE,
         "PASS recovery unsigned fields 2 plus signs 8 refusals",
+        "'BalanceFlow.accounting'",
+        "'BalanceFlow.conserved'",
+        "'BalanceFlow.accounts'",
+        "'BalanceFlow.validators'",
+        "'BalanceFlow.published'",
+        "'BalanceFlow.succeeds'",
+        "'BalanceFlow.refused'",
+        "'BalanceFlow.stopped'",
+        "'BalanceFlow.checkpoint'",
+        "'BalanceFlow.consecutive'",
+        "'BalanceFlow.linked'",
+        "'BalanceFlow.segment'",
         "'Causal.stopped'",
         "'Causal.goodStep'",
         "'Causal.goodPrefix'",
@@ -1981,6 +1994,7 @@ GROUPS = {
         *recovery_close.MARKERS,
         storage_marker("TRANSFER_CLI"),
         storage_marker("BLOCK_RUST"),
+        "PASS 366 balance transitions 319 links 11 fee returns 2562 edits",
         "PASS 79 local 356 cross-block links 112 deliveries 55 receiver-first 659 edits",
         "PASS 366 root updates 319 state links 2196 rejected edits",
         "PASS recovery 366 blocks 47 segments 576 transactions 112 messages 6 cuts per engine",
@@ -2144,13 +2158,12 @@ def audit(d):
     recovery_receipts.validate(log, engines)
     successor.validate(log, engines)
     root_update.validate(log, engines, revisions[-1])
-    causal.validate(
-        log,
-        [
-            (label, sha, root_update.codec(label, sha, revisions[-1]))
-            for label, sha in engines
-        ],
-    )
+    paired = [
+        (label, sha, root_update.codec(label, sha, revisions[-1]))
+        for label, sha in engines
+    ]
+    causal.validate(log, paired)
+    value_flow.validate(log, paired)
     if check_cpp(log, revisions[-2]):
         compare_transfers(d / "transfer/cpp.jsonl", d / "transfer-main/cpp.jsonl")
     counts = dict(COUNTS)

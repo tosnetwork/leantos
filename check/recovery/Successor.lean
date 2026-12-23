@@ -578,3 +578,155 @@ end Causal
 #print axioms Causal.increasing
 #print axioms Causal.acyclic
 #print axioms Causal.reorderPath
+
+namespace BalanceFlow
+
+-- Original nine-field ValueFlow, native currency only. Imported fees
+-- and value imported by messages are distinct inputs.
+structure Balance where
+  accounts : Nat
+  validators : Nat
+  deriving DecidableEq
+
+def total (b : Balance) := b.accounts + b.validators
+
+structure Record where
+  old : Balance
+  post : Balance
+  fromPrev : Nat
+  toNext : Nat
+  imported : Nat
+  exported : Nat
+  collected : Nat
+  importedFees : Nat
+  recovered : Nat
+  created : Nat
+  minted : Nat
+  returned : Nat
+  forwarded : Nat
+  block : Successor.Candidate
+
+def charges (r : Record) := Successor.charge r.block + r.forwarded
+
+def incoming (r : Record) := r.imported + r.importedFees + r.created + r.minted
+
+def balanced (r : Record) :=
+  r.fromPrev + incoming r + r.recovered = r.toNext + r.exported + r.collected
+
+def checked (r : Record) : Bool :=
+  decide (r.old.accounts = r.fromPrev ∧ r.post.accounts = r.toNext ∧
+    r.fromPrev + incoming r + r.recovered = r.toNext + r.exported + r.collected ∧
+    r.post.validators + r.recovered = r.old.validators + r.collected ∧
+    r.collected = r.importedFees + r.created + charges r ∧
+    r.returned = r.recovered)
+
+def step (s : Option Balance) (r : Record) : Option Balance :=
+  if s = some r.old ∧ checked r then some r.post else none
+
+def run (s : Option Balance) (xs : List Record) := xs.foldl step s
+
+variable (r : Record) (s t : Balance) (xs ys : List Record)
+
+theorem accounting (ok : checked r) :
+    balanced r ∧ r.returned = r.recovered ∧
+    r.post.validators + r.returned = r.old.validators + r.collected ∧
+    r.collected = r.importedFees + r.created + charges r := by
+  simp only [checked,decide_eq_true_eq] at ok
+  unfold balanced
+  omega
+
+theorem conserved (ok : checked r) :
+    total r.post + r.exported = total r.old + incoming r := by
+  simp only [checked,decide_eq_true_eq] at ok
+  unfold total
+  omega
+
+theorem accounts (ok : checked r) :
+    r.post.accounts + r.exported + charges r =
+      r.old.accounts + r.imported + r.minted + r.returned := by
+  simp only [checked,decide_eq_true_eq] at ok
+  unfold incoming at ok
+  omega
+
+theorem validators (ok : checked r) :
+    r.post.validators + r.returned =
+      r.old.validators + r.importedFees + r.created + charges r := by
+  simp only [checked,decide_eq_true_eq] at ok
+  omega
+
+theorem published (ok : checked r) (ledger : Successor.Ledger)
+    (accepted : (Successor.evaluate r.block).code = 0) :
+    ledger.fees + r.collected =
+      (Successor.publish ledger r.block).fees + r.forwarded + r.created + r.importedFees := by
+  rw [(Successor.accepted ledger r.block accepted).1]
+  have h := (accounting r ok).2.2.2
+  simp only [Successor.extend]
+  unfold charges at h
+  omega
+
+theorem succeeds (start : Option Balance) :
+    step start r = some t ↔ start = some r.old ∧ checked r ∧ r.post = t := by
+  unfold step
+  split <;> simp_all
+
+theorem refused (h : ¬checked r ∨ r.old ≠ s) : step (some s) r = none := by
+  simp only [step,Option.some.injEq]
+  split <;> grind
+
+theorem stopped : run none xs = none := by
+  induction xs with
+  | nil => rfl
+  | cons r xs ih =>
+    change run (step none r) xs = _
+    simpa [step] using ih
+
+theorem checkpoint (start : Option Balance) :
+    run start (xs ++ ys) = run (run start xs) ys := List.foldl_append
+
+theorem consecutive (ok : run (some s) (xs ++ r :: ys) = some t) :
+    run (some s) xs = some r.old ∧ checked r ∧ run (some r.post) ys = some t := by
+  rw [checkpoint] at ok
+  change run (step (run (some s) xs) r) ys = some t at ok
+  cases h : step (run (some s) xs) r with
+  | none => rw [h,stopped] at ok; contradiction
+  | some b =>
+    obtain ⟨before,valid,after⟩ := (succeeds r b _).mp h
+    rw [h,← after] at ok
+    exact ⟨before,valid,ok⟩
+
+theorem linked (q : Record) (ok : run (some s) (xs ++ q :: r :: ys) = some t) :
+    q.post = r.old := by
+  have rest := (consecutive q s t xs (r::ys) ok).2.2
+  exact Option.some.inj (consecutive r q.post t [] ys rest).1
+
+theorem segment (ok : run (some s) xs = some t) :
+    total t + (xs.map Record.exported).sum = total s + (xs.map incoming).sum ∧
+    t.accounts + (xs.map Record.exported).sum + (xs.map charges).sum =
+      s.accounts + (xs.map Record.imported).sum + (xs.map Record.minted).sum +
+        (xs.map Record.returned).sum := by
+  induction xs generalizing s with
+  | nil =>
+    simp [run] at ok
+    simp [ok]
+  | cons r xs ih =>
+    obtain ⟨start,valid,rest⟩ := consecutive r s t [] xs ok
+    have eq : s = r.old := Option.some.inj start
+    have := conserved r valid
+    have := accounts r valid
+    have := ih _ rest
+    simp only [List.map_cons,List.sum_cons,eq]
+    omega
+
+end BalanceFlow
+#print axioms BalanceFlow.accounting
+#print axioms BalanceFlow.conserved
+#print axioms BalanceFlow.accounts
+#print axioms BalanceFlow.validators
+#print axioms BalanceFlow.published
+#print axioms BalanceFlow.succeeds
+#print axioms BalanceFlow.refused
+#print axioms BalanceFlow.stopped
+#print axioms BalanceFlow.checkpoint
+#print axioms BalanceFlow.consecutive
+#print axioms BalanceFlow.linked
+#print axioms BalanceFlow.segment

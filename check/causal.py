@@ -145,7 +145,7 @@ def marker(label, digest, pin):
     return f"{PREFIX} {label} {digest} {pin} 576 transactions 284 messages {CODEC}"
 
 
-def check(d, requests, binary, label, digest, pin):
+def check_cells(d, requests, binary, label, facts, expected_digest):
     data = "".join(
         json.dumps({"type": kind, "mode": 31, "boc": boc}) + "\n"
         for _, kind, boc in requests
@@ -157,12 +157,16 @@ def check(d, requests, binary, label, digest, pin):
         if (
             result["outcome"] != "accepted"
             or result["root_hashes"] != [root]
-            or result["facts"] != {"gen": True, "handwritten": True}
+            or result["facts"] != facts
         ):
             raise ValueError((label, kind, root))
         transcript.update((json.dumps(result, sort_keys=True) + "\n").encode())
-    if transcript.hexdigest() != CODEC:
-        raise ValueError(("typed cell transcript", label))
+    if transcript.hexdigest() != expected_digest:
+        raise ValueError(("cell transcript", label))
+
+
+def check(d, requests, binary, label, digest, pin):
+    check_cells(d, requests, binary, label, {"gen": True, "handwritten": True}, CODEC)
     print(marker(label, digest, pin), flush=True)
 
 

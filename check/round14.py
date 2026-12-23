@@ -18,6 +18,7 @@ import recovery_receipts
 import recovery_store
 import root_update
 import successor
+import value_flow
 from compare import ROOT, controls, run
 from native_scope import RUST_BASE, cpp_engines, cpp_receipt, engines, reviewed
 from round7 import PINS
@@ -411,6 +412,7 @@ def replay(d, tips):
     model(d, sizes)
     roots = root_update.project(d, rows, commands, labels)
     typed = causal.project(d, rows, commands, labels)
+    balances = value_flow.project(d, rows, commands, labels)
     tools = recovery_boot.replay(d)
     recovery_history.replay(d, tools)
     recovery_archive.replay(d, tools)
@@ -426,7 +428,14 @@ def replay(d, tips):
         recovery_receipts.publish(label, digest, snapshots)
         print(successor.marker(label, digest), flush=True)
         root_update.check(
-            d, roots, typed, binary, label, digest, tips[1] if tips else RUST_BASE
+            d,
+            roots,
+            typed,
+            balances,
+            binary,
+            label,
+            digest,
+            tips[1] if tips else RUST_BASE,
         )
         print("PASS recovery engine", binary, flush=True)
 
