@@ -15,7 +15,7 @@ mutate() {
         echo "Missing or accepted mutant: $1" >&2
         exit 1
     fi
-    grep -E "^[[:space:]]*goal returns[-a-z0-9]*-clause-($2)," "$sandbox/log" || {
+    grep -E "^[[:space:]]*goal returns[-a-z0-9_]*-clause-($2)," "$sandbox/log" || {
         cat "$sandbox/log" >&2
         exit 1
     }
@@ -160,6 +160,14 @@ mutate '/if arg == 32768 { 0 }/s/32768/32767/' page_stack
 mutate '/if tag == 3 { return 7; }/s/return 7/return 5/' page_stack
 mutate '/else if at_end { 31 }/s/31/30/' page_cost
 mutate '/(if b < spent { 14 } else { fault },spent)/s/</<=/' page_code
+mutate '/if k == 256 .* k \/ 16/s/16/15/' catch_inputs
+mutate '/if k == 256 .* k % 16/s/% 16/% 15/' catch_count
+mutate '/if m == 7 { 1 } else if m > 7/s/{ 1 }/{ 0 }/' catch_setup
+mutate '/if total < 2 + catch_inputs/s/</<=/' catch_entry
+mutate '/depth - catch_inputs(k)/s/depth - catch_inputs(k)/depth/' catch_saved
+mutate '/if m != 0 .* m != 3/s/m != 3/m != 4/' catch_reason
+mutate '/if catch_count(k,0) as u32/s/>/>=/' catch_reason
+mutate '/if catch_reason(k,m)/s/> 3/>= 3/' catch_exit
 cp tvm/src/lib.rt "$sandbox/tvm/src/"
 build
 echo 'PASS: tvm mutants rejected, original restored'

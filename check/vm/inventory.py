@@ -129,6 +129,8 @@ for i, (start, assigned, bits, version) in enumerate(rows):
         status = "variable integer loads and stores"
     if byte in (0xFE, 0xFF):
         status = "debug and code page selection (CP0, tracing disabled)"
+    if prefix == 0xF2FF or byte == 0xF3:
+        status = "catch flow (protected body and handler returns)"
     if assigned == "0":
         status = "unassigned"
     print(start, end, version, bits, "dispatch", status, sep="\t")
