@@ -597,3 +597,32 @@ gasFinish t = cond (ltb t 2) 5 76
 
 abbrev pub gasFault : ℕ → ℕ → ℕ
 gasFault n b = cond (ltb b (n + 26)) (n + 26) (n + 76)
+
+-- Views of c7[0]. Selectors 18..272 encode long parameter indices.
+-- Selectors starting at 273 descend through incoming-message slot 17.
+abbrev pub paramSlot : ℕ → ℕ
+paramSlot k = cond (ltb k 17) k (cond (eqb k 17) 9 (cond (ltb k 273) (k - 18) 17))
+
+abbrev pub paramCost : ℕ → ℕ
+paramCost k = cond (ltb k 18) 26 (cond (ltb k 273) 34 26)
+
+abbrev pub paramOuter : ℕ → ℕ
+paramOuter s = cond (eqb s 0) 5 (cond (ltb s 3) 7 (cond (eqb s 3) 5 0))
+
+abbrev pub paramError : ℕ → ℕ → ℕ
+paramError k s = cond (ltb k 273) (paramOuter s)
+  (cond (ltb s 4) (paramOuter s) (cond (ltb s 6) 7 (cond (eqb s 6) 5 0)))
+
+abbrev pub paramValue : ℕ → ℕ → ℕ
+paramValue k s = cond (eqb s 4) 0 (cond (eqb s 7) 0
+  (cond (ltb k 273) (1000 + paramSlot k) (2000 + (k - 273))))
+
+abbrev pub paramCharge : ℕ → ℕ → ℕ → ℕ
+paramCharge k s g = cond (ltb g (paramCost k)) (paramCost k)
+  (paramCost k + cond (eqb (paramError k s) 0) 5 50)
+
+abbrev pub paramStatus : ℕ → ℕ → ℕ → ℕ
+paramStatus k s g = cond (ltb g (paramCharge k s g)) 14 (paramError k s)
+
+abbrev pub paramWidth : ℕ → ℕ
+paramWidth k = cond (eqb k 17) 32 0

@@ -3892,3 +3892,155 @@ end Machine.GasFlow
 #print axioms Machine.GasFlow.restoredBudget
 #print axioms Machine.GasFlow.tooSmall
 #print axioms Machine.GasFlow.measurements
+
+namespace Machine.ParamRead
+
+-- A register has a distinguished null, an integer, or indexed tuple entries.
+-- The projected programs return a scalar and leave the bottom witness intact.
+inductive Entry where
+  | null
+  | num (n : Nat)
+  | tuple (xs : List Entry)
+
+def get (e : Entry) (i : Nat) : Except Nat Entry :=
+  match e with
+  | .tuple xs => match xs[i]? with | some x => .ok x | none => .error 5
+  | _ => .error 7
+
+def slot (k : Nat) :=
+  if k < 17 then k else if k = 17 then 9 else if k < 273 then k - 18 else 17
+
+def read (k : Nat) (outer : Entry) : Except Nat Entry := do
+  let params ← get outer 0
+  let item ← get params (slot k)
+  if k < 273 then return item else get item (k - 273)
+
+def leading (start n : Nat) : List Entry :=
+  (List.range n).map (fun i => .num (start + i))
+
+def input (k s : Nat) : Entry :=
+  let incoming := leading 2000 (k-273) ++
+    (if s = 6 then [] else if s = 7 then [.null] else [.num (2000 + (k-273))])
+  let items := leading 1000 (slot k) ++
+    (if s = 3 then [] else if s = 4 then [.null] else if s = 5 then [.num (1000 + slot k)]
+     else [.tuple incoming])
+  .tuple (if s = 0 then [] else if s = 1 then [.null] else if s = 2 then [.num 42]
+          else [.tuple items])
+
+def price (k : Nat) := if 18 ≤ k ∧ k < 273 then 34 else 26
+
+abbrev Receipt := Nat × Nat × List Nat
+
+def finish (g cost code : Nat) (stack : List Nat) : Receipt :=
+  if g < cost then (14,cost,[cost]) else (code,cost,stack)
+
+def execute (k g : Nat) (c7 : Entry) : Receipt :=
+  let n := price k
+  if g < n then (14,n,[n]) else
+  match read k c7 with
+  | .error code => finish g (n+50) code [0]
+  | .ok e =>
+    let scalar := match e with | .null => 0 | .num x => x | .tuple _ => 1
+    finish g (n+5) 0 ([55,scalar] ++ (if k = 17 then [32] else []))
+
+def run (k s g : Nat) := execute k g (input k s)
+
+theorem empty (k : Nat) : read k (.tuple []) = .error 5 := by rfl
+
+theorem nullParent (k : Nat) : read k (.tuple [.null]) = .error 7 := by rfl
+
+theorem numberParent (k x : Nat) : read k (.tuple [.num x]) = .error 7 := by rfl
+
+theorem shortTuple (xs : List Entry) (i : Nat) (h : xs.length ≤ i) :
+    get (.tuple xs) i = .error 5 := by simp [get, List.getElem?_eq_none h]
+
+theorem lastEntry (xs : List Entry) (x : Entry) :
+    get (.tuple (xs ++ [x])) xs.length = .ok x := by simp [get]
+
+theorem shortParameters (k : Nat) (xs : List Entry) (h : xs.length ≤ slot k) :
+    read k (.tuple [.tuple xs]) = .error 5 := by
+  change (get (.tuple xs) (slot k) >>= _) = _
+  rw [shortTuple xs _ h]
+  rfl
+
+theorem direct (k : Nat) (xs : List Entry) (x : Entry) (h : xs.length = slot k)
+    (small : k < 273) : read k (.tuple [.tuple (xs ++ [x])]) = .ok x := by
+  simp [read, get, ← h, small, Bind.bind, Except.bind]
+  rfl
+
+theorem nested (j : Nat) (xs : List Entry) (x : Entry) (h : xs.length = 17) :
+    read (273+j) (.tuple [.tuple (xs ++ [x])]) = get x j := by
+  have a : slot (273+j) = xs.length := by unfold slot; repeat' first | omega | split
+  simp [read, get, a, show ¬273+j < 273 by omega, Bind.bind, Except.bind]
+
+theorem incomingShort (j : Nat) (xs ys : List Entry) (h : xs.length = 17) (e : ys.length ≤ j) :
+    read (273+j) (.tuple [.tuple (xs ++ [.tuple ys])]) = .error 5 := by
+  rw [nested j xs _ h, shortTuple ys j e]
+
+theorem incomingLast (xs ys : List Entry) (h : xs.length = 17) (x : Entry) :
+    read (273+ys.length) (.tuple [.tuple (xs ++ [.tuple (ys ++ [x])])]) = .ok x := by
+  rw [nested _ xs _ h, lastEntry]
+
+theorem incomingNull (xs : List Entry) (h : xs.length = 17) (j : Nat) :
+    read (273+j) (.tuple [.tuple (xs ++ [.null])]) = .error 7 := by
+  rw [nested j xs _ h]
+  rfl
+
+theorem longIndex (j : Nat) (h : j < 255) : slot (18+j) = j := by
+  unfold slot
+  repeat' first | omega | split
+
+theorem longPrice (j : Nat) (h : j < 255) : price (18+j) = 34 := by
+  unfold price
+  split <;> omega
+
+theorem shortPrice (k : Nat) (h : k ≤ 17) : price k = 26 := by
+  unfold price
+  split <;> omega
+
+theorem unpaid (k g : Nat) (c7 : Entry) (h : g < price k) :
+    execute k g c7 = (14,price k,[price k]) := by simp [execute, h]
+
+theorem handler (k g code : Nat) (c7 : Entry) (e : read k c7 = .error code)
+    (h : price k + 50 ≤ g) : execute k g c7 = (code,price k + 50,[0]) := by
+  simp [execute, finish, e, show ¬g < price k by omega, Nat.not_lt.mpr h]
+
+theorem unpaidHandler (k g code : Nat) (c7 : Entry) (e : read k c7 = .error code)
+    (h : price k ≤ g) (b : g < price k + 50) :
+    execute k g c7 = (14,price k + 50,[price k + 50]) := by
+  simp [execute, finish, e, Nat.not_lt.mpr h, b]
+
+theorem unpaidReturn (k g : Nat) (c7 x : Entry) (e : read k c7 = .ok x)
+    (h : price k ≤ g) (b : g < price k + 5) :
+    execute k g c7 = (14,price k + 5,[price k + 5]) := by
+  simp [execute, finish, e, Nat.not_lt.mpr h, b]
+
+theorem configDict (g x : Nat) (c7 : Entry) (e : read 17 c7 = .ok (.num x))
+    (h : 31 ≤ g) : execute 17 g c7 = (0,31,[55,x,32]) := by
+  simp [execute, price, finish, e, show ¬g < 26 by omega, Nat.not_lt.mpr h]
+
+theorem nullValue (k g : Nat) (c7 : Entry) (e : read k c7 = .ok .null) (ne : k ≠ 17)
+    (h : price k + 5 ≤ g) : execute k g c7 = (0,price k+5,[55,0]) := by
+  simp [execute, finish, e, ne, show ¬g < price k by omega, Nat.not_lt.mpr h]
+
+end Machine.ParamRead
+#print axioms Machine.ParamRead.empty
+#print axioms Machine.ParamRead.nullParent
+#print axioms Machine.ParamRead.numberParent
+#print axioms Machine.ParamRead.shortTuple
+#print axioms Machine.ParamRead.lastEntry
+#print axioms Machine.ParamRead.shortParameters
+#print axioms Machine.ParamRead.direct
+#print axioms Machine.ParamRead.nested
+#print axioms Machine.ParamRead.incomingShort
+#print axioms Machine.ParamRead.incomingLast
+#print axioms Machine.ParamRead.incomingNull
+#print axioms Machine.ParamRead.longIndex
+#print axioms Machine.ParamRead.longPrice
+#print axioms Machine.ParamRead.shortPrice
+#print axioms Machine.ParamRead.unpaid
+#print axioms Machine.ParamRead.handler
+#print axioms Machine.ParamRead.unpaidHandler
+#print axioms Machine.ParamRead.unpaidReturn
+#print axioms Machine.ParamRead.configDict
+#print axioms Machine.ParamRead.nullValue

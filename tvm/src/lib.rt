@@ -1293,3 +1293,72 @@ pub fn gas_fault(n: u16, budget: u32) -> u32
     let instruction = n as u32 + 26;
     if instruction <= budget { instruction + 50 } else { instruction }
 }
+
+// C7 parameter selectors. CONFIGDICT reads slot 9 and pushes the key width.
+#[total]
+pub fn param_slot(k: u16) -> u16
+    ensures param_slot { result ≡ specs.paramSlot k }
+{
+    if k < 17 { return k; }
+    if k == 17 { return 9; }
+    if k >= 273 { 17 } else { k - 18 }
+}
+
+#[total]
+pub fn param_cost(k: u16) -> u16
+    ensures param_cost { result ≡ specs.paramCost k }
+{
+    if k >= 18 && k < 273 { 34 } else { 26 }
+}
+
+// Empty outer tuple, null/integer instead of a tuple, short parameter tuple.
+#[total]
+pub fn param_outer(s: u8) -> u8
+    ensures param_outer { result ≡ specs.paramOuter s }
+{
+    if s == 0 || s == 3 { return 5; }
+    if s < 3 { 7 } else { 0 }
+}
+
+#[total]
+pub fn param_error(k: u16, s: u8) -> u8
+    ensures param_error { result ≡ specs.paramError k s }
+{
+    let code = param_outer(s);
+    if code != 0 || k < 273 { return code; }
+    if s <= 5 { return 7; }
+    if s == 6 { 5 } else { 0 }
+}
+
+// Zero tags a null stack entry. Successful integer witnesses start at 1000.
+#[total]
+pub fn param_value(k: u16, s: u8) -> u32
+    ensures param_value { result ≡ specs.paramValue k s }
+{
+    if s == 7 || s == 4 { return 0; }
+    if k >= 273 { return (k - 273) as u32 + 2000; }
+    param_slot(k) as u32 + 1000
+}
+
+#[total]
+pub fn param_charge(k: u16, s: u8, g: u16) -> u32
+    ensures param_charge { result ≡ specs.paramCharge k s g }
+{
+    let cost = param_cost(k);
+    if cost > g { return cost as u32; }
+    if param_error(k,s) != 0 { cost as u32 + 50 } else { cost as u32 + 5 }
+}
+
+#[total]
+pub fn param_status(k: u16, s: u8, g: u16) -> u8
+    ensures param_status { result ≡ specs.paramStatus k s g }
+{
+    if param_charge(k,s,g) > g as u32 { 14 } else { param_error(k,s) }
+}
+
+#[total]
+pub fn param_width(k: u16) -> u8
+    ensures param_width { result ≡ specs.paramWidth k }
+{
+    if k == 17 { 32 } else { 0 }
+}

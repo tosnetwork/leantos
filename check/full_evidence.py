@@ -385,6 +385,27 @@ GROUPS = {
         "'Machine.GasFlow.restoredBudget'",
         "'Machine.GasFlow.tooSmall'",
         "'Machine.GasFlow.measurements'",
+        "'Machine.ParamRead.empty'",
+        "'Machine.ParamRead.nullParent'",
+        "'Machine.ParamRead.numberParent'",
+        "'Machine.ParamRead.shortTuple'",
+        "'Machine.ParamRead.lastEntry'",
+        "'Machine.ParamRead.shortParameters'",
+        "'Machine.ParamRead.direct'",
+        "'Machine.ParamRead.nested'",
+        "'Machine.ParamRead.incomingShort'",
+        "'Machine.ParamRead.incomingLast'",
+        "'Machine.ParamRead.incomingNull'",
+        "'Machine.ParamRead.longIndex'",
+        "'Machine.ParamRead.longPrice'",
+        "'Machine.ParamRead.shortPrice'",
+        "'Machine.ParamRead.unpaid'",
+        "'Machine.ParamRead.handler'",
+        "'Machine.ParamRead.unpaidHandler'",
+        "'Machine.ParamRead.unpaidReturn'",
+        "'Machine.ParamRead.configDict'",
+        "'Machine.ParamRead.nullValue'",
+        "PASS slice parameter read rows 14256",
         "PASS slice gas flow rows 19888",
         "PASS slice data size rows 32960",
         "PASS slice closure flow rows 79022",
@@ -543,6 +564,11 @@ GROUPS = {
         ),
         (
             "PASS slice gas flow calls per client 39776 "
+            "ebf3863464e4dc1a63bab9ef06ea2c3bae2c5df9 "
+            "2a8bc571a73739d7c1d5fb78eaa70f5faf1d2cb161847721b645464a828f6991"
+        ),
+        (
+            "PASS slice parameter read calls per client 28512 "
             "ebf3863464e4dc1a63bab9ef06ea2c3bae2c5df9 "
             "2a8bc571a73739d7c1d5fb78eaa70f5faf1d2cb161847721b645464a828f6991"
         ),
@@ -708,7 +734,7 @@ def validate(group, text):
     for marker in GROUPS[group]:
         if marker not in text:
             raise ValueError(marker)
-    if group == "controls" and len(re.findall("^Rejected ", text, re.MULTILINE)) != 229:
+    if group == "controls" and len(re.findall("^Rejected ", text, re.MULTILINE)) != 237:
         raise ValueError("mutation count")
     if group == "proofs":
         for name in TARGETS:

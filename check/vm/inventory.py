@@ -144,6 +144,13 @@ for i, (start, assigned, bits, version) in enumerate(rows):
         status = "data size (ordinary cell graphs and slice roots)"
     if prefix in (0xF800, 0xF801, 0xF807, 0xF80F):
         status = "gas flow (zero credit and default registers)"
+    if (
+        0xF820 <= prefix <= 0xF830
+        or prefix == 0xF839
+        or 0xF88100 <= int(start, 16) < 0xF881FF
+        or 0xF890 <= prefix <= 0xF89A
+    ):
+        status = "parameter read (scalar c7 witnesses)"
     if assigned == "0":
         status = "unassigned"
     print(start, end, version, bits, "dispatch", status, sep="\t")
