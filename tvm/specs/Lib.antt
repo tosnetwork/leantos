@@ -414,3 +414,29 @@ regDestination k m = cond (eqb k 8) m (cond (eqb k 7) 1 (cond (eqb k 4) 1 0))
 
 abbrev pub regLiteral : ℕ → ℕ
 regLiteral x = cond (ltb x 11) 18 34
+
+abbrev pub exitSlot : ℕ → Bool → Bool → ℕ
+exitSlot k alt occupied = cond occupied 9
+  (cond (eqb k (cond alt 0 1)) 0 8)
+
+abbrev pub exitSaved : ℕ → Bool → Bool
+exitSaved k alt = cond (eqb k 5) true (eqb k (cond alt 4 3))
+
+abbrev pub exitHook : ℕ → Bool → Bool
+exitHook k alt = cond alt (ltb 3 k) (eqb k 3)
+
+abbrev pub exitThen : ℕ → Bool → Bool
+exitThen k alt = cond (eqb k 7) true alt
+
+abbrev pub exitSame : ℕ → Bool → Bool → ℕ
+exitSame k alt changed = cond alt (cond (eqb k 11) 0 (cond changed 8 0)) 7
+
+abbrev pub exitResume : ℕ → Bool → Bool → Bool
+exitResume k alt jump = cond alt false
+  (cond (eqb k 14) false (cond (eqb k 15) (cond jump false true) true))
+
+abbrev pub exitPrice : ℕ → ℕ
+exitPrice k = cond (ltb k 13) 26 34
+
+abbrev pub exitFault : ℕ → ℕ → ℕ
+exitFault k m = cond (eqb m 2) 2 (cond (eqb m 3) (cond (ltb k 3) 2 7) 7)

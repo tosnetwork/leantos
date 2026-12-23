@@ -137,6 +137,14 @@ mutate '/if short .* k != 12/s/k != 12/k != 13/' reg_priority
 mutate '/if live { base + 1 }/s/base + 1/base + 2/' reg_marker
 mutate '/if k == 4 || k == 7 { 1 } else if k == 8/s/k == 7/k == 6/' reg_dest
 mutate '/if x > 10 { 34 } else { 18 }/s/x > 10/x >= 10/' reg_literal
+mutate '/if occupied { return 9/s/return 9/return 8/' exit_slot
+mutate '/k == 5 || (k == 3 .* !alt)/s/k == 5/k == 4/' exit_saved
+mutate '/(k == 3) != alt/s/!=/==/' exit_hook
+mutate '/alt || k == 7/s/7/6/' exit_then
+mutate '/if changed .* k != 11/s/11/10/' exit_same
+mutate '/!alt .* k != 14 .* jump/s/14/13/' exit_resume
+mutate '/if k <= 12 { 26 }/s/<=/</' exit_price
+mutate '/if m == 2 || (m == 3 .* k <= 2)/s/k <= 2/k < 2/' exit_fault
 cp tvm/src/lib.rt "$sandbox/tvm/src/"
 build
 echo 'PASS: tvm mutants rejected, original restored'

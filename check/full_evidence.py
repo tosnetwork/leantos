@@ -253,6 +253,27 @@ GROUPS = {
         "'Machine.Register.tupleGas'",
         "'Machine.Register.reentry'",
         "'Machine.Register.typeError'",
+        "'Machine.ExitFlow.occupied'",
+        "'Machine.ExitFlow.bothAlt'",
+        "'Machine.ExitFlow.bothRet'",
+        "'Machine.ExitFlow.andMiss'",
+        "'Machine.ExitFlow.orHit'",
+        "'Machine.ExitFlow.hookBypass'",
+        "'Machine.ExitFlow.restored'",
+        "'Machine.ExitFlow.changedNormal'",
+        "'Machine.ExitFlow.changedAlternate'",
+        "'Machine.ExitFlow.thenAlt'",
+        "'Machine.ExitFlow.inverse'",
+        "'Machine.ExitFlow.evaluate'",
+        "'Machine.ExitFlow.saveAlt'",
+        "'Machine.ExitFlow.liveAlt'",
+        "'Machine.ExitFlow.selector'",
+        "'Machine.ExitFlow.jump'",
+        "'Machine.ExitFlow.call'",
+        "'Machine.ExitFlow.prepared'",
+        "'Machine.ExitFlow.shortCall'",
+        "'Machine.ExitFlow.longExhausted'",
+        "PASS slice exit flow rows 76204",
         "PASS slice control register rows 48926",
         "PASS slice loop flow rows 50364",
         "PASS slice throw flow rows 24940",
@@ -369,6 +390,11 @@ GROUPS = {
         ),
         (
             "PASS slice control register calls per client 97852 "
+            "ebf3863464e4dc1a63bab9ef06ea2c3bae2c5df9 "
+            "2a8bc571a73739d7c1d5fb78eaa70f5faf1d2cb161847721b645464a828f6991"
+        ),
+        (
+            "PASS slice exit flow calls per client 152408 "
             "ebf3863464e4dc1a63bab9ef06ea2c3bae2c5df9 "
             "2a8bc571a73739d7c1d5fb78eaa70f5faf1d2cb161847721b645464a828f6991"
         ),
@@ -534,7 +560,7 @@ def validate(group, text):
     for marker in GROUPS[group]:
         if marker not in text:
             raise ValueError(marker)
-    if group == "controls" and len(re.findall("^Rejected ", text, re.MULTILINE)) != 174:
+    if group == "controls" and len(re.findall("^Rejected ", text, re.MULTILINE)) != 182:
         raise ValueError("mutation count")
     if group == "proofs":
         for name in TARGETS:
