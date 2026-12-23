@@ -3294,3 +3294,411 @@ theorem idempotent (raw out : List Nat) (h : canonical raw = some out) :
 end Cells.Order
 #print axioms Cells.Order.again
 #print axioms Cells.Order.idempotent
+
+-- Scan all table entries including disconnected components. The forward
+-- pass records the longest incoming path. Reversing the list and swapping
+-- each edge instead measures the longest path from a record to a leaf.
+namespace Cells.Depth
+
+abbrev Edge := Nat × Nat
+abbrev Heights := Nat → Nat
+
+def step (h : Heights) (e : Edge) : Heights :=
+  fun i => if i = e.2 then max (h i) (h e.1 + 1) else h i
+
+def run (es : List Edge) (h : Heights) : Heights := es.foldl step h
+
+def Rising (es : List Edge) (h : Heights) : Prop := ∀ e ∈ es, h e.1 < h e.2
+
+def Schedule (es : List Edge) : Prop :=
+  (∀ e ∈ es, e.1 ≠ e.2) ∧ es.Pairwise (fun a b => a.1 ≠ b.2)
+
+def dual (es : List Edge) := es.reverse.map Prod.swap
+
+variable {es : List Edge}
+
+theorem untouched (i : Nat) (miss : ∀ e ∈ es, i ≠ e.2) (h : Heights) :
+    run es h i = h i := by
+  induction es generalizing h with
+  | nil => rfl
+  | cons e es ih =>
+    simp only [List.mem_cons,forall_eq_or_imp] at miss
+    change run es (step h e) i = _
+    rw [ih miss.2]
+    simp [step,miss.1]
+
+theorem grows (i : Nat) (es : List Edge) (h : Heights) : h i ≤ run es h i := by
+  induction es generalizing h with
+  | nil => exact Nat.le_refl _
+  | cons e es ih =>
+    refine Nat.le_trans ?_ (ih (step h e))
+    unfold step
+    split <;> omega
+
+theorem rises (s : Schedule es) (h : Heights) : Rising es (run es h) := by
+  induction es generalizing h with
+  | nil => simp [Rising]
+  | cons e es ih =>
+    obtain ⟨ne,order⟩ := s
+    simp only [List.mem_cons,forall_eq_or_imp] at ne
+    rw [List.pairwise_cons] at order
+    change Rising _ (run es (step h e))
+    intro a ha
+    rcases List.mem_cons.mp ha with rfl|ha
+    · rw [untouched a.1 order.1]
+      apply Nat.lt_of_lt_of_le _ (grows _ _ _)
+      simp [step,ne.1]
+      omega
+    · exact ih ⟨ne.2,order.2⟩ (step h e) a ha
+
+theorem minimal {u h : Heights} (r : Rising es u) (init : ∀ i, h i ≤ u i) :
+    ∀ i, run es h i ≤ u i := by
+  induction es generalizing h with
+  | nil => exact init
+  | cons e es ih =>
+    simp only [Rising,List.mem_cons,forall_eq_or_imp] at r
+    apply ih r.2 (h := step h e)
+    intro i
+    unfold step
+    split
+    · subst i
+      exact Nat.max_le.mpr ⟨ (init _),Nat.lt_of_le_of_lt (init _) r.1⟩
+    exact init _
+
+theorem dualSchedule (s : Schedule es) : Schedule (dual es) := by
+  constructor
+  · intro e he
+    obtain ⟨a,ha,rfl⟩ := List.mem_map.mp he
+    exact Ne.symm (s.1 a (List.mem_reverse.mp ha))
+  · rw [dual,List.pairwise_map,List.pairwise_reverse]
+    exact s.2.imp (fun h => Ne.symm h)
+
+def fits (es : List Edge) (bound : Nat) : Prop := ∀ i, run es (fun _ => 0) i ≤ bound
+
+theorem dualFits (s : Schedule es) (b : Nat) (h : fits es b) : fits (dual es) b := by
+  let u := run es (fun _ => 0)
+  have r : Rising (dual es) (fun i => b-u i) := by
+    intro e he
+    obtain ⟨a,ha,rfl⟩ := List.mem_map.mp he
+    change b - u a.2 < b - u a.1
+    have l : u a.1 < u a.2 := rises s _ a (List.mem_reverse.mp ha)
+    have t : u a.2 ≤ b := h _
+    omega
+  intro i
+  exact Nat.le_trans (minimal r (h := fun _ => 0) (fun _ => Nat.zero_le _) i) (Nat.sub_le _ _)
+
+theorem sameBound (s : Schedule es) (b : Nat) : fits es b ↔ fits (dual es) b := by
+  refine ⟨dualFits s b,fun h => ?_⟩
+  have inv : dual (dual es) = es := by
+    simp [dual,←List.map_reverse,Function.comp_def]
+  simpa only [inv] using dualFits (dualSchedule s) b h
+
+def block (p : Record × Nat) : List Edge := p.1.refs.map (p.2,·)
+def graph (cs : List Record) := cs.zipIdx.flatMap block
+
+theorem ordered (cs : List Record)
+    (valid : ∀ p ∈ cs.zipIdx, ∀ j ∈ p.1.refs, p.2 < j) : Schedule (graph cs) := by
+  constructor
+  · intro e he
+    obtain ⟨p,hp,h⟩ := List.mem_flatMap.mp he
+    obtain ⟨j,hj,rfl⟩ := List.mem_map.mp h
+    exact Nat.ne_of_lt (valid p hp j hj)
+  rw [graph,List.pairwise_flatMap]
+  constructor
+  · intro p hp
+    rw [block,List.pairwise_map,List.pairwise_iff_getElem]
+    intro i j hi hj _
+    exact Nat.ne_of_lt (valid p hp _ (List.getElem_mem _))
+  rw [List.pairwise_iff_getElem]
+  intro i j hi hj lt e he f hf
+  obtain ⟨x,_,rfl⟩ := List.mem_map.mp he
+  obtain ⟨y,hy,rfl⟩ := List.mem_map.mp hf
+  have l := valid _ (List.getElem_mem hj) y hy
+  apply Nat.ne_of_lt
+  apply Nat.lt_trans _ l
+  simp [lt]
+
+def asHeight (a : Array Nat) : Heights := fun i => a[i]?.getD 0
+
+def raiseEdge (a : Array Nat) (e : Edge) : Array Nat :=
+  a.setIfInBounds e.2 (max (asHeight a e.2) (asHeight a e.1 + 1))
+
+def scan (b : Nat) : List Edge → Array Nat → Bool
+  | [], _ => true
+  | e::rest, a =>
+    if asHeight a e.1 + 1 > b then false else scan b rest (raiseEdge a e)
+
+def inside (n : Nat) (xs : List Edge) : Prop := ∀ e ∈ xs, e.1 < n ∧ e.2 < n
+
+theorem raised (a : Array Nat) (e : Edge) (le : e.2 < a.size) :
+    asHeight (raiseEdge a e) = step (asHeight a) e := by
+  funext i
+  by_cases hi : i = e.2
+  · simp [raiseEdge,asHeight,step,hi,le]
+  simp [raiseEdge,asHeight,step,Array.getElem?_setIfInBounds_ne (Ne.symm hi),hi]
+
+theorem scanIff (a : Array Nat) (b : Nat) (range : inside a.size es)
+    (start : ∀ i, asHeight a i ≤ b) :
+    scan b es a = true ↔ ∀ i, run es (asHeight a) i ≤ b := by
+  induction es generalizing a with
+  | nil => exact ⟨fun _ => start, fun _ => rfl⟩
+  | cons e es ih =>
+    simp only [inside,List.mem_cons,forall_eq_or_imp] at range
+    rw [scan]
+    change _ ↔ ∀ i, run es (step (asHeight a) e) i ≤ b
+    split
+    · rename_i high
+      constructor
+      · simp
+      intro h
+      have g := Nat.le_trans (grows e.2 es _) (h e.2)
+      simp [step] at g
+      omega
+    · rename_i low
+      rw [←raised a e range.1.2]
+      apply ih
+      · simpa [inside,raiseEdge] using range.2
+      intro i
+      rw [raised a e range.1.2]
+      specialize start i
+      unfold step
+      split <;> omega
+
+def check (n b : Nat) (es : List Edge) := scan b es (Array.replicate n 0)
+
+theorem checkIff {n : Nat} (b : Nat) (range : inside n es) : check n b es = true ↔ fits es b := by
+  have z : asHeight (Array.replicate n 0) = fun _ => 0 := by
+    funext i
+    simp [asHeight,Array.getElem?_replicate]
+    split <;> rfl
+  rw [check,scanIff,z]
+  · rfl
+  · simpa using range
+  · simp [z]
+
+theorem reverseCheck {n : Nat} (b : Nat) (s : Schedule es) (range : inside n es) :
+    check n b es = check n b (dual es) := by
+  have r : inside n (dual es) := by
+    intro e he
+    obtain ⟨a,ha,rfl⟩ := List.mem_map.mp he
+    exact (range a (List.mem_reverse.mp ha)).symm
+  exact Bool.eq_iff_iff.mpr ((checkIff b range).trans ((sameBound s b).trans (checkIff b r).symm))
+
+theorem bothDirections (cs : List Record) (b : Nat)
+    (valid : cs.zipIdx.all (fun p => p.1.refs.all (forward p.2 cs.length)) = true) :
+    check cs.length b (graph cs) = check cs.length b (dual (graph cs)) := by
+  simp only [List.all_eq_true,forward,decide_eq_true_eq] at valid
+  apply reverseCheck b (ordered cs (fun p hp j hj => (valid p hp j hj).1))
+  intro e he
+  obtain ⟨p,hp,h⟩ := List.mem_flatMap.mp he
+  obtain ⟨j,hj,rfl⟩ := List.mem_map.mp h
+  obtain ⟨l,r⟩ := valid p hp j hj
+  exact ⟨Nat.lt_trans l r,r⟩
+
+theorem edgeBound (cs : List Record) (valid : ∀ c ∈ cs, c.refs.length ≤ 4) :
+    (graph cs).length ≤ 4*cs.length := by
+  have aux (l : List (Record × Nat)) (h : ∀ p ∈ l, p.1.refs.length ≤ 4) :
+      (l.flatMap block).length ≤ 4*l.length := by
+    induction l with
+    | nil => simp
+    | cons p l ih =>
+      simp only [List.mem_cons,forall_eq_or_imp] at h
+      specialize ih h.2
+      simp only [List.flatMap_cons,List.length_append,List.length_cons,block,List.length_map]
+      omega
+  unfold graph
+  simpa using aux cs.zipIdx (by
+    rintro ⟨c,i⟩ hp
+    apply valid
+    rw [(List.mem_zipIdx hp).2.2]
+    exact List.getElem_mem _)
+
+open Cells.Roots
+
+def Valid (cs : List Record) : Prop :=
+  ∀ p ∈ cs.zipIdx, ∀ j ∈ p.1.refs, p.2 < j ∧ j < cs.length
+
+def Plain (cs : List Record) := ∀ c ∈ cs, c.special = false
+
+variable {cs : List Record} {i : Nat} {c : Record}
+
+theorem listed (hc : cs[i]? = some c) : (c,i) ∈ cs.zipIdx := by
+  obtain ⟨hi,rfl⟩ := List.getElem?_eq_some_iff.mp hc
+  exact List.mem_iff_getElem.mpr ⟨i,by simpa,by simp⟩
+
+theorem numbered (v : Valid cs) (p : Plain cs) :
+    Layout cs cs (· < cs.length) id (fun k => cs.length - 1 - k) := by
+  constructor
+  intro i hi
+  have hc : cs[i]? = some cs[i] := by simp
+  refine ⟨cs[i],hc,p _ (List.getElem_mem hi),by simpa only [id,List.map_id] using hc,?_⟩
+  intro j hj
+  obtain ⟨l,r⟩ := v _ (listed hc) j hj
+  change i < j at l
+  exact ⟨r,by omega⟩
+
+theorem stable (v : Valid cs) (p : Plain cs) (hash : Hash)
+    (fuel : Nat) (hi : i < cs.length) (enough : cs.length - 1 - i < fuel) :
+    observe hash cs fuel i = observe hash cs (fuel+1) i := by
+  induction fuel generalizing i with
+  | zero => omega
+  | succ fuel ih =>
+    obtain ⟨c,hc,o,_,desc⟩ := (numbered v p).step i hi
+    have eq := mapSame c.refs (observe hash cs fuel) (observe hash cs (fuel+1)) (by
+      intro j hj
+      obtain ⟨l,r⟩ := desc j hj
+      exact ih l (by omega))
+    conv => lhs; rw [observe]
+    conv => rhs; rw [observe]
+    simp [hc,o,guard,eq]
+
+def value (cs : List Record) (hash : Hash) (i : Nat) :=
+  (observe hash cs cs.length i).getD (0,[])
+
+theorem valueOk (v : Valid cs) (p : Plain cs) (hash : Hash) (hi : i < cs.length) :
+    observe hash cs cs.length i = some (value cs hash i) := by
+  obtain ⟨x,h⟩ := success (numbered v p) hash cs.length i hi (by omega)
+  simp [value,h]
+
+theorem valueEq (v : Valid cs) (p : Plain cs) (hash : Hash) (hc : cs[i]? = some c) :
+    value cs hash i = combine hash c (c.refs.map (value cs hash)) := by
+  have hi := (List.getElem?_eq_some_iff.mp hc).choose
+  have xs : c.refs.mapM (observe hash cs cs.length) = some (c.refs.map (value cs hash)) := by
+    have a := mapSame c.refs (observe hash cs cs.length) (some ∘ value cs hash)
+      (fun j hj => valueOk v p hash (v _ (listed hc) j hj).2)
+    rw [a,←List.mapM_map]
+    generalize c.refs.map (value cs hash) = ys
+    induction ys <;> simp_all
+  apply Option.some.inj
+  rw [←valueOk v p hash hi,stable v p hash _ hi (by omega),observe]
+  simp [hc,p _ (List.mem_of_getElem? hc),guard,xs]
+
+theorem foldBound (xs : List Nat) (a b : Nat) :
+    xs.foldl max a ≤ b ↔ a ≤ b ∧ ∀ x ∈ xs, x ≤ b := by
+  induction xs generalizing a with
+  | nil => simp
+  | cons x xs ih =>
+    simp only [List.foldl_cons,ih,Nat.max_le,List.mem_cons,forall_eq_or_imp]
+    exact and_assoc
+
+def depth (cs : List Record) (hash : Hash) (i : Nat) := (value cs hash i).1
+
+theorem depthBound (v : Valid cs) (p : Plain cs) (hash : Hash) (hc : cs[i]? = some c) (b : Nat) :
+    depth cs hash i ≤ b ↔ ∀ j ∈ c.refs, depth cs hash j < b := by
+  unfold depth
+  rw [valueEq v p hash hc]
+  simp [combine,foldBound,Nat.succ_le_iff]
+
+theorem risingIff (h : Heights) :
+    Rising (dual (graph cs)) h ↔ ∀ a ∈ cs.zipIdx, ∀ j ∈ a.1.refs, h j < h a.2 := by
+  simp [Rising,dual,graph,block]
+  exact ⟨fun f a b h j hj => f j b b j a h hj rfl rfl, by
+    rintro f _ _ b j a h hj rfl rfl
+    exact f a b h j hj⟩
+
+theorem levelRises (v : Valid cs) (p : Plain cs) (hash : Hash) :
+    Rising (dual (graph cs)) (depth cs hash) := by
+  apply (risingIff _).mpr
+  rintro ⟨c,i⟩ hi
+  have hc : cs[i]? = some c := by
+    obtain ⟨_,le,e⟩ := List.mem_zipIdx hi
+    simp at le e
+    exact List.getElem?_eq_some_iff.mpr ⟨le,e.symm⟩
+  exact (depthBound v p hash hc _).mp (Nat.le_refl _)
+
+theorem dominates (v : Valid cs) (p : Plain cs) (hash : Hash) (h : Heights)
+    (r : Rising (dual (graph cs)) h) (i : Nat) (hi : i < cs.length) : depth cs hash i ≤ h i := by
+  have hc : cs[i]? = some cs[i] := by simp
+  apply (depthBound v p hash hc _).mpr
+  intro j hj
+  have l := (risingIff _).mp r _ (listed hc) j hj
+  exact Nat.lt_of_le_of_lt (dominates v p hash h r j (v _ (listed hc) j hj).2) l
+termination_by h i
+
+theorem scheduled (v : Valid cs) : Schedule (graph cs) :=
+  ordered cs (fun a ha j hj => (v a ha j hj).1)
+
+theorem exactDepth (v : Valid cs) (p : Plain cs) (hash : Hash) (hi : i < cs.length) :
+    run (dual (graph cs)) (fun _ => 0) i = depth cs hash i :=
+  Nat.le_antisymm (minimal (levelRises v p hash) (fun _ => Nat.zero_le _) i)
+    (dominates v p hash _ (rises (dualSchedule (scheduled v)) _) i hi)
+
+theorem approved (v : Valid cs) (p : Plain cs) (hash : Hash) (b : Nat) :
+    fits (graph cs) b ↔ ∀ i, i < cs.length → depth cs hash i ≤ b := by
+  rw [sameBound (scheduled v)]
+  constructor
+  · intro ok i hi
+    rw [←exactDepth v p hash hi]
+    exact ok i
+  intro ok i
+  by_cases hi : i < cs.length
+  · rw [exactDepth v p hash hi]
+    exact ok i hi
+  have no : ∀ e ∈ dual (graph cs), i ≠ e.2 := by
+    intro e he
+    obtain ⟨a,ha,rfl⟩ := List.mem_map.mp he
+    obtain ⟨q,hq,ha⟩ := List.mem_flatMap.mp (List.mem_reverse.mp ha)
+    obtain ⟨j,hj,rfl⟩ := List.mem_map.mp ha
+    obtain ⟨l,r⟩ := v q hq j hj
+    change i ≠ q.2
+    omega
+  rw [untouched i no]
+  exact Nat.zero_le _
+
+theorem acceptedDepth (v : Valid cs) (p : Plain cs) (hash : Hash) (b : Nat) :
+    check cs.length b (graph cs) = true ↔ ∀ i, i < cs.length → depth cs hash i ≤ b := by
+  rw [←approved v p hash b]
+  apply checkIff
+  intro e he
+  obtain ⟨a,ha,h⟩ := List.mem_flatMap.mp he
+  obtain ⟨j,hj,rfl⟩ := List.mem_map.mp h
+  obtain ⟨l,r⟩ := v a ha j hj
+  exact ⟨Nat.lt_trans l r,r⟩
+
+-- Mirror the natural number formula in cells/specs/Lib.antt.
+def nextHeight (parent prior : Nat) : Nat :=
+  if parent < 1024 then (if parent < prior then prior else parent+1) else 0
+
+theorem sentinel (parent prior : Nat) : nextHeight parent prior = 0 ↔ parent+1 > 1024 := by
+  unfold nextHeight
+  split
+  · split <;> omega
+  omega
+
+theorem update (e : Edge) (h : Heights) (ok : h e.1 + 1 ≤ 1024) :
+    nextHeight (h e.1) (h e.2) = step h e e.2 := by
+  simp [nextHeight,step,show h e.1 < 1024 by omega]
+  split <;> omega
+
+end Cells.Depth
+
+#print axioms Cells.Depth.untouched
+#print axioms Cells.Depth.grows
+#print axioms Cells.Depth.rises
+#print axioms Cells.Depth.minimal
+#print axioms Cells.Depth.dualSchedule
+#print axioms Cells.Depth.dualFits
+#print axioms Cells.Depth.sameBound
+#print axioms Cells.Depth.ordered
+#print axioms Cells.Depth.raised
+#print axioms Cells.Depth.scanIff
+#print axioms Cells.Depth.checkIff
+#print axioms Cells.Depth.reverseCheck
+#print axioms Cells.Depth.bothDirections
+#print axioms Cells.Depth.edgeBound
+#print axioms Cells.Depth.listed
+#print axioms Cells.Depth.numbered
+#print axioms Cells.Depth.stable
+#print axioms Cells.Depth.valueOk
+#print axioms Cells.Depth.valueEq
+#print axioms Cells.Depth.foldBound
+#print axioms Cells.Depth.depthBound
+#print axioms Cells.Depth.risingIff
+#print axioms Cells.Depth.levelRises
+#print axioms Cells.Depth.dominates
+#print axioms Cells.Depth.scheduled
+#print axioms Cells.Depth.exactDepth
+#print axioms Cells.Depth.approved
+#print axioms Cells.Depth.acceptedDepth
+#print axioms Cells.Depth.sentinel
+#print axioms Cells.Depth.update

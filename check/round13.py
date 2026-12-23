@@ -151,7 +151,7 @@ def model(d, rows):
     os.environ["LEAN_PATH"] = str(d)
     (d / "Cells.lean").write_bytes((HERE / "Cells.lean").read_bytes())
     audit = run(d, "lean", "-DwarningAsError=true", "-o", "Cells.olean", "Cells.lean")
-    if b"sorryAx" in audit or audit.count(b"'Cells.") != 177:
+    if b"sorryAx" in audit or audit.count(b"'Cells.") != 207:
         raise ValueError(audit)
     print(audit.decode())
     total = len(rows)
@@ -396,9 +396,9 @@ if __name__ == "__main__":
         + [(f"sharing-{i}", raw, True) for i, raw in enumerate(SHARED)]
     )
     if (
-        len({k for k, _, _ in rows}) != 24105
-        or len({raw for _, raw, _ in rows}) != 24105
-        or len(rows) != 24105
+        len({k for k, _, _ in rows}) != 24153
+        or len({raw for _, raw, _ in rows}) != 24153
+        or len(rows) != 24153
     ):
         raise ValueError("coverage")
     if (

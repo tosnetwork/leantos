@@ -105,6 +105,14 @@ def wider():
         )
     for depth in [255, 256, 1023, 1024, 1025]:
         yield f"depth-{depth}", chain(depth), depth <= 1024
+    # One long chain and a shortcut into its suffix. A late arrival at
+    # the join must replace the shorter path, even with repeated edges.
+    for depth in (1023, 1024, 1025):
+        tail = [(b"", [i + 1]) for i in range(1, depth)] + [(b"", [])]
+        for j in (2, 3, 64, 1023):
+            for k, refs in enumerate(([1, j], [j, 1], [1, 1, j, j], [j, j, j, 1])):
+                raw = wide(2, 2, [0], [(b"", refs)] + tail)
+                yield f"joined-{depth}-{j}-{k}", raw, depth <= 1024
     raw = wide(4, 8, [0], [(b"", [1]), (b"*", [])])
     for end in range(11, len(raw)):
         yield f"short-wide-{end}", raw[:end], False

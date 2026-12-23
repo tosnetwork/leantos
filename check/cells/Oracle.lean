@@ -8,7 +8,7 @@ def structural (table : List Nat) (cs : List Record) : Bool :=
     (!c.odd || (c.payload.getLast?.getD 0) % 128 != 0))
 
 -- Backward traversal. Each validated child is already in the suffix.
-def bounded (cs : List Record) : Bool := Id.run do
+def suffixBound (cs : List Record) : Bool := Id.run do
   let mut depths := #[]
   for c in cs.reverse do
     let mut depth := 0
@@ -17,6 +17,16 @@ def bounded (cs : List Record) : Bool := Id.run do
     if depth > 1024 then return false
     depths := depths.push depth
   return true
+
+-- Compare the executable scans against the independent suffix reader.
+-- All callers establish strictly forward, in-range references first.
+def validGraph (table : List Nat) (cs : List Record) : IO Bool := do
+  unless structural table cs do return false
+  let es := Depth.graph cs
+  let f := Depth.check cs.length 1024 es
+  let r := Depth.check cs.length 1024 (Depth.dual es)
+  unless f == r && f == suffixBound cs do throw (IO.userError "depth disagreement")
+  return f
 
 def restore (core : List Nat) (flags : Nat) (reserved crc : Bool) (bytes : List Nat)
     (good : Bool) : List Nat :=
@@ -64,7 +74,7 @@ def main : IO Unit := do
     if let some plain := Stored.stripRoot (table.take 34) bytes then
       -- A second marked record needs the general reader below.
       if let some cs := unpack plain then
-        let result := if structural table cs && bounded cs then
+        let result := if (← validGraph table cs) then
             Stored.insertRoot (table.take 34) (pack cs) else [256]
         IO.println (String.intercalate " " (result.map toString))
         continue
@@ -92,7 +102,7 @@ def main : IO Unit := do
     if parsed.isNone && legacy && !table.isEmpty && 0 < w && w ≤ 4 && 0 < z && z ≤ 8 then
       if let some (roots,items) := MarkedLegacy.checked crc (flags/8) w z table bytes then
         let cs := items.map Prod.fst
-        let good := roots == [0] && structural table cs && bounded cs
+        let good := roots == [0] && (← validGraph table cs)
         let result := if good then MarkedLegacy.frame crc (flags/8) w z items else [256]
         IO.println (String.intercalate " " (result.map toString))
         continue
@@ -105,23 +115,23 @@ def main : IO Unit := do
       if let some (roots,items) := marked then
         let cs := items.map Prod.fst
         let good := !roots.isEmpty && roots.all (· < cs.length) &&
-          structural table cs && bounded cs
+          (← validGraph table cs)
         let core := if cache then MarkedCache.frame (crc && !reserved) w z roots items
           else Marked.frame idx (crc && !reserved) w z roots items
         let result := restore core flags reserved crc bytes good
         IO.println (String.intercalate " " (result.map toString))
         continue
-    let out := match parsed with
-      | some (roots,cs) =>
+    let out ← match parsed with
+      | some (roots,cs) => do
         if !roots.isEmpty && roots.all (· < cs.length) &&
-            structural table cs && bounded cs then
-          if legacy then Legacy.frame crc (flags/8) w z cs
+            (← validGraph table cs) then
+          pure <| if legacy then Legacy.frame crc (flags/8) w z cs
           else
             let core := if cache then Cache.frame (crc && !reserved) w z roots cs
               else Frame.frame idx (crc && !reserved) w z roots cs
             restore core flags reserved crc bytes true
-        else [256]
-      | none => [256]
+        else pure [256]
+      | none => pure [256]
     if let some cs := unpack bytes then
       let original := if structural table cs then pack cs else [256]
       if out != original then throw (IO.userError "compact disagreement")

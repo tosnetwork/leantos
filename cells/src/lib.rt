@@ -154,3 +154,14 @@ pub fn chain_cut(a: u8, b: u8) -> u8
     if a >= 64 { return a - 64; }
     if a + b > 63 { 0 } else { a - 1 }
 }
+
+// Zero signals refusal. Each successful edge has at least one hop.
+#[total]
+pub fn depth_step(parent: u32, prior: u32) -> u32
+    ensures height { result ≡ specs.depthStep parent prior }
+    ensures limited { prior ≤ 1024 → result ≤ 1024 }
+{
+    if parent >= 1024 { return 0; }
+    let next = parent + 1;
+    if next > prior { next } else { prior }
+}

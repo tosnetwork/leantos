@@ -33,21 +33,53 @@ Rattle checks the descriptor, forward index, available byte predicate
 and big-endian accumulator against AnTT. The byte update also proves
 that division and remainder recover its two arguments.
 
-The [cell controls](check/cells-negative.sh) make 23 temporary edits.
+The [cell controls](check/cells-negative.sh) make 26 temporary edits.
 Fourteen target the exotic flag, forward links, available bytes, byte
 accumulation, index offsets, cache entries, legacy roots, exotic layouts
-and stored metadata. The other nine change the metadata stride, two
+and stored metadata. Nine change the metadata stride, two
 slot calculations, three branch-key operations and three chain-weight
-decisions. Each edit must fail its named postcondition before the
+decisions. Three change the depth threshold, increment and selection
+of the longest incoming path. Each edit must fail its named postcondition before the
 original implementation builds again.
 
-Driver traversal, encoding and depth checks are tested. The harness takes at most 65,535 input bytes.
-The Lean oracle checks depths from children to parents. The Rattle
-driver propagates the longest depth from parents to children. Both
-check forward links, root indices, completion bits, nonempty tables
-and a maximum depth of 1,024. Forward links alone do not imply that
-every record is reachable. The model preserves the supplied widths
-and order even when clients would normalize them.
+## Structural depth
+
+The harness takes at most 65,535 bytes. It checks forward links,
+root indices, completion bits, nonempty tables and a maximum depth of
+1,024. It preserves widths and order even when clients normalize them.
+All records count toward the depth bound, including disconnected records.
+
+Cells.Depth flattens every reference in table order, retaining duplicates.
+For a table of n records with at most four references each, the list has
+at most 4n entries. The forward pass starts every height at zero. An
+edge from i to j raises the height of j to the larger of its old height
+and the height of i plus one. Reversing the list and swapping each edge
+gives the backward pass. This pass propagates child depths to parents.
+
+Lean proves the two array scans give the same acceptance decision for
+every natural bound on strictly forward, in-range tables. An overlong
+edge stops a scan immediately. The proof uses a height assignment that
+strictly increases along every edge. A scan gives the least such
+assignment. Subtracting it from the bound gives an assignment for the
+opposite direction. For ordinary records, the backward result at each
+index is exactly the depth returned by Cells.Roots.observe with n steps
+of fuel and any deterministic digest function. The executable scans
+avoid expanding shared subgraphs. The proof of depth does not bound
+the cost of recursively building nested representations.
+
+Rattle verifies the [single-edge update](cells/src/lib.rt) against
+AnTT. Zero means refusal, distinct from every successful edge height.
+[The bridge](BRIDGE.md) checks the same expression in Lean. The driver
+uses this update on each validated reference. Its traversal and the
+independent Lean suffix reader are tested against the scans. They have
+no general implementation proof. The ordinary depth theorem does not
+describe virtual depths for exotic cells or native hashing.
+
+The 48 shared-path examples use chains of 1,023, 1,024 or 1,025 edges.
+Each root also refers directly to record 2, 3, 64 or 1,023, with four
+ordered lists including repeated references. The path reaching that
+record later must replace the shorter path. The first two lengths pass
+and the last fails in both models and each native reader.
 
 ## Indexed and checksummed envelopes
 
@@ -407,7 +439,7 @@ the input and output roots with the identity function. This keeps the
 full structure visible on these bounded graphs. Native comparisons use
 SHA-256 separately. The 48 profile refusals never enter this extra walk.
 
-Compare 24,105 keyed
+Compare 24,153 keyed
 cases across Lean, Rattle and both native clients, including the original
 compact examples. Lean and Rattle additionally reject 3,408 invalid
 observation tables. Compare complete native results, ordered root hashes,
