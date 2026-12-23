@@ -22,3 +22,14 @@ pub fn transition(done: u32, pos: u32, size: u32, linked: bool, durable: bool) -
     let after = advance(done, pos, size, linked, durable);
     (after, if after == done { size } else { done })
 }
+
+// A repeated message ID at a different position cannot clear the head.
+#[total]
+pub fn acknowledge(sent: u32, pos: u32, ready: u32, msg: u32, front: u32, durable: bool) -> u32
+    requires { sent ≤ ready }
+    ensures consumed { result ≡ specs.ack sent pos ready msg front durable }
+    ensures available { result ≤ ready }
+    ensures irreversible { sent ≤ result }
+{
+    advance(sent, pos, ready, msg == front, durable)
+}

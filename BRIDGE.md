@@ -71,7 +71,7 @@ the accepted native executable hashes.
 
 [LLVM translation validation](OPT.md) checks the three numeric threshold implementations on both sides of an O3 pipeline.
 
-## Forty-three protocol decisions
+## Forty-four protocol decisions
 
 Run `python3 check/decision_map.py` with the controlled toolchain. This
 additional check runs in check/verify.sh. It needs the Rattle checkout
@@ -88,6 +88,7 @@ to argument order, widths, preconditions or clauses requires review.
 | validator.step | step via normal and recover | RATOS.step for phases 0–8 and events 0–10 | next phase or denial marker 9 |
 | restart.action | action | Restart.action on the original phase, with recovered phase supplied to Rattle and the same conflict bit | action code including refusal |
 | recovery.transition | next and emit | Recovery.advance and Recovery.emit on the same event | next cursor and emitted index, with the chain length for no emission |
+| recovery.acknowledge | ack | Recovery.acknowledge with sent at most ready, position, message ID, published head ID and durability | new acknowledgment cursor, unchanged on mismatch, gap, empty queue or interruption |
 | recovery.advance | next | Recovery.advance given immutable position, chain length, link and durability flags | progress stays fixed or increases by one |
 | finality.approve | approve | Simplex.Trace.allowed for an honest voter with exact free, parent and certificate facts | authorization bit |
 | handover.admit | admit | finalized and anchored with Handover.accepts on both descriptor fields | admission bit |
@@ -128,7 +129,7 @@ to argument order, widths, preconditions or clauses requires review.
 
 All unsigned arguments are interpreted by their natural value. The Rattle
 contracts for advance and transition require progress at most the u32 chain length.
-The Lean equality holds over all naturals. Vote comparison uses arbitrary
+The acknowledgment cursor has the same bound relative to the number of published outputs. Its position and message ID are u32. The Lean equalities hold over all naturals. Vote comparison uses arbitrary
 decidable hash equality. The parent mapping assumes interval coverage
 agrees and leaves construction of the bit mask and prefix to the caller.
 The restart result covers the three reachable durable phases.

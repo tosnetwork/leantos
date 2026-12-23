@@ -33,6 +33,7 @@ import page_cases
 import param_cases
 import push_cases
 import read_cases
+import recovery_store
 import ref_flow_cases
 import register_cases
 import slice_replay
@@ -75,6 +76,26 @@ def check_decisions():
 
 
 check_decisions()
+
+
+def check_storage():
+    recovery_store.check_sources()
+    for source in recovery_store.SOURCES:
+        with patch.dict(recovery_store.SOURCES, {source: "0" * 64}):
+            fails(recovery_store.check_sources)
+    expected = {"sent": "1", "claimed.0": "7", "out.1": "7"}
+    for bad in [
+        {"sent": "0", "claimed.0": "7", "out.1": "7"},
+        {"sent": "1", "claimed.0": "7"},
+        {**expected, "out.0": "7"},
+    ]:
+        fails(recovery_store.verify, bad, expected)
+    recovery_store.verify(expected, expected)
+    recovery_store.check_sources()
+    print("PASS recovery storage guards restored")
+
+
+check_storage()
 
 
 def check_windows():
@@ -841,7 +862,7 @@ with tempfile.TemporaryDirectory() as d:
     p.write_text('{"key":1}\n')
     count_rows(p, 1)
 for group, markers in GROUPS.items():
-    data = "Exit status: 0\n" + "\n".join(markers) + "\n" + "Rejected edit\n" * 254
+    data = "Exit status: 0\n" + "\n".join(markers) + "\n" + "Rejected edit\n" * 256
     data += "".join("0" * 64 + f"  bazel-bin/{n}/{n}.theorem\n" for n in TARGETS)
     for bad in (
         data.replace(markers[0], "WRONG"),
@@ -853,6 +874,9 @@ for group, markers in GROUPS.items():
     ):
         fails(validate, group, bad)
     validate(group, data)
+    if group == "native":
+        for tool in recovery_store.TOOLS:
+            fails(validate, group, data.replace(recovery_store.marker(tool), ""))
     if group == "proofs":
         for namespace, count in [
             ("Machine.Store", 13),
@@ -894,7 +918,7 @@ for group, markers in GROUPS.items():
                 for script in scripts
                 for line in script.read_text().splitlines()
             )
-            != 254
+            != 256
         ):
             raise ValueError("update mutation evidence count and documentation")
 records = (
