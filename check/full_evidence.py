@@ -537,6 +537,27 @@ GROUPS = {
         "'Machine.DictRead.call'",
         "'Machine.DictRead.retained'",
         "'Machine.DictRead.unpaid'",
+        "'Machine.DictWrite.set'",
+        "'Machine.DictWrite.replace'",
+        "'Machine.DictWrite.add'",
+        "'Machine.DictWrite.untouched'",
+        "'Machine.DictWrite.inserted'",
+        "'Machine.DictWrite.erased'",
+        "'Machine.DictWrite.unchanged'",
+        "'Machine.DictWrite.lower'",
+        "'Machine.DictWrite.upper'",
+        "'Machine.DictWrite.noAllocation'",
+        "'Machine.DictWrite.splitCost'",
+        "'Machine.DictWrite.rewriteCost'",
+        "'Machine.DictWrite.removalCost'",
+        "'Machine.DictWrite.optional'",
+        "'Machine.DictWrite.getBuilder'",
+        "'Machine.DictWrite.addFlag'",
+        "'Machine.DictWrite.builder'",
+        "'Machine.DictWrite.underflow'",
+        "'Machine.DictWrite.exhausted'",
+        "'Machine.DictWrite.optionalRemove'",
+        "PASS slice dictionary write rows 16188",
         "PASS slice dictionary read rows 14314",
         "PASS slice configuration rows 2736",
         "PASS slice division rows 27328",
@@ -799,6 +820,11 @@ GROUPS = {
             "2a8bc571a73739d7c1d5fb78eaa70f5faf1d2cb161847721b645464a828f6991"
         ),
         (
+            "PASS slice dictionary write calls per client 32376 "
+            "ebf3863464e4dc1a63bab9ef06ea2c3bae2c5df9 "
+            "2a8bc571a73739d7c1d5fb78eaa70f5faf1d2cb161847721b645464a828f6991"
+        ),
+        (
             "OPEN FA52-55 address tail discrepancies 648 v16 v17 "
             "ebf3863464e4dc1a63bab9ef06ea2c3bae2c5df9 "
             "2a8bc571a73739d7c1d5fb78eaa70f5faf1d2cb161847721b645464a828f6991"
@@ -977,7 +1003,7 @@ def validate(group, text):
     for marker in GROUPS[group]:
         if marker not in text:
             raise ValueError(marker)
-    if group == "controls" and len(re.findall("^Rejected ", text, re.MULTILINE)) != 296:
+    if group == "controls" and len(re.findall("^Rejected ", text, re.MULTILINE)) != 304:
         raise ValueError("mutation count")
     if group == "proofs":
         for name in TARGETS:

@@ -823,3 +823,33 @@ readNeighbor n x y = cond (eqb x y) 0 (cond (eqb n 2)
 abbrev pub readRoute : ℕ → ℕ → ℕ → ℕ
 readRoute k i hit = cond (ltb k 9) 0 (cond (eqb hit 0)
   (k - 6) (cond (ltb i 2) 1 2))
+
+-- New, overwritten and unchanged entries in the width-eight update profile.
+abbrev pub updateHit : ℕ → ℕ → Bool
+updateHit n x = cond (eqb x 42) (ltb 0 n) (cond (eqb x 170) (ltb 1 n) false)
+
+abbrev pub updateApply : ℕ → Bool → Bool
+updateApply a hit = cond hit (ltb a 4) (cond (ltb a 2) true (ltb 3 a))
+
+abbrev pub updateMask : ℕ → ℕ → Bool → Bool → ℕ
+updateMask n x put del =
+  (cond (eqb x 42) (cond del 0 (cond put 1 (cond (ltb 0 n) 1 0))) (cond (ltb 0 n) 1 0)) +
+  (cond (eqb x 170) (cond del 0 (cond put 2 (cond (ltb 1 n) 2 0))) (cond (ltb 1 n) 2 0))
+
+abbrev pub updateNodes : ℕ → Bool → Bool → Bool → ℕ
+updateNodes n hit put del = cond del (cond (eqb n 2) 1 0)
+  (cond put (cond (eqb n 1) (cond hit 1 3) (cond (eqb n 2) 2 1)) 0)
+
+abbrev pub updateOld : ℕ → ℕ → Bool → ℕ
+updateOld k i hit = cond hit
+  (cond (eqb k 12) 2 (cond (eqb (k % 2) 0) 0 (cond (ltb k 6) (1 + i % 2) 1)))
+  (cond (eqb k 12) 3 0)
+
+abbrev pub updateFlag : ℕ → Bool → ℕ
+updateFlag a hit = cond (eqb a 0) 0 (cond (ltb a 4) (cond hit 2 1) (cond hit 1 2))
+
+abbrev pub updateBuilder : ℕ → ℕ → Bool
+updateBuilder k t = cond (eqb t 1) false (cond (ltb k 6) false (ltb k 12))
+
+abbrev pub updateError : ℕ → ℕ
+updateError t = cond (eqb t 4) 5 (cond (eqb t 1) 2 (cond (eqb t 2) 7 (cond (eqb t 3) 7 0)))

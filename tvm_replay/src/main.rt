@@ -1892,11 +1892,55 @@ fn dict_read(key: u64, k: u8, i: u8, n: u8, x: u8, t: u8, g: u16) {
     println!("{} 0 {} {} {} {} {} {} {}",key,used,hit,mask,value,result,flag,route);
 }
 
+fn dict_write(key: u64, k: u8, i: u8, n: u8, x: u8, t: u8, g: u16) {
+    let hit = tvm::update_hit(n,x);
+    let del = t == 5;
+    let put = !del && tvm::update_apply(k%6,hit);
+    let err = tvm::update_error(t);
+    let mut costs = Vec::new();
+    if tvm::update_builder(k,t) { costs.extend([18u16,18,18]); }
+    costs.push(26);
+    if err != 0 { costs.push(50); }
+    else {
+        for _ in 0..n { costs.push(100); }
+        if del && n == 2 { costs.push(100); }
+        for _ in 0..tvm::update_nodes(n,hit,put,del) { costs.push(500); }
+        costs.push(5);
+    }
+    let mut used = 0u16;
+    for c in costs {
+        used += c;
+        if used > g {
+            println!("{} 14 {} {}",key,used,used);
+            return;
+        }
+    }
+    if err != 0 {
+        println!("{} {} {} 0",key,err,used);
+        return;
+    }
+    let mask = tvm::update_mask(n,x,put,del);
+    println!("{} 0 {} {} {} {} {}",key,used,mask,put as u8,tvm::update_old(k,i,hit),tvm::update_flag(k%6,hit));
+}
+
 fn main() {
     let mut args = std::env::args().skip(1);
     while let Some(key) = args.next() {
         let mut next = || args.next().unwrap().parse::<u32>().unwrap();
         let op = next();
+        if op == 2037 {
+            let k = next();
+            let i = next();
+            let n = next();
+            let x = next();
+            let t = next();
+            let g = next();
+            assert!(k <= 12 && n <= 2 && (x == 42 || x == 170) && (t <= 4 || (t == 5 && k == 12)) && g <= 2400);
+            let width = if k < 6 { 6 } else { 3 };
+            assert!(i < width);
+            dict_write(key.parse().unwrap(),k as u8,i as u8,n as u8,x as u8,t as u8,g as u16);
+            continue;
+        }
         if op == 2036 {
             let k = next();
             let i = next();
