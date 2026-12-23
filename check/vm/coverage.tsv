@@ -627,10 +627,10 @@ f83a00	f83b00	6	16	dispatch	open
 f83b00	f83c00	6	16	dispatch	open
 f83c00	f83d00	6	16	dispatch	open
 f83d00	f84000	0	0	dispatch	unassigned
-f84000	f84100	0	16	dispatch	open
-f84100	f86000	0	16	dispatch	open
-f86000	f86100	0	16	dispatch	open
-f86100	f88000	0	16	dispatch	open
+f84000	f84100	0	16	dispatch	global tuple access (readback after GET or SET)
+f84100	f86000	0	16	dispatch	global tuple access (readback after GET or SET)
+f86000	f86100	0	16	dispatch	global tuple access (readback after GET or SET)
+f86100	f88000	0	16	dispatch	global tuple access (readback after GET or SET)
 f88000	f88100	10	16	dispatch	open
 f88100	f88111	11	24	dispatch	parameter read (scalar c7 witnesses)
 f88111	f88112	11	24	dispatch	parameter read (scalar c7 witnesses)

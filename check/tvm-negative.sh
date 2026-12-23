@@ -200,6 +200,14 @@ mutate '/if k >= 273 { return (k - 273)/s/2000/2001/' param_value
 mutate '/if param_error(k,s) != 0/s/+ 50/+ 49/' param_charge
 mutate '/if param_charge(k,s,g) > g/s/> g/>= g/' param_status
 mutate '/if k == 17 { 32 } else { 0 }/s/32/31/' param_width
+mutate '/if s >= 5 { return 2; }/s/return 2/return 5/' global_fault
+mutate '/if s == 1 { 0 } else { i as u16 + 1 }/s/== 1/== 2/' global_fee
+mutate '/if k < 2 || s == 1 || i < n/s/i < n/i <= n/' global_size
+mutate '/if j >= n as u16 { return 0; }/s/return 0/return 1/' global_read
+mutate '/if s == 1 { 0 } else { 999 }/s/999/998/' global_value
+mutate '/let shown = paid + 26/s/26/25/' global_suffix
+mutate '/if s >= 2 { return 76; }/s/76/75/' global_cost
+mutate '/if cost <= g as u32 { global_fault(s)/s/<=/</' global_status
 cp tvm/src/lib.rt "$sandbox/tvm/src/"
 build
 echo 'PASS: tvm mutants rejected, original restored'

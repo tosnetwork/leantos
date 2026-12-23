@@ -1629,11 +1629,40 @@ fn param_read(key: u64, k: u16, s: u8, g: u16) {
     }
 }
 
+fn global_reg(key: u64, k: u8, i: u8, n: u8, s: u8, g: u16) {
+    let cost = tvm::global_cost(k,i,n,s,g);
+    let code = tvm::global_status(cost,g,s);
+    if code == 14 {
+        println!("{} 14 {} {}",key,cost,cost);
+    } else if code != 0 {
+        println!("{} {} {} 0",key,code,cost);
+    } else {
+        print!("{} 0 {}",key,cost);
+        if k < 2 { print!(" {}",tvm::global_read(n,i as u16)); }
+        let length = tvm::global_size(k,i,n,s);
+        print!(" {}",length);
+        for j in 0..length {
+            print!(" {}",tvm::global_value(k,i,n,s,j));
+        }
+        println!();
+    }
+}
+
 fn main() {
     let mut args = std::env::args().skip(1);
     while let Some(key) = args.next() {
         let mut next = || args.next().unwrap().parse::<u32>().unwrap();
         let op = next();
+        if op == 2031 {
+            let k = next();
+            let i = next();
+            let n = next();
+            let s = next();
+            let g = next();
+            assert!(k <= 3 && i <= 254 && n <= 255 && s <= 6 && g <= 1000);
+            global_reg(key.parse().unwrap(),k as u8,i as u8,n as u8,s as u8,g as u16);
+            continue;
+        }
         if op == 2030 {
             let k = next();
             let s = next();

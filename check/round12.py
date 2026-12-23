@@ -23,6 +23,7 @@ from data_size_cases import data_sizes
 from exit_cases import exits
 from flow_cases import flows
 from gas_cases import gas_flows
+from global_cases import global_regs
 from integer_load_cases import integers
 from integer_store_cases import integer_stores
 from literal_cases import literals
@@ -404,7 +405,7 @@ def main(d):
     os.environ["LEAN_PATH"] = str(d)
     (d / "Machine.lean").write_bytes((HERE / "Machine.lean").read_bytes())
     log = run(d, "lean", "-DwarningAsError=true", "-o", "Machine.olean", "Machine.lean")
-    if b"sorryAx" in log or log.count(b"'Machine.") != 502:
+    if b"sorryAx" in log or log.count(b"'Machine.") != 522:
         raise ValueError(log)
     print(log.decode())
     inputs = list(rows())
@@ -481,6 +482,7 @@ def main(d):
     data_sizes(d, binary, "ELECTOR_VM" in os.environ)
     gas_flows(d, binary, "ELECTOR_VM" in os.environ)
     param_reads(d, binary, "ELECTOR_VM" in os.environ)
+    global_regs(d, binary, "ELECTOR_VM" in os.environ)
 
 
 if __name__ == "__main__":
