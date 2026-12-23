@@ -5500,3 +5500,359 @@ end Cells.Width
 #print axioms Cells.Width.unique
 #print axioms Cells.Width.canonical
 #print axioms Cells.Width.preserved
+
+
+namespace Cells.Visit
+open Reindex
+
+structure State where
+  pre : List Nat
+  done : List Nat
+  order : List Nat
+
+def empty : State := ⟨[],[],[]⟩
+def cell (cs : List Record) (i : Nat) := cs[i]?.getD ⟨false,false,[],[]⟩
+def edges (cs : List Record) (i : Nat) := (cell cs i).refs
+
+def allocate (s : State) (i : Nat) : State :=
+  if i ∈ s.order then s else {s with order := i :: s.order}
+
+-- Output order is the reverse of allocation order. A zero-weight child
+-- is visited during the preliminary pass, before ordinary children.
+def walk (cs : List Record) (zero : Nat → Bool) : Nat → Bool → State → Nat → State
+  | 0, _, s, _ => s
+  | fuel+1, pre, s, i =>
+    if i ∈ s.done then s else
+    let rev := (edges cs i).reverse
+    let next := if (pre || zero i) && !(s.pre.contains i) then
+      let t := rev.foldl (fun a j => walk cs zero fuel (zero j == false) a j) s
+      {t with pre := i :: t.pre}
+    else s
+    if pre then next else
+    let t := rev.foldl (walk cs zero fuel false) next
+    let u := rev.foldl allocate t
+    {u with done := i :: u.done}
+
+def run (cs : List Record) (rs : List Nat) (zero : Nat → Bool) :=
+  let w := walk cs zero cs.length
+  let s := rs.foldl (fun a i => w false (w true a i) i) empty
+  rs.foldl allocate s
+
+def Grows (s t : State) := (∀ i ∈ s.done, i ∈ t.done) ∧ (∀ i ∈ s.order, i ∈ t.order)
+
+structure Good (cs : List Record) (rs : List Nat) (s : State) : Prop where
+  live : ∀ i ∈ s.done, Reach cs rs i
+  children : ∀ i ∈ s.done, ∀ j ∈ edges cs i, j ∈ s.order
+  finished : ∀ i ∈ s.order, i ∈ s.done
+  once : s.order.Nodup
+  later : ∀ i ∈ s.order, ∀ j ∈ edges cs i, s.order.idxOf i < s.order.idxOf j
+
+variable {cs : List Record} {rs xs : List Nat} {s t u : State} {i j : Nat}
+
+theorem stay (s : State) : Grows s s := ⟨fun _ h => h,fun _ h => h⟩
+theorem chain (a : Grows s t) (b : Grows t u) : Grows s u :=
+  ⟨fun i h => b.1 _ (a.1 i h),fun i h => b.2 _ (a.2 i h)⟩
+
+theorem listed (hi : i < cs.length) : cs[i]? = some (cell cs i) := by
+  simp [cell,hi]
+
+theorem forward (v : Depth.Valid cs) (hi : i < cs.length) (hj : j ∈ edges cs i) :
+    i < j ∧ j < cs.length := v _ (Depth.listed (listed hi)) j hj
+
+theorem link (v : Depth.Valid cs) (g : Good cs rs s) (hi : i < cs.length)
+    (done : i ∈ s.done) :
+    Good cs rs (allocate s i) ∧ Grows s (allocate s i) ∧ i ∈ (allocate s i).order := by
+  unfold allocate
+  split
+  · exact ⟨g,stay _,by assumption⟩
+  rename_i fresh
+  refine ⟨⟨g.live,fun a ha b hb => List.mem_cons_of_mem _ (g.children a ha b hb),
+    ?_,List.nodup_cons.mpr ⟨fresh,g.once⟩,?_⟩,
+    ⟨fun _ h => h,fun _ h => List.mem_cons_of_mem _ h⟩,by simp⟩
+  · intro a ha
+    rcases List.mem_cons.mp ha with rfl|old
+    · exact done
+    exact g.finished _ old
+  intro a ha b hb
+  rcases List.mem_cons.mp ha with rfl|old
+  · have ne := Nat.ne_of_lt (forward v hi hb).1
+    simp [List.idxOf_cons,ne]
+  have x : a ≠ i := by rintro rfl; exact fresh old
+  have y : b ≠ i := by rintro rfl; exact fresh (g.children _ (g.finished _ old) _ hb)
+  simpa [List.idxOf_cons,x,y,Ne.symm x,Ne.symm y] using g.later _ old _ hb
+
+theorem batch (f : State → Nat → State) (g : Good cs rs s)
+    (next : ∀ i ∈ xs, ∀ t, Good cs rs t → Grows s t →
+      Good cs rs (f t i) ∧ Grows t (f t i)) :
+    Good cs rs (xs.foldl f s) ∧ Grows s (xs.foldl f s) := by
+  induction xs generalizing s with
+  | nil => exact ⟨g,stay _⟩
+  | cons i xs ih =>
+    obtain ⟨a,b⟩ := next i (by simp) s g (stay _)
+    obtain ⟨c,d⟩ := ih a (fun j hj t gt l => next j (by simp [hj]) t gt (chain b l))
+    exact ⟨c,chain b d⟩
+
+theorem each (f : State → Nat → State) (g : Good cs rs s)
+    (next : ∀ i ∈ xs, ∀ t, Good cs rs t → Grows s t →
+      Good cs rs (f t i) ∧ Grows t (f t i))
+    (holds : State → Nat → Prop)
+    (persist : ∀ {a b : State}, Grows a b → ∀ i, holds a i → holds b i)
+    (now : ∀ i ∈ xs, ∀ t, Good cs rs t → Grows s t → holds (f t i) i) :
+    ∀ i ∈ xs, holds (xs.foldl f s) i := by
+  induction xs generalizing s with
+  | nil => simp
+  | cons i xs ih =>
+    obtain ⟨a,b⟩ := next i (by simp) s g (stay _)
+    have rest := fun j (hj : j ∈ xs) t (gt : Good cs rs t) (l : Grows (f s i) t) =>
+      next j (by simp [hj]) t gt (chain b l)
+    intro j hj
+    rcases List.mem_cons.mp hj with rfl|old
+    · exact persist (batch f a rest).2 _ (now _ (by simp) _ g (stay _))
+    exact ih a rest (fun j hj t gt l => now j (by simp [hj]) t gt (chain b l)) _ old
+
+theorem assign (v : Depth.Valid cs) (g : Good cs rs s)
+    (ready : ∀ i ∈ xs, i < cs.length ∧ i ∈ s.done) :
+    Good cs rs (xs.foldl allocate s) ∧ Grows s (xs.foldl allocate s) ∧
+      ∀ i ∈ xs, i ∈ (xs.foldl allocate s).order := by
+  have h := fun i (hi : i ∈ xs) t (gt : Good cs rs t) (l : Grows s t) =>
+    link v gt (ready i hi).1 (l.1 _ (ready i hi).2)
+  have next := fun i hi t gt l => And.intro (h i hi t gt l).1 (h i hi t gt l).2.1
+  obtain ⟨a,b⟩ := batch _ g next
+  exact ⟨a,b,each _ g next (fun a i => i ∈ a.order) (fun l => l.2)
+    (fun i hi t gt l => (h i hi t gt l).2.2)⟩
+
+theorem visit (v : Depth.Valid cs) (g : Good cs rs s) (hi : i < cs.length)
+    (live : Reach cs rs i) (zero : Nat → Bool) (fuel : Nat) (bound : cs.length ≤ i + fuel)
+    (pre : Bool) :
+    let t := walk cs zero fuel pre s i
+    Good cs rs t ∧ Grows s t ∧ (pre = false → i ∈ t.done) := by
+  induction fuel generalizing i s pre with
+  | zero => omega
+  | succ fuel ih =>
+    unfold walk
+    split
+    · exact ⟨g,stay _,fun _ => by assumption⟩
+    let rev := (edges cs i).reverse
+    have child := fun j (hj : j ∈ rev) => forward v hi (List.mem_reverse.mp hj)
+    have step := fun j (hj : j ∈ rev) a (ga : Good cs rs a) p =>
+      ih ga (child j hj).2 (.edge live (listed hi) (List.mem_reverse.mp hj))
+        (by have := (child j hj).1; omega) p
+    let first := fun a j => walk cs zero fuel (zero j == false) a j
+    let t := rev.foldl first s
+    let a := if (pre || zero i) && !(s.pre.contains i) then {t with pre := i :: t.pre} else s
+    have before : Good cs rs a ∧ Grows s a := by
+      unfold a
+      split
+      · obtain ⟨gt,l⟩ := batch (xs := rev) first g (fun j hj b gb _ =>
+          ⟨(step j hj b gb _).1,(step j hj b gb _).2.1⟩)
+        exact ⟨⟨gt.live,gt.children,gt.finished,gt.once,gt.later⟩,l⟩
+      exact ⟨g,stay _⟩
+    have next := fun j (hj : j ∈ rev) b (gb : Good cs rs b) (_ : Grows a b) =>
+      And.intro (step j hj b gb false).1 (step j hj b gb false).2.1
+    obtain ⟨gb,l⟩ := batch _ before.1 next
+    have done := each _ before.1 next (fun b j => j ∈ b.done) (fun e => e.1)
+      (fun j hj b gb _ => (step j hj b gb false).2.2 rfl)
+    obtain ⟨gu,m,ready⟩ := assign (xs := rev) v gb (fun j hj => ⟨(child j hj).2,done j hj⟩)
+    have total := chain before.2 (chain l m)
+    cases pre
+    · refine ⟨⟨?_,?_,fun j h => List.mem_cons_of_mem _ (gu.finished j h),gu.once,gu.later⟩,
+        ⟨fun _ h => List.mem_cons_of_mem _ (total.1 _ h),total.2⟩,fun _ => by simp⟩
+      · intro j hj
+        rcases List.mem_cons.mp hj with rfl|old
+        · exact live
+        exact gu.live _ old
+      intro j hj
+      rcases List.mem_cons.mp hj with rfl|old
+      · exact fun k hk => ready k (List.mem_reverse.mpr hk)
+      exact gu.children _ old
+    exact ⟨before.1,before.2,by simp⟩
+
+def starts (cs : List Record) (rs : List Nat) := ∀ i ∈ rs, i < cs.length
+
+theorem rootPass (v : Depth.Valid cs) (r : starts cs rs) (zero : Nat → Bool) :
+    Good cs rs (run cs rs zero) ∧ ∀ i ∈ rs, i ∈ (run cs rs zero).order := by
+  let w := walk cs zero cs.length
+  let f := fun a i => w false (w true a i) i
+  have e : Good cs rs empty := by constructor <;> simp [empty]
+  have root : ∀ i ∈ rs, ∀ t, Good cs rs t →
+      Good cs rs (f t i) ∧ Grows t (f t i) ∧ i ∈ (f t i).done := by
+    intro i hi a ga
+    have p := visit v ga (r _ hi) (.root hi) zero cs.length (by omega) true
+    have q := visit v p.1 (r _ hi) (.root hi) zero cs.length (by omega) false
+    exact ⟨q.1,chain p.2.1 q.2.1,q.2.2 rfl⟩
+  have next := fun i (hi : i ∈ rs) a ga (_ : Grows empty a) =>
+    And.intro (root i hi a ga).1 (root i hi a ga).2.1
+  have g := (batch f e next).1
+  have done := each f e next (fun b j => j ∈ b.done) (fun l => l.1)
+    (fun i hi a ga _ => (root i hi a ga).2.2)
+  have h := assign (xs := rs) v g (fun i hi => ⟨r i hi,done i hi⟩)
+  exact ⟨h.1,h.2.2⟩
+
+theorem reachBound (v : Depth.Valid cs) (r : starts cs rs) (h : Reach cs rs i) :
+    i < cs.length := by
+  induction h with
+  | root h => exact r _ h
+  | edge _ a b _ => exact (v _ (Depth.listed a) _ b).2
+
+theorem exactDomain (v : Depth.Valid cs) (r : starts cs rs) (zero : Nat → Bool) :
+    i ∈ (run cs rs zero).order ↔ Reach cs rs i := by
+  obtain ⟨g,roots⟩ := rootPass v r zero
+  refine ⟨fun h => g.live _ (g.finished _ h),?_⟩
+  intro h
+  induction h with
+  | root h => exact roots _ h
+  | edge _ a b ih => exact g.children _ (g.finished _ ih) _ (by simpa [edges,cell,a])
+
+theorem lookup (xs : List Nat) (i offset : Nat) :
+    (xs.zipIdx offset).lookup i =
+      if i ∈ xs then some (xs.idxOf i + offset) else none := by
+  induction xs generalizing offset with
+  | nil => simp
+  | cons x xs ih =>
+    by_cases eq : x = i
+    · subst x; simp
+    simp [List.lookup,List.zipIdx_cons,ih,List.idxOf_cons,eq,Ne.symm eq]
+    split <;> simp_all
+    split <;> simp <;> omega
+
+theorem seenIff : seen xs.zipIdx i = true ↔ i ∈ xs := by
+  simp only [seen,lookup]
+  split <;> simp_all
+
+theorem position (h : i ∈ xs) : slot xs.zipIdx i = xs.idxOf i := by
+  simp [slot,lookup,h]
+
+def rewrite (cs : List Record) (xs : List Nat) := xs.map (fun i => move xs.zipIdx (cell cs i))
+
+theorem mapped (h : i ∈ xs) :
+    (rewrite cs xs)[slot xs.zipIdx i]? = some (move xs.zipIdx (cell cs i)) := by
+  rw [position h,rewrite,List.getElem?_map,List.getElem?_eq_getElem (List.idxOf_lt_length_of_mem h)]
+  simp [List.getElem_idxOf]
+
+theorem plain (v : Depth.Valid cs) (p : Depth.Plain cs) (r : starts cs rs)
+    (g : Good cs rs s) : Depth.Plain (rewrite cs s.order) := by
+  intro c hc
+  obtain ⟨i,hi,rfl⟩ := List.mem_map.mp hc
+  exact p (cell cs i) (List.mem_iff_getElem?.mpr ⟨i,listed (reachBound v r (g.live _ (g.finished _ hi)))⟩)
+
+theorem locate {c : Record} (g : Good cs rs s) (hc : (c,i) ∈ (rewrite cs s.order).zipIdx) :
+    ∃ j ∈ s.order, slot s.order.zipIdx j = i ∧ c = move s.order.zipIdx (cell cs j) := by
+  have atI := Reindex.listed hc
+  rw [rewrite,List.getElem?_map] at atI
+  obtain ⟨j,hj,rfl⟩ := Option.map_eq_some_iff.mp atI
+  have mem := List.mem_iff_getElem?.mpr ⟨i,hj⟩
+  refine ⟨_,mem,?_,rfl⟩
+  rw [position mem]
+  obtain ⟨bound,rfl⟩ := List.getElem?_eq_some_iff.mp hj
+  exact g.once.idxOf_getElem _ _
+
+theorem valid (g : Good cs rs s) : Depth.Valid (rewrite cs s.order) := by
+  rintro ⟨c,i⟩ hc j hj
+  obtain ⟨k,hk,rfl,rfl⟩ := locate g hc
+  obtain ⟨l,hl,rfl⟩ := List.mem_map.mp hj
+  have mem := g.children _ (g.finished _ hk) _ hl
+  simp only [position hk,position mem,rewrite,List.length_map]
+  exact ⟨g.later _ hk _ hl,List.idxOf_lt_length_of_mem mem⟩
+
+theorem origin (v : Depth.Valid cs) (r : starts cs rs) (zero : Nat → Bool)
+    (h : Reach cs rs i) : i ∈ incoming cs rs (run cs rs zero).order.zipIdx := by
+  cases h with
+  | root hi => exact List.mem_append_left _ hi
+  | edge parent a b =>
+    have seen := seenIff.mpr ((exactDomain v r zero).mpr parent)
+    exact List.mem_append_right _ (List.mem_flatMap.mpr
+      ⟨_,activeIff.mpr ⟨a,reachBound v r parent,seen⟩,b⟩)
+
+theorem certificate (v : Depth.Valid cs) (p : Depth.Plain cs) (r : starts cs rs)
+    (ne : rs ≠ []) (zero : Nat → Bool) :
+    let xs := (run cs rs zero).order
+    Valid cs (rewrite cs xs) rs (rs.map (slot xs.zipIdx)) xs.zipIdx := by
+  obtain ⟨g,roots⟩ := rootPass v r zero
+  refine ⟨ne,v,p,valid g,plain v p r g,fun i hi => ⟨r _ hi,seenIff.mpr (roots _ hi)⟩,
+    rfl,?_,?_,?_⟩
+  · rintro ⟨c,i⟩ hi seen
+    have mem := seenIff.mp seen
+    have eq : cell cs i = c := by simp [cell,Reindex.listed hi]
+    refine ⟨fun j hj => seenIff.mpr (g.children _ (g.finished _ mem) j ?_),?_⟩
+    · simpa [edges,eq] using hj
+    simpa [eq] using mapped (cs := cs) mem
+  · rintro ⟨c,i⟩ hi
+    have mem := seenIff.mp (activeIff.mp hi).2.2
+    exact origin v r zero (g.live _ (g.finished _ mem))
+  · rintro ⟨c,i⟩ hi
+    obtain ⟨j,hj,eq,_⟩ := locate g hi
+    have b := reachBound v r (g.live _ (g.finished _ hj))
+    exact List.mem_map.mpr ⟨_,activeIff.mpr ⟨listed b,b,seenIff.mpr hj⟩,eq⟩
+
+def reorder (cs : List Record) (rs : List Nat) (zero : Nat → Bool) :=
+  let xs := (run cs rs zero).order
+  (rs.map (slot xs.zipIdx),rewrite cs xs)
+
+theorem accepts (v : Depth.Valid cs) (p : Depth.Plain cs) (r : starts cs rs)
+    (ne : rs ≠ []) (zero : Nat → Bool) :
+    let pair := reorder cs rs zero
+    verify cs pair.2 rs pair.1 (run cs rs zero).order.zipIdx = true :=
+  validIff.mpr (certificate v p r ne zero)
+
+theorem nonempty (v : Depth.Valid cs) (r : starts cs rs) (ne : rs ≠ [])
+    (zero : Nat → Bool) : 0 < (reorder cs rs zero).2.length := by
+  obtain ⟨i,hi⟩ := List.exists_mem_of_ne_nil _ ne
+  simpa [reorder,rewrite] using List.length_pos_of_mem ((rootPass v r zero).2 i hi)
+
+def encode (cs : List Record) (rs : List Nat) (zero : Nat → Bool)
+    (k : Frames.Kind) (crc : Bool) :=
+  let pair := reorder cs rs zero
+  Width.encode k crc pair.1 pair.2
+
+theorem output (v : Depth.Valid cs) (p : Depth.Plain cs) (r : starts cs rs)
+    (ne : rs ≠ []) (zero : Nat → Bool) (k : Frames.Kind) (crc : Bool)
+    (w z : Nat) (f : Frames.fits k w z rs cs) :
+    let pair := reorder cs rs zero
+    let widths := Width.selected k pair.1 pair.2
+    let dst := encode cs rs zero k crc
+    Inverse.Bytes dst ∧ Frames.read k crc widths.1 widths.2 dst = some pair ∧
+      dst.length ≤ (Frames.write k crc w z rs cs).length := by
+  have h := certificate v p r ne zero
+  have fit := Width.usable h f (nonempty v r ne zero)
+  have le := Width.shortest (Frames.transfers h f) crc
+  have bound := Frames.frameBound h k crc w z
+  exact ⟨Frames.output fit crc,Frames.reads fit crc,
+    Nat.le_trans le (Nat.le_trans (Nat.le_add_right _ _) bound)⟩
+
+theorem ordered (v : Depth.Valid cs) (p : Depth.Plain cs) (r : starts cs rs)
+    (ne : rs ≠ []) (zero : Nat → Bool) (k : Frames.Kind) (crc : Bool)
+    (w z : Nat) (f : Frames.fits k w z rs cs)
+    (hash : Roots.Hash) (b : Nat) (yes : Graph.judge rs cs b = some true) :
+    let pair := reorder cs rs zero
+    let widths := Width.selected k pair.1 pair.2
+    Frames.approved k crc widths.1 widths.2 b hash (encode cs rs zero k crc) =
+      some (rs.map (Depth.value cs hash)) :=
+  Width.preserved (certificate v p r ne zero) f (nonempty v r ne zero) hash b yes crc
+
+end Cells.Visit
+
+#print axioms Cells.Visit.stay
+#print axioms Cells.Visit.chain
+#print axioms Cells.Visit.listed
+#print axioms Cells.Visit.forward
+#print axioms Cells.Visit.link
+#print axioms Cells.Visit.batch
+#print axioms Cells.Visit.each
+#print axioms Cells.Visit.assign
+#print axioms Cells.Visit.visit
+#print axioms Cells.Visit.rootPass
+#print axioms Cells.Visit.reachBound
+#print axioms Cells.Visit.exactDomain
+#print axioms Cells.Visit.lookup
+#print axioms Cells.Visit.seenIff
+#print axioms Cells.Visit.position
+#print axioms Cells.Visit.mapped
+#print axioms Cells.Visit.plain
+#print axioms Cells.Visit.locate
+#print axioms Cells.Visit.valid
+#print axioms Cells.Visit.origin
+#print axioms Cells.Visit.certificate
+#print axioms Cells.Visit.accepts
+#print axioms Cells.Visit.nonempty
+#print axioms Cells.Visit.output
+#print axioms Cells.Visit.ordered

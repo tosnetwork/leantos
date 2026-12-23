@@ -705,6 +705,43 @@ avoid a machine-word shift. The model's ordinary framing proofs still
 cover eight-byte offsets. This check does not address native ordering,
 root-count admission limits or handling of oversized inputs.
 
+## Constructing a forward order by traversal
+
+[Cells.Visit](check/cells/Cells.lean) takes a forward ordinary table,
+a nonempty list of in-range roots and a Boolean zero-weight decision
+for each row. It visits roots in list order. A preliminary traversal
+descends through ordinary children and immediately visits zero-weight
+children. A visit processes the children in reverse reference order
+before a second reverse pass allocates them. Finally the algorithm
+allocates the roots. Prepending first allocations produces wire order
+directly. Each row's original child list and every root occurrence
+are then translated to the corresponding wire slots.
+
+The proof handles arbitrary finite tables. With one unit of recursion
+fuel per source row, strict forward references leave enough fuel for
+every reached child. A finished row has all its children allocated.
+Each allocation keeps their slots later in the output than the parent.
+The final order contains every reachable index exactly once and no dead
+row. Repeated edges and roots retain their multiplicities. Equal rows
+at distinct reachable indices stay distinct. The traversal constructs
+a valid reindexing certificate, so encoding at the selected widths gives
+a readable frame no larger than the original fitting encoding and
+preserves admitted ordered observations for any deterministic digest.
+
+[Replay](check/cells/visit.py) supplies six already imported seven-row
+graphs and every zero-weight mask on each graph. The C++ and Rust
+traversals and Lean must match on all 768 ordered root lists, row
+identities and translated reference lists. Four source edits check
+zero-weight dispatch, child remapping and root remapping. A separate
+Lean control drops a dead row while preserving equal leaves.
+
+These comparisons use synthetic weight decisions. Native import,
+hash-based merging, weight distribution, interrupted traversal and
+resource limits remain outside this proof. Each native fixture has
+all rows reachable. Adapters supply the cell containers and successful
+budget and cancellation checks. Lean uses lists and linear membership
+checks here and makes no claim about native runtime complexity.
+
 ## Storage and compressed reads
 
 The normal Rust codec uses the stream reader. A separate [native

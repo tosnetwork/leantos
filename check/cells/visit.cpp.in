@@ -1,0 +1,66 @@
+// A preloaded table of ordinary rows with an identity and final weight class.
+#include <array>
+#include <cassert>
+#include <iostream>
+#include <utility>
+#include <vector>
+#define DCHECK assert
+
+struct CellInfo {
+  int id, ref_num, wt, new_idx = -1;
+  std::array<int, 4> ref_idx;
+  @SPECIAL@
+};
+struct RootInfo {
+  int idx;
+};
+struct BagOfCells {
+  int cell_count, rv_idx;
+  std::vector<CellInfo> cell_list_, cell_list_tmp;
+  std::vector<RootInfo> roots;
+
+  int revisit(int cell_idx, int force);
+
+  void reorder() {
+@ORDER@
+};
+
+@WALK@
+
+int main() {
+  int n, r, mask;
+  while (std::cin >> n >> r >> mask) {
+    assert(n == 7 && r > 0 && r <= 4);
+    BagOfCells b{};
+    b.cell_count = n;
+    b.roots.resize(r);
+    for (auto &root : b.roots) {
+      std::cin >> root.idx;
+      assert(root.idx >= 0 && root.idx < n);
+    }
+    for (int i = 0; i < n; ++i) {
+      CellInfo c{};
+      c.id = i;
+      c.wt = !((mask >> i) & 1);
+      std::cin >> c.ref_num;
+      assert(c.ref_num >= 0 && c.ref_num <= 4);
+      for (int j = 0; j < c.ref_num; ++j) {
+        std::cin >> c.ref_idx[j];
+        assert(c.ref_idx[j] > i && c.ref_idx[j] < n);
+      }
+      b.cell_list_.push_back(c);
+    }
+    b.reorder();
+    for (auto root : b.roots) {
+      std::cout << n - 1 - root.idx << ' ';
+    }
+    for (int i = n - 1; i >= 0; --i) {
+      auto &c = b.cell_list_[i];
+      std::cout << c.id << ' ' << c.ref_num << ' ';
+      for (int j = 0; j < c.ref_num; ++j) {
+        std::cout << n - 1 - c.ref_idx[j] << ' ';
+      }
+    }
+    std::cout << '\n';
+  }
+}
