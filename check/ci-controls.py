@@ -1741,7 +1741,7 @@ with patch.object(compare, "source", return_value=b"import Transfer.Printed\n"):
 
 # Distinguish proof-only revisions from revisions with new native code.
 def check_cpp_groups():
-    groups = (compare.SEND_BASE, compare.SEND_GAS)
+    groups = compare.SEND_GROUPS
     if len(set(compare.SEND_TREES)) != len(compare.SEND_TREES):
         raise ValueError("overlapping production trees")
     for group in groups:
@@ -1752,10 +1752,9 @@ def check_cpp_groups():
             ):
                 raise ValueError("incorrect C++ build mapping")
     fails(native_scope.cpp_build, "0" * 40)
-    with patch.dict(native_scope.CPP, {compare.SEND_GAS[0]: {}}):
-        fails(native_scope.cpp_build, compare.SEND_GAS[-1])
-
-    for group, other in (groups, groups[::-1]):
+    for group in groups:
+        with patch.dict(native_scope.CPP, {group[0]: {}}):
+            fails(native_scope.cpp_build, group[-1])
         with (
             patch("full_evidence.tos_tree", return_value=group[-1]),
             patch.object(native_scope, "tos_tree", return_value=group[-1]),
@@ -1771,10 +1770,13 @@ def check_cpp_groups():
             fails(check_cpp, log, revs[1])
             if not check_cpp(log, revs[2]):
                 raise ValueError("missing integrated C++ check")
-            with patch.object(native_scope, "tos_tree", return_value=other[-1]):
-                foreign = native_scope.cpp_receipt("transfer", revs[2])
-            fails(check_cpp, log.replace(receipts[0], foreign), revs[2])
-            fails(check_cpp, log + "\n" + foreign, revs[2])
+            for other in groups:
+                if other == group:
+                    continue
+                with patch.object(native_scope, "tos_tree", return_value=other[-1]):
+                    foreign = native_scope.cpp_receipt("transfer", revs[2])
+                fails(check_cpp, log.replace(receipts[0], foreign), revs[2])
+                fails(check_cpp, log + "\n" + foreign, revs[2])
         check_cpp_loader(group)
     print("PASS C++ build selection and cross-build receipt controls")
 

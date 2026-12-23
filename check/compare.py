@@ -89,8 +89,18 @@ SEND_GAS = (
     "8a527622f09693403303befdb1b68325634ad10c",  # entry + gas
     "d764eeefebae597e0fb91ea112b4181933865e63",  # trial + gas
     "34f79ab6b5543ca335ea04618ac10287127fa6fb",  # storage + gas
+    "f0d8dd5583ab289aed2315e185237ea48ae0dfc1",  # composed completion
+    "3611ceb80ee3911438c7083275d054d09894b79e",  # layout
 )
-SEND_TREES = (*SEND_BASE, *SEND_GAS)
+# Repeated BOC roots can require wider count and reference fields.
+SEND_WIDTH = (
+    "5e7e48f7605c25daed88719b37adb541d24f5ee9",  # repeated roots
+    "3e0bf77ac0ace1aa6737cc3c06059238460aa6ad",  # repeated roots + storage
+    "2e25e3df64df5432dabc6439a25331d1175e870f",  # composed completion
+    "9ca381cc00faaec1c6329747703394ea398cb92c",  # layout
+)
+SEND_GROUPS = (SEND_BASE, SEND_GAS, SEND_WIDTH)
+SEND_TREES = tuple(key for group in SEND_GROUPS for key in group)
 ATTEMPT_TREES = (
     *SEND_TREES,
     "b8a550831dd65ba5530a8a27cbc93077630fefe8",  # isolated attempt
