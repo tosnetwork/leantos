@@ -104,3 +104,12 @@ pub fn stored_tag(tag: u8) -> u8
 {
     tag + 16
 }
+
+// Address the 32-byte hash and two-byte depth together in the observation table.
+#[total]
+pub fn metadata_slot(index: u32) -> u64
+    ensures slot { result ≡ 34 * index }
+    ensures recover { result / 34 ≡ index }
+{
+    index as u64 * 34
+}

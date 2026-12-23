@@ -261,6 +261,16 @@ theorem cellMarkedEntry (w i base stored : Nat) (refs : List Nat)
   rw [cellCacheMatches]
   simp [Cells.MarkedCache.entries,eq_comm]
 
+theorem cellMetadataSlot (table : List Nat) (x : Cells.Marked.Item) (i : Nat)
+    (good : Cells.Marked.metadataOk table x i = true) (stored : x.2 ≠ []) :
+    x.2 = (table.drop (cell_metadataSlot i)).take 34 ∧
+      cell_metadataSlot i + 34 ≤ table.length := by
+  obtain ⟨len,eq⟩ := Cells.Marked.matched table x i good stored
+  refine ⟨eq,?_⟩
+  rw [eq,List.length_take,List.length_drop] at len
+  unfold cell_metadataSlot
+  omega
+
 theorem cellRoots (legacy : Bool) (roots : List Nat) :
     cell_rootCount legacy roots.length = 1 ↔
     (if legacy then roots.length = 1 else roots ≠ []) := by
@@ -496,6 +506,7 @@ end DecisionMap
 #print axioms DecisionMap.cellCache
 #print axioms DecisionMap.cellCacheMatches
 #print axioms DecisionMap.cellMarkedEntry
+#print axioms DecisionMap.cellMetadataSlot
 #print axioms DecisionMap.cellRoots
 #print axioms DecisionMap.cellShape
 #print axioms DecisionMap.cellChild

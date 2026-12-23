@@ -366,22 +366,33 @@ def marked_plain():
     return wide(1, 1, [0], [(b"Z", [1, 1]), (b"X", [])])
 
 
-def marked_frames(*, cache=False, reserved=0):
+def library_leaf(tag):
+    return bytes([8, 66, tag]) + bytes(range(32))
+
+
+def library_plain(tag):
+    return bag([b"\x02\x02Z\x01\x01", library_leaf(tag)])
+
+
+def marked_frames(*, cache=False, reserved=0, library=None):
     """Shared leaf, with the root, the child or both carrying metadata."""
     from hashlib import sha256
 
-    leaf = b"\x00\x02X"
+    legacy = library is not None
+    leaf = library_leaf(library) if legacy else b"\x00\x02X"
     child = sha256(leaf).digest()
     root = sha256(b"\x02\x02Z" + bytes(4) + child * 2).digest()
     for w in range(1, 5):
         for z in range(1, 9):
             if reserved and (w, z) != (1, 1):
                 continue
-            for mode in (1, 3) if cache else range(4):
+            for mode in (1, 3) if cache or legacy else range(4):
                 for mask in (1, 2, 3):
                     prefix = f"marked-{w}-{z}-{mode}"
                     if cache or reserved:
                         prefix += f"-flags-{32 * cache + reserved}"
+                    if legacy:
+                        prefix += f"-library-{library}"
                     key = f"{prefix}-{mask}"
                     records = []
                     edits = []
@@ -428,8 +439,29 @@ def marked_frames(*, cache=False, reserved=0):
                         + bytes(w)
                         + index
                     )
-                    core = header + body
                     crc = bool(mode & 2)
+                    if legacy:
+                        # Both legacy magics imply an index and omit the root list.
+                        magic = "acc3a728" if crc else "68ff65f3"
+                        header = (
+                            bytes.fromhex(magic)
+                            + bytes([w])
+                            + header[5 : 6 + 3 * w + z]
+                            + index
+                        )
+                    core = header + body
+                    if legacy and library != 2:
+                        # Correct metadata for an unknown exotic tag isolates layout.
+                        yield key, core + (checksum(core) if crc else b""), False
+                        continue
+                    if legacy:
+                        wrong = bytearray(core)
+                        wrong[6 + 2 * w - 1] = 2
+                        yield (
+                            key + "-roots",
+                            bytes(wrong) + (checksum(wrong) if crc else b""),
+                            False,
+                        )
                     raw = core + (checksum(core) if crc else b"")
                     yield key, raw, True
                     for pos in edits:
