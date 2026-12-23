@@ -640,10 +640,13 @@ remaining proof, build and tool provenance records.
   inputs are distinct leaves. The comparison checks the builder digest.
 * Lean proves marker removal and its length bound, capacity, repeated
   contents, operand precedence, reference counts and the competing
-  fault gas boundary. AnTT checks the field width, marker update,
-  range error, repeated bit and inline operand check. The driver checks
-  the payload index before selecting a bit. Driver composition, code
-  assembly and digest construction are tested.
+  fault gas boundary. Every in-range binary field agrees with the
+  prefix reader on marker removal. Encoding an arbitrary bit string
+  with a marker and enough padding recovers it exactly when links are
+  available and the destination has room. AnTT checks the field width,
+  marker update, range error, repeated bit and inline operand check.
+  The driver checks the payload index before selecting a bit. Driver
+  composition, code assembly and digest construction are tested.
 * Of 36,463 requests per version, 36,455 agree on both clients.
   In TOS d9fb7f3d crypto/vm/cellops.cpp, STZEROES and STONES check the
   length before popping the builder. In RTOS 4709cd72
@@ -689,7 +692,11 @@ remaining proof, build and tool provenance records.
   builder mismatch on quiet overflow. Those calls are reported separately.
 * Lean proves when a link fits, when an inline append fits, the order
   of the two restored operands, and when to charge 500 for finalizing
-  the source builder. AnTT checks the added bits and references,
+  the source builder. Link stores add one supplied child and no bits.
+  Inline stores preserve both lists. A quiet overflow returns the modeled
+  rollback indices and skips allocation. The exact success predicate
+  accounts for setup, opcode width, allocation and return charges.
+  AnTT checks the added bits and references,
   allocation predicate and rollback indices. The replay checks
   metering through setup, type and arity faults, gas exhaustion and
   representation hashes using ordinary inputs with leaf children.
@@ -710,8 +717,13 @@ remaining proof, build and tool provenance records.
   including each fixed bit count and each legal dynamic bit or reference
   count. It distinguishes the seven-reference argument limit from the
   four-reference capacity and tests the last available bit and reference.
-* Lean proves the space criterion, composition of two appends, strict
-  and quiet results, and metering of a funded list of charges. Rattle
+* Lean proves the space criterion and strict and quiet results. Starting
+  from a valid builder, sequential appends succeed exactly when the
+  concatenated bit and child lists fit. Both lists preserve order and
+  multiplicity. A failed prefix stays failed under any continuation.
+  Metering either consumes the complete charge list or stops exactly
+  at the first uncovered cost. An exhausted operation exposes no
+  builder result. This models the projected lists and charges. Rattle
   checks both bounds, the overflow code, free units and the ENDC charge.
   The replay also checks truncated fields, setup instructions, implicit
   return, underfunded steps, the order of the two slice payloads and

@@ -1604,10 +1604,11 @@ for group, markers in GROUPS.items():
         ):
             fails(validate, group, data.replace(marker, ""))
         for namespace, count in [
-            ("Machine.Store", 13),
+            ("Machine.Builder", 35),
+            ("Machine.Store", 22),
             ("Machine.Numbers", 27),
             ("Machine.IntegerStore", 41),
-            ("Machine.BitStore", 16),
+            ("Machine.BitStore", 28),
             ("Machine.SpecialEnd", 16),
             ("Machine.DataPush", 16),
             ("Machine.Flow", 17),

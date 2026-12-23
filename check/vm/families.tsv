@@ -20,10 +20,10 @@ Loads	slice loads	3	load_width,load_slices	load_cases	load	selected slice length
 Numbers	integer loads	6	integer_limit,padded_width,little_source	integer_load_cases	integer load	fixed bit patterns and widths	compiled reads and exotic cells
 Metadata	cell metadata	8	cell_level,depth_step,slot_step	metadata_cases	metadata	fixed cell levels and indices	general cell graphs
 OpenCell	cell loads	6	cold_cost,end_fault,quiet_items	open_cases	open	cold load fixtures	general warm cache histories
-Builder	builder capacity	19	builder_fits,builder_fault,builder_free,builder_charge	builder_cases	builder	builder boundary witnesses	all builder states
-Store	builder stores	18	store_bits,store_refs,store_alloc,restore_index,store_failure	store_cases	store	fixed source and destination shapes	all source and destination pairs
+Builder	builder capacity	19	builder_fits,builder_fault,builder_free,builder_charge	builder_cases	builder	builder boundary witnesses	compiled builder representation and depth
+Store	builder stores	18	store_bits,store_refs,store_alloc,restore_index,store_failure	store_cases	store	fixed source and destination shapes	native layout and arbitrary source trees
 IntegerStore	integer stores	5	write_fault,write_index,little_index	integer_store_cases	integer store	width and sign boundaries	compiled writes and arbitrary builder layouts
-BitStore	inline stores,repeated bits	5	inline_width,mark_step,repeat_fault,repeat_bit,inline_fault	bit_store_cases	bit store	constant and repeated bit cases	all inline payloads
+BitStore	inline stores,repeated bits	5	inline_width,mark_step,repeat_fault,repeat_bit,inline_fault	bit_store_cases	bit store	constant and repeated bit cases	compiled bit traversal and child hashes
 SpecialEnd	ENDXC	1	end_operand,pruned_width,merkle_width,depth_ok,special_fault	special_end_cases	ENDXC	ordinary leaves and selected special cells	arbitrary levels and depths
 DataPush	data pushes	8	data_header,data_refs,data_octets,data_fault,data_cold	push_cases	data push	ordinary leaves and short CALLX probes	arbitrary continuations
 Flow	control flow	16	flow_conts,flow_args,flow_price,flow_fault,flow_path	flow_cases	control flow	initial returns and short targets	general continuation environments

@@ -22,7 +22,7 @@ EXPECTED = {
     "handover/Handover": 12,
     "restart/Restart": 5,
     "elector/Elector": 13,
-    "vm/Machine": 1208,
+    "vm/Machine": 1248,
     "cells/Cells": 576,
     "recovery/Recovery": 92,
     "recovery/Successor": 95,
