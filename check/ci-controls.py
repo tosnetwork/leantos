@@ -12,6 +12,7 @@ import begins_cases
 import bit_store_cases
 import builder_cases
 import compare
+import decision_map
 import integer_load_cases
 import integer_store_cases
 import load_cases
@@ -43,6 +44,21 @@ def fails(fn, *args):
         print("EXPECTED REJECTION", e)
         return
     raise RuntimeError("unexpected success")
+
+
+def check_decisions():
+    # Run the source and declaration checks before the controlled kernel run.
+    for module in decision_map.FUNCTIONS:
+        decision_map.programs(module)
+    with patch.dict(decision_map.PINS, cells="0" * 64):
+        fails(decision_map.programs, "cells")
+    with patch.dict(decision_map.FUNCTIONS, cells=decision_map.FUNCTIONS["cells"][:-1]):
+        fails(decision_map.programs, "cells")
+    decision_map.programs("cells")
+    print("PASS decision sources and declarations restored")
+
+
+check_decisions()
 
 
 def check_windows():

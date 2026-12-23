@@ -249,6 +249,18 @@ theorem cellIndex (start prior z w raw : Nat) (c : Cells.Record) (cs : List Cell
 theorem cellCache (a n : Nat) : cell_cached a n = Cells.Cache.entry a n := by
   simp [cell_cached,Cells.Cache.entry,Nat.two_mul]
 
+theorem cellCacheMatches (a n stored : Nat) :
+    cell_cacheMatches a n stored = 1 ↔ stored = Cells.Cache.entry a n := by
+  rw [cell_cacheMatches,cellCache]
+  grind
+
+theorem cellMarkedEntry (w i base stored : Nat) (refs : List Nat)
+    (x : Cells.Marked.Item) (xs : List Cells.Marked.Item) :
+    cell_cacheMatches (base + (Cells.Marked.wire w x).length) (refs.count i) stored = 1 ↔
+      (Cells.MarkedCache.entries w refs i base (x::xs)).head? = some stored := by
+  rw [cellCacheMatches]
+  simp [Cells.MarkedCache.entries,eq_comm]
+
 theorem cellRoots (legacy : Bool) (roots : List Nat) :
     cell_rootCount legacy roots.length = 1 ↔
     (if legacy then roots.length = 1 else roots ≠ []) := by
@@ -482,6 +494,8 @@ end DecisionMap
 #print axioms DecisionMap.cellAppend
 #print axioms DecisionMap.cellIndex
 #print axioms DecisionMap.cellCache
+#print axioms DecisionMap.cellCacheMatches
+#print axioms DecisionMap.cellMarkedEntry
 #print axioms DecisionMap.cellRoots
 #print axioms DecisionMap.cellShape
 #print axioms DecisionMap.cellChild
