@@ -24,3 +24,4 @@ Interoperability	Layered.rootInfo Union.agreement	native	PASS compressed roots	F
 Mixed canonicalization	Normal.exactBytes Normal.outputLegal Normal.replay Normal.verified	native	PASS mixed order	Complete generic frames with zero-level roots and a common digest interface
 Reader boundaries	Boundary.sequential Boundary.strict Boundary.whole Boundary.damaged Boundary.criterion Boundary.declaredAt	native	PASS input boundaries	Prefix, strict length and CRC scope on generic frames
 LZ4 blocks	LZ.decodes LZ.previous LZ.legal LZ.reject LZ.observations LZ.shape LZ.exactSize LZ.dangling	native	PASS LZ4 blocks	Independent blocks without a dictionary and direct improved graphs
+Improved graph edges	Delta.roundTrip Delta.sound Delta.packetRead Delta.leastEdge Delta.cost Delta.compactAligned Delta.flagged Delta.alignedBytes	native	PASS improved edges	Ordered slots at arbitrary offsets and improved empty-payload frames

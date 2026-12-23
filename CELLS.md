@@ -602,7 +602,37 @@ invalid packets. Each incorrect field is in a structurally intact
 compressed graph. The test uses independently computed representation
 inputs and supplies digest values to Lean. The byte inverse is limited
 to the selected canonical representation. General compressed graph
-layouts, non-direct edges and predecessor states remain open.
+layouts and predecessor states remain open.
+
+## Non-direct improved edges
+
+[Delta.roundTrip](check/cells/Cells.lean) works from an ordered list
+of reference slots, their source ranks and valid forward destinations.
+At any starting bit position it recovers every edge, the intervening
+payload bits of known length and an arbitrary suffix. The encoding
+includes direct flags, implicit tail destinations, all three width
+decisions and zero padding. Successful parsing implies that every
+reference is forward and in range. At a fixed position each encoded
+edge uses the shortest admitted field for its target. This property
+is local because field lengths affect later alignment. At most 21
+delta bits are needed per edge within the protocol node bound.
+
+Delta.packetRead also connects the byte and bit representations for
+one-root improved packets of ordinary nodes with empty payloads.
+It reads the LZ4 packet, repeated descriptors, flags and deltas.
+The theorem assumes the given topological ranks, legal reference
+counts, size bound and a block expanding to those bytes. It establishes
+the edges before depth checks and graph construction.
+
+[Replay](check/cells/deltas.py) checks widths 1 through 20, all eight
+starting offsets, continuation bits and short inputs. It also reads
+the graph section and full packet separately on branching graphs
+of up to 512 nodes. Counts include 78 short, 17 compact and 49 full
+fields in the generated canonical set. Both readers verify ordered
+root observations on 89 distinct packets, including 17 longer encodings
+of compact fields. Both refuse 99 distinct truncated or out-of-range
+packets. These checks do not generalize the whole improved packet
+proof to arbitrary descriptor types, payloads or previous states.
 
 ## Combining child level masks
 
@@ -747,7 +777,7 @@ excludes callback interruption, I/O errors and custom metadata budgets.
 
 ## R13 evidence inventory
 
-The [target list](check/cells/paths.tsv) binds 25 review areas to
+The [target list](check/cells/paths.tsv) binds 26 review areas to
 named Lean results and mandatory replay receipts. The CI controls
 check each name, declaration audit and receipt against the live gates.
 This inventory records evidence and its limits. It does not infer
