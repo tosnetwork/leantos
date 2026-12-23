@@ -315,9 +315,9 @@ d72200	d72300	0	16	dispatch	slice windows
 d72300	d72400	0	16	dispatch	slice windows
 d72400	d72500	0	16	dispatch	slice windows
 d72500	d72600	0	0	dispatch	unassigned
-d72600	d72700	0	16	dispatch	open
-d72700	d72800	0	16	dispatch	open
-d72800	d73000	0	21	dispatch	open
+d72600	d72700	0	16	dispatch	slice prefixes
+d72700	d72800	0	16	dispatch	slice prefixes
+d72800	d73000	0	21	dispatch	slice prefixes
 d73000	d73100	0	16	dispatch	slice windows
 d73100	d73200	0	16	dispatch	slice windows
 d73200	d73300	0	16	dispatch	slice windows

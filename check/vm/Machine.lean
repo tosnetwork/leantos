@@ -999,3 +999,85 @@ end Machine.Windows
 #print axioms Machine.Windows.strictShortage
 #print axioms Machine.Windows.topFirst
 #print axioms Machine.Windows.missingFirst
+
+namespace Machine.Begins
+
+-- Drop the rightmost marker and its padding. All-zero fields encode empty.
+def unpad (raw : List Nat) : List Nat :=
+  ((raw.reverse.dropWhile (· == 0)).drop 1).reverse
+
+def check (quiet : Bool) (data pat : List Nat) (refs : Nat) : Nat × List Int :=
+  if pat.isPrefixOf data then
+    (0, [Int.ofNat pat.length, Int.ofNat data.length, 0, Int.ofNat refs] ++
+      (if quiet then [-1] else []))
+  else if quiet then (0,[0,Int.ofNat data.length,0,Int.ofNat refs,0])
+  else (9,[])
+
+def step (imm quiet : Bool) (len tag top refs : Nat) (data field : List Nat) :
+    Nat × List Int :=
+  if imm && decide (field.length < 8*len + 3) then (6,[])
+  else if tag = 0 ∨ (!imm && top == 0) then (2,[])
+  else if tag = 1 ∨ (!imm && top == 1) then (7,[])
+  else check quiet data (if imm then unpad field else field) refs
+
+theorem unpadMarker (xs : List Nat) (n : Nat) :
+    unpad (xs ++ [1] ++ List.replicate n 0) = xs := by
+  simp [unpad]
+
+theorem zeros (n : Nat) : unpad (List.replicate n 0) = [] := by
+  simp [unpad]
+
+theorem matching (pat rest : List Nat) (quiet : Bool) (refs : Nat) :
+    check quiet (pat ++ rest) pat refs =
+      (0, [Int.ofNat pat.length, Int.ofNat (pat.length + rest.length),0,Int.ofNat refs] ++
+        (if quiet then [-1] else [])) := by
+  simp [check]
+
+theorem exact (pat data : List Nat) (refs : Nat) :
+    (check false data pat refs).1 = 0 ↔ pat ++ data.drop pat.length = data := by
+  constructor
+  · intro ok
+    unfold check at ok
+    split at ok
+    · rename_i hit
+      obtain ⟨tail,rfl⟩ := List.isPrefixOf_iff_prefix.mp hit
+      simp
+    · contradiction
+  · intro h
+    have hit : pat.isPrefixOf data = true :=
+      List.isPrefixOf_iff_prefix.mpr ⟨data.drop pat.length,h⟩
+    simp [check,hit]
+
+theorem quietMiss (x p : List Nat) (refs : Nat) (h : p.isPrefixOf x = false) :
+    check true x p refs = (0,[0,Int.ofNat x.length,0,Int.ofNat refs,0]) := by
+  simp [check,h]
+
+theorem strictMiss (x p : List Nat) (refs : Nat) (h : p.isPrefixOf x = false) :
+    check false x p refs = (9,[]) := by
+  simp [check,h]
+
+theorem shortFirst (quiet : Bool) (n a b r : Nat) (x p : List Nat)
+    (h : p.length < 8*n + 3) : step true quiet n a b r x p = (6,[]) := by
+  simp [step,h]
+
+theorem missingFirst (q : Bool) (x p : List Nat) (r : Nat) :
+    step false q 0 1 0 r x p = (2,[]) := by rfl
+
+theorem samePrefix (q : Bool) (r n z : Nat) (x p : List Nat)
+    (h : p.length + 1 + z = 8*n + 3) :
+    step true q n 2 0 r x (p ++ [1] ++ List.replicate z 0) =
+      step false q 0 2 2 r x p := by
+  have hn : ¬ p.length + (z + 1) < 8*n + 3 := by omega
+  simp only [step, unpadMarker]
+  simp [hn]
+
+end Machine.Begins
+#print axioms Machine.Begins.unpadMarker
+#print axioms Machine.Begins.zeros
+#print axioms Machine.Begins.matching
+#print axioms Machine.Begins.exact
+#print axioms Machine.Begins.quietMiss
+#print axioms Machine.Begins.strictMiss
+#print axioms Machine.Begins.shortFirst
+#print axioms Machine.Begins.missingFirst
+#print axioms Machine.Begins.samePrefix

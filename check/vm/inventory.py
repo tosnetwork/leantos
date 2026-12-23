@@ -54,6 +54,8 @@ for i, (start, assigned, bits, version) in enumerate(rows):
         or prefix in (0xD736, 0xD737)
     ):
         status = "slice windows"
+    if prefix in (0xD726, 0xD727, 0xD728):
+        status = "slice prefixes"
     if assigned == "0":
         status = "unassigned"
     print(start, end, version, bits, "dispatch", status, sep="\t")
