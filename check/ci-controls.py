@@ -8,6 +8,7 @@ import tempfile
 from pathlib import Path
 from unittest.mock import patch
 
+import address_cases
 import arg_flow_cases
 import begins_cases
 import bit_store_cases
@@ -780,6 +781,58 @@ def check_global_regs():
 
 check_global_regs()
 
+
+def check_addresses():
+    obs = address_cases.observation
+    standard = address_cases.STD
+    fails(obs, (0, 3, "00", 0, 1025, 25), 14, 31, [31])
+    fails(obs, (10, 3, "00", 0, 1025, 31), 0, 31, [1, 2, 0, 0])
+    fails(obs, (3, 3, "00", 1, 1025, 31), 0, 31, [3, 2, 0, 2])
+    fails(obs, (1, 3, "101", 0, 1025, 31), 0, 31, [8, 0, 0, 1])
+    fails(obs, (6, 3, standard, 0, 1025, 31), 0, 31, [5, 267, 255, 0])
+    fails(obs, (4, 3, standard, 0, 1025, 31), 0, 31, [4, 267, 127, 0] + [0] * 8)
+    fails(obs, (12, 3, standard, 0, 757, 200), 0, 67, [6, 267, 127, 0])
+    fails(obs, (15, 1, "", 0, 1021, 67), 0, 67, [6, 2, 0, 2])
+    row = (12, 3, standard + "0", 0, 0, 200)
+    reference = obs(row, 8, 112, [0])
+    cpp = {
+        "exit_code": 8,
+        "gas_used": 112,
+        "steps": 4,
+        "committed": False,
+        "c4_hash": None,
+        "c5_hash": None,
+        "stack": ["0"],
+    }
+    empty = hashlib.sha256(bytes(2)).hexdigest().upper()
+    rust = {
+        "exit_code": 0,
+        "gas_used": 67,
+        "steps": 4,
+        "committed": True,
+        "c4_hash": empty,
+        "c5_hash": empty,
+        "stack": [address_cases.render_builder(0, standard + "0")],
+    }
+    check = address_cases.check_gap
+    fails(check, 16, row, cpp, cpp, reference)
+    fails(check, 16, row, cpp, rust | {"gas_used": 66}, reference)
+    fails(
+        check,
+        16,
+        row,
+        cpp,
+        rust | {"stack": [address_cases.render_builder(0, standard)]},
+        reference,
+    )
+    fails(check, 16, row, cpp | {"steps": 5}, rust, reference)
+    fails(check, 16, (12, 3, standard, 0, 0, 200), cpp, rust, reference)
+    check(16, row, cpp, rust, reference)
+    print("PASS address comparator restored")
+
+
+check_addresses()
+
 with tempfile.TemporaryDirectory() as d:
     p = Path(d) / "inputs"
     fails(count_rows, p, 1)
@@ -788,7 +841,7 @@ with tempfile.TemporaryDirectory() as d:
     p.write_text('{"key":1}\n')
     count_rows(p, 1)
 for group, markers in GROUPS.items():
-    data = "Exit status: 0\n" + "\n".join(markers) + "\n" + "Rejected edit\n" * 246
+    data = "Exit status: 0\n" + "\n".join(markers) + "\n" + "Rejected edit\n" * 254
     data += "".join("0" * 64 + f"  bazel-bin/{n}/{n}.theorem\n" for n in TARGETS)
     for bad in (
         data.replace(markers[0], "WRONG"),
@@ -822,6 +875,7 @@ for group, markers in GROUPS.items():
             ("Machine.GasFlow", 20),
             ("Machine.ParamRead", 20),
             ("Machine.GlobalReg", 20),
+            ("Machine.Address", 20),
             ("Cells.MarkedCache", 8),
             ("Cells.MarkedLegacy", 8),
         ]:
@@ -840,7 +894,7 @@ for group, markers in GROUPS.items():
                 for script in scripts
                 for line in script.read_text().splitlines()
             )
-            != 246
+            != 254
         ):
             raise ValueError("update mutation evidence count and documentation")
 records = (

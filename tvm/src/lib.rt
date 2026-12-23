@@ -1435,3 +1435,78 @@ pub fn global_status(cost: u32, g: u16, s: u8) -> u8
 {
     if cost <= g as u32 { global_fault(s) } else { 14 }
 }
+
+// FA40..49 and FA50..55 on CP0 versions 16 and 17.
+#[total]
+pub fn address_span(h: u16) -> u16
+    ensures address_span { result ≡ specs.addressSpan h }
+{
+    if h < 512 { return 2; }
+    if h < 1024 { return 11 + (h - 512); }
+    if h < 1280 { 267 } else { 0 }
+}
+
+#[total]
+pub fn address_kind(k: u8, h: u16) -> bool
+    ensures address_kind { result ≡ specs.addressKind k h }
+{
+    if k < 4 { return h < 1280; }
+    if h < 512 { return k >= 10 && k < 12; }
+    h >= 1024 && h < 1280
+}
+
+#[total]
+pub fn address_shape(k: u8, a: u16, n: u16, r: u8) -> bool
+    ensures address_shape { result ≡ specs.addressShape k a n r }
+{
+    if a > n { return false; }
+    if k < 2 || (k >= 8 && k < 12) { return true; }
+    a == n && r == 0
+}
+
+#[total]
+pub fn address_entry(k: u8, t: u8, b: u16) -> u8
+    ensures address_entry { result ≡ specs.addressEntry k t b }
+{
+    if t == 0 { return 2; }
+    if k >= 12 {
+        if b > 1024 { return 2; }
+        if b == 1024 { return 7; }
+        if k == 15 || (k == 14 && t == 1) { return 0; }
+    }
+    if t == 3 { 0 } else { 7 }
+}
+
+#[total]
+pub fn address_space(b: u16, a: u16) -> bool
+    ensures address_space { result ≡ specs.addressSpace b a }
+{
+    b as u32 + a as u32 <= 1023
+}
+
+#[total]
+pub fn address_fault(k: u8, e: u8, ok: bool) -> u8
+    ensures address_fault { result ≡ specs.addressFault k e ok }
+{
+    if e != 0 { return e; }
+    if ok || k % 2 == 1 { return 0; }
+    if k < 12 { 9 } else { 8 }
+}
+
+#[total]
+pub fn address_flag(k: u8, ok: bool) -> u8
+    ensures address_flag { result ≡ specs.addressFlag k ok }
+{
+    if k % 2 == 0 { return 0; }
+    if k < 12 { return if ok { 2 } else { 1 }; }
+    if ok { 1 } else { 2 }
+}
+
+// Signed int8 encoded with a bias of 128 on standard headers.
+#[total]
+pub fn address_workchain(h: u16) -> u16
+    ensures address_workchain { result ≡ specs.addressWorkchain h }
+{
+    if h < 1024 { return 128; }
+    if h < 1152 { h - 896 } else { h - 1152 }
+}

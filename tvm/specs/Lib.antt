@@ -655,3 +655,44 @@ globalCost k i n s g = cond (ltb g 26) 26
 
 abbrev pub globalStatus : ℕ → ℕ → ℕ → ℕ
 globalStatus cost g s = cond (ltb g cost) 14 (globalFault s)
+
+-- FA40..49, FA50..55. Header h contains the first 11 bits, right-padded.
+-- A span of zero marks a forbidden variable address or anycast.
+abbrev pub addressSpan : ℕ → ℕ
+addressSpan h = cond (ltb h 512) 2
+  (cond (ltb h 1024) (11 + (h - 512)) (cond (ltb h 1280) 267 0))
+
+abbrev pub addressKind : ℕ → ℕ → Bool
+addressKind k h = cond (ltb k 4) (ltb h 1280)
+  (cond (ltb h 512) (cond (ltb k 10) false (ltb k 12))
+    (cond (ltb h 1024) false (ltb h 1280)))
+
+abbrev pub addressShape : ℕ → ℕ → ℕ → ℕ → Bool
+addressShape k a n r = cond (ltb n a) false
+  (cond (ltb k 2) true (cond (ltb k 8) (cond (eqb a n) (eqb r 0) false)
+    (cond (ltb k 12) true (cond (eqb a n) (eqb r 0) false))))
+
+-- Source tags are absent, null, integer and slice. b=1024 means a null
+-- builder and 1025 means no builder. A wrong optional quiet source is
+-- returned untouched with the builder.
+abbrev pub addressEntry : ℕ → ℕ → ℕ → ℕ
+addressEntry k t b = cond (eqb t 0) 2
+  (cond (ltb k 12) (cond (eqb t 3) 0 7)
+    (cond (ltb 1024 b) 2 (cond (eqb b 1024) 7
+      (cond (eqb t 3) 0 (cond (eqb k 15) 0
+        (cond (eqb k 14) (cond (eqb t 1) 0 7) 7))))))
+
+abbrev pub addressSpace : ℕ → ℕ → Bool
+addressSpace b a = ltb (b + a) 1024
+
+abbrev pub addressFault : ℕ → ℕ → Bool → ℕ
+addressFault k e ok = cond (eqb e 0)
+  (cond ok 0 (cond (eqb (k % 2) 1) 0 (cond (ltb k 12) 9 8))) e
+
+-- 0 omits a flag, 1 encodes false, 2 encodes true.
+abbrev pub addressFlag : ℕ → Bool → ℕ
+addressFlag k ok = cond (eqb (k % 2) 0) 0
+  (cond (ltb k 12) (cond ok 2 1) (cond ok 1 2))
+
+abbrev pub addressWorkchain : ℕ → ℕ
+addressWorkchain h = cond (ltb h 1152) ((h - 1024) + 128) (h - 1152)

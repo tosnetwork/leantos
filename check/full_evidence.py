@@ -425,6 +425,28 @@ GROUPS = {
         "'Machine.GlobalReg.failedHandler'",
         "'Machine.GlobalReg.failedWrite'",
         "'Machine.GlobalReg.exactReturn'",
+        "'Machine.Address.external'",
+        "'Machine.Address.standard'",
+        "'Machine.Address.signed'",
+        "'Machine.Address.forbidden'",
+        "'Machine.Address.loadTail'",
+        "'Machine.Address.exact'",
+        "'Machine.Address.standardStore'",
+        "'Machine.Address.nullStore'",
+        "'Machine.Address.missing'",
+        "'Machine.Address.wrongBuilder'",
+        "'Machine.Address.typeFirst'",
+        "'Machine.Address.quiet'",
+        "'Machine.Address.failedLoad'",
+        "'Machine.Address.failedParse'",
+        "'Machine.Address.flags'",
+        "'Machine.Address.integer'",
+        "'Machine.Address.absent'",
+        "'Machine.Address.loud'",
+        "'Machine.Address.restored'",
+        "'Machine.Address.handlerGas'",
+        "PASS slice address rows 13056",
+        "PASS slice address tail model rows 324",
         "PASS slice global register rows 4779",
         "PASS slice parameter read rows 14256",
         "PASS slice gas flow rows 19888",
@@ -593,6 +615,16 @@ GROUPS = {
         ),
         (
             "PASS slice gas flow calls per client 39776 "
+            "ebf3863464e4dc1a63bab9ef06ea2c3bae2c5df9 "
+            "2a8bc571a73739d7c1d5fb78eaa70f5faf1d2cb161847721b645464a828f6991"
+        ),
+        (
+            "PASS slice address calls per client 26112 "
+            "ebf3863464e4dc1a63bab9ef06ea2c3bae2c5df9 "
+            "2a8bc571a73739d7c1d5fb78eaa70f5faf1d2cb161847721b645464a828f6991"
+        ),
+        (
+            "OPEN FA52-55 address tail discrepancies 648 v16 v17 "
             "ebf3863464e4dc1a63bab9ef06ea2c3bae2c5df9 "
             "2a8bc571a73739d7c1d5fb78eaa70f5faf1d2cb161847721b645464a828f6991"
         ),
@@ -768,7 +800,7 @@ def validate(group, text):
     for marker in GROUPS[group]:
         if marker not in text:
             raise ValueError(marker)
-    if group == "controls" and len(re.findall("^Rejected ", text, re.MULTILINE)) != 246:
+    if group == "controls" and len(re.findall("^Rejected ", text, re.MULTILINE)) != 254:
         raise ValueError("mutation count")
     if group == "proofs":
         for name in TARGETS:

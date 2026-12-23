@@ -208,6 +208,14 @@ mutate '/if s == 1 { 0 } else { 999 }/s/999/998/' global_value
 mutate '/let shown = paid + 26/s/26/25/' global_suffix
 mutate '/if s >= 2 { return 76; }/s/76/75/' global_cost
 mutate '/if cost <= g as u32 { global_fault(s)/s/<=/</' global_status
+mutate '/if h < 1024 { return 11/s/11 +/10 +/' address_span
+mutate '/if h < 512 { return k >= 10/s/>= 10/>= 9/' address_kind
+mutate '/if k < 2 || (k >= 8 && k < 12)/s/>= 8/>= 7/' address_shape
+mutate '/if b > 1024 { return 2; }/s/> 1024/>= 1024/' address_entry
+mutate '/b as u32 + a as u32 <= 1023/s/1023/1022/' address_space
+mutate '/if k < 12 { 9 } else { 8 }/s/{ 9 }/{ 8 }/' address_fault
+mutate '/if k < 12 { return if ok/s/{ 2 }/{ 1 }/' address_flag
+mutate '/if h < 1152 { h - 896 }/s/896/895/' address_workchain
 cp tvm/src/lib.rt "$sandbox/tvm/src/"
 build
 echo 'PASS: tvm mutants rejected, original restored'

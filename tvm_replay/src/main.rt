@@ -1648,11 +1648,70 @@ fn global_reg(key: u64, k: u8, i: u8, n: u8, s: u8, g: u16) {
     }
 }
 
+// Project slices as windows into the input. REWRITESTDADDR returns the
+// unsigned address as eight big-endian words after its signed workchain.
+fn address(key: u64, k: u8, t: u8, h: u16, n: u16, r: u8, b: u16, g: u32, words: Vec<u32>) {
+    let span = tvm::address_span(h);
+    let store = k >= 12;
+    let load = k < 2 || (k >= 8 && k < 12);
+    let absent = k >= 14 && t == 1;
+    let width = if absent { 2 } else { span };
+    let slice = t == 3 && tvm::address_kind(k,h) && tvm::address_shape(k,span,n,r);
+    let ok = (absent || slice) && (!store || tvm::address_space(b,width));
+    let fault = tvm::address_fault(k,tvm::address_entry(k,t,b),ok);
+    let mut costs = Vec::new();
+    if b < 1024 {
+        costs.push(18u32);
+        costs.push(18);
+    }
+    costs.push(26);
+    costs.push(if fault == 0 { 5 } else { 50 });
+    let mut spent = 0u32;
+    for cost in costs {
+        spent += cost;
+        if spent > g {
+            println!("{} 14 {} {}",key,spent,spent);
+            return;
+        }
+    }
+    if fault != 0 {
+        println!("{} {} {} 0",key,fault,spent);
+        return;
+    }
+    let form = if !ok {
+        if store { 9 } else if load { 7 } else { 8 }
+    } else if store { 6 } else if load {
+        if k >= 10 && h < 512 { 2 } else { 1 }
+    } else if k < 4 { 3 } else if k < 6 { 4 } else { 5 };
+    let wc = if ok && h >= 1024 && h < 1280 { tvm::address_workchain(h) } else { 0 };
+    let used = if ok { width } else { 0 };
+    print!("{} 0 {} {} {} {} {}",key,spent,form,used,wc,tvm::address_flag(k,ok));
+    if form == 4 {
+        for word in words { print!(" {}",word); }
+    }
+    println!();
+}
+
 fn main() {
     let mut args = std::env::args().skip(1);
     while let Some(key) = args.next() {
         let mut next = || args.next().unwrap().parse::<u32>().unwrap();
         let op = next();
+        if op == 2032 {
+            let k = next();
+            let t = next();
+            let h = next();
+            let n = next();
+            let r = next();
+            let b = next();
+            let g = next();
+            assert!(k <= 15 && t <= 3 && h <= 2047 && n <= 1023 && r <= 4 && b <= 1025 && g <= 200);
+            assert!(k >= 12 || b == 1025);
+            let mut words = Vec::new();
+            for _ in 0..8 { words.push(next()); }
+            address(key.parse().unwrap(),k as u8,t as u8,h as u16,n as u16,r as u8,b as u16,g,words);
+            continue;
+        }
         if op == 2031 {
             let k = next();
             let i = next();

@@ -153,6 +153,10 @@ for i, (start, assigned, bits, version) in enumerate(rows):
         status = "parameter read (scalar c7 witnesses)"
     if prefix in (0xF840, 0xF841, 0xF860, 0xF861):
         status = "global tuple access (readback after GET or SET)"
+    if 0xFA40 <= prefix <= 0xFA49 or 0xFA50 <= prefix <= 0xFA55:
+        status = "message address (ordinary slices)"
+        if prefix >= 0xFA52:
+            status += " (native tail discrepancy)"
     if assigned == "0":
         status = "unassigned"
     print(start, end, version, bits, "dispatch", status, sep="\t")

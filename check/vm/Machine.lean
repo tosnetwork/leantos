@@ -4176,3 +4176,141 @@ end Machine.GlobalReg
 #print axioms Machine.GlobalReg.failedHandler
 #print axioms Machine.GlobalReg.failedWrite
 #print axioms Machine.GlobalReg.exactReturn
+
+namespace Machine.Address
+
+-- h is the leading eleven bits padded on the right. n is the actual
+-- slice length. The three-bit 101 and two-bit 11 tags are forbidden.
+def span (h : Nat) :=
+  if h < 512 then 2 else if h < 1024 then 11 + h % 512 else if h < 1280 then 267 else 0
+
+def load (k : Nat) : Bool := k < 2 || (8 ≤ k && k < 12)
+
+def accepted (k h : Nat) : Bool :=
+  if h < 512 then k < 4 || k == 10 || k == 11
+  else if h < 1024 then k < 4 else h < 1280
+
+def fits (k h n r : Nat) : Bool :=
+  accepted k h && span h ≤ n && (load k || (n == span h && r == 0))
+
+def valid (k t h n r b : Nat) : Bool :=
+  if k ≥ 14 ∧ t = 1 then b + 2 ≤ 1023
+  else t == 3 && fits k h n r && (k < 12 || b + span h ≤ 1023)
+
+def entry (k t b : Nat) :=
+  if t = 0 ∨ (k ≥ 12 ∧ b = 1025) then 2
+  else if b = 1024 then 7
+  else if t = 3 ∨ k = 15 ∨ (k = 14 ∧ t = 1) then 0 else 7
+
+def fault (k e : Nat) (ok : Bool) :=
+  if e ≠ 0 then e else if ok ∨ k % 2 = 1 then 0 else if k < 12 then 9 else 8
+
+def flag (k : Nat) (ok : Bool) :=
+  if k % 2 = 0 then 0 else if ok = decide (k < 12) then 2 else 1
+
+def form (k h : Nat) (ok : Bool) :=
+  if ok then
+    if k ≥ 12 then 6
+    else if load k then if k ≥ 10 ∧ h < 512 then 2 else 1
+    else 2 + k / 2
+  else if k ≥ 12 then 9 else if load k then 7 else 8
+
+-- A biased int8 workchain is followed by eight unsigned 32-bit words
+-- only for the integer rewrite. Other slice payloads are input windows.
+def wc (h : Nat) := (h % 256 + 128) % 256
+
+def output (k t h : Nat) (ok : Bool) (words : List Nat) :=
+  let f := form k h ok
+  let used := if ok then if t = 1 then 2 else span h else 0
+  let chain := if ok ∧ 1024 ≤ h ∧ h < 1280 then wc h else 0
+  [f,used,chain,flag k ok] ++ (if f = 4 then words else [])
+
+def run (k t h n r b g : Nat) (words : List Nat) : Nat × Nat × List Nat :=
+  let ok := valid k t h n r b
+  let err := fault k (entry k t b) ok
+  let setup := if b < 1024 then [18,18] else []
+  let cost := Page.charge g 0 (setup ++ [26,if err = 0 then 5 else 50])
+  if cost > g then (14,cost,[cost]) else
+    (err,cost,if err = 0 then output k t h ok words else [0])
+
+theorem external (x : Nat) (h : x < 512) : span (512+x) = 11+x := by
+  simp [span,show ¬512+x < 512 by omega,show 512+x < 1024 by omega,
+    show (512+x)%512 = x by omega]
+
+theorem standard (x : Nat) (h : x < 256) : span (1024+x) = 267 := by
+  unfold span
+  repeat' first | omega | split
+
+theorem signed (x : Nat) (h : x < 256) :
+    wc (1024+x) = if x < 128 then x+128 else x-128 := by
+  unfold wc
+  split <;> omega
+
+theorem forbidden (k h n r : Nat) (z : h ≥ 1280) : fits k h n r = false := by
+  simp [fits,accepted,show ¬h < 512 by omega,show ¬h < 1024 by omega,Nat.not_lt.mpr z]
+
+theorem loadTail (k h n r : Nat) (l : load k = true) (a : accepted k h = true) :
+    fits k h n r = true ↔ span h ≤ n := by simp [fits,l,a]
+
+theorem exact (k h n r : Nat) (l : load k = false) (a : accepted k h = true) :
+    fits k h n r = true ↔ n = span h ∧ r = 0 := by
+  simp [fits,l,a]
+  omega
+
+theorem standardStore (x n r b : Nat) (h : x < 256) :
+    valid 12 3 (1024+x) n r b = true ↔ n = 267 ∧ r = 0 ∧ b ≤ 756 := by
+  have a : accepted 12 (1024+x) = true := by
+    simp [accepted,show ¬1024+x < 512 by omega,show 1024+x < 1280 by omega]
+  simp [valid,fits,a,load,standard x h]
+  omega
+
+theorem nullStore (b : Nat) : valid 14 1 0 0 0 b = true ↔ b ≤ 1021 := by
+  simp [valid]
+
+theorem missing (k b : Nat) : entry k 0 b = 2 := by simp [entry]
+
+theorem wrongBuilder : entry 15 1 1024 = 7 := by decide
+
+theorem typeFirst (k : Nat) (ok : Bool) : fault k 7 ok = 7 := by simp [fault]
+
+theorem quiet (k : Nat) (h : k%2 = 1) : fault k 0 false = 0 := by simp [fault,h]
+
+theorem failedLoad (h : Nat) : form 1 h false = 7 := by simp [form,load]
+
+theorem failedParse (h : Nat) : form 3 h false = 8 := by simp [form,load]
+
+theorem flags (ok : Bool) : flag 1 ok + flag 13 ok = 3 := by cases ok <;> decide
+
+theorem integer (x : Nat) (h : x < 256) (words : List Nat) :
+    output 4 3 (1024+x) true words = [4,267,wc (1024+x),0] ++ words := by
+  simp [output,form,load,flag,standard x h,show 1024+x < 1280 by omega]
+
+theorem absent : run 10 3 0 2 0 1025 31 [] = (0,31,[2,2,0,0]) := by decide
+
+theorem loud : run 12 3 1024 268 0 0 112 [] = (8,112,[0]) := by decide
+
+theorem restored : run 13 3 1024 267 1 0 67 [] = (0,67,[9,0,0,2]) := by decide
+
+theorem handlerGas : run 12 3 1024 268 0 0 111 [] = (14,112,[112]) := by decide
+
+end Machine.Address
+#print axioms Machine.Address.external
+#print axioms Machine.Address.standard
+#print axioms Machine.Address.signed
+#print axioms Machine.Address.forbidden
+#print axioms Machine.Address.loadTail
+#print axioms Machine.Address.exact
+#print axioms Machine.Address.standardStore
+#print axioms Machine.Address.nullStore
+#print axioms Machine.Address.missing
+#print axioms Machine.Address.wrongBuilder
+#print axioms Machine.Address.typeFirst
+#print axioms Machine.Address.quiet
+#print axioms Machine.Address.failedLoad
+#print axioms Machine.Address.failedParse
+#print axioms Machine.Address.flags
+#print axioms Machine.Address.integer
+#print axioms Machine.Address.absent
+#print axioms Machine.Address.loud
+#print axioms Machine.Address.restored
+#print axioms Machine.Address.handlerGas
