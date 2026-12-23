@@ -789,11 +789,85 @@ fn bit_store(key: u64, k: u32, budget: u32, tag: u32, n: u32, r: u32,
     }
 }
 
+// Children are ordinary level-zero leaves. Their depth bytes must be zero.
+fn exotic(n: u32, r: u32, data: &Vec<u8>, hashes: &Vec<u8>) -> bool {
+    if n < 8 { return false; }
+    let kind = data[0];
+    if kind == 1 {
+        if n < 16 || r != 0 || data[1] == 0 || data[1] > 7 { return false; }
+        let mut count = 0u8;
+        for i in 0..3 { count += (data[1] >> i) & 1; }
+        if n != tvm::pruned_width(count) { return false; }
+        let mut j = 2 + 32 * count as usize;
+        for _ in 0..count {
+            if !tvm::depth_ok(data[j],data[j+1]) { return false; }
+            j += 2;
+        }
+        return true;
+    }
+    if kind == 2 { return n == 264 && r == 0; }
+    if kind != 3 && kind != 4 { return false; }
+    if r != (kind-2) as u32 || n != tvm::merkle_width(r as u8) { return false; }
+    for i in 0..hashes.len() {
+        if data[1+i] != hashes[i] { return false; }
+    }
+    for i in 1+hashes.len()..data.len() {
+        if data[i] != 0 { return false; }
+    }
+    true
+}
+
+fn special_end(key: u64, budget: u32, tag: u32, flag: u32, n: u32, r: u32,
+               data: Vec<u8>, hashes: Vec<u8>) {
+    let mut cost = 0u32;
+    if tag == 4 {
+        for _ in 0..3 {
+            cost += 18;
+            if budget < cost { println!("{} 14 {} {}",key,cost,cost); return; }
+        }
+    }
+    cost += 26;
+    if budget < cost { println!("{} 14 {} {}",key,cost,cost); return; }
+    let mut fault = tvm::end_operand(tag as u8,flag as u8);
+    let mut mask = 0u8;
+    if fault == 0 {
+        cost += 500;
+        if budget < cost { println!("{} 14 {} {}",key,cost,cost); return; }
+        fault = tvm::special_fault(flag > 1,exotic(n,r,&data,&hashes));
+        if fault == 0 && flag > 1 && data[0] == 1 { mask = data[1]; }
+    }
+    cost += if fault == 0 { 5 } else { 50 };
+    if budget < cost { println!("{} 14 {} {}",key,cost,cost); }
+    else if fault != 0 { println!("{} {} {} 0",key,fault,cost); }
+    else { println!("{} 0 {} {}",key,cost,mask); }
+}
+
 fn main() {
     let mut args = std::env::args().skip(1);
     while let Some(key) = args.next() {
         let mut next = || args.next().unwrap().parse::<u32>().unwrap();
         let op = next();
+        if op == 2015 {
+            let budget = next();
+            let tag = next();
+            let flag = next();
+            let n = next();
+            let r = next();
+            assert!(tag <= 4 && flag <= 4 && n <= 1023 && r <= 4);
+            let mut read = |count: u32| {
+                let mut bytes = Vec::new();
+                for _ in 0..count {
+                    let x = next();
+                    assert!(x <= 255);
+                    bytes.push(x as u8);
+                }
+                bytes
+            };
+            let data = read((n+7)/8);
+            let hashes = read(32*r);
+            special_end(key.parse().unwrap(),budget,tag,flag,n,r,data,hashes);
+            continue;
+        }
         if op == 2014 {
             let k = next();
             let budget = next();

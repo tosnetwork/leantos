@@ -118,6 +118,24 @@ GROUPS = {
         "'Machine.BitStore.truncated'",
         "'Machine.BitStore.refOnly'",
         "'Machine.BitStore.competingGas'",
+        "'Machine.SpecialEnd.maskCount'",
+        "'Machine.SpecialEnd.widthFits'",
+        "'Machine.SpecialEnd.depthPair'",
+        "'Machine.SpecialEnd.depthSequence'",
+        "'Machine.SpecialEnd.prunedSuccess'",
+        "'Machine.SpecialEnd.library'",
+        "'Machine.SpecialEnd.proofFields'",
+        "'Machine.SpecialEnd.updateFields'",
+        "'Machine.SpecialEnd.depthMismatch'",
+        "'Machine.SpecialEnd.ordinary'",
+        "'Machine.SpecialEnd.underflow'",
+        "'Machine.SpecialEnd.badFlag'",
+        "'Machine.SpecialEnd.exoticSuccess'",
+        "'Machine.SpecialEnd.allocationFirst'",
+        "'Machine.SpecialEnd.exoticFailure'",
+        "'Machine.SpecialEnd.completed'",
+        "PASS slice ENDXC rows 6896",
+        "PASS slice ENDXC difference model rows 42",
         "PASS slice bit store rows 36455",
         "PASS slice fill priority model rows 8",
         "PASS slice integer store rows 36584",
@@ -196,6 +214,16 @@ GROUPS = {
         "PASS slice capacity calls per client 7788",
         (
             "PASS slice window calls per client 22520 "
+            "ebf3863464e4dc1a63bab9ef06ea2c3bae2c5df9 "
+            "2a8bc571a73739d7c1d5fb78eaa70f5faf1d2cb161847721b645464a828f6991"
+        ),
+        (
+            "PASS slice ENDXC calls per client 13792 "
+            "ebf3863464e4dc1a63bab9ef06ea2c3bae2c5df9 "
+            "2a8bc571a73739d7c1d5fb78eaa70f5faf1d2cb161847721b645464a828f6991"
+        ),
+        (
+            "OPEN ENDXC discrepancies 72 gas 12 depth v16 v17 "
             "ebf3863464e4dc1a63bab9ef06ea2c3bae2c5df9 "
             "2a8bc571a73739d7c1d5fb78eaa70f5faf1d2cb161847721b645464a828f6991"
         ),
@@ -341,7 +369,7 @@ def validate(group, text):
     for marker in GROUPS[group]:
         if marker not in text:
             raise ValueError(marker)
-    if group == "controls" and len(re.findall("^Rejected ", text, re.MULTILINE)) != 122:
+    if group == "controls" and len(re.findall("^Rejected ", text, re.MULTILINE)) != 127:
         raise ValueError("mutation count")
     if group == "proofs":
         for name in TARGETS:

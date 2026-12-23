@@ -86,6 +86,11 @@ mutate 's/if set { pos } else { old }/if set { old } else { pos }/' payload_mark
 mutate 's/t as u32 > limit as u32 + 2/t as u32 >= limit as u32 + 2/' repeat_value
 mutate 's/if k == 66 { t == 3 }/if k == 66 { t == 2 }/' fill_value
 mutate 's/!complete || given < needed/!complete || given <= needed/' inline_operands
+mutate 's/tag < 2 { 2 } else if tag != 4/tag < 3 { 2 } else if tag != 4/' end_operand_order
+mutate 's/16 + count as u32 [*] 272/8 + count as u32 * 272/' pruned_payload_width
+mutate 's/8 + refs as u32 [*] 272/16 + refs as u32 * 272/' merkle_payload_width
+mutate 's/lo as u32 <= 1024/lo as u32 <= 1023/' pruned_depth_limit
+mutate 's/if special \&\& !valid/if special \&\& valid/' special_required
 cp tvm/src/lib.rt "$sandbox/tvm/src/"
 build
 echo 'PASS: tvm mutants rejected, original restored'

@@ -76,6 +76,8 @@ for i, (start, assigned, bits, version) in enumerate(rows):
         status = "repeated bits"
         if prefix != 0xCF42:
             status += " (operand priority native gap)"
+    if prefix == 0xCF23:
+        status = "ENDXC (ordinary leaves, gas and depth native gaps)"
     if prefix in (0xCF20, 0xCF80):
         status = "inline stores"
     if byte in (0xCC, 0xCD) or 0xCF10 <= prefix <= 0xCF1F:

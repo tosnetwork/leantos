@@ -223,3 +223,18 @@ repeatBit k t = cond (eqb k 66) (eqb t 3) (eqb k 65)
 
 abbrev pub inlineFault : Bool → ℕ → ℕ → ℕ
 inlineFault complete given needed = cond complete (cond (ltb given needed) 6 0) 6
+
+abbrev pub endOperand : ℕ → ℕ → ℕ
+endOperand tag flag = cond (ltb tag 2) 2 (cond (eqb tag 4) (cond (eqb flag 0) 7 0) 7)
+
+abbrev pub prunedWidth : ℕ → ℕ
+prunedWidth count = 16 + 272 * count
+
+abbrev pub merkleWidth : ℕ → ℕ
+merkleWidth refs = 8 + 272 * refs
+
+abbrev pub depthOk : ℕ → ℕ → Bool
+depthOk hi lo = ltb (256 * hi + lo) 1025
+
+abbrev pub specialFault : Bool → Bool → ℕ
+specialFault special valid = cond special (cond valid 0 8) 0

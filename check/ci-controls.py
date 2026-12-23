@@ -20,6 +20,7 @@ import native_scope
 import open_cases
 import read_cases
 import slice_replay
+import special_end_cases
 import store_cases
 import window_cases
 from full_evidence import (
@@ -318,6 +319,56 @@ def check_bit_stores():
 
 
 check_bit_stores()
+
+
+def check_special_ends():
+    probe = special_end_cases
+    empty = hashlib.sha256(bytes(2)).hexdigest().upper()
+    for data, refs in [(b"", 0), *(x for x in probe.valid() if x[1])]:
+        b = probe.bits(data)
+        row = (1000 if refs else 80, 4, 2, b[:-1] + "1" if refs else "", refs)
+        cpp = {
+            "exit_code": 8 if refs else -14,
+            "gas_used": 630 if refs else 580,
+            "committed": False,
+            "stack": ["0" if refs else "580"],
+            "steps": 5,
+            "c4_hash": None,
+            "c5_hash": None,
+        }
+        rust = (
+            {
+                **cpp,
+                "exit_code": 0,
+                "gas_used": 585,
+                "stack": [probe.result_cell(row, 0)],
+                "committed": True,
+                "c4_hash": empty,
+                "c5_hash": empty,
+            }
+            if refs
+            else {**cpp, "steps": 6, "gas_used": 630, "stack": ["630"]}
+        )
+        expected = (
+            probe.observation(row, 8, 630, [0])
+            if refs
+            else probe.observation(row, 14, 580, [580])
+        )
+        fails(slice_replay.check_results, 17, [row], [cpp], [rust], [expected])
+        for field in rust:
+            fails(probe.check_gap, 17, row, cpp, {**rust, field: "changed"}, expected)
+            fails(probe.check_gap, 17, row, {**cpp, field: "changed"}, rust, expected)
+        for wrong in (
+            (row[0], 4, 1, row[3], refs),
+            (1000 if refs else 580, 4, 2, b, refs),
+        ):
+            fails(probe.check_gap, 17, wrong, cpp, rust, expected)
+        probe.check_gap(17, row, cpp, rust, expected)
+    print("PASS ENDXC comparator restored")
+
+
+check_special_ends()
+
 with tempfile.TemporaryDirectory() as d:
     p = Path(d) / "inputs"
     fails(count_rows, p, 1)
@@ -326,7 +377,7 @@ with tempfile.TemporaryDirectory() as d:
     p.write_text('{"key":1}\n')
     count_rows(p, 1)
 for group, markers in GROUPS.items():
-    data = "Exit status: 0\n" + "\n".join(markers) + "\n" + "Rejected edit\n" * 122
+    data = "Exit status: 0\n" + "\n".join(markers) + "\n" + "Rejected edit\n" * 127
     data += "".join("0" * 64 + f"  bazel-bin/{n}/{n}.theorem\n" for n in TARGETS)
     for bad in (
         data.replace(markers[0], "WRONG"),
@@ -339,7 +390,12 @@ for group, markers in GROUPS.items():
         fails(validate, group, bad)
     validate(group, data)
     if group == "proofs":
-        for namespace, count in [("Store", 13), ("IntegerStore", 15), ("BitStore", 16)]:
+        for namespace, count in [
+            ("Store", 13),
+            ("IntegerStore", 15),
+            ("BitStore", 16),
+            ("SpecialEnd", 16),
+        ]:
             names = [m for m in markers if m.startswith(f"'Machine.{namespace}.")]
             if len(set(names)) != count:
                 raise ValueError(f"missing {namespace} theorem names")
@@ -355,7 +411,7 @@ for group, markers in GROUPS.items():
                 for script in scripts
                 for line in script.read_text().splitlines()
             )
-            != 122
+            != 127
         ):
             raise ValueError("update mutation evidence count and documentation")
 records = (

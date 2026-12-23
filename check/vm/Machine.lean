@@ -2050,3 +2050,136 @@ end Machine.BitStore
 #print axioms Machine.BitStore.truncated
 #print axioms Machine.BitStore.refOnly
 #print axioms Machine.BitStore.competingGas
+
+namespace Machine.SpecialEnd
+
+def count (mask : Nat) := mask%2 + mask/2%2 + mask/4%2
+
+def depths : List Nat → Bool
+  | [] => true
+  | hi :: lo :: xs => decide (hi*256+lo ≤ 1024) && depths xs
+  | _ => false
+
+def pruned (n refs mask : Nat) (xs : List Nat) : Bool :=
+  decide (refs = 0 ∧ 1 ≤ mask ∧ mask ≤ 7 ∧ n = 16 + 272*count mask) &&
+    depths (xs.drop (32*count mask))
+
+-- These children have level and depth zero. The given byte list is their
+-- concatenated representation hashes, in reference order.
+def merkle (n refs arity : Nat) (xs hashes : List Nat) : Bool :=
+  decide (refs = arity ∧ n = 8 + 272*arity ∧ xs = hashes ++ List.replicate (2*arity) 0)
+
+def validate (n refs : Nat) (data hashes : List Nat) : Option Nat :=
+  match data with
+  | 1 :: mask :: xs => if pruned n refs mask xs then some mask else none
+  | 2 :: _ => if n = 264 ∧ refs = 0 then some 0 else none
+  | 3 :: xs => if merkle n refs 1 xs hashes then some 0 else none
+  | 4 :: xs => if merkle n refs 2 xs hashes then some 0 else none
+  | _ => none
+
+def outcome (tag flag : Nat) (valid : Option Nat) : Nat × Nat :=
+  if tag < 2 then (2,0) else
+  if tag ≠ 4 ∨ flag = 0 then (7,0) else
+  if flag = 1 then (0,0) else
+  match valid with
+  | none => (8,0)
+  | some mask => (0,mask)
+
+def run (budget tag flag : Nat) (valid : Option Nat) : Nat × Nat × Nat :=
+  let (code,mask) := outcome tag flag valid
+  let setup := if tag = 4 then [18,18,18] else []
+  let create := if tag = 4 ∧ flag ≠ 0 then [500] else []
+  let total := Builder.spend budget 0 (setup ++ [26] ++ create ++ [if code = 0 then 5 else 50])
+  if budget < total then (14,total,total) else (code,total,mask)
+
+
+theorem maskCount (mask : Nat) (h₁ : 1 ≤ mask) (h₂ : mask ≤ 7) :
+    1 ≤ count mask ∧ count mask ≤ 3 := by unfold count; omega
+
+theorem widthFits (mask : Nat) (h₁ : 1 ≤ mask) (h₂ : mask ≤ 7) :
+    288 ≤ 16 + 272*count mask ∧ 16 + 272*count mask ≤ 1023 := by
+  have := maskCount mask h₁ h₂
+  omega
+
+theorem depthPair (hi lo : Nat) (xs : List Nat) :
+    depths (hi :: lo :: xs) = true ↔ hi*256 + lo ≤ 1024 ∧ depths xs = true := by
+  simp [depths]
+
+theorem depthSequence (xs ys : List Nat) (h : depths xs = true) :
+    depths (xs ++ ys) = depths ys := by
+  induction xs using depths.induct with
+  | case1 => rfl
+  | case2 hi lo xs ih =>
+    rw [depthPair] at h
+    simp [depths, h.1, ih h.2]
+  | case3 => simp [depths] at h
+
+theorem prunedSuccess (n refs mask : Nat) (xs hashes : List Nat) :
+    validate n refs (1 :: mask :: xs) hashes = some mask ↔
+      (refs = 0 ∧ 1 ≤ mask ∧ mask ≤ 7 ∧ n = 16 + 272*count mask) ∧
+      depths (xs.drop (32*count mask)) = true := by simp [validate, pruned, and_assoc]
+
+theorem library (n refs : Nat) (xs hashes : List Nat) :
+    validate n refs (2 :: xs) hashes = some 0 ↔ n = 264 ∧ refs = 0 := by
+  simp [validate]
+
+theorem proofFields (n refs : Nat) (xs hashes : List Nat) :
+    validate n refs (3 :: xs) hashes = some 0 ↔
+    refs = 1 ∧ n = 280 ∧ xs = hashes ++ [0,0] := by simp [validate, merkle, List.replicate]
+
+theorem updateFields (n refs : Nat) (xs hashes : List Nat) :
+    validate n refs (4 :: xs) hashes = some 0 ↔
+    refs = 2 ∧ n = 552 ∧ xs = hashes ++ [0,0,0,0] := by simp [validate, merkle, List.replicate]
+
+theorem depthMismatch (arity : Nat) (hashes ds : List Nat)
+    (h : ds ≠ List.replicate (2*arity) 0) :
+    merkle (8 + 272*arity) arity arity (hashes ++ ds) hashes = false := by
+  simp [merkle, h]
+
+theorem ordinary (v : Option Nat) : outcome 4 1 v = (0,0) := by rfl
+
+theorem underflow (tag flag : Nat) (v : Option Nat) (h : tag < 2) :
+    outcome tag flag v = (2,0) := by simp [outcome, h]
+
+theorem badFlag (v : Option Nat) : outcome 4 0 v = (7,0) := by rfl
+
+theorem exoticSuccess (flag mask : Nat) (h : flag ≥ 2) :
+    outcome 4 flag (some mask) = (0,mask) := by
+  simp [outcome, show flag ≠ 0 by omega, show flag ≠ 1 by omega]
+
+theorem allocationFirst (g flag : Nat) (v : Option Nat)
+    (f : flag ≠ 0) (h : 80 ≤ g) (k : g < 580) :
+    run g 4 flag v = (14,580,580) := by
+  simp [run, Builder.spend, f, show ¬ 18 > g by omega, show ¬ 36 > g by omega,
+    show ¬ 54 > g by omega, show ¬ 80 > g by omega, k]
+
+theorem exoticFailure (g flag : Nat) (f : flag ≥ 2) (h : 580 ≤ g) :
+    run g 4 flag none = if g < 630 then (14,630,630) else (8,630,0) := by
+  simp [run, outcome, Builder.spend, show flag ≠ 0 by omega, show flag ≠ 1 by omega,
+    show ¬ 18 > g by omega, show ¬ 36 > g by omega, show ¬ 54 > g by omega,
+    show ¬ 80 > g by omega, show ¬ 580 > g by omega]
+
+theorem completed (g flag mask : Nat) (f : flag ≥ 2) (h : 585 ≤ g) :
+    run g 4 flag (some mask) = (0,585,mask) := by
+  simp [run, exoticSuccess flag mask f, Builder.spend, show flag ≠ 0 by omega,
+    show ¬ 18 > g by omega, show ¬ 36 > g by omega, show ¬ 54 > g by omega,
+    show ¬ 80 > g by omega, show ¬ 580 > g by omega, show ¬ g < 585 by omega]
+
+end Machine.SpecialEnd
+
+#print axioms Machine.SpecialEnd.maskCount
+#print axioms Machine.SpecialEnd.widthFits
+#print axioms Machine.SpecialEnd.depthPair
+#print axioms Machine.SpecialEnd.depthSequence
+#print axioms Machine.SpecialEnd.prunedSuccess
+#print axioms Machine.SpecialEnd.library
+#print axioms Machine.SpecialEnd.proofFields
+#print axioms Machine.SpecialEnd.updateFields
+#print axioms Machine.SpecialEnd.depthMismatch
+#print axioms Machine.SpecialEnd.ordinary
+#print axioms Machine.SpecialEnd.underflow
+#print axioms Machine.SpecialEnd.badFlag
+#print axioms Machine.SpecialEnd.exoticSuccess
+#print axioms Machine.SpecialEnd.allocationFirst
+#print axioms Machine.SpecialEnd.exoticFailure
+#print axioms Machine.SpecialEnd.completed
