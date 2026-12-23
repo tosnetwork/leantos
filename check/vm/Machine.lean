@@ -4436,3 +4436,144 @@ end Machine.DictWire
 #print axioms Machine.DictWire.preFailure
 #print axioms Machine.DictWire.setupGas
 #print axioms Machine.DictWire.handlerGas
+
+namespace Machine.Division
+
+-- Normalize the divisor to positive before Euclidean division. Flag 0
+-- chooses floor, 1 nearest with ties toward +infinity, 2 ceiling.
+def positive (m : Nat) (x d : Int) : Int × Int :=
+  let q := x / d
+  let r := x % d
+  if (m = 1 ∧ 2*r ≥ d) ∨ (m = 2 ∧ r ≠ 0) then (q+1,r-d) else (q,r)
+
+def signed (m : Nat) (x d : Int) : Int × Int :=
+  if d < 0 then
+    let qr := positive m (-x) (-d)
+    (qr.1,-qr.2)
+  else positive m x d
+
+def select (f : Nat) (q r : Int) : List Int :=
+  if f / 4 = 1 then [q] else if f / 4 = 2 then [r] else [q,r]
+
+-- The wire uses the first integer above the signed 257-bit range for NaN.
+def nan : Int := 2^256
+
+def clip (x : Int) : Int := if -nan ≤ x ∧ x < nan then x else nan
+
+def values (k f s : Nat) (x y z w : Int) : List Int :=
+  let pow : Int := 2^(s-1)
+  let a := if k = 3 ∨ k = 4 ∨ k = 5 ∨ k = 10 ∨ k = 11 then x*y
+    else if k = 6 ∨ k = 7 ∨ k = 12 then x*pow else x
+  let n := a + (if f < 4 then w else 0)
+  let d := if k = 1 ∨ k = 2 ∨ k = 4 ∨ k = 5 ∨ k = 9 ∨ k = 11 then pow else z
+  if s = 0 ∨ 257 < s ∨ d = 0 then select f nan nan
+  else
+    let qr := signed (f%4) n d
+    select f (clip qr.1) (clip qr.2)
+
+def fault (k f t s : Nat) (out : List Int) : Nat :=
+  if f%4 = 3 then 6 else if t = 0 then 2 else if t = 1 then 7
+  else if k < 8 ∧ (s = 0 ∨ s > 257) then 5 else if t ≠ 3 then 7
+  else if k < 8 ∧ nan ∈ out then 4 else 0
+
+def run (k f t s g : Nat) (x y z w : Int) : Nat × Nat × List Int :=
+  let out := values k f s x y z w
+  let err := fault k f t s out
+  let width := if 7 ≤ k ∨ k = 2 ∨ k = 5 then 34 else 26
+  let gas := Page.charge g 0 [width,if err = 0 then 5 else 50]
+  if g < gas then (14,gas,[gas]) else if err = 0 then (0,gas,out) else (err,gas,[0])
+
+theorem positiveIdentity (m : Nat) (x d : Int) :
+    (positive m x d).1*d + (positive m x d).2 = x := by
+  have h := Int.ediv_mul_add_emod x d
+  unfold positive
+  dsimp
+  split <;> simp [Int.add_mul] <;> omega
+
+theorem identity (m : Nat) (x d : Int) : (signed m x d).1*d + (signed m x d).2 = x := by
+  unfold signed
+  split
+  · have h := positiveIdentity m (-x) (-d)
+    rw [Int.mul_neg] at h
+    dsimp
+    omega
+  · exact positiveIdentity m x d
+
+theorem floor (x d : Int) (h : 0 < d) : 0 ≤ (positive 0 x d).2 ∧ (positive 0 x d).2 < d := by
+  simp [positive]
+  exact ⟨Int.emod_nonneg _ (by omega), Int.emod_lt_of_pos _ h⟩
+
+theorem nearest (x d : Int) (h : 0 < d) :
+    -d ≤ 2*(positive 1 x d).2 ∧ 2*(positive 1 x d).2 < d := by
+  have lo := Int.emod_nonneg x (show d ≠ 0 by omega)
+  have hi := Int.emod_lt_of_pos x h
+  simp [positive]
+  split <;> dsimp <;> omega
+
+theorem half (x d : Int) (h : 2*(x%d) = d) : (positive 1 x d).1 = x/d + 1 := by
+  simp [positive,h]
+
+theorem ceiling (x d : Int) (h : 0 < d) : -d < (positive 2 x d).2 ∧ (positive 2 x d).2 ≤ 0 := by
+  have lo := Int.emod_nonneg x (show d ≠ 0 by omega)
+  have hi := Int.emod_lt_of_pos x h
+  simp [positive]
+  split <;> dsimp <;> omega
+
+theorem negative (m : Nat) (x d : Int) (h : d < 0) :
+    signed m x d = ((positive m (-x) (-d)).1,-(positive m (-x) (-d)).2) := by
+  simp [signed,h]
+
+theorem lower : clip (-nan) = -nan := by decide
+
+theorem limits (x : Int) : clip x = nan ↔ x < -nan ∨ nan ≤ x := by
+  unfold clip
+  split <;> omega
+
+theorem selection (q r : Int) : select 4 q r = [q] ∧ select 8 q r = [r] ∧
+    select 0 q r = [q,r] ∧ select 12 q r = [q,r] := by simp [select]
+
+theorem zero (x y w : Int) (f : Nat) : values 0 f 1 x y 0 w = select f nan nan := by
+  simp [values]
+
+theorem addFirst : values 0 0 1 (nan-1) 0 2 1 = [nan/2,0] := by decide
+
+theorem clippedPair : run 10 12 3 1 39 (-nan) (-nan) 1 0 = (0,39,[nan,0]) := by decide
+
+theorem remOnly : run 3 8 3 1 31 (-nan) (-nan) 1 0 = (0,31,[0]) := by decide
+
+theorem invalid (k f t s : Nat) (xs : List Int) (h : f%4 = 3) : fault k f t s xs = 6 := by
+  simp [fault,h]
+
+theorem absent (k s : Nat) (xs : List Int) : fault k 0 0 s xs = 2 := by simp [fault]
+
+theorem topType (k s : Nat) (xs : List Int) : fault k 0 1 s xs = 7 := by simp [fault]
+
+theorem badShift (xs : List Int) : fault 1 0 2 258 xs = 5 := by simp [fault]
+
+theorem quietShift (x y z w : Int) : run 9 12 3 258 39 x y z w = (0,39,[nan,nan]) := by
+  rfl
+
+theorem handler : run 0 4 3 1 75 1 0 0 0 = (14,76,[76]) := by decide
+
+end Machine.Division
+
+#print axioms Machine.Division.positiveIdentity
+#print axioms Machine.Division.identity
+#print axioms Machine.Division.floor
+#print axioms Machine.Division.nearest
+#print axioms Machine.Division.half
+#print axioms Machine.Division.ceiling
+#print axioms Machine.Division.negative
+#print axioms Machine.Division.lower
+#print axioms Machine.Division.limits
+#print axioms Machine.Division.selection
+#print axioms Machine.Division.zero
+#print axioms Machine.Division.addFirst
+#print axioms Machine.Division.clippedPair
+#print axioms Machine.Division.remOnly
+#print axioms Machine.Division.invalid
+#print axioms Machine.Division.absent
+#print axioms Machine.Division.topType
+#print axioms Machine.Division.badShift
+#print axioms Machine.Division.quietShift
+#print axioms Machine.Division.handler

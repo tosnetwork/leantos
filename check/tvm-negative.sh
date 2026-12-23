@@ -224,6 +224,14 @@ mutate '/pub fn wire_flag/,/^}/s/if k < 6/if k < 7/' wire_flag
 mutate '/pub fn wire_bits/,/^}/s/n as u32 + 1/n as u32 + 2/' wire_bits
 mutate '/pub fn wire_refs/,/^}/s/r as u16 + a as u16/r as u16 + 1/' wire_refs
 mutate '/pub fn wire_cost/,/^}/s/112/111/' wire_cost
+mutate '/pub fn div_entry/,/^}/s/f % 4 == 3/f % 4 == 2/' div_entry
+mutate '/pub fn div_width/,/^}/s/k >= 7/k > 7/' div_width
+mutate '/pub fn div_product/,/^}/s/k <= 5/k < 5/' div_product
+mutate '/pub fn div_power/,/^}/s/k == 12/k == 11/' div_power
+mutate '/pub fn div_select/,/^}/s/d == 0/d == 1/' div_select
+mutate '/pub fn div_diff/,/^}/s/if borrow/if !borrow/' div_diff
+mutate '/pub fn div_round/,/^}/s/cmp == 1/cmp == 0/' div_round
+mutate '/pub fn div_status/,/^}/s/k < 8/k < 7/' div_status
 cp tvm/src/lib.rt "$sandbox/tvm/src/"
 build
 echo 'PASS: tvm mutants rejected, original restored'
