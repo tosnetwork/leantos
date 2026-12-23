@@ -168,12 +168,41 @@ remaining proof, build and tool provenance records.
   child gas limits, a throwing child, and return count underflow. A
   single child starts with two integers and executes PUSHINT 7 or
   THROW 13. The parent retains a sentinel. The child gas returned on
-  the stack can exceed the debit to the parent. No recursive execution,
-  general continuation, cross-frame cache or arbitrary c7 claim.
+  the stack can exceed the debit to the parent. This four-way replay uses a
+  single child frame.
   The two base models each have 20 Lean properties and eight AnTT contracts
   for decisions on the projected inputs. The [decision maps](check/bridge/VMEffects.lean)
   compare these contracts with Machine. Byte decoding and driver
   correspondence remain open.
+* Lean also checks a stack projection of child return. A successful
+  child with too few requested values returns a zero marker and
+  status -3 while retaining its committed roots. A child that exits
+  abnormally passes at most the top value. Optional data, actions and
+  gas follow the status. The caller pays the smaller of actual gas and
+  the child limit plus one, then the stack copy fee and implicit return.
+  With two transferred integers, both short programs agree with the
+  decoded single-frame model for all budgets and legal modes.
+* A finite sequence of nested calls takes the valid operands and
+  previous snapshots of each parent as inputs. The proof computes the
+  exact least budget to enter the leaf with a requested allowance,
+  including caps that make entry impossible. Reaching the leaf requires
+  at least 66 units per parent. If every return is fully funded, the
+  model unwinds to the same stack and gas bill as a bottom-up fold,
+  with at least 71 units per parent including implicit return. This
+  condition suffices for successful unwinding. The caller may also
+  complete after a capped child runs out of gas. The model assumes
+  fixed limits, eligible parent roots and no additional cache charges.
+  It excludes arbitrary child code, general continuations,
+  arbitrary c7, gas credits and implicit code references.
+* A separate [two-call replay](check/restore_cases.py) compares
+  the Lean interpreter with both native clients. For each version,
+  4,640 unique inputs give 3,036 successful parent exits and 1,604
+  parent gas exits. Both call forms can appear at either depth.
+  Integer stacks cross the 32-slot copy threshold. Return counts,
+  gas limits and one-unit budget steps exercise clipped charges and
+  child faults. Both native JSON results must agree. Lean checks
+  exit status, gas used, commit flag and the complete integer stack.
+  These additional calls do not run in Rattle.
 
 * [Prefix dictionaries](check/dict_prefix_cases.py) cover F470–F473,
   F4A4, F4A8–F4AC and the two ranges F4B1–F4B3 and F4B5–F4B7.
