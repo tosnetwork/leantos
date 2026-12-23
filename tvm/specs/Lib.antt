@@ -259,3 +259,27 @@ dataFault size need refs count = cond (ltb size need) 6 (cond (ltb refs count) 6
 
 abbrev pub dataCold : ℕ → Bool
 dataCold k = cond (eqb k 137) true (eqb k 138)
+
+abbrev pub flowConts : ℕ → ℕ
+flowConts k = cond (ltb k 2) 1 (cond (ltb k 9) 0 (cond (ltb k 13) 1 (cond (eqb k 13) 2 0)))
+
+abbrev pub flowArgs : ℕ → ℕ
+flowArgs k = cond (ltb k 4) 0 (cond (ltb k 14) 1 3)
+
+abbrev pub flowPrice : ℕ → ℕ
+flowPrice k = cond (ltb k 2) 18 (cond (ltb k 5) 26 (cond (ltb k 7) 18
+  (cond (ltb k 9) 26 (cond (ltb k 14) 18 26))))
+
+abbrev pub flowFault : ℕ → ℕ → ℕ → ℕ → Bool → Bool → ℕ
+flowFault n c a r bad mixed = cond (ltb (n + c) (a + r)) 2
+  (cond (eqb c r) (cond bad 7 (cond mixed 7 0)) 7)
+
+abbrev pub flowPath : ℕ → Bool → ℕ
+flowPath k b = cond (eqb k 0) 3 (cond (eqb k 1) 4
+  (cond (eqb k 2) 1 (cond (eqb k 3) 2
+  (cond (eqb k 4) (cond b 1 2)
+  (cond (eqb k 5) (cond b 1 0) (cond (eqb k 6) (cond b 0 1)
+  (cond (eqb k 7) (cond b 2 0) (cond (eqb k 8) (cond b 0 2)
+  (cond (eqb k 9) (cond b 3 0) (cond (eqb k 10) (cond b 0 3)
+  (cond (eqb k 11) (cond b 4 0) (cond (eqb k 12) (cond b 0 4)
+  (cond (eqb k 13) (cond b 3 5) (cond b 6 7))))))))))))))

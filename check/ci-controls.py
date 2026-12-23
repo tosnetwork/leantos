@@ -13,6 +13,7 @@ import bit_store_cases
 import builder_cases
 import compare
 import decision_map
+import flow_cases
 import integer_load_cases
 import integer_store_cases
 import load_cases
@@ -414,6 +415,25 @@ def check_pushes():
 
 check_pushes()
 
+
+def check_flows():
+    obs = flow_cases.observation
+    alt = (3, 0, (1,), 26)
+    expected = obs(alt, 1, 26, [1])
+    native = {"exit_code": 1, "gas_used": 26, "committed": True, "stack": ["1"]}
+    for wrong in (obs(alt, 0, 26, [1]), obs(alt, 1, 26, [0]), obs(alt, 1, 25, [1])):
+        fails(slice_replay.check_results, 17, [alt], [native], [native], [wrong])
+    fails(obs, alt, 14, 26, [26])
+    fails(obs, alt, 7, 26, [7])
+    fails(obs, alt, 1, 26, [-1])
+    fails(obs, alt, 1, 26, [10])
+    fails(obs, alt, 0, 27, [1])
+    slice_replay.check_results(17, [alt], [native], [native], [expected])
+    print("PASS control flow comparator restored")
+
+
+check_flows()
+
 with tempfile.TemporaryDirectory() as d:
     p = Path(d) / "inputs"
     fails(count_rows, p, 1)
@@ -422,7 +442,7 @@ with tempfile.TemporaryDirectory() as d:
     p.write_text('{"key":1}\n')
     count_rows(p, 1)
 for group, markers in GROUPS.items():
-    data = "Exit status: 0\n" + "\n".join(markers) + "\n" + "Rejected edit\n" * 133
+    data = "Exit status: 0\n" + "\n".join(markers) + "\n" + "Rejected edit\n" * 138
     data += "".join("0" * 64 + f"  bazel-bin/{n}/{n}.theorem\n" for n in TARGETS)
     for bad in (
         data.replace(markers[0], "WRONG"),
@@ -441,6 +461,7 @@ for group, markers in GROUPS.items():
             ("Machine.BitStore", 16),
             ("Machine.SpecialEnd", 16),
             ("Machine.DataPush", 16),
+            ("Machine.Flow", 17),
             ("Cells.MarkedCache", 8),
         ]:
             names = [m for m in markers if m.startswith(f"'{namespace}.")]
@@ -458,7 +479,7 @@ for group, markers in GROUPS.items():
                 for script in scripts
                 for line in script.read_text().splitlines()
             )
-            != 133
+            != 138
         ):
             raise ValueError("update mutation evidence count and documentation")
 records = (

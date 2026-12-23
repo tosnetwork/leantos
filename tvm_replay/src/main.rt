@@ -915,11 +915,68 @@ fn data_push(key: u64, budget: u32, refs: u8, code: Vec<u8>) {
     println!();
 }
 
+// Short literal continuations push 7 or 8. The suffix pushes 9.
+fn control_flow(key: u64, budget: u32, k: u8, count: u8, xs: Vec<u8>) {
+    let required = tvm::flow_conts(k);
+    assert!(count <= required);
+    let args = tvm::flow_args(k);
+    let n = xs.len();
+    let mut used = 0u32;
+    for _ in 0..count {
+        used += 18;
+        if budget < used { println!("{} 14 {} {}",key,used,used); return; }
+    }
+    used += tvm::flow_price(k) as u32;
+    if budget < used { println!("{} 14 {} {}",key,used,used); return; }
+    let test = if args != 0 && n >= args as usize { xs[n - args as usize] } else { 0 };
+    let mixed = k == 15 && n >= 2 && ((xs[n-1] == 3) != (xs[n-2] == 3));
+    let fault = tvm::flow_fault(n as u8,count,args,required,test == 3,mixed);
+    if fault != 0 {
+        used += 50;
+        if budget < used { println!("{} 14 {} {}",key,used,used); }
+        else { println!("{} {} {} 0",key,fault,used); }
+        return;
+    }
+    let path = tvm::flow_path(k,test != 0);
+    let call = path == 3 || path == 5;
+    let again = path != 1 && path != 2;
+    let pairs = if call { 2u8 } else if again { 1 } else { 0 };
+    for _ in 0..pairs {
+        used += 18;
+        if budget < used { println!("{} 14 {} {}",key,used,used); return; }
+        used += 5;
+        if budget < used { println!("{} 14 {} {}",key,used,used); return; }
+    }
+    print!("{} {} {}",key,if path == 2 { 1u8 } else { 0 },used);
+    for i in 0..n - args as usize { print!(" {}",xs[i]); }
+    if path == 3 || path == 4 { print!(" 7"); }
+    if path == 5 { print!(" 8"); }
+    if path == 6 { print!(" {}",xs[n-2]); }
+    if path == 7 { print!(" {}",xs[n-1]); }
+    if again && path != 4 { print!(" 9"); }
+    println!();
+}
+
 fn main() {
     let mut args = std::env::args().skip(1);
     while let Some(key) = args.next() {
         let mut next = || args.next().unwrap().parse::<u32>().unwrap();
         let op = next();
+        if op == 2017 {
+            let budget = next();
+            let k = next();
+            let count = next();
+            let size = next();
+            assert!(k < 16 && count <= 2 && size <= 4);
+            let mut xs = Vec::new();
+            for _ in 0..size {
+                let x = next();
+                assert!(x <= 6);
+                xs.push(x as u8);
+            }
+            control_flow(key.parse().unwrap(),budget,k as u8,count as u8,xs);
+            continue;
+        }
         if op == 2016 {
             let budget = next();
             let refs = next();

@@ -2339,3 +2339,135 @@ end Machine.DataPush
 #print axioms Machine.DataPush.coldCharge
 #print axioms Machine.DataPush.coldReady
 #print axioms Machine.DataPush.referencedCall
+
+namespace Machine.Flow
+
+-- Stack is bottom first. 3 denotes null. 7, 8 and 9 are literal markers.
+def conts (k : Nat) : Nat :=
+  if k = 13 then 2 else if k < 2 ∨ 9 ≤ k ∧ k ≤ 12 then 1 else 0
+
+def args (k : Nat) : Nat := if k < 4 then 0 else if k < 14 then 1 else 3
+
+def fault (k count : Nat) (xs : List Nat) : Nat :=
+  if xs.length + count < args k + conts k then 2
+  else if count ≠ conts k then 7
+  else if k < 4 then 0
+  else if k = 15 ∧ ((xs.getLast?.getD 0) = 3 ↔ (xs[xs.length-2]?.getD 0) ≠ 3) then 7
+  else if (xs[xs.length - args k]?.getD 0) = 3 then 7 else 0
+
+inductive Path where
+  | fall | ret | alt | callA | jumpA | callB | first | second
+  deriving DecidableEq, Repr
+
+open Path
+
+def route (k : Nat) (yes : Bool) : Path :=
+  match k with
+  | 0 => callA
+  | 1 => jumpA
+  | 2 => ret
+  | 3 => alt
+  | 4 => if yes then ret else alt
+  | 5 => if yes then ret else fall
+  | 6 => if yes then fall else ret
+  | 7 => if yes then alt else fall
+  | 8 => if yes then fall else alt
+  | 9 => if yes then callA else fall
+  | 10 => if yes then fall else callA
+  | 11 => if yes then jumpA else fall
+  | 12 => if yes then fall else jumpA
+  | 13 => if yes then callA else callB
+  | _ => if yes then first else second
+
+def markers (p : Path) (x y : Nat) : List Nat :=
+  match p with
+  | ret | alt => []
+  | fall => [9]
+  | callA => [7,9]
+  | jumpA => [7]
+  | callB => [8,9]
+  | first => [x,9]
+  | second => [y,9]
+
+def suffix (p : Path) : List Nat :=
+  match p with
+  | ret | alt => []
+  | callA | callB => [18,5,18,5]
+  | _ => [18,5]
+
+def width (k : Nat) : Nat := if k ≥ 14 ∨ k = 7 ∨ k = 8 ∨ 2 ≤ k ∧ k ≤ 4 then 26 else 18
+
+def run (g k count : Nat) (xs : List Nat) : Nat × Nat × List Nat :=
+  let err := fault k count xs
+  let atArg := xs.length - args k
+  let p := route k (xs[atArg]?.getD 0 != 0)
+  let tail := if err = 0 then suffix p else [50]
+  let gas := Builder.spend g 0 (List.replicate count 18 ++ [width k] ++ tail)
+  if gas > g then (14,gas,[gas])
+  else if err ≠ 0 then (err,gas,[0])
+  else (if p = alt then 1 else 0,gas,
+        xs.take atArg ++ markers p (xs[atArg+1]?.getD 0) (xs[atArg+2]?.getD 0))
+
+theorem short (k c : Nat) (xs : List Nat) (h : xs.length + c < args k + conts k) :
+    fault k c xs = 2 := by simp [fault,h]
+
+theorem wrongCont (k c : Nat) (xs : List Nat) (h : args k + conts k ≤ xs.length+c)
+    (hc : c ≠ conts k) : fault k c xs = 7 := by
+  simp [fault,Nat.not_lt.mpr h,hc]
+
+theorem retBool (b : Bool) : route 4 b = (if b then ret else alt) := by cases b <;> rfl
+
+theorem invertRet (b : Bool) : route 5 b = route 6 (!b) := by cases b <;> rfl
+
+theorem invertAlt (b : Bool) : route 7 b = route 8 (!b) := by cases b <;> rfl
+
+theorem invertCall (b : Bool) : route 9 b = route 10 (!b) := by cases b <;> rfl
+
+theorem invertJump (b : Bool) : route 11 b = route 12 (!b) := by cases b <;> rfl
+
+theorem branchOrder (b : Bool) (x y : Nat) :
+    markers (route 13 b) x y = [if b then 7 else 8,9] := by cases b <;> rfl
+
+theorem selectOrder (b : Bool) (x y : Nat) :
+    markers (route 14 b) x y = [if b then x else y,9] := by cases b <;> rfl
+
+theorem selectSame (b : Bool) : route 14 b = route 15 b := by rfl
+
+theorem jumpSuffix (x y : Nat) : markers callA x y = markers jumpA x y ++ [9] := by rfl
+
+theorem jumpCost : (suffix callA).sum = (suffix jumpA).sum + 23 := by rfl
+
+theorem altKeepsStack (xs : List Nat) (g : Nat) (h : 26 ≤ g) :
+    run g 3 0 xs = (1,26,xs) := by
+  simp [run, args, fault, conts, width, route, markers, suffix, Builder.spend, Nat.not_lt.mpr h]
+
+theorem retKeepsStack (xs : List Nat) (g : Nat) (h : 26 ≤ g) :
+    run g 2 0 xs = (0,26,xs) := by
+  simp [run, args, fault, conts, width, route, markers, suffix, Builder.spend, Nat.not_lt.mpr h]
+
+theorem noBudget (xs : List Nat) (g : Nat) (h : g < 18) :
+    run g 0 1 xs = (14,18,[18]) := by
+  simp [run, Builder.spend, h]
+
+theorem checkedType : run 76 15 0 [1,3,1] = (7,76,[0]) := by rfl
+
+theorem uncheckedType : run 49 14 0 [1,3,1] = (0,49,[3,9]) := by rfl
+
+end Machine.Flow
+#print axioms Machine.Flow.short
+#print axioms Machine.Flow.wrongCont
+#print axioms Machine.Flow.retBool
+#print axioms Machine.Flow.invertRet
+#print axioms Machine.Flow.invertAlt
+#print axioms Machine.Flow.invertCall
+#print axioms Machine.Flow.invertJump
+#print axioms Machine.Flow.branchOrder
+#print axioms Machine.Flow.selectOrder
+#print axioms Machine.Flow.selectSame
+#print axioms Machine.Flow.jumpSuffix
+#print axioms Machine.Flow.jumpCost
+#print axioms Machine.Flow.altKeepsStack
+#print axioms Machine.Flow.retKeepsStack
+#print axioms Machine.Flow.noBudget
+#print axioms Machine.Flow.checkedType
+#print axioms Machine.Flow.uncheckedType

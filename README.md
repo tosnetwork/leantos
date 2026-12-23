@@ -93,7 +93,7 @@ certificates and compares 13 signing traces. See [round 7](BLOCKS.md) for block 
 [Round 9](HANDOVER.md) covers committee transitions and conditional progress.
 [Round 10](RESTART.md) checks durable signing decisions across process restarts.
 [Round 11](ELECTOR.md) compares stake selection and refunds on both TVMs.
-[Round 12](TVM.md) audits codepage zero dispatch, signed arithmetic, comparisons, NaN handling, bit operations, widths, shifts, selected stack operations and slice comparisons, capacity checks, cuts, splits, prefix removal, reference reads, leading bit runs, slice loads and integer loads.
+[Round 12](TVM.md) audits codepage zero dispatch, signed arithmetic, comparisons, NaN handling, bit operations, widths, shifts, selected stack operations and slice comparisons, capacity checks, cuts, splits, prefix removal, reference reads, leading bit runs, slice loads and integer loads. It also checks projected cell, builder, literal and control flow operations.
 [Round 13](CELLS.md) proves variable-width BOC round trips with index and CRC options and compares native codecs.
 [Round 14](RECOVERY.md) checks ordered replay and restart in an offline journal.
 
@@ -174,7 +174,7 @@ and hardware assumptions read the pinned [Rattle threat model](https://github.co
 
 ## Reading the results
 
-During a successful `check/verify.sh` run 134 temporary mutants must fail their
+During a successful `check/verify.sh` run 139 temporary mutants must fail their
 functional postconditions. [The mutation test](check/negative.sh) changes a temporary copy to
 return `t / 3`. It requires a failed functional postcondition, then restores
 the code and builds again. [Validator mutations](check/validator-negative.sh)
@@ -182,8 +182,10 @@ exercise conflicts, missing skip certificates and early release.
 [Fee mutations](check/fee-negative.sh) exercise rounding, the first share,
 fixed prices, gas limits, unpaid rent and overflow. [Transfer mutations](check/transfer-negative.sh)
 check accounting and rejection paths. [Pool mutations](check/pool-negative.sh)
-check spend identifiers, reservations, payout phases and fee accounting. The comparison
-harness also rejects changed,
+check spend identifiers, reservations, payout phases and fee accounting.
+[TVM mutations](check/tvm-negative.sh) include five control flow checks.
+The total includes the standalone quorum test plus 138 cases in the
+other negative test scripts. The comparison harness also rejects changed,
 missing, duplicate and extra rows before replaying real inputs.
 
 See the [pilot report](PILOT.md) for measured build times, the statement

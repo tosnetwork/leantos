@@ -96,6 +96,11 @@ mutate 's/1 + second \/ 64/2 + second \/ 64/' push_refs
 mutate 's/3 + (second % 32)/4 + (second % 32)/' push_size
 mutate 's/size < need || refs < count/size < need || refs <= count/' push_operands
 mutate 's/^    op == 137 || op == 138$/    op == 137/' push_cold
+mutate '/if k == 13 { 2 } else if k < 2/s/k == 13/k == 14/' flow_continuations
+mutate '/if k >= 14 { 3 } else if k >= 4/s/k >= 4/k > 4/' flow_arguments
+mutate '/k == 7 || k == 8 || (k >= 2/s/k == 8/k == 9/' flow_charge
+mutate '/n as u16 + c as u16/s/) </) <=/' flow_priority
+mutate '/if k == 13 { return if yes/s/{ 3 } else { 5 }/{ 5 } else { 3 }/' flow_branch
 cp tvm/src/lib.rt "$sandbox/tvm/src/"
 build
 echo 'PASS: tvm mutants rejected, original restored'

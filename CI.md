@@ -15,11 +15,12 @@ under RATOS_MAIN_TOOLS. It checks the executable digest and compares
 results per client. Builder space checks add 62,674 comparisons and
 builder stores add 48,912. Integer stores add 73,168 and inline stores
 and repeated bits add 72,910. ENDXC adds 13,792 and code constants add
-21,210. Separate checks reproduce all 964 quiet
+21,210. Initial returns, calls, jumps and selection add 16,052.
+Separate checks reproduce all 964 quiet
 builder discrepancies, 9,436 integer store discrepancies, 16 operand
 priority differences and 84 ENDXC differences in [TVM.md](TVM.md#evidence). The proof check
-requires all 15 integer store, 16 bit store, 16 ENDXC and 16 data push
-theorem names.
+requires all 15 integer store, 16 bit store, 16 ENDXC, 16 data push
+and 17 control flow theorem names.
 The native checks use the same VM build with the D722 fix from RTOS #344.
 
 ## Settlement expressions
@@ -56,7 +57,8 @@ Three additional controls in the Lean job compile changed printers in
 a temporary directory. Reversing C++ branches, negating the Rust
 condition and changing addition to subtraction must break the matching
 proof. The original module is rebuilt before the final axiom audit.
-These checks run separately from the 134 verification script mutations.
+These checks run separately from 139 script mutations,
+including the standalone quorum case.
 
 ### Attempt and finish
 
@@ -160,7 +162,8 @@ write permission. No logs, local paths or native material are posted.
 
 The runner requires the eighteen Lean modules, all fourteen theorem artifacts,
 the shared-expression and symbolic checks, native executions, comparator
-failures, the 134 mutation failures and restoration. It checks
+failures, the separate quorum failure, 138 other mutation failures and
+restoration. It checks
 the receipt counts and records their digests. See `manifest`, `revision`,
 `suite.log`, `controls.log` and `lean.log` in the output directory. Keep
 them on controlled storage. A changed pin or input requires a new run.
