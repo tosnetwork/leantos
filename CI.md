@@ -275,25 +275,15 @@ actual fetched main tree can select a preview in a main run.
 |---|---|---|
 | 4245c036 | c871f338 | rebuild after the Merkle depth change |
 | d18f9d78 | 123da1b0 | rebuild after recovery changes |
-| d4674e28 | 0d4c7abf | rebuild with session test changes |
-| f3872f75 | 82209597 | rebuild with new account handling |
-| 0b518fd3 | 01170b8c | rebuild with the attempt proof |
-| b1af7844 | b0b48f81 | rebuild with the adapter |
-| 84d0fdba | fa724eed | rebuild with isolated dispatch tests |
-| 967f5001 | b7d40926 | rebuild with integrated sends |
-| 148d15d9 | 47b4fbdc | reuse b7d40926 |
-| 5f79d012 | 9d71315a | reuse b7d40926 |
-| d127bbd3 | 03f3334b | reuse b7d40926 |
-| 8db0f1bb | aabc8b4a | rebuild after the slice suffix change |
+| f3872f75 | f48f5d20 | rebuild with new account handling |
+| ce9f4354 | 14dfec00 | rebuild with the revised listed account rules |
 
-For each rebuild use a clean checkout, a separate Cargo target directory,
+Use a clean checkout for each row, a separate Cargo target directory,
 Rust 1.94.1 and Clang 21. Build `txn_execute`, `block_conformance` and
 `codec_conformance` together as locked release examples of `rtos_executor`.
-For each reuse check the complete diff from b7d40926 is confined to
-`formal/` and `.github/workflows/formal.yml`. Check all three hashes
-before copying. Repeat the native replay and codec checks for any new
-tree. The recovery cases exercise block replay and journal cuts. They
-do not establish validator session recovery correctness.
+Check all three digests. Repeat the native replay and codec checks for
+any new tree. The recovery cases exercise block replay and journal cuts.
+They do not establish validator session recovery correctness.
 
 ## Integrated C++ sends
 
