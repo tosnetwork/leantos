@@ -15,7 +15,7 @@ from round2 import TOS
 # Pin the reviewed widths, preconditions and result clauses, including order.
 PINS = {
     "transfer": "dad3076edfdea69aa6236a540c7a1d92045c4ceeea35303715a9ff89699e8136",
-    "cells": "eb2f42ead0197c5496b7094c3d6a195e6d72cd59067385a19c52d64bcf58101c",
+    "cells": "6b1d2b8e696af91c1290783edfbb66fedd3cca1034cb7ae7484095a098c822e2",
     "pool": "34d6101c2e7fbf6a55126e5f20eb8041af7a7846bef357f2f9bf888af73ac8c2",
     "certificates": "7c71f489a7bfb6e8901d1c1eb72a9d156c73bee67e92905c43ed6f2ebf6baf43",
     "finality": "efcc6bce058e4175391e6fdaab1664e44670ab5943417169540eb160b830c63e",
@@ -54,6 +54,7 @@ FUNCTIONS = {
         "rootTag",
         "lengthByte",
         "appendByte",
+        "metadataSlot",
     ],
     "pool": [
         "route",
@@ -141,6 +142,7 @@ def programs(module, mutant=None):
         "cells": [
             ("lengthByte", "length", "result.1", "bits"),
             ("appendByte", "encoded", "result", "high byte"),
+            ("metadataSlot", "slot", "result", "index"),
         ],
     }
     direct["transfer"] = [
@@ -350,6 +352,7 @@ def check(d, mutant):
             "cellCache",
             "cellCacheMatches",
             "cellMarkedEntry",
+            "cellMetadataSlot",
             "cellRoots",
             "cellShape",
             "cellChild",
@@ -441,7 +444,7 @@ def main(d):
     for mutant in [None, "recovery", "pool", "cells", "cache", None]:
         check(d, mutant)
     print(
-        "PASS forty-two decision maps, advance, reserve, link and cache mutants rejected and restored"
+        "PASS forty-three decision maps, advance, reserve, link and cache mutants rejected and restored"
     )
 
 

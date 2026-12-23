@@ -63,6 +63,13 @@ def main : IO Unit := do
         else if cache then (if idx then Cache.parse (crc && !reserved) w z encoded else none)
         else Frame.parse idx (crc && !reserved) w z encoded
       else none
+    if parsed.isNone && legacy && !table.isEmpty && 0 < w && w ≤ 4 && 0 < z && z ≤ 8 then
+      if let some (roots,items) := MarkedLegacy.checked crc (flags/8) w z table bytes then
+        let cs := items.map Prod.fst
+        let good := roots == [0] && structural table cs && bounded cs
+        let result := if good then MarkedLegacy.frame crc (flags/8) w z items else [256]
+        IO.println (String.intercalate " " (result.map toString))
+        continue
     -- Generic level-zero records carrying explicit metadata. Check offsets
     -- and CRC over the marked representation, then inspect the plain graph.
     if parsed.isNone && !legacy && (!cache || idx) && !table.isEmpty &&

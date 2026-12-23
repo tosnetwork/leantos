@@ -1,7 +1,7 @@
 # Round 13 · Variable-width cell graph encoding
 
 The [Lean codec](check/cells/Cells.lean) takes an ordered graph of
-level-zero records with no cached hashes. The original compact profile uses generic
+level-zero records. The original compact profile omits stored hashes and uses generic
 magic b5ee9c72, a single root at index zero, one-byte indices and offsets,
 no absent records, index, cache flags or CRC. Forward references allow
 sharing and each target decreases the remaining suffix length. Payloads
@@ -201,7 +201,7 @@ corrupt checksums. Recompute CRC after changing a field or offset.
 Another 1,536 model refusals check absent, short, long or altered tables.
 The Rattle loop uses the proved tag and byte checks at each position.
 Its indexing and the observer supplying the table still require review.
-Legacy framing with stored metadata and nonzero level masks remain open.
+The observer assumes level-zero records.
 
 ## Cache flags on marked records
 
@@ -221,9 +221,36 @@ normalization is tested outside the Lean frame theorem. The negative
 cases change 1,312 metadata fields, 420 cache bits, 228 offsets and
 123 checksums. Each valid frame adds four observation refusals.
 
-Compare 10,182 keyed
+## Stored fields in legacy frames
+
+Cells.MarkedLegacy inserts the implicit root at index zero for the
+marked record scanner. The encoder counts stored fields in the body
+size and cumulative offsets, omits the root list and applies CRC32C
+only for acc3a728. Eight Lean theorems cover root insertion, scanning,
+byte range and round trips, exact frame recovery and agreement with
+the supplied observations. The byte round trip assumes fitting widths,
+a five-bit high field and correct observations. A separate decision
+map relates the Rattle metadata offset to the 34-byte slice in Lean
+and proves this slice fits for every checked marked item. The Rattle
+contract uses a 64-bit offset for a 32-bit index. The driver enforces
+the table length and record bounds.
+
+The new graph has two edges to one library cell. Mark the root, the
+library or both across 32 width pairs and two legacy magics. All 192
+valid frames use zero high bits and must reserialize to a plain generic
+frame with two records and two edges. The 1,696 rejection cases change
+1,024 stored fields, 192 index entries, 192 root counts, 96 checksums
+and 192 library tags. For unknown tag 5, regenerate both the embedded
+metadata and the observation table from the altered graph. Recompute
+CRC32C except when testing the checksum itself. Each valid frame
+also tests missing, short, long and altered observations.
+
+## Verification scope
+
+Compare 12,070 keyed
 cases across Lean, Rattle and both native clients, including the original
-compact examples. Compare complete native results, ordered root hashes,
+compact examples. Lean and Rattle additionally reject 3,408 invalid
+observation tables. Compare complete native results, ordered root hashes,
 canonical flags and digests of the expected reserialization. For single
 leaves expect minimal widths. For the two-leaf examples derive reversed
 first-occurrence order and eliminate unreferenced leaves. This is a

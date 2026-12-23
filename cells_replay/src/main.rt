@@ -80,9 +80,9 @@ fn decode(bytes: &[u32], observations: &[u32]) -> Option<Vec<u32>> {
         if raw_tag >= 32 { return None; }
         let stored = raw_tag >= 16;
         if stored {
-            if legacy || observations.is_empty() || at + 34 > body_end { return None; }
+            if observations.is_empty() || at + 34 > body_end { return None; }
             let dep = word(bytes,at+32,2) as u16;
-            let base = i as usize * 34;
+            let base = cells::metadata_slot(i) as usize;
             let expected = word(observations,base+32,2) as u16;
             for k in 0..32 {
                 if cells::child_byte(bytes[at+k] as u8, observations[base+k] as u8, dep, expected) == 0 { return None; }
@@ -106,7 +106,7 @@ fn decode(bytes: &[u32], observations: &[u32]) -> Option<Vec<u32>> {
         out.push(if stored { cells::stored_tag(tag) as u32 } else { tag as u32 });
         out.push(size as u32);
         if stored {
-            for k in 0..34 { out.push(observations[i as usize * 34+k]); }
+            for k in 0..34 { out.push(observations[cells::metadata_slot(i) as usize+k]); }
         }
         let payload = at;
         for _ in 0..n {
@@ -120,7 +120,7 @@ fn decode(bytes: &[u32], observations: &[u32]) -> Option<Vec<u32>> {
                 // A well-shaped library has no references. Each Merkle record
                 // stores all child hashes first, then the two-byte depths.
                 if observations.is_empty() { return None; }
-                let child = target as usize * 34;
+                let child = cells::metadata_slot(target as u32) as usize;
                 let dep = word(bytes, payload+1+32*m as usize+2*j, 2) as u16;
                 let expected = word(observations,child+32,2) as u16;
                 for k in 0..32 {

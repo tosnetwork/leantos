@@ -1408,3 +1408,157 @@ end Cells.MarkedCache
 #print axioms Cells.MarkedCache.byteRange
 #print axioms Cells.MarkedCache.byteRoundtrip
 #print axioms Cells.MarkedCache.accepted
+
+namespace Cells.MarkedLegacy
+open Marked
+open Wide (emit word takeMany bytes)
+open Frame (checksum emitLength)
+
+-- Both legacy magics imply a single root and byte offsets without cache bits.
+def header (crc : Bool) (high w z : Nat) (cs : List Item) :=
+  Legacy.tag crc ++ [high*8+w,z] ++ (emit w cs.length ++ (emit w 1 ++
+    (emit w 0 ++ emit z (cs.flatMap (wire w)).length)))
+
+def payload (w z : Nat) (cs : List Item) :=
+  offsets w z 0 cs ++ cs.flatMap (wire w)
+
+def frame (crc : Bool) (high w z : Nat) (cs : List Item) :=
+  let data := header crc high w z cs ++ payload w z cs
+  if crc then data ++ checksum data else data
+
+theorem insertRoot (crc : Bool) (high w z : Nat) (cs : List Item) (tail : List Nat) :
+    Legacy.expand w z (header crc high w z cs ++ tail) =
+      header crc high w z cs ++ (emit w 0 ++ tail) := by
+  have h : (header crc high w z cs).length = 6+3*w+z := by
+    cases crc <;> simp [header,Legacy.tag,emitLength] <;> omega
+  simp [Legacy.expand,← h]
+
+theorem readBody (crc : Bool) (high w z : Nat) (cs : List Item)
+    (tail : List Nat) (ok : fits w z [0] cs) :
+    candidate true w z (Legacy.expand w z (header crc high w z cs ++ (payload w z cs ++ tail))) =
+      some ([0],cs) := by
+  rw [insertRoot]
+  obtain ⟨p,_,_,_,n,r,size,rf,cf⟩ := ok
+  have one : 1 < 256^w := r
+  have zero : 0 < 256^w := by omega
+  have b := minSize w cs
+  have h2 : ¬ cs.length > ((cs.flatMap (wire w)).length + tail.length) / 2 := by omega
+  have drop : ∀ t xs : List Nat, List.drop t.length (t ++ xs) = xs := by simp
+  have count := emitLength w 0
+  cases crc <;> simp [-List.length_flatMap,header,Legacy.tag,payload,List.append_assoc] <;>
+    simp [-List.length_flatMap,-List.append_assoc,candidate,word _ _ n,
+      word _ _ one,word _ _ zero,word _ _ size,takeMany,Marked.records w cs tail cf,h2,
+      ← indexLength w z 0 cs,drop]
+  all_goals intro h; rw [h] at count; simp at count; omega
+
+def parse (crc : Bool) (high w z : Nat) (raw : List Nat) := do
+  let (rs,cs) ← candidate true w z (Legacy.expand w z raw)
+  if rs == [0] && frame crc high w z cs == raw then some (rs,cs) else none
+
+theorem roundtrip (crc : Bool) (high w z : Nat) (cs : List Item)
+    (ok : fits w z [0] cs) :
+    parse crc high w z (frame crc high w z cs) = some ([0],cs) := by
+  have h : candidate true w z (Legacy.expand w z (frame crc high w z cs)) = some ([0],cs) := by
+    cases crc
+    · simpa [frame] using readBody false high w z cs [] ok
+    · simpa [frame,List.append_assoc] using readBody true high w z cs
+        (checksum (header true high w z cs ++ payload w z cs)) ok
+  simp [parse,h]
+
+theorem byteRange (crc : Bool) (high w z : Nat) (cs : List Item)
+    (bits : high < 32) (ok : fits w z [0] cs) :
+    ∀ b ∈ frame crc high w z cs, b < 256 := by
+  have hw := ok.2.1
+  have hz := ok.2.2.2.1
+  have h : ∀ b ∈ header crc high w z cs ++ payload w z cs, b < 256 := by
+    intro b hb
+    simp only [header,payload,List.mem_append] at hb
+    rcases hb with ((h|h)|h|h|h|h)|(h|h)
+    · cases crc <;> simp [Legacy.tag] at h <;> omega
+    · simp at h; omega
+    · exact bytes _ _ _ h
+    · exact bytes _ _ _ h
+    · exact bytes _ _ _ h
+    · exact bytes _ _ _ h
+    · exact offsetBytes _ _ _ _ _ h
+    · apply Marked.byteRange false false w z [0] cs ok
+      simp only [Marked.frame,Bool.false_eq_true,ite_false,List.mem_append]
+      exact .inr (.inr (.inr (.inr (.inr (.inr (.inr h))))))
+  intro b hb
+  unfold frame at hb
+  dsimp only at hb
+  split at hb
+  · rcases List.mem_append.mp hb with left|right
+    · exact h _ left
+    · exact bytes _ _ _ (List.mem_reverse.mp right)
+  · exact h _ hb
+
+theorem byteRoundtrip (crc : Bool) (high w z : Nat) (cs : List Item)
+    (bits : high < 32) (ok : fits w z [0] cs) :
+    parse crc high w z (((frame crc high w z cs).map UInt8.ofNat).map UInt8.toNat) =
+      some ([0],cs) := by
+  rw [List.map_map]
+  have h : (frame crc high w z cs).map (UInt8.toNat ∘ UInt8.ofNat) =
+      (frame crc high w z cs).map id := by
+    apply List.map_congr_left
+    intro b hb
+    simp [Nat.mod_eq_of_lt (byteRange crc high w z cs bits ok b hb)]
+  rw [h,List.map_id]
+  exact roundtrip crc high w z cs ok
+
+theorem exactFrame (crc : Bool) (high w z : Nat) (raw roots : List Nat) (cs : List Item)
+    (ok : parse crc high w z raw = some (roots,cs)) :
+    roots = [0] ∧ frame crc high w z cs = raw := by
+  unfold parse at ok
+  cases h : candidate true w z (Legacy.expand w z raw) with
+  | none => simp [h] at ok
+  | some pair =>
+    obtain ⟨rs,ds⟩ := pair
+    simp [h] at ok
+    obtain ⟨p,rfl,rfl⟩ := ok
+    exact p
+
+def checked (crc : Bool) (high w z : Nat) (table raw : List Nat) :=
+  match parse crc high w z raw with
+  | some (roots,cs) =>
+      if table.length = 34*cs.length ∧ cs.zipIdx.all (fun (x,i) => metadataOk table x i) then
+        some (roots,cs) else none
+  | none => none
+
+theorem checkedRoundtrip (crc : Bool) (high w z : Nat) (table : List Nat) (cs : List Item)
+    (bits : high < 32) (ok : fits w z [0] cs) (length : table.length = 34*cs.length)
+    (agree : cs.zipIdx.all (fun (x,i) => metadataOk table x i) = true) :
+    checked crc high w z table (((frame crc high w z cs).map UInt8.ofNat).map UInt8.toNat) =
+      some ([0],cs) := by
+  unfold checked
+  rw [byteRoundtrip crc high w z cs bits ok]
+  exact ite_eq_left ⟨length,agree⟩
+
+theorem accepted (crc : Bool) (high w z : Nat) (roots table raw : List Nat) (cs : List Item)
+    (h : checked crc high w z table raw = some (roots,cs)) :
+    roots = [0] ∧ frame crc high w z cs = raw ∧ table.length = 34*cs.length ∧
+      ∀ x i, (x,i) ∈ cs.zipIdx → x.2 ≠ [] →
+        x.2.length = 34 ∧ x.2 = (table.drop (34*i)).take 34 := by
+  unfold checked at h
+  split at h
+  · rename_i r xs parsed
+    split at h
+    · rename_i good
+      simp only [Option.some.injEq,Prod.mk.injEq] at h
+      obtain ⟨rfl,rfl⟩ := h
+      obtain ⟨root,eq⟩ := exactFrame crc high w z raw r xs parsed
+      refine ⟨root,eq,good.1,?_⟩
+      intro x i mem
+      exact matched table x i (List.all_eq_true.mp good.2 _ mem)
+    · contradiction
+  · contradiction
+
+end Cells.MarkedLegacy
+#print axioms Cells.MarkedLegacy.insertRoot
+#print axioms Cells.MarkedLegacy.readBody
+#print axioms Cells.MarkedLegacy.roundtrip
+#print axioms Cells.MarkedLegacy.byteRange
+#print axioms Cells.MarkedLegacy.byteRoundtrip
+#print axioms Cells.MarkedLegacy.exactFrame
+#print axioms Cells.MarkedLegacy.checkedRoundtrip
+#print axioms Cells.MarkedLegacy.accepted
