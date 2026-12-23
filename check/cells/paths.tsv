@@ -1,0 +1,23 @@
+target	Lean	gate	replay	remaining boundary
+Byte framing	Inverse.frameIff Inverse.cacheIff Legacy.decodeFrame	proofs	PASS whole frames	Generic complete frames and legacy rules have separate inverses
+Payload	Payload.reconstructed Payload.refusedRecord	proofs	PASS Rattle payload decisions	Ordinary descriptors and completion bits
+Width	Width.canonical Width.preserved	native	PASS width counters	Historical repeated-root widths retained separately
+Depth	Depth.acceptedDepth Depth.sentinel	proofs	PASS graph admission	Ordinary graph height and reader limits
+Malformed input	Graph.acceptsIff Layered.exactSlot	proofs	PASS plain readers	Forward references in a complete region
+Incomplete data	Derived.missing Layered.readExact	native	PASS computed observations	Includes missing digest and truncation tests
+Sharing	Forest.sameBytes Forest.goodIff	native	PASS forest	Reachable ordinary graphs within the width premises
+Import	Import.prepareEq Early.flags	native	PASS import 384	Supplied content identities
+Traversal	Visit.certificate Visit.ordered	native	PASS visit 768	Ordinary traversal
+Weight	Weight.stagesEq Weight.output	native	PASS weight 384	Seed and cap projection
+Canonical output	Fixed.idempotent Fixed.replayEq	native	PASS fixed 384	Ordinary normalizer
+Reindex	Frames.translated Frames.frameBound	native	PASS reindexed frames	Forward projection and frame fit
+Stored fields	Recompute.fileIff Recompute.formats	native	PASS stored recomputation	Level-zero files
+Special tags	Special.exactUpdate Admit.malformed	native	PASS special 19046	Library, branch, proof and update layout
+Level slots	Levels.agreement Union.buffer	native	PASS mask unions	Common digest function and representation width
+Mixed levels	Layered.accepted Layered.fullAgreement Layered.rejectStored	native	PASS layered graphs	Generic exact frames and zero-mask roots
+State samples	Index.equivalent Index.preserved	native	PASS state graphs	Projected subgraphs
+Seekable input	Window.complete Window.criterion	native	PASS storage windows	Safe spans, no I/O fault model
+Reachability	Reached.prepared Reached.firstAbsent	native	PASS reach bitmap	Bitmap preflight
+Stateless envelopes	Envelope.invert Envelope.improvedBound	native	PASS stateless envelopes	Literal final sequence
+Compressed edges	Direct.admission Direct.protocol	native	PASS compressed Merkle	Direct Merkle shape
+Interoperability	Layered.rootInfo Union.agreement	native	PASS compressed roots	Finite producers and consumers only

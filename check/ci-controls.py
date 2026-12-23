@@ -95,7 +95,7 @@ from full_evidence import (
     validate,
 )
 
-from cells import payload, readers
+from cells import paths, payload, readers
 
 
 def fails(fn, *args):
@@ -1770,6 +1770,7 @@ with tempfile.TemporaryDirectory() as d:
     fails(count_rows, p, 1)
     p.write_text('{"key":1}\n')
     count_rows(p, 1)
+paths.check(GROUPS)
 for group, markers in GROUPS.items():
     data = "Exit status: 0\n" + "\n".join(markers) + "\n" + "Rejected edit\n" * 391
     data += "".join("0" * 64 + f"  bazel-bin/{n}/{n}.theorem\n" for n in TARGETS)
@@ -1787,6 +1788,7 @@ for group, markers in GROUPS.items():
         for mark in (
             *readers.MARKERS,
             *payload.MARKERS,
+            "PASS layered graphs 518 frames 336 accepted 182 damaged fields 2688 compressed decodes",
             "PASS reference chains per client 49840 18859 programs 6061 budget rows per version",
             "PASS mask unions 357 graphs 2142 frames 1386 refusals 6048 compressed decodes",
             "PASS compressed Merkle 716 direct packets 244 ordered roots 1188 native refusals",
@@ -1925,6 +1927,7 @@ for group, markers in GROUPS.items():
             ("Cells.Recompute", 21),
             ("Cells.Direct", 27),
             ("Cells.Union", 24),
+            ("Cells.Layered", 23),
             ("DecisionMap.cellPayload", 6),
             ("Recovery.Archive", 15),
             ("Recovery.Joint", 17),
