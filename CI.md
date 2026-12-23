@@ -291,6 +291,7 @@ Short IDs here are for navigation. The registries use full tree IDs.
 | ea5c07f2 | 55735baa |
 | 0d2df5b1 | 785f0431 |
 | 42d7c1af | 6708132e |
+| 92b53152 | 9cd5f666 |
 
 After the send adapter landed at ce2b5d61 (62d1f112), merging the
 field encoding proof at 0d2df5b1 directly into that commit still
