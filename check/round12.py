@@ -32,6 +32,7 @@ from metadata_cases import metadata
 from native_scope import reviewed
 from open_cases import opens
 from page_cases import pages
+from param_cases import param_reads
 from push_cases import pushes
 from read_cases import reads
 from ref_flow_cases import ref_flows
@@ -403,7 +404,7 @@ def main(d):
     os.environ["LEAN_PATH"] = str(d)
     (d / "Machine.lean").write_bytes((HERE / "Machine.lean").read_bytes())
     log = run(d, "lean", "-DwarningAsError=true", "-o", "Machine.olean", "Machine.lean")
-    if b"sorryAx" in log or log.count(b"'Machine.") != 482:
+    if b"sorryAx" in log or log.count(b"'Machine.") != 502:
         raise ValueError(log)
     print(log.decode())
     inputs = list(rows())
@@ -479,6 +480,7 @@ def main(d):
     closures(d, binary, "ELECTOR_VM" in os.environ)
     data_sizes(d, binary, "ELECTOR_VM" in os.environ)
     gas_flows(d, binary, "ELECTOR_VM" in os.environ)
+    param_reads(d, binary, "ELECTOR_VM" in os.environ)
 
 
 if __name__ == "__main__":

@@ -596,21 +596,21 @@ f81200	f81400	0	0	dispatch	unassigned
 f81400	f81500	0	16	dispatch	open
 f81500	f81600	0	16	dispatch	open
 f81600	f82000	0	0	dispatch	unassigned
-f82000	f82300	0	16	dispatch	open
-f82300	f82400	0	16	dispatch	open
-f82400	f82500	0	16	dispatch	open
-f82500	f82600	0	16	dispatch	open
-f82600	f82700	0	16	dispatch	open
-f82700	f82800	0	16	dispatch	open
-f82800	f82900	0	16	dispatch	open
-f82900	f82a00	0	16	dispatch	open
-f82a00	f82b00	0	16	dispatch	open
-f82b00	f82c00	0	16	dispatch	open
-f82c00	f82d00	0	16	dispatch	open
-f82d00	f82e00	0	16	dispatch	open
-f82e00	f82f00	0	16	dispatch	open
-f82f00	f83000	0	16	dispatch	open
-f83000	f83100	0	16	dispatch	open
+f82000	f82300	0	16	dispatch	parameter read (scalar c7 witnesses)
+f82300	f82400	0	16	dispatch	parameter read (scalar c7 witnesses)
+f82400	f82500	0	16	dispatch	parameter read (scalar c7 witnesses)
+f82500	f82600	0	16	dispatch	parameter read (scalar c7 witnesses)
+f82600	f82700	0	16	dispatch	parameter read (scalar c7 witnesses)
+f82700	f82800	0	16	dispatch	parameter read (scalar c7 witnesses)
+f82800	f82900	0	16	dispatch	parameter read (scalar c7 witnesses)
+f82900	f82a00	0	16	dispatch	parameter read (scalar c7 witnesses)
+f82a00	f82b00	0	16	dispatch	parameter read (scalar c7 witnesses)
+f82b00	f82c00	0	16	dispatch	parameter read (scalar c7 witnesses)
+f82c00	f82d00	0	16	dispatch	parameter read (scalar c7 witnesses)
+f82d00	f82e00	0	16	dispatch	parameter read (scalar c7 witnesses)
+f82e00	f82f00	0	16	dispatch	parameter read (scalar c7 witnesses)
+f82f00	f83000	0	16	dispatch	parameter read (scalar c7 witnesses)
+f83000	f83100	0	16	dispatch	parameter read (scalar c7 witnesses)
 f83100	f83200	0	0	dispatch	unassigned
 f83200	f83300	0	16	dispatch	open
 f83300	f83400	0	16	dispatch	open
@@ -622,7 +622,7 @@ f83500	f83600	4	16	dispatch	open
 f83600	f83700	6	16	dispatch	open
 f83700	f83800	6	16	dispatch	open
 f83800	f83900	6	16	dispatch	open
-f83900	f83a00	6	16	dispatch	open
+f83900	f83a00	6	16	dispatch	parameter read (scalar c7 witnesses)
 f83a00	f83b00	6	16	dispatch	open
 f83b00	f83c00	6	16	dispatch	open
 f83c00	f83d00	6	16	dispatch	open
@@ -632,21 +632,21 @@ f84100	f86000	0	16	dispatch	open
 f86000	f86100	0	16	dispatch	open
 f86100	f88000	0	16	dispatch	open
 f88000	f88100	10	16	dispatch	open
-f88100	f88111	11	24	dispatch	open
-f88111	f88112	11	24	dispatch	open
-f88112	f881ff	11	24	dispatch	open
+f88100	f88111	11	24	dispatch	parameter read (scalar c7 witnesses)
+f88111	f88112	11	24	dispatch	parameter read (scalar c7 witnesses)
+f88112	f881ff	11	24	dispatch	parameter read (scalar c7 witnesses)
 f881ff	f89000	0	0	dispatch	unassigned
-f89000	f89100	11	16	dispatch	open
-f89100	f89200	11	16	dispatch	open
-f89200	f89300	11	16	dispatch	open
-f89300	f89400	11	16	dispatch	open
-f89400	f89500	11	16	dispatch	open
-f89500	f89600	11	16	dispatch	open
-f89600	f89700	11	16	dispatch	open
-f89700	f89800	11	16	dispatch	open
-f89800	f89900	11	16	dispatch	open
-f89900	f89a00	11	16	dispatch	open
-f89a00	f8a000	11	16	dispatch	open
+f89000	f89100	11	16	dispatch	parameter read (scalar c7 witnesses)
+f89100	f89200	11	16	dispatch	parameter read (scalar c7 witnesses)
+f89200	f89300	11	16	dispatch	parameter read (scalar c7 witnesses)
+f89300	f89400	11	16	dispatch	parameter read (scalar c7 witnesses)
+f89400	f89500	11	16	dispatch	parameter read (scalar c7 witnesses)
+f89500	f89600	11	16	dispatch	parameter read (scalar c7 witnesses)
+f89600	f89700	11	16	dispatch	parameter read (scalar c7 witnesses)
+f89700	f89800	11	16	dispatch	parameter read (scalar c7 witnesses)
+f89800	f89900	11	16	dispatch	parameter read (scalar c7 witnesses)
+f89900	f89a00	11	16	dispatch	parameter read (scalar c7 witnesses)
+f89a00	f8a000	11	16	dispatch	parameter read (scalar c7 witnesses)
 f8a000	f90000	0	0	dispatch	unassigned
 f90000	f90100	0	16	dispatch	open
 f90100	f90200	0	16	dispatch	open

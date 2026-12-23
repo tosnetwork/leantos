@@ -29,7 +29,8 @@ Two cover exception handlers.
 Eight cover argument binding, slice conversion and return stack splitting.
 Four count storage for ordinary cells and slices.
 Four cover gas limits, consumption and explicit commit.
-The remaining 188 need body models. CLEVEL, XLOADQ,
+Thirty cover parameter reads through c7 and the incoming message tuple.
+The remaining 158 need body models. CLEVEL, XLOADQ,
 STBREFQ, STBREFRQ, integer stores, STZEROES, STONES and ENDXC have open
 native discrepancies.
 An interval can describe many parameterized instructions. No interval is
@@ -37,6 +38,20 @@ excluded on an assumption that its body is unreachable.
 
 ## Evidence
 
+* [Parameter reads](check/param_cases.py) exercise all 289 encodings
+  in F820–F830, F839, F88100–F881FE and F890–F89F. These include the
+  named short forms, GETPARAMLONG and CONFIGDICT, which pushes a
+  32-bit key width after reading slot 9. The witness places the selected
+  entry last in c7[0] or c7[0][17]. Missing entries, non-tuple parents,
+  nulls and distinct integers exercise the lookup order. Eight budgets
+  distinguish the instruction charge, the return and the exception
+  handler. Each version checks 14,256 requests for 28,512 calls per
+  client. The [Lean](check/vm/Machine.lean) model walks tuple entries.
+  Eight AnTT contracts check the selector, prices, lookup errors and
+  projected values. The observation uses zero to encode a successful
+  null and positive tags for the chosen integers. These examples do
+  not cover arbitrary returned tuples, cells or slices, or validate
+  the transaction context that supplies c7.
 * [Gas programs](check/gas_cases.py) exercise ACCEPT, SETGASLIMIT,
   GASCONSUMED and COMMIT with no credit, default registers and normal
   execution after acceptance. They vary the initial and maximum budgets,

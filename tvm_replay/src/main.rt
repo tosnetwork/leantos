@@ -1614,11 +1614,34 @@ fn gas_flow(key: u64, op: u8, x: u16, p: u8, t: u8, initial: u32, maximum: u32) 
     }
 }
 
+fn param_read(key: u64, k: u16, s: u8, g: u16) {
+    let code = tvm::param_status(k,s,g);
+    let cost = tvm::param_charge(k,s,g);
+    if code == 14 {
+        println!("{} 14 {} {}",key,cost,cost);
+    } else if code != 0 {
+        println!("{} {} {} 0",key,code,cost);
+    } else {
+        let width = tvm::param_width(k);
+        print!("{} 0 {} 55 {}",key,cost,tvm::param_value(k,s));
+        if width != 0 { print!(" {}",width); }
+        println!();
+    }
+}
+
 fn main() {
     let mut args = std::env::args().skip(1);
     while let Some(key) = args.next() {
         let mut next = || args.next().unwrap().parse::<u32>().unwrap();
         let op = next();
+        if op == 2030 {
+            let k = next();
+            let s = next();
+            let g = next();
+            assert!(k <= 288 && s <= 8 && (k >= 273 || s <= 5) && g <= 300);
+            param_read(key.parse().unwrap(),k as u16,s as u8,g as u16);
+            continue;
+        }
         if op == 2029 {
             let k = next();
             let x = next();

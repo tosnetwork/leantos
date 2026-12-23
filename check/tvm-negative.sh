@@ -192,6 +192,14 @@ mutate '/if op == 3 || p == 2/s/p == 2/p == 1/' gas_early_commit
 mutate '/if t == 2 || t == 0 { 0 } else { 26 }/s/26/27/' gas_suffix
 mutate '/if t >= 2 { 76 } else { 5 }/s/76/75/' gas_finish
 mutate '/if instruction <= budget/s/<=/</' gas_fault
+mutate '/if k == 17 { return 9; }/s/return 9/return 8/' param_slot
+mutate '/if k >= 18 && k < 273/s/273/272/' param_cost
+mutate '/if s == 0 || s == 3 { return 5; }/s/== 3/== 4/' param_outer
+mutate '/if code != 0 || k < 273/s/273/274/' param_error
+mutate '/if k >= 273 { return (k - 273)/s/2000/2001/' param_value
+mutate '/if param_error(k,s) != 0/s/+ 50/+ 49/' param_charge
+mutate '/if param_charge(k,s,g) > g/s/> g/>= g/' param_status
+mutate '/if k == 17 { 32 } else { 0 }/s/32/31/' param_width
 cp tvm/src/lib.rt "$sandbox/tvm/src/"
 build
 echo 'PASS: tvm mutants rejected, original restored'
