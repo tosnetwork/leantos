@@ -2364,3 +2364,33 @@ pub fn checkpoint_status(kind: u8, resumed: bool, fault: bool) -> u8
     if kind == 3 || (resumed && fault) { return 16; }
     if kind == 2 { 1 } else { 0 }
 }
+
+// The outer two additional layers use the long PUSHCONT encoding.
+#[total]
+pub fn nested_width(level: u8) -> u8
+    ensures nested_width { result ≡ specs.nestedWidth level }
+{
+    if level < 3 { 18 } else { 26 }
+}
+
+#[total]
+pub fn nested_dispatch(code: u8, handler: u8) -> u8
+    ensures nested_dispatch { result ≡ specs.nestedDispatch code handler }
+{
+    if code == 0 { return 0; }
+    if handler == 0 { 1 } else { 2 }
+}
+
+#[total]
+pub fn nested_exit(code: u8, handler: u8, tail: u8) -> u8
+    ensures nested_exit { result ≡ specs.nestedExit code handler tail }
+{
+    if code != 0 && handler != 0 { handler } else { tail }
+}
+
+#[total]
+pub fn nested_finish(code: u8) -> u8
+    ensures nested_finish { result ≡ specs.nestedFinish code }
+{
+    if code == 0 { 5 } else { 50 }
+}

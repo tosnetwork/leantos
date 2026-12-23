@@ -201,6 +201,7 @@ def catalog(markers, log=None, table=None, coverage=None):
         groups["Small"]["coverage"] != "a00000,a80000"
         or groups["Checkpoint"]["coverage"]
         != "700000,880000,900000,d80000,d90000,db3000,db3100,ed5400,f20000,f80f00"
+        or groups["Nested"]["coverage"] != "700000,8e0000,900000,f20000,f2ff00"
         or groups["Dispatch"]["coverage"] != "*"
     ):
         raise ValueError("shared VM evidence")
@@ -238,7 +239,7 @@ def catalog(markers, log=None, table=None, coverage=None):
             or (adapter != "round12" and f"from {adapter} import " not in runner)
         ):
             raise ValueError(("VM adapter or scope", key))
-        if key not in ("Dispatch", "Small", "Checkpoint"):
+        if key not in ("Dispatch", "Small", "Checkpoint", "Nested"):
             for label in r["coverage"].split(","):
                 if label in labels:
                     raise ValueError("duplicate label")
@@ -275,7 +276,7 @@ def catalog(markers, log=None, table=None, coverage=None):
         if bool(gap) != ("native" in body):
             raise ValueError(("VM difference classification", start))
         families = [key]
-        for supplemental in ("Small", "Checkpoint"):
+        for supplemental in ("Small", "Checkpoint", "Nested"):
             if start in groups[supplemental]["coverage"].split(","):
                 families.append(supplemental)
         counts.update(families)

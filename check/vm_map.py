@@ -13,7 +13,7 @@ from bridge import ANTT, LIB
 from compare import ROOT, run
 from decision_map import render_maps
 
-PIN = "7f031e2484722ac22400cfe60bd553a10d889c0e081acadb2c9e050d7c148f80"
+PIN = "fa79137e9d049ee176ce4cb156584176f6e747fb10dae1dd18fae36b99737b9f"
 SPEC = [
     "charge",
     "gate",
@@ -307,6 +307,10 @@ SPEC = [
     "checkpointPublish",
     "checkpointResume",
     "checkpointStatus",
+    "nestedWidth",
+    "nestedDispatch",
+    "nestedExit",
+    "nestedFinish",
 ]
 PROOFS = {
     "decode": "decode",
@@ -588,6 +592,10 @@ PROOFS = {
     "checkpoint_publish": "checkpointPublish",
     "checkpoint_resume": "checkpointResume",
     "checkpoint_status": "checkpointStatus",
+    "nested_width": "nestedWidth",
+    "nested_dispatch": "nestedDispatch",
+    "nested_exit": "nestedExit",
+    "nested_finish": "nestedFinish",
 }
 AUXILIARY = ["magnitude", "widthRange", "shifted", "wireResult"]
 EDITS = {
@@ -641,6 +649,7 @@ EDITS = {
         "eqb k 17) true (eqb k 22)",
         "eqb k 17) false (eqb k 22)",
     ),
+    "nested_width": ("nestedWidth", "ltb level 3) 18 26", "ltb level 2) 18 26"),
     "checkpoint_save": (
         "checkpointSave",
         "eqb tag 5) live saved",
@@ -717,6 +726,7 @@ def verify(d):
             "VMDicts.lean",
             "VMEffects.lean",
             "VMCheckpoint.lean",
+            "VMNested.lean",
         )
     )
     for edit in [None, *EDITS, None]:
@@ -759,9 +769,7 @@ def verify(d):
         ):
             raise ValueError(b.stdout)
         print(b.stdout)
-    print(
-        "PASS 279 VM decision maps, twenty-eight shared mutants rejected and restored"
-    )
+    print("PASS 283 VM decision maps, twenty-nine shared mutants rejected and restored")
 
 
 if __name__ == "__main__":

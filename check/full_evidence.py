@@ -20,10 +20,10 @@ GROUPS = {
     "proofs": [
         "RATOS 94 PASS",
         "RATOS 5714 PASS",
-        "PASS mapping inventory 340 public decisions 80 driver functions and methods",
+        "PASS mapping inventory 344 public decisions 81 driver functions and methods",
         "PASS seven fee terms, both rounding mutants rejected and restored",
         "PASS fifty-three decision maps, advance, reserve, link, cache and payload mutants rejected and restored",
-        "PASS 279 VM decision maps, twenty-eight shared mutants rejected and restored",
+        "PASS 283 VM decision maps, twenty-nine shared mutants rejected and restored",
         "Refuted shared VM decode edit in AnTT and Lean",
         "Refuted shared VM operand edit in AnTT and Lean",
         "Refuted shared VM fits_width edit in AnTT and Lean",
@@ -52,6 +52,7 @@ GROUPS = {
         "Refuted shared VM bls_early edit in AnTT and Lean",
         "Refuted shared VM ext_output edit in AnTT and Lean",
         "Refuted shared VM checkpoint_save edit in AnTT and Lean",
+        "Refuted shared VM nested_width edit in AnTT and Lean",
         "Lean/RATOS 982 fixed + 67 extra",
         "certificate 6536 PASS",
         "bounds 367 PASS",
@@ -744,6 +745,29 @@ GROUPS = {
         "'Machine.Checkpoint.uncommitted'",
         "'Machine.Checkpoint.mixed'",
         "PASS slice checkpoint rows 2576",
+        "'Machine.Nested.compose'",
+        "'Machine.Nested.exitCode'",
+        "'Machine.Nested.bypass'",
+        "'Machine.Nested.caught'",
+        "'Machine.Nested.propagate'",
+        "'Machine.Nested.reset'",
+        "'Machine.Nested.skipTail'",
+        "'Machine.Nested.rethrow'",
+        "'Machine.Nested.transparent'",
+        "'Machine.Nested.feeBound'",
+        "'Machine.Nested.oneFrame'",
+        "'Machine.Nested.totalBound'",
+        "'Machine.Nested.funded'",
+        "'Machine.Nested.stop'",
+        "'Machine.Nested.full'",
+        "'Machine.Nested.bounded'",
+        "'Machine.Nested.sufficient'",
+        "'Machine.Nested.distinguish'",
+        "'Machine.Nested.recovered'",
+        "'Machine.Nested.explicit'",
+        "'Machine.Nested.short'",
+        "'Machine.Nested.restored'",
+        "PASS slice nested try rows 47364",
         "PASS slice BLS API rows 770",
         "PASS slice public operations rows 5248",
         "PASS slice digest API rows 3298",
@@ -1269,6 +1293,11 @@ GROUPS = {
             "2a8bc571a73739d7c1d5fb78eaa70f5faf1d2cb161847721b645464a828f6991"
         ),
         (
+            "PASS slice nested try calls per client 94728 "
+            "ebf3863464e4dc1a63bab9ef06ea2c3bae2c5df9 "
+            "2a8bc571a73739d7c1d5fb78eaa70f5faf1d2cb161847721b645464a828f6991"
+        ),
+        (
             "OPEN FA52-55 address tail discrepancies 648 v16 v17 "
             "ebf3863464e4dc1a63bab9ef06ea2c3bae2c5df9 "
             "2a8bc571a73739d7c1d5fb78eaa70f5faf1d2cb161847721b645464a828f6991"
@@ -1454,7 +1483,7 @@ def validate(group, text):
     for marker in GROUPS[group]:
         if marker not in text:
             raise ValueError(marker)
-    if group == "controls" and len(re.findall("^Rejected ", text, re.MULTILINE)) != 379:
+    if group == "controls" and len(re.findall("^Rejected ", text, re.MULTILINE)) != 383:
         raise ValueError("mutation count")
     if group == "proofs":
         for name in TARGETS:
