@@ -801,7 +801,12 @@ remaining proof, build and tool provenance records.
   references, runs up to 1,023 bits and gas boundaries.
   Lean proves that the count stops at the first change and that the
   run and suffix reconstruct the input. It also checks reference bounds,
-  consumption, selector equivalence and exception priority. AnTT checks
+  consumption, selector equivalence and exception priority. The run
+  is maximal, stops before a different bit and composes across fragments.
+  Given an ordered list of children, resolving the returned slot and
+  advancing by the reported cursor consumes exactly the requested prefix
+  or fails on exhaustion. An indexed lookup on the remainder selects
+  the original child at the combined offset. AnTT checks
   the reference fault and a single counting step. Iteration, decoding,
   the correspondence between slot and cell, and stack assembly are
   checked by replay. The data cells here are ordinary, with whole
@@ -886,10 +891,14 @@ remaining proof, build and tool provenance records.
   native objects, plus exit, gas, commit and stack against both models.
   Only emptiness tests inspect the reference count. No slice offset,
   exotic cell loading or general cell representation proof is implied.
-  Lean checks the direction and properness of the prefix and suffix
-  operations, empty data with references and underflow. AnTT checks
-  length and equality gating and the three emptiness tests. Bit traversal
-  and lexicographic order are tested by differential replay.
+  Lean relates proper and ordinary prefix and suffix operations to
+  concatenation. Comparison cancels a common prefix, compares the first
+  differing bit and orders a proper prefix before its extension.
+  Equal-length binary data compare in unsigned big-endian order.
+  The four count operations agree with maximal runs on the data or its
+  reversal. None of these operations inspect the reference count.
+  AnTT checks length and equality gating and the three emptiness tests.
+  The compiled bit scans and client stack handling remain replay checks.
 
 * The production C++ table dumper must reproduce [the four-column
   registry](check/vm/ranges.tsv). Its second column is the assigned bit.
