@@ -220,8 +220,8 @@ Entries marked `pending` still lack this dual-kernel check. The
 contracts.
 
 [VMMap](check/bridge/VMDecisions.lean) imports the actual [Lean
-machine](check/vm/Machine.lean). The runner pins 155 Rattle
-declarations and parses 168 corresponding [AnTT definitions](tvm/specs/Lib.antt).
+machine](check/vm/Machine.lean). The runner pins 195 Rattle
+declarations and parses 208 corresponding [AnTT definitions](tvm/specs/Lib.antt).
 Each expression tree supplies both renderings. The Lean proofs use
 unbounded naturals for the values of the unsigned inputs. The
 Rattle contract still requires its declared input widths and any
@@ -420,19 +420,78 @@ decoder. Handler entry and operand checks precede the body decisions.
 | tvm.gas_finish | gasFinish | GasFlow.finish when a throwing suffix can pay the first 26 | final increment of 5 or 76 |
 | tvm.gas_fault | gasFault | GasFlow.finish with throwing suffix | total cost including an unpaid first charge |
 
+### Parameters, global state, addresses, dictionary tags and division
+
+[VMState](check/bridge/VMState.lean) uses the driver projections. Direct
+parameter selectors are below 273 and allow shapes 0–5. Nested reads
+use selectors 273–288 and shapes 0–8. Address header values are the
+first eleven bits padded on the right. The input harness remains
+responsible for extracting these projections from native values.
+
+| Rattle function | AnTT | Lean target and input relation | Result or refusal |
+| --- | --- | --- | --- |
+| tvm.param_slot | paramSlot | ParamRead.slot | parameter tuple index |
+| tvm.param_cost | paramCost | ParamRead.price | instruction price |
+| tvm.param_outer | paramOuter | ParamRead.read on the outer tuple, before nested access | shape code including missing and mistyped parent |
+| tvm.param_error | paramError | ParamRead.read on the projected input | exact failure, null or number including nested selection |
+| tvm.param_value | paramValue | ParamRead.run on paid successful reads | returned scalar after the retained witness |
+| tvm.param_charge | paramCharge | ParamRead.run | gas including unpaid instruction or handler |
+| tvm.param_status | paramStatus | ParamRead.run | status including exhaustion |
+| tvm.param_width | paramWidth | ParamRead.run on paid successful reads | trailing 32 only for selector 17 |
+| tvm.global_fault | globalFault | GlobalReg.fault | index type, range or missing operand error |
+| tvm.global_fee | globalFee | GlobalReg.charge | update fee including null extension |
+| tvm.global_size | globalSize | GlobalReg.values | post-operation tuple length |
+| tvm.global_read | globalRead | GlobalReg.old | old item or zero for absent |
+| tvm.global_value | globalValue | GlobalReg.item | replacement or preserved item |
+| tvm.global_suffix | globalSuffix | GlobalReg.run after a paid instruction and valid operand | gas after tuple and trailing instruction costs |
+| tvm.global_cost | globalCost | GlobalReg.run | total charged gas on all paths |
+| tvm.global_status | globalStatus | GlobalReg.run using the total cost | final status |
+| tvm.address_span | addressSpan | Address.span | length including the header |
+| tvm.address_kind | addressKind | Address.accepted | accepted tag for the operation |
+| tvm.address_shape | addressShape | Address.fits combined with addressKind | slice bound and exactness including references |
+| tvm.address_entry | addressEntry | Address.entry with builder size at most 1025 and sentinel 1025 for reads | operand status |
+| tvm.address_space | addressSpace | Address.valid after operand selection | capacity test with two-bit absent address or full span |
+| tvm.address_fault | addressFault | Address.fault | operand, shape or store error including quiet suppression |
+| tvm.address_flag | addressFlag | Address.flag | no flag or encoded quiet result |
+| tvm.address_workchain | addressWorkchain | Address.wc on a standard header in 1024–1279 | biased signed workchain |
+| tvm.wire_entry | wireEntry | DictWire.error on a fitting one-bit field | operand refusal before capacity checks |
+| tvm.wire_valid | wireValid | DictWire.fits on a builder or slice and projected tag | capacity or availability |
+| tvm.wire_fault | wireFault | DictWire.error with operand tags 0–3 | operand fault before capacity or quiet result |
+| tvm.wire_form | wireForm | DictWire.output after success for operations 0–7 | output layout |
+| tvm.wire_flag | wireFlag | DictWire.output under the same conditions | quiet flag |
+| tvm.wire_bits | wireBits | DictWire.output under the same conditions | written or consumed bits |
+| tvm.wire_refs | wireRefs | DictWire.output under the same conditions | written or consumed references |
+| tvm.wire_cost | wireCost | DictWire.run using its fault code | staged gas including setup and exceptional end |
+| tvm.div_entry | divisionEntry | Division.fault before numeric results | mode, stack, type and shift faults |
+| tvm.div_width | divisionWidth | Division.run using its numeric outcome | instruction charge in the gas trace |
+| tvm.div_product | divisionProduct | Division.values operand selector | multiplication opcodes 3–5, 10 and 11 |
+| tvm.div_power | divisionPower | Division.values for operation at most 12 | exact numerator and denominator selection including powers of two |
+| tvm.div_select | divisionSelect | Division.select | quotient, remainder or both in order |
+| tvm.div_diff | divisionDiff | two byte operands and incoming borrow | single-digit subtraction identity with outgoing borrow |
+| tvm.div_round | divisionRound | Division.positive after divisor normalization, with exactness and twice-remainder comparison | signed quotient adjustment for floor, nearest with ties toward positive infinity, and ceiling |
+| tvm.div_status | divisionStatus | Division.fault after valid entry with selected quotient and remainder availability | numeric fault or quiet success |
+
+The division relations do not prove the byte-array loop, sign extension,
+validity of the emitted words, or the conversion between the input and
+an unbounded integer. The dictionary observations describe the one-bit
+HashmapE wrapper, leaving trie traversal and serialization separate.
+
 Three auxiliary proofs relate natural logarithms to magnitude width,
 signed and unsigned widths to mathematical bounds, and multiplication
-by a positive power of two to widening the destination. These are not
-additional function correspondences.
+by a positive power of two to widening the destination. A fourth proves
+the four dictionary output fields together. These four auxiliary results
+are separate from the function correspondences.
 
 The controls raise the enabled decode charge, lower the dynamic
 operand limit, accept a negative unsigned input, and reverse the
 slice data capacity check. Three more reverse the reference-index
 comparison, allow a 1024th builder bit and increase a data header by
 one bit. The control-flow edits lower a price boundary, reject throw
-number 65535 and permit register 6. The last three edits shorten a
+number 65535 and permit register 6. Three edits shorten a
 variable length prefix, waive the first closure spill and reduce the
-throw cost by one. Each must fail its named AnTT equality
+throw cost by one. Four more change the price at selector 18, treat
+a mistyped builder as missing, reject a fourth dictionary reference
+and round negative ties away from zero. Each must fail its named AnTT equality
 and Lean theorem before the original succeeds again. The unsigned
 interpretation, extraction and rendering code, input projections and
 manual choice of corresponding contract clauses are trusted. The
