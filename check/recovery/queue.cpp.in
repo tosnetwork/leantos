@@ -1,0 +1,23 @@
+#include <iostream>
+#include "out-msg-queue-limits.h"
+#include "dispatch-progress.h"
+
+int main() {
+  using namespace tos::validator;
+  td::uint64 size, pending, hard, old, next, after, limit;
+  bool recorded, processed, our, to_us, removed;
+  int tag;
+  while (std::cin >> size >> pending >> hard >> old >> recorded >> next >> after >> limit >> processed >> our >> to_us >>
+         removed >> tag) {
+    std::optional<td::uint64> prior;
+    if (recorded) {
+      prior = old;
+    }
+    std::cout << out_msg_queue_reached_hard_limit(size, pending, hard) << ' '
+              << out_msg_queue_exceeds_hard_limit(next, hard, prior) << ' '
+              << (recorded && dispatch_progress_required(old, after, limit, limit)) << ' '
+              << out_msg_queue_postpone_transit(processed, our, to_us, size, pending, hard) << ' '
+              << is_pre_dispatch_cleanup(removed ? 1 : 2, tag == 12 || tag == 13 ? 6 : tag) << '\n';
+  }
+  return std::cin.eof() ? 0 : 1;
+}

@@ -580,6 +580,34 @@ def cleanup (stdin : IO.FS.Stream) (n : Nat) : IO Unit := do
       IO.println s!"{e.pos} {flags} {s.pos} {cleanupGate s.gate} {record} {mask}"
   unless (← stdin.getLine).isEmpty do throw (IO.userError "trailing cleanup")
 
+def outbound (stdin : IO.FS.Stream) (n : Nat) : IO Unit := do
+  for _ in [:n] do
+    let [size,pending,hard,old,known,next,after,limit,seen,own,dest,removed,tag] ← parse (← stdin.getLine)
+      | throw (IO.userError "outbound fields")
+    unless [known,seen,own,dest,removed].all (· ≤ 1) && [12,13,4,7].contains tag &&
+        [size,pending,hard,old,next,after,limit].all (· < 2^64) do
+      throw (IO.userError "outbound range")
+    let c : Outbound.Counts := ⟨size,pending,hard,old,known == 1,next,after,limit⟩
+    let r : Outbound.Route := ⟨seen == 1,own == 1,dest == 1⟩
+    let flags := [Outbound.full c,Outbound.excess c,Outbound.progress c,Outbound.hold c r,
+                  Outbound.cleanup (removed == 1) tag]
+    IO.println (String.intercalate " " (flags.map (fun b => toString b.toNat)))
+  unless (← stdin.getLine).isEmpty do throw (IO.userError "trailing outbound")
+
+def transit (stdin : IO.FS.Stream) (n : Nat) : IO Unit := do
+  for _ in [:n] do
+    let size::pending::hard::tags ← parse (← stdin.getLine)
+      | throw (IO.userError "transit fields")
+    unless tags.length ≤ 4 && tags.all (· ≤ 7) do throw (IO.userError "transit route")
+    let rs : List Outbound.Route := tags.map fun t => ⟨t%2 == 1,(t/2)%2 == 1,t/4 == 1⟩
+    let c : Outbound.Counts := ⟨size,pending,hard,0,false,0,0,0⟩
+    let events := Outbound.events c 0 rs
+    let mut fields := [Outbound.take c rs,(Outbound.applyPrefix c rs).size]
+    for e in events do
+      fields := fields ++ [e.pos,e.linked.toNat + 2 * e.durable.toNat]
+    IO.println (String.intercalate " " (fields.map toString))
+  unless (← stdin.getLine).isEmpty do throw (IO.userError "trailing transit")
+
 def main (args : List String) : IO Unit := do
   let stdin ← IO.getStdin
   let [n] ← parse (← stdin.getLine) | throw (IO.userError "size")
@@ -592,6 +620,8 @@ def main (args : List String) : IO Unit := do
   if args == ["refusals"] then return ← refusals stdin n
   if args == ["leases"] then return ← leases stdin n
   if args == ["cleanup"] then return ← cleanup stdin n
+  if args == ["outbound"] then return ← outbound stdin n
+  if args == ["transit"] then return ← transit stdin n
   if args == ["history"] then return ← stateRoots stdin n true
   if args == ["flows"] then return ← flows stdin n
   if args == ["roots"] then return ← roots stdin n

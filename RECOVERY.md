@@ -932,6 +932,52 @@ The result ends before erasing the cleanup journal and deciding the
 candidate claim. It does not cover live multi-engine storage,
 several associations in one journal or a C++ counterpart.
 
+## Outbound queue admission and dispatch
+
+A pending dispatch reserves space before it reaches the outbound queue.
+The collator checks the current size plus pending dispatches against the
+hard limit. On overflow the C++ comparison and Rust saturating addition
+both classify the queue as full. At capacity the first new foreign transit
+stops the scan. Already processed entries, requeues from this shard and
+local deliveries do not require an additional slot in this decision.
+
+The [Lean model](check/recovery/Successor.lean) counts visited entries
+including skips. It proves that the first unvisited entry is a postponed
+foreign transit, that growth counts only admitted new transits, and that
+reserved slots are preserved. Recounting a predecessor with a missing
+size never raises the validator's hard limit. A recorded size above the
+limit allows the old size but no further growth. The model selects the
+recorded size first, then a visible count, then a full count for the
+same predecessor if a pruned proof requires a fallback.
+
+For dispatch progress the validator uses a separate snapshot after
+validated cleanup. Only ordinary and short dequeues count. Neither
+immediate delivery nor transit requeue lowers that snapshot. Later
+growth cannot cancel a progress check. Missing recorded size disables
+this check. The [replay](check/recovery_queue.py) includes the
+2,000 → 800 → 2,100 case with a 1,000 dispatch threshold.
+
+* 38,528 decision rows compare Python, Lean, both C++ headers and four
+  Rust helper functions plus two collator conditions. The frozen sources
+  are f076bc6d and 44ef2486. The main run requires byte-identical headers
+  and extracted Rust rules at the selected tips. C++17 supplies the
+  unsigned 64-bit alias. Rust requires 64-bit usize. The adapters supply
+  decoded tags, authenticated-size presence and route flags.
+* 28,086 scans compare Python and Lean on every sequence of up to four
+  route masks under six capacity settings. Rattle checks 20 distinct
+  cursor inputs. This cursor records progress through a supplied list
+  independently of the durable delivery acknowledgments above.
+* Eight Rust fixtures cover capacity, policy, descriptor filtering,
+  missing sizes, pruned predecessors and the native requeue case.
+  Eleven temporary native edits must change exact numbers of rows,
+  followed by a clean transcript.
+
+These checks leave the caller's route classification, predecessor
+loading, full dictionary validation, concurrent queue updates and the
+collator's other stopping conditions outside the proof. Large synthetic
+word values test isolated arithmetic independently of configuration
+field widths.
+
 ## Archive resume and independent progress
 
 A checked masterchain head may be ahead of the shard client. A newly

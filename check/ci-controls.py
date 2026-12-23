@@ -58,6 +58,7 @@ import recovery_cleanup
 import recovery_close
 import recovery_history
 import recovery_lease
+import recovery_queue
 import recovery_receipts
 import recovery_store
 import ref_flow_cases
@@ -589,6 +590,30 @@ def check_cleanup():
 
 
 check_cleanup()
+
+
+def check_outbound():
+    compare = recovery_queue.compare
+    cases = [
+        (95, 5, 100, 2000, 1, 2100, 800, 1000, 0, 0, 0, 1, 13),
+        (95, 4, 100, 150, 1, 150, 101, 100, 0, 0, 0, 1, 4),
+        (100, 0, 100, 150, 0, 150, 100, 100, 0, 1, 0, 1, 12),
+        (1, 2**64 - 1, 2**64 - 1, 0, 1, 0, 0, 0, 1, 0, 1, 0, 7),
+    ]
+    clean = b"1 1 1 1 1\n0 0 0 0 0\n1 1 0 0 1\n1 0 1 0 0\n"
+    rows = recovery_queue.pack(map(recovery_queue.decision, cases))
+    compare(clean, rows)
+    for i, byte in enumerate(rows):
+        if byte in b"01":
+            fails(compare, clean, rows[:i] + bytes([byte ^ 1]) + rows[i + 1 :])
+    fails(compare, clean, rows[10:])
+    fails(compare, clean, rows + rows[:10])
+    fails(compare, clean, rows[10:] + rows[:10])
+    compare(clean, rows)
+    print("PASS outbound 23 controls rejected and restored")
+
+
+check_outbound()
 
 
 def check_joint():
@@ -1726,6 +1751,8 @@ for group, markers in GROUPS.items():
             *recovery_close.MARKERS,
             *recovery_lease.MARKERS,
             *recovery_cleanup.MARKERS,
+            *recovery_queue.MARKERS,
+            recovery_queue.NATIVE,
         ):
             fails(validate, group, data.replace(mark, ""))
         for tool in recovery_store.TOOLS:
@@ -1739,6 +1766,7 @@ for group, markers in GROUPS.items():
             recovery_close.PROFILE,
             recovery_lease.PROFILE,
             recovery_cleanup.PROFILE,
+            recovery_queue.PROFILE,
             "PASS recovery unsigned fields 2 plus signs 8 refusals",
         ):
             fails(validate, group, data.replace(marker, ""))
@@ -1846,6 +1874,7 @@ for group, markers in GROUPS.items():
             ("Refusal", 18),
             ("Lease", 25),
             ("Cleanup", 33),
+            ("Outbound", 35),
         ]:
             prefix = (
                 f"'{namespace}"
