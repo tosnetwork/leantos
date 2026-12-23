@@ -13,11 +13,13 @@ import address_cases
 import arg_flow_cases
 import begins_cases
 import bit_store_cases
+import bls_cases
 import builder_cases
 import catch_cases
 import closure_cases
 import compare
 import config_cases
+import custom_cases
 import data_size_cases
 import decision_map
 import dict_prefix_cases
@@ -1099,6 +1101,34 @@ def check_readers():
 
 check_readers()
 
+
+def check_final_api():
+    pairing = bls_cases.observation
+    fails(pairing, (0, 1, 61039), 0, 61039, [1, 61000])
+    fails(pairing, (1, 1, 100000), 0, 1739, [7, 1700])
+    fails(pairing, (8, 0, 100000), 0, 17084, [4, 17044])
+    fails(pairing, (22, 1, 31839), 0, 31839, [0, 31800])
+    fails(pairing, (23, 0, 39), 0, 39, [1, 0])
+    fails(pairing, (17, 2, 84), 7, 84, [0])
+    extension = custom_cases.observation
+    fails(extension, (0, 1, 9139), 0, 9139, [1, 1])
+    fails(extension, (0, 0, 3333), 14, 3339, [3339])
+    fails(extension, (1, 0, 23102), 0, 23101, [1, 1])
+    fails(extension, (2, 1, 3339), 0, 3339, [1, 1])
+    fails(extension, (3, 0, 6140), 0, 6139, [1, 1])
+    fails(extension, (4, 0, 2839), 0, 2839, [2, 1])
+    fails(extension, (5, 1, 2839), 0, 2839, [4, 1])
+    fails(extension, (6, 1, 3738), 0, 3739, [7, 1])
+    fails(extension, (6, 2, 83), 2, 84, [0])
+    if pairing((22, 1, 31839), 0, 31839, [1, 31800])[3] != ["-1"] or extension(
+        (3, 0, 6140), 0, 6140, [1, 1]
+    )[3] != ["-1"]:
+        raise ValueError("public flags")
+    print("PASS final API comparators restored")
+
+
+check_final_api()
+
 with tempfile.TemporaryDirectory() as d:
     p = Path(d) / "inputs"
     fails(count_rows, p, 1)
@@ -1107,7 +1137,7 @@ with tempfile.TemporaryDirectory() as d:
     p.write_text('{"key":1}\n')
     count_rows(p, 1)
 for group, markers in GROUPS.items():
-    data = "Exit status: 0\n" + "\n".join(markers) + "\n" + "Rejected edit\n" * 355
+    data = "Exit status: 0\n" + "\n".join(markers) + "\n" + "Rejected edit\n" * 371
     data += "".join("0" * 64 + f"  bazel-bin/{n}/{n}.theorem\n" for n in TARGETS)
     for bad in (
         data.replace(markers[0], "WRONG"),
@@ -1162,6 +1192,8 @@ for group, markers in GROUPS.items():
             ("Machine.Child", 20),
             ("Machine.Digests", 20),
             ("Machine.PublicOps", 20),
+            ("Machine.PairingOps", 20),
+            ("Machine.VMExtensions", 20),
             ("Cells.MarkedCache", 8),
             ("Cells.MarkedLegacy", 8),
             ("Cells.Order", 24),
@@ -1185,7 +1217,7 @@ for group, markers in GROUPS.items():
                 for script in scripts
                 for line in script.read_text().splitlines()
             )
-            != 355
+            != 371
         ):
             raise ValueError("update mutation evidence count and documentation")
 records = (

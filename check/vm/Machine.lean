@@ -5569,3 +5569,190 @@ end Machine.PublicOps
 #print axioms Machine.PublicOps.validation
 #print axioms Machine.PublicOps.zeroScalar
 #print axioms Machine.PublicOps.orderValue
+
+namespace Machine.PairingOps
+
+-- BLS VM fixtures. Each tag denotes one fixed public result.
+def early (k t : Nat) : Bool :=
+  if t = 2 then ![6,10,11,15,19,20].contains k
+  else t == 3 && [1,2,3,8,17,22].contains k
+
+def batch (k n : Nat) :=
+  if k = 1 then 4350*n - 2650 else if k = 8 then 11375 + n*630 + n*8820/4
+  else 30388 + n*1280 + n*22840/4
+
+def price (k t : Nat) :=
+  if early k t then 0 else if k = 1 ∨ k = 8 ∨ k = 17 then batch k (if t = 1 then 1 else 2)
+  else [61000,0,64000,83500,3900,3900,750,5200,0,0,2350,2950,0,
+        6100,6100,1550,10550,0,0,7950,4250,0,31800,0][k]?.getD 0
+
+def kind (k t : Nat) :=
+  if k = 0 ∨ k = 2 ∨ k = 3 then 1-t else if k = 1 then (if t = 1 then 6 else 7)
+  else if k = 22 then t else if k = 23 then 2 else
+    let j := (k-4)%9
+    let off := if k < 13 then 3 else 6
+    if j = 8 then t else if j = 7 then 1 else if j = 6 then (if k < 13 then 9 else 10)
+    else off + ((if t = 1 then [0,0,2,2,0,2] else [1,2,2,0,1,2])[j]?.getD 0)
+
+def run (k t g : Nat) : Nat × Nat × List Nat :=
+  let e := if t = 2 then 2 else if t = 3 then 7 else 0
+  let used := Page.charge g 0 [34,price k t,if e = 0 then 5 else 50]
+  if g < used then (14,used,[used]) else if e ≠ 0 then (e,used,[0]) else (0,used,[kind k t,price k t])
+
+theorem aggregate (n : Nat) (h : 1 ≤ n) : batch 1 n + 2650 = 4350*n := by
+  simp [batch]; omega
+
+theorem gOne (n : Nat) : batch 8 n = 11375 + 2835*n := by simp [batch]; omega
+
+theorem gTwo (n : Nat) : batch 17 n = 30388 + 6990*n := by simp [batch]; omega
+
+theorem higher (n : Nat) : batch 8 n < batch 17 n := by rw [gOne,gTwo]; omega
+
+theorem verify (t : Nat) (h : t ≤ 1) :
+    (kind 0 t = 1 ↔ t = 0) ∧ kind 0 t = kind 2 t ∧ kind 2 t = kind 3 t := by
+  simp [kind]; omega
+
+theorem priceSame (k : Nat) (h : k = 0 ∨ k = 2 ∨ k = 3) :
+    price k 0 = price k 1 := by rcases h with rfl | rfl | rfl <;> decide
+
+theorem simple : run 0 0 61039 = (0,61039,[1,61000]) := by decide
+
+theorem mismatch : run 0 1 61039 = (0,61039,[0,61000]) := by decide
+
+theorem stackFirst : run 0 2 84 = (2,84,[0]) := by decide
+
+theorem feeFirst : run 0 3 61084 = (7,61084,[0]) := by decide
+
+theorem unary : run 6 2 834 = (2,834,[0]) := by decide
+
+theorem clipped : run 6 2 783 = (14,784,[784]) := by decide
+
+theorem countFirst : run 8 3 84 = (7,84,[0]) ∧ run 17 3 84 = (7,84,[0]) := by decide
+
+theorem single : price 8 1 = 14210 ∧ price 17 1 = 37378 := by decide
+
+theorem double : price 8 0 = 17045 ∧ price 17 0 = 44368 := by decide
+
+theorem gOneOutput : kind 4 0 = kind 8 0 ∧ kind 4 1 = kind 8 1 := by decide
+
+theorem gTwoOutput : kind 13 0 = kind 17 0 ∧ kind 13 1 = kind 17 1 := by decide
+
+theorem compressed : kind 1 0 = kind 13 0 ∧ kind 1 1 = kind 13 1 := by decide
+
+theorem pairing : run 22 1 31839 = (0,31839,[1,31800]) := by decide
+
+theorem orderValue : run 23 0 39 = (0,39,[2,0]) := by decide
+
+end Machine.PairingOps
+#print axioms Machine.PairingOps.aggregate
+#print axioms Machine.PairingOps.gOne
+#print axioms Machine.PairingOps.gTwo
+#print axioms Machine.PairingOps.higher
+#print axioms Machine.PairingOps.verify
+#print axioms Machine.PairingOps.priceSame
+#print axioms Machine.PairingOps.simple
+#print axioms Machine.PairingOps.mismatch
+#print axioms Machine.PairingOps.stackFirst
+#print axioms Machine.PairingOps.feeFirst
+#print axioms Machine.PairingOps.unary
+#print axioms Machine.PairingOps.clipped
+#print axioms Machine.PairingOps.countFirst
+#print axioms Machine.PairingOps.single
+#print axioms Machine.PairingOps.double
+#print axioms Machine.PairingOps.gOneOutput
+#print axioms Machine.PairingOps.gTwoOutput
+#print axioms Machine.PairingOps.compressed
+#print axioms Machine.PairingOps.pairing
+#print axioms Machine.PairingOps.orderValue
+
+namespace Machine.VMExtensions
+
+-- Body totals for two fixed public examples per instruction, assuming the
+-- entire body can be paid. The profile excludes intermediate cell budgets.
+def price (k t : Nat) :=
+  if t = 2 then 0 else
+  if k = 0 ∨ k = 2 then 100 * (31 + if k = 0 ∧ t = 1 then 60 else 2)
+  else if k = 1 then 20000 + 15*100 + 897 + 666 + 97*t
+  else if k = 3 then 500 + 3*1067 + 24*100
+  else if k = 6 then 500 + 3000 + 2*100 else 2800
+
+def admissible (k t g : Nat) : Bool := g < 34 || 34 + price k t ≤ g
+
+def tag (k t : Nat) := if k < 4 then 1-t else 2 + 2*(k-4) + t
+
+def run (k t g : Nat) : Nat × Nat × List Nat :=
+  let used := Page.charge g 0 [34,price k t,if t = 2 then 50 else 5]
+  if g < used then (14,used,[used]) else if t = 2 then (2,used,[0])
+  else (0,used,[tag k t,if k = 4 then 8 else 1])
+
+theorem domain (k t g : Nat) : admissible k t g = true ↔ g < 34 ∨ 34 + price k t ≤ g := by
+  simp [admissible]
+
+theorem partialGas (k t g : Nat) (a : 34 ≤ g) (b : g < 34 + price k t) :
+    admissible k t g = false := by simp [admissible, Nat.not_lt.mpr a, Nat.not_le.mpr b]
+
+theorem fetched (k t g : Nat) (h : g < 34) : run k t g = (14,34,[34]) := by
+  simp [run, Page.charge,h]
+
+theorem missing (k : Nat) : run k 2 84 = (2,84,[0]) := by simp [run,Page.charge,price]
+
+theorem unpaid (k : Nat) : run k 2 83 = (14,84,[84]) := by simp [run,Page.charge,price]
+
+theorem exact (k t : Nat) (h : t < 2) :
+    run k t (39 + price k t) = (0,39 + price k t,[tag k t,if k = 4 then 8 else 1]) := by
+  simp [run,Page.charge,show t ≠ 2 by omega]
+  simp [show ¬39 + price k t < 34 by omega,show 34 + price k t + 5 = 39 + price k t by omega]
+
+theorem tooShort (k t : Nat) (h : t < 2) :
+    run k t (38 + price k t) = (14,39 + price k t,[39 + price k t]) := by
+  simp [run,Page.charge,show t ≠ 2 by omega]
+  simp [show ¬38 + price k t < 34 by omega,show 34 + price k t + 5 = 39 + price k t by omega]
+
+theorem trueTag (k : Nat) (h : k < 4) : tag k 0 = 1 := by simp [tag,h]
+
+theorem falseTag (k : Nat) (h : k < 4) : tag k 1 = 0 := by simp [tag,h]
+
+theorem distinct (k : Nat) (h : 4 ≤ k) : tag k 0 + 1 = tag k 1 := by
+  simp [tag,Nat.not_lt.mpr h]
+
+theorem ml : run 0 0 3339 = (0,3339,[1,1]) := by decide
+
+theorem acvp : run 0 1 9139 = (0,9139,[0,1]) := by decide
+
+theorem padded : run 1 0 23102 = (0,23102,[1,1]) := by decide
+
+theorem auth : price 1 1 = price 1 0 + 97 := by decide
+
+theorem suite : run 2 1 3339 = (0,3339,[0,1]) := by decide
+
+theorem lms : run 3 0 6140 = (0,6140,[1,1]) := by decide
+
+theorem leaf : run 3 1 6140 = (0,6140,[0,1]) := by decide
+
+theorem permutation : run 4 0 2839 = (0,2839,[2,8]) := by decide
+
+theorem hash : run 5 1 2839 = (0,2839,[5,1]) := by decide
+
+theorem path : run 6 0 3739 = (0,3739,[6,1]) := by decide
+
+end Machine.VMExtensions
+#print axioms Machine.VMExtensions.domain
+#print axioms Machine.VMExtensions.partialGas
+#print axioms Machine.VMExtensions.fetched
+#print axioms Machine.VMExtensions.missing
+#print axioms Machine.VMExtensions.unpaid
+#print axioms Machine.VMExtensions.exact
+#print axioms Machine.VMExtensions.tooShort
+#print axioms Machine.VMExtensions.trueTag
+#print axioms Machine.VMExtensions.falseTag
+#print axioms Machine.VMExtensions.distinct
+#print axioms Machine.VMExtensions.ml
+#print axioms Machine.VMExtensions.acvp
+#print axioms Machine.VMExtensions.padded
+#print axioms Machine.VMExtensions.auth
+#print axioms Machine.VMExtensions.suite
+#print axioms Machine.VMExtensions.lms
+#print axioms Machine.VMExtensions.leaf
+#print axioms Machine.VMExtensions.permutation
+#print axioms Machine.VMExtensions.hash
+#print axioms Machine.VMExtensions.path

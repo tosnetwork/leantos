@@ -260,6 +260,18 @@ for i, (start, assigned, bits, version) in enumerate(rows):
         or 0xB7F921 <= int(start, 16) <= 0xB7F925
     ):
         status = "public operations (signature and point fixtures)"
+    if int(start, 16) in (
+        *range(0xF93000, 0xF93004),
+        *range(0xF93010, 0xF93019),
+        *range(0xF93020, 0xF93029),
+        0xF93030,
+        0xF93031,
+    ):
+        status = "BLS API (public point and aggregate fixtures)"
+    if 0xF93100 <= int(start, 16) <= 0xF93103 or 0xF93200 <= int(start, 16) <= 0xF93202:
+        status = "extension API (PQ verification and Poseidon2 fixtures)"
+    if assigned == "1" and status == "open":
+        raise ValueError(("missing assigned interval", start))
     if assigned == "0":
         status = "unassigned"
     print(start, end, version, bits, "dispatch", status, sep="\t")

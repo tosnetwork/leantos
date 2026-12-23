@@ -1001,3 +1001,66 @@ publicKey k t = cond (eqb t 1) 0 (cond (eqb k 2) 1 (cond (eqb k 3) 2 0))
 
 abbrev pub publicFlag : ℕ → Bool → ℕ
 publicFlag k ok = cond (ltb k 6) (cond ok 2 1) (cond (ltb k 13) 0 (cond ok 2 1))
+
+-- BLS operation tariff and output selectors for one or two public terms.
+abbrev pub blsError : ℕ → ℕ
+blsError t = cond (eqb t 2) 2 (cond (eqb t 3) 7 0)
+
+abbrev pub blsEarly : ℕ → ℕ → Bool
+blsEarly k t = cond (eqb t 2)
+  (cond (eqb k 6) false (cond (eqb k 10) false (cond (eqb k 11) false
+   (cond (eqb k 15) false (cond (eqb k 19) false (cond (eqb k 20) false true))))))
+  (cond (eqb t 3) (cond (eqb k 1) true (cond (eqb k 2) true (cond (eqb k 3) true
+   (cond (eqb k 8) true (cond (eqb k 17) true (eqb k 22)))))) false)
+
+abbrev pub blsBatch : ℕ → ℕ → ℕ
+blsBatch k n = cond (eqb k 1) (4350 * n - 2650)
+  (cond (eqb k 8) (11375 + 630 * n + 8820 * n / 4)
+  (30388 + 1280 * n + 22840 * n / 4))
+
+abbrev pub blsVerify : ℕ → ℕ
+blsVerify k = cond (eqb k 0) 61000 (cond (eqb k 2) (58000 + 2 * 3000)
+  (cond (eqb k 3) (38500 + 2 * 22500) (cond (eqb k 22) (20000 + 11800) 0)))
+
+abbrev pub blsGroup : ℕ → Bool → ℕ
+blsGroup j second = cond (ltb j 2) (cond second 6100 3900)
+  (cond (eqb j 2) (cond second 1550 750)
+  (cond (eqb j 3) (cond second 10550 5200)
+  (cond (eqb j 6) (cond second 7950 2350) (cond (eqb j 7) (cond second 4250 2950) 0))))
+
+abbrev pub blsFlag : ℕ → ℕ → ℕ
+blsFlag k t = cond (eqb t 1) (cond (eqb k 22) 1 0) (cond (eqb k 22) 0 1)
+
+abbrev pub blsPoint : ℕ → ℕ → ℕ
+blsPoint j t = cond (eqb j 2) 2 (cond (eqb j 5) 2 (cond (eqb j 1)
+  (cond (eqb t 1) 0 2) (cond (eqb j 3) (cond (eqb t 1) 2 0)
+  (cond (eqb t 1) 0 1))))
+
+abbrev pub blsMap : Bool → ℕ
+blsMap second = cond second 10 9
+
+-- Known vector tariffs and selectors, excluding partial body budgets.
+abbrev pub extML : Bool → ℕ
+extML acvp = 100 * (11 + 20 + cond acvp 60 2)
+
+abbrev pub extFalcon : Bool → ℕ
+extFalcon auth = 20000 + 100 * (8 + 6 + 1) + 897 + 666 + cond auth 97 0
+
+abbrev pub extLMS : ℕ → ℕ → ℕ
+extLMS cells worst = 100 * cells + 500 + 3 * worst
+
+abbrev pub extPoseidon : Bool → ℕ
+extPoseidon path = cond path (500 + 3000 + 2 * 100) 2800
+
+abbrev pub extWidth : ℕ → ℕ
+extWidth k = cond (eqb k 4) 8 1
+
+abbrev pub extOutput : ℕ → Bool → ℕ
+extOutput k alt = cond (ltb k 4) (cond alt 0 1)
+  (cond (eqb k 4) (cond alt 3 2) (cond (eqb k 5) (cond alt 5 4) (cond alt 7 6)))
+
+abbrev pub extBudget : Bool → ℕ → ℕ → Bool
+extBudget empty body gas = cond empty true (cond (ltb gas 34) true (ltb (33 + body) gas))
+
+abbrev pub extTerminal : Bool → ℕ
+extTerminal empty = cond empty 50 5

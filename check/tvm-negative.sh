@@ -296,6 +296,22 @@ mutate '/pub fn public_bad/,/^}/s/op <= 10/op < 10/' public_bad
 mutate '/pub fn public_point/,/^}/s/return 7/return 6/' public_point
 mutate '/pub fn public_key/,/^}/s/k-1/k-0/' public_key
 mutate '/pub fn public_flag/,/^}/s/k < 13/k < 12/' public_flag
+mutate '/pub fn bls_error/,/^}/s/7 }/6 }/' bls_error
+mutate '/pub fn bls_early/,/^}/s/k != 20/k != 21/' bls_early
+mutate '/pub fn bls_batch/,/^}/s/2835/2836/' bls_batch
+mutate '/pub fn bls_verify/,/^}/s/83500/83501/' bls_verify
+mutate '/pub fn bls_group/,/^}/s/6100/6101/' bls_group
+mutate '/pub fn bls_flag/,/^}/s/k == 22/k == 21/' bls_flag
+mutate '/pub fn bls_point/,/^}/s/j == 3/j == 4/' bls_point
+mutate '/pub fn bls_map/,/^}/s/10 }/11 }/' bls_map
+mutate '/pub fn ext_ml/,/^}/s/9100/9101/' ext_ml
+mutate '/pub fn ext_falcon/,/^}/s/23063/23064/' ext_falcon
+mutate '/pub fn ext_lms/,/^}/s/\*3/\*4/' ext_lms
+mutate '/pub fn ext_poseidon/,/^}/s/3700/3701/' ext_poseidon
+mutate '/pub fn ext_width/,/^}/s/8 }/7 }/' ext_width
+mutate '/pub fn ext_output/,/^}/s/k < 4/k < 5/' ext_output
+mutate '/pub fn ext_budget/,/^}/s/gas < 34/gas < 33/' ext_budget
+mutate '/pub fn ext_terminal/,/^}/s/50 }/51 }/' ext_terminal
 cp tvm/src/lib.rt "$sandbox/tvm/src/"
 build
 echo 'PASS: tvm mutants rejected, original restored'
