@@ -31,14 +31,17 @@ not imply that a client should accept every table that fits.
 
 Rattle checks the descriptor, forward index, available byte predicate
 and big-endian accumulator against AnTT. The byte update also proves
-that division and remainder recover its two arguments. Fourteen mutations
-change the exotic flag, allow self-reference, reject an exact fit,
-change the accumulator radix, accept a later index offset or mark a
-single use as cached. Two accept a larger cache entry or the wrong
-legacy root count. Three more change the
-library and proof lengths and the update reference count. Two weaken
-byte and depth comparisons and one changes the stored hash flag. Driver traversal, encoding and depth
-checks are tested. The harness takes at most 65,535 input bytes.
+that division and remainder recover its two arguments.
+
+The [cell controls](check/cells-negative.sh) make 23 temporary edits.
+Fourteen target the exotic flag, forward links, available bytes, byte
+accumulation, index offsets, cache entries, legacy roots, exotic layouts
+and stored metadata. The other nine change the metadata stride, two
+slot calculations, three branch-key operations and three chain-weight
+decisions. Each edit must fail its named postcondition before the
+original implementation builds again.
+
+Driver traversal, encoding and depth checks are tested. The harness takes at most 65,535 input bytes.
 The Lean oracle checks depths from children to parents. The Rattle
 driver propagates the longest depth from parents to children. Both
 check forward links, root indices, completion bits, nonempty tables
@@ -293,6 +296,11 @@ the full nested representations. Python separately checks native SHA-256
 results. Neither the native digest implementation nor general graph
 ordering is proved here.
 
+Order.idempotent also proves that normalizing the output again
+succeeds with identical bytes. The proof checks both possible leaf
+counts, preservation of the first root's last edge and the repeated
+root case. The rewritten links are fixed points of the next traversal.
+
 Start with 30 nonempty edge lists per parent and four root orders.
 The 3,600 inputs have 3,600 distinct outputs, of which 2,732 add
 previously unseen encodings. Check all 6,332 distinct inputs for
@@ -323,8 +331,19 @@ assuming distinct content has distinct native hashes on these inputs.
 
 Lean proves the packed key preserves the label and ordered child content,
 that retained records are unique and reachable, and that the rewritten
-indices retrieve those records in order. Serialization assumes Wide.fits
-and successful profile decoding. The AnTT contract and decision map check
+indices retrieve those records in order. For every successful
+Sharing.canonical call, Sharing.wireRoot proves that the input and
+output both reparse with the same level-zero depth and root digest.
+The proof derives a map from physical records to their content slots.
+It allows different indices to share a destination and imposes no
+requirement on discarded leaves. This equality needs only determinism
+of the supplied digest. The assumption about distinct hashes concerns
+the comparison with native allocation.
+
+Sharing.idempotent proves that normalizing again yields the same bytes.
+The proof bounds the retained layers, derives wire validity, and shows
+that the reader recovers the same ordered branch list from the output.
+The AnTT contract and decision map check
 the arithmetic key for binary labels and a three-way tail code representing
 absence, C or D. Parsing, traversal correspondence and native hash behavior
 are checked by replay.
@@ -381,6 +400,12 @@ and the stable canonical result. The 1,692 inputs include both size
 widths. The models separately reject 17 out-of-profile requests.
 
 ## Verification scope
+
+For each of the 12,035 successful selector 258–260 requests, Lean also
+normalizes the output again and checks the nested representations of
+the input and output roots with the identity function. This keeps the
+full structure visible on these bounded graphs. Native comparisons use
+SHA-256 separately. The 48 profile refusals never enter this extra walk.
 
 Compare 24,105 keyed
 cases across Lean, Rattle and both native clients, including the original
