@@ -4,6 +4,11 @@ GitHub Actions checks the eighteen Lean modules, comparator failure controls
 and native quorum on both events. This public job needs only the pinned
 sources and Lean distribution. It has read-only permissions.
 
+Hosted controls check the [function inventory](BRIDGE.md#function-inventory)
+against the current Rattle sources, proof manifests and decision tables.
+The full suite also requires the inventory receipt and the separate
+kernel checks. A successful inventory alone establishes coverage only.
+
 For the complete result look for **ratos/full on the exact commit**.
 The other statuses report Lean, Rattle/AnTT proofs, C++/Rust comparisons
 and negative controls. Missing, pending or failed full status means

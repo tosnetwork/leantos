@@ -63,9 +63,10 @@ successful send and bounce conditions, and derives the posting equation
 from the imported `run_conserves` theorem. It uses the imported path
 conservation theorem for duplicate-free accounts and sane price splits,
 and reports the axioms of the settled-path theorem. AnTT and Lean check
-their own statements. The correspondence between languages was reviewed
-manually. Neither the driver loop nor either production client has been
-proved equivalent to the Lean model.
+their own statements. The [decision maps](BRIDGE.md#function-inventory)
+check funding, fines, sending, bounce, final status and bookkeeping under
+their documented assumptions. Driver composition and production client
+equivalence remain open.
 
 ## Replay and limits
 

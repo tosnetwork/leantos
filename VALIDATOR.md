@@ -25,9 +25,10 @@ two pairs were identical. Count each case once.
 
 The compiler checks totality and return clauses against AnTT for every
 typed input satisfying the stated bounds. The standalone AnTT run checks
-the spec definitions. Lean checks its own statements. The correspondence
-below is a manual review across languages. Neither the test harness nor
-the translation between the two proof systems has a functional proof.
+the spec definitions. Lean checks its own statements. The
+[decision maps](BRIDGE.md#function-inventory) check the four validator
+functions on the documented inputs. The driver and the expression
+translator remain trusted.
 
 ### Votes
 

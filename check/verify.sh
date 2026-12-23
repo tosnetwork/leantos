@@ -5,6 +5,7 @@ if (( $# > 1 )) || [[ $# == 1 && "$1" != --main ]]; then
     echo "usage: $0 [--main]" >&2; exit 2
 fi
 check/toolchain.sh
+python3 check/map_catalog.py
 check/antt.sh
 bazel build --define checked=off --profile=bazel-quorum-profile.gz //quorum //driver
 test -s bazel-bin/quorum/quorum.theorem

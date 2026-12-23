@@ -36,6 +36,7 @@ import integer_load_cases
 import integer_store_cases
 import load_cases
 import loop_flow_cases
+import map_catalog
 import metadata_cases
 import native_scope
 import open_cases
@@ -79,6 +80,42 @@ def fails(fn, *args):
         print("EXPECTED REJECTION", e)
         return
     raise RuntimeError("unexpected success")
+
+
+def check_map_catalog():
+    # Include equal names across modules, repeat methods and overloads.
+    first = Path("a/src/main.rt")
+    second = Path("b/src/main.rt")
+    f = "fn read(v: u32) {}\n"
+    method = "impl Item {\n    fn read(v: u32) {}\n}\n"
+    rows = map_catalog.inventory([(first, f + method), (second, f)])
+    if set(rows) != {"a.read", "a.Item.read", "b.read"}:
+        raise ValueError("lost qualified name")
+    for source in (
+        f + f,
+        f + f.replace("u32", "u64"),
+        method + method,
+        f + "async fn hidden() {}",
+        "pub fn misplaced() {}",
+    ):
+        fails(map_catalog.inventory, [(first, source)])
+    fails(map_catalog.inventory, [(Path("a/src/new.rt"), f)])
+    with patch.dict(map_catalog.EXTRA_PINS, fees="0" * 64):
+        fails(lambda: list(map_catalog.catalog()))
+    with patch.dict(map_catalog.DECISIONS, {"validator.vote": "absent"}):
+        fails(lambda: list(map_catalog.catalog()))
+    bridge = (map_catalog.ROOT / "BRIDGE.md").read_text()
+    row = next(
+        line for line in bridge.splitlines() if line.startswith("| validator.vote |")
+    )
+    fails(map_catalog.descriptions, bridge + "\n" + row, "")
+    with patch.object(map_catalog, "descriptions", return_value={}):
+        fails(lambda: list(map_catalog.catalog()))
+    list(map_catalog.catalog())
+    print("PASS mapping inventory 10 controls rejected and restored")
+
+
+check_map_catalog()
 
 
 def check_vm_catalog():

@@ -40,8 +40,9 @@ these domains, including machine arithmetic and preconditions at calls.
   overflow. This diagnostic is specific to RATOS. It does not prescribe
   client behavior or change the protocol's coin range.
 
-The Lean and AnTT correspondence above is a manual review. The driver,
-input conversion, production clients and machine-code semantics have no
+[Seven decision maps](BRIDGE.md#function-inventory) check the shared
+fee expressions. Price and size projections are reviewed assumptions.
+The driver, input conversion, production clients and machine code have no
 independent end-to-end equivalence proof here. This work excludes routing,
 multi-period rent, failed-action fines, settlement and balance changes.
 
