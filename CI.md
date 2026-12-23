@@ -269,7 +269,7 @@ resulting source trees, regardless of eventual merge commit IDs.
 | a953cb5e | 8d0780ec | same native sources as 81824d2f |
 | 8db0f1bb | f74ccf47 | rebuild after the SDCUTLAST correction |
 | b5e5af14 | 12101407 | decoder proof, same native sources as f74ccf47 |
-| 5e7636ab | 2989cc44 | traversal proof, same native sources as f74ccf47 |
+| 9abfe128 | 133a7c67 | traversal proof, same native sources as f74ccf47 |
 
 For each row check the full tree using `git merge-tree --write-tree`
 with the preceding merge as first parent. Check every digest in both
