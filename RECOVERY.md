@@ -369,6 +369,41 @@ value flow format only. It excludes burns, extra currencies, split
 and merge transactions, unobserved state and a general production
 equivalence proof.
 
+## Failed transfers and terminal refunds
+
+The six aborted computations among the 576 REL02 transactions each
+consume a bounceable internal message. Each failed transaction issues
+one refund to the original sender. The receiving transaction consumes
+that bounced message, succeeds and emits no further output. Message
+hashes, account identities and creation times identify each leg even
+when traversal visits the failure first. The receipt's previous
+transaction hash and previous account state must both match the sender.
+
+[The projection](check/block/refund_inputs.py) reads the old and new
+recipient account cells from the Merkle update by their level-zero
+transaction state hashes. Configuration parameters 18, 21 and 25 from
+the associated masterchain state supply storage, gas and forwarding
+rates. This projection requires workchain zero, a single storage price
+period and no outstanding rent. It checks the observed gas usage,
+bounce size and storage interval against the observed charges.
+
+[Eleven Lean results](check/recovery/Successor.lean) connect the
+accepted cases to the frozen transfer rules. In particular,
+`Refund.execute` shows that `Transfer.run` with the supplied failure
+observation returns the matching balance, charges and bounced message.
+Rent is taken from the old account balance. The original message value
+covers the refund, gas and both portions of the forwarding fee. The
+retained portion belongs to the failed transaction's total fee.
+Counting rent again against the message would overcharge it.
+
+Each paired native codec checks 18 transaction and 12 message cells,
+12 Merkle proof wrappers for the pruned accounts and 18 price cells.
+The driver rejects twelve changes per case. These checks use the
+existing block execution verdicts and configuration snapshots. They
+do not derive the VM failure or usage from bytecode, prove the
+configuration lookup, or cover insufficient funds, multiple price
+periods or inter-block delivery.
+
 ## Native startup
 
 The [startup checks](check/recovery_boot.py) run two different production

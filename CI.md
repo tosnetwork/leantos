@@ -589,6 +589,8 @@ ordered codec results. The
 adds 860 typed transaction and message cell observations per codec.
 The [balance transcript](RECOVERY.md#block-value-and-validator-fees)
 adds 1,109 flow, state and fee return cell observations per codec.
+The [refund transcript](RECOVERY.md#failed-transfers-and-terminal-refunds)
+adds 30 typed cells, 12 account proof wrappers and 18 price cells per codec.
 Round 14 reuses CODEC_TOOLS and the frozen
 FEE_TOS Python environment prepared by round 7.
 VM instruction and codec tests retain their own pins. This replay does

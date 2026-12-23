@@ -7,7 +7,8 @@ import subprocess
 from pathlib import Path
 
 import round7
-from compare import ROOT, run
+from compare import ROOT, run, source
+from round2 import TOS
 
 HERE = ROOT / "check/recovery"
 PREFIX = "Successor transcript"
@@ -15,6 +16,19 @@ TRANSCRIPT = "5ad873b813f22e998c286ac46439513358662083fa22eaa7c471d6dcb7781781"
 
 
 def model(d):
+    rules = d / "Transfer/Rules.lean"
+    rules.parent.mkdir(exist_ok=True)
+    rules.write_bytes(
+        source(ROOT.parent / "tos", TOS, "formal/lean/Transfer/Rules.lean")
+    )
+    run(
+        d,
+        "lean",
+        "-DwarningAsError=true",
+        "-o",
+        "Transfer/Rules.olean",
+        "Transfer/Rules.lean",
+    )
     # Reuse the same arbitrary-width inverse proved in round 13.
     cells = run(
         ROOT,
@@ -28,7 +42,7 @@ def model(d):
         raise ValueError(cells)
     for name, src, count in (
         ("Block", ROOT / "check/block/Block.lean", 5),
-        ("Successor", HERE / "Successor.lean", 57),
+        ("Successor", HERE / "Successor.lean", 68),
     ):
         proof = run(
             ROOT, "lean", "-DwarningAsError=true", "-o", d / f"{name}.olean", src

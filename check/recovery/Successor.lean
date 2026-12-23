@@ -1,3 +1,4 @@
+import Transfer.Rules
 import Cells
 import Block
 import Recovery
@@ -730,3 +731,153 @@ end BalanceFlow
 #print axioms BalanceFlow.consecutive
 #print axioms BalanceFlow.linked
 #print axioms BalanceFlow.segment
+
+namespace Refund
+open Transfer
+
+-- One bounceable internal message, a failed computation and the terminal
+-- delivery of its refund. Only the recipient of the first message fails.
+structure Case where
+  origin : Block.Tx
+  failed : Block.Tx
+  receipt : Block.Tx
+  input : Msg Nat
+  refund : Msg Nat
+  created : Nat
+  sent : Nat
+  old : Nat
+  post : Nat
+  rent : Nat
+  used : Nat
+  gas : Nat
+  retained : Nat
+  route : MsgPrices
+  gasRate : GasPrices
+  size : Size
+
+def prices (r : Case) : Prices Nat := ⟨r.route,fun _ => r.route,r.gasRate⟩
+def observed (r : Case) : Observed Nat := ⟨r.rent,.failed r.used,r.size⟩
+def fee (r : Case) := r.route.forward r.size
+
+def path (r : Case) := decide (
+  r.origin.outputs = [r.failed.input] ∧ r.failed.input ≠ 0 ∧
+  r.failed.outputs = [r.receipt.input] ∧ r.receipt.input ≠ 0 ∧
+  r.failed.input ≠ r.receipt.input ∧ r.receipt.outputs = [] ∧
+  r.origin.account = r.receipt.account ∧ r.origin.account ≠ r.failed.account ∧
+  r.receipt.prior = r.origin.hash ∧ r.receipt.before = r.origin.after ∧
+  r.origin.lt < r.created ∧ r.created < r.failed.lt ∧
+  r.failed.lt < r.sent ∧ r.sent < r.receipt.lt)
+
+def events (r : Case) := decide (
+  r.origin.aborted = 0 ∧ r.failed.aborted = 1 ∧ r.receipt.aborted = 0 ∧
+  r.failed.exit ≠ 0 ∧ r.failed.bounce = 0 ∧ r.receipt.bounce = 1 ∧
+  r.input.bounce = true ∧ r.input.bounced = false ∧
+  r.input.src = r.origin.account ∧ r.input.dst = r.failed.account)
+
+def amounts (r : Case) := decide (
+  r.post + r.rent = r.old ∧ r.gas = r.gasRate.fee r.used ∧
+  r.failed.fee = r.rent + r.gas + r.retained ∧
+  r.retained = r.route.first (fee r) ∧
+  r.retained + r.refund.fwdFee = fee r ∧
+  r.input.value = r.refund.value + r.gas + fee r)
+
+def check (r : Case) := path r && events r && amounts r && decide (
+  r.refund = ⟨r.failed.account,r.input.src,r.refund.value,r.refund.fwdFee,false,true⟩)
+
+variable {r : Case}
+
+theorem valid (h : check r) : path r ∧ events r ∧ amounts r := by
+  simp only [check,Bool.and_eq_true] at h
+  exact ⟨h.1.1.1,h.1.1.2,h.1.2⟩
+
+theorem order (h : check r) : r.origin.lt < r.failed.lt ∧ r.failed.lt < r.receipt.lt := by
+  have p := (valid h).1
+  simp only [path,decide_eq_true_eq] at p
+  omega
+
+theorem link (h : check r) : Block.linked r.receipt (some r.origin) := by
+  have p := (valid h).1
+  simp only [path,decide_eq_true_eq] at p
+  simp only [Block.linked,beq_iff_eq,Bool.and_eq_true,decide_eq_true_eq]
+  exact ⟨⟨by omega,by omega⟩,by omega⟩
+
+theorem terminal (h : check r) : r.failed.outputs = [r.receipt.input] ∧
+    r.receipt.outputs = [] ∧ r.receipt.bounce = 1 ∧ r.receipt.aborted = 0 := by
+  have ⟨p,e,_⟩ := valid h
+  simp only [path,events,decide_eq_true_eq] at p e
+  exact ⟨p.2.2.1,p.2.2.2.2.2.1,e.2.2.2.2.2.1,e.2.2.1⟩
+
+theorem reversed (h : check r) : r.refund.src = r.failed.account ∧
+    r.refund.dst = r.origin.account ∧ r.refund.bounce = false ∧ r.refund.bounced = true := by
+  have e := (valid h).2.1
+  simp only [events,decide_eq_true_eq] at e
+  simp only [check,Bool.and_eq_true,decide_eq_true_eq] at h
+  have src : r.input.src = r.origin.account := e.2.2.2.2.2.2.2.2.1
+  exact ⟨congrArg Msg.src h.2,(congrArg Msg.dst h.2).trans src,
+    congrArg Msg.bounce h.2,congrArg Msg.bounced h.2⟩
+
+theorem rentOnly (h : check r) : r.post = r.old - r.rent ∧ r.rent ≤ r.old := by
+  have a := (valid h).2.2
+  simp only [amounts,decide_eq_true_eq] at a
+  omega
+
+theorem value (h : check r) : r.input.value = r.refund.held + r.gas + r.retained := by
+  have a := (valid h).2.2
+  simp only [amounts,decide_eq_true_eq] at a
+  unfold Msg.held
+  omega
+
+theorem conserved (h : check r) :
+    r.old + r.input.value = r.post + r.refund.held + r.failed.fee := by
+  have a := (valid h).2.2
+  have v := value h
+  simp only [amounts,decide_eq_true_eq] at a
+  omega
+
+theorem funded (h : check r) :
+    fund (prices r) r.old r.rent (.internal r.input) =
+      some ⟨r.post + r.input.value,0,0,r.rent,r.input.value⟩ := by
+  have e := (valid h).2.1
+  simp only [events,decide_eq_true_eq] at e
+  have b : r.input.bounce = true := e.2.2.2.2.2.2.1
+  have ⟨post,enough⟩ := rentOnly h
+  simp [fund,b,Nat.min_eq_left enough,post]
+
+theorem sent (h : check r) :
+    sendBack (prices r) r.failed.account (r.post + r.input.value - r.gas)
+      r.input.value r.gas r.input r.size = (r.post,r.retained,.sent,some r.refund) := by
+  have a := (valid h).2.2
+  simp only [amounts,decide_eq_true_eq] at a
+  simp only [check,Bool.and_eq_true,decide_eq_true_eq] at h
+  have enough : ¬r.input.value < r.gas + fee r := by omega
+  have keep : r.route.first (fee r) = r.retained := a.2.2.2.1.symm
+  have left : r.post + r.input.value - r.gas - (r.input.value - r.gas) = r.post := by omega
+  have coins : r.input.value - r.gas - fee r = r.refund.value := by omega
+  have rest : fee r - r.retained = r.refund.fwdFee := by omega
+  unfold fee at *
+  simp only [sendBack,prices,enough,ite_false,left,keep,coins,rest]
+  exact congrArg (fun m => (r.post,r.retained,Bounce.sent,some m)) h.2.symm
+
+theorem execute (h : check r) :
+    run (prices r) r.failed.account r.old (.internal r.input) (observed r) =
+      some ⟨r.post,0,0,r.rent,r.gas,r.retained,.none,.sent,some r.refund⟩ := by
+  have ⟨_,e,a⟩ := valid h
+  have v := value h
+  simp only [events,amounts,decide_eq_true_eq] at e a
+  have b : r.input.bounce = true := e.2.2.2.2.2.2.1
+  have g : (prices r).gas.fee r.used = r.gas := a.2.1.symm
+  have enough : ¬r.post + r.input.value < r.gas := by omega
+  simp only [run,observed,funded h,g,enough,ite_false,b,ite_true,sent h]
+
+end Refund
+#print axioms Refund.valid
+#print axioms Refund.order
+#print axioms Refund.link
+#print axioms Refund.terminal
+#print axioms Refund.reversed
+#print axioms Refund.rentOnly
+#print axioms Refund.value
+#print axioms Refund.conserved
+#print axioms Refund.funded
+#print axioms Refund.sent
+#print axioms Refund.execute
