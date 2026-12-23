@@ -5353,3 +5353,219 @@ end Machine.Child
 #print axioms Machine.Child.exception
 #print axioms Machine.Child.direct
 #print axioms Machine.Child.dynamic
+
+namespace Machine.Digests
+
+-- Public vectors. The SHA-2 implementation is an external parameter.
+def route (k : Nat) :=
+  if k ≤ 3 then k else if k = 6 ∨ k = 7 then 5 else if k ≤ 8 then 4 else 6
+
+def error (k x t : Nat) :=
+  if t = 1 then 2 else if t = 2 then 7
+  else if (k = 2 ∨ k = 3) ∧ x ≥ 4 then 5
+  else if (k = 6 ∨ k = 7) ∧ x = 3 then 9 else 0
+
+def setup (k s t : Nat) :=
+  if t ≠ 0 then [] else if k = 8 then [18,18]
+  else if k = 9 ∧ s/2%2 = 1 then (if s/4%2 = 1 then [18,18,18] else [18,18]) else []
+
+def snake (bytes : Nat) := [100,1+bytes/33]
+
+def costs (k x t e : Nat) :=
+  if t ≠ 0 then [] else if k < 4 ∧ e = 0 then [18,1,26]
+  else if k = 5 then [500] else if k = 9 then [1,1]
+  else if k ≠ 7 then [] else if x = 3 then [100] else if x = 4 then snake 1 ++ snake 2
+  else snake ([0,3,127][x]?.getD 0)
+
+def layout (k s : Nat) := [route k,s%2,s/2%2,if s < 8 then 32 else 64]
+
+def run (k s x t g : Nat) : Nat × Nat × List Nat :=
+  let e := error k x t
+  let used := Page.charge g 0 (setup k s t ++ [if k = 9 then 34 else 26] ++
+    costs k x t e ++ [if e = 0 then 5 else 50])
+  if g < used then (14,used,[used]) else if e ≠ 0 then (e,used,[0])
+  else (0,used,layout k s)
+
+def scale (bound : Int) (sample : Nat) : Int := bound * (sample : Int) / 2^256
+
+theorem zero (sample : Nat) : scale 0 sample = 0 := by simp [scale]
+
+theorem unit (sample : Nat) (h : sample < 2^256) : scale 1 sample = 0 := by
+  simp [scale]
+  exact Int.ediv_eq_zero_of_lt (by omega) (by omega)
+
+theorem negative (sample : Nat) (lo : 0 < sample) (hi : sample < 2^256) :
+    scale (-1) sample = -1 := by simp [scale]; omega
+
+theorem seed (k x : Nat) (h : k = 2 ∨ k = 3) (hx : x ≥ 4) :
+    error k x 0 = 5 := by simp [error,h,hx]
+
+theorem unaligned (k : Nat) (h : k = 6 ∨ k = 7) :
+    error k 3 0 = 9 := by simp [error,h]
+
+theorem cellKinds : route 4 = route 5 ∧ route 4 = route 8 := by decide
+
+theorem byteKinds : route 6 = route 7 := by decide
+
+theorem sameWidth (s : Nat) : (layout 9 s)[3]? = some 32 ∨ (layout 9 s)[3]? = some 64 := by
+  unfold layout; split <;> simp
+
+theorem reversed (s : Nat) : (layout 9 (2*s+1))[1]? = some 1 := by
+  simp [layout]
+
+theorem builder (s : Nat) (h : s/2%2 = 1) :
+    (layout 9 s)[2]? = some 1 := by simp [layout,h]
+
+theorem noSetup (k s t : Nat) (h : t ≠ 0) : setup k s t = [] := by simp [setup,h]
+
+theorem chunks : costs 7 4 0 0 = [100,1,100,1] := by decide
+
+theorem maximum : costs 7 2 0 0 = [100,4] := by decide
+
+theorem alignmentFee : run 7 0 3 0 176 = (9,176,[0]) := by decide
+
+theorem exhausted : run 7 0 3 0 175 = (14,176,[176]) := by decide
+
+theorem commit : run 7 0 4 0 233 = (0,233,[5,0,0,32]) := by decide
+
+theorem extend : run 9 15 0 0 95 = (0,95,[6,1,1,64]) := by decide
+
+theorem scaleCost : run 1 0 5 0 76 = (0,76,[1,0,0,32]) := by decide
+
+theorem materialize : run 5 0 1 0 531 = (0,531,[4,0,0,32]) := by decide
+
+theorem finalize : run 8 0 1 0 67 = (0,67,[4,0,0,32]) := by decide
+
+end Machine.Digests
+#print axioms Machine.Digests.zero
+#print axioms Machine.Digests.unit
+#print axioms Machine.Digests.negative
+#print axioms Machine.Digests.seed
+#print axioms Machine.Digests.unaligned
+#print axioms Machine.Digests.cellKinds
+#print axioms Machine.Digests.byteKinds
+#print axioms Machine.Digests.sameWidth
+#print axioms Machine.Digests.reversed
+#print axioms Machine.Digests.builder
+#print axioms Machine.Digests.noSetup
+#print axioms Machine.Digests.chunks
+#print axioms Machine.Digests.maximum
+#print axioms Machine.Digests.alignmentFee
+#print axioms Machine.Digests.exhausted
+#print axioms Machine.Digests.commit
+#print axioms Machine.Digests.extend
+#print axioms Machine.Digests.scaleCost
+#print axioms Machine.Digests.materialize
+#print axioms Machine.Digests.finalize
+
+namespace Machine.PublicOps
+
+-- Fixture selectors encode public operation outcomes. The proof concerns
+-- the VM interface around those outcomes, not the algorithm implementation.
+def op (k : Nat) := if k ≥ 13 then k-6 else k
+
+def base (k : Nat) := if k ≥ 13 then 34 else 26
+
+def operand (k t : Nat) :=
+  if t = 4 then 2 else if t = 5 then 7 else if k ≥ 6 then 0
+  else if t = 2 ∧ k ≠ 2 then 9 else if t = 3 then (if k ≥ 4 then 9 else 5) else 0
+
+def price (k : Nat) :=
+  [0,0,1500,1250,3500,3500,600,200,600,600,2000,750,0][op k]?.getD 0
+
+def bad (k t : Nat) : Bool := t == 1 && 6 ≤ op k && op k ≤ 10
+
+def fault (k t : Nat) :=
+  if operand k t ≠ 0 then operand k t else if bad k t ∧ k < 13 then 5 else 0
+
+def point (k t : Nat) :=
+  if bad k t then 0 else if (op k = 11 ∧ t = 1) ∨ t = 2 then 7
+  else [6,0,5,3,4,5,8][op k-6]?.getD 0
+
+def layout (k t : Nat) : List Nat :=
+  if k < 6 then [if t ≠ 1 ∧ (k = 2 ∨ k = 3) then k-1 else 0,if t = 1 then 1 else 2]
+  else [point k t,if k < 13 then 0 else if bad k t then 1 else 2]
+
+def run (k t g : Nat) : Nat × Nat × List Nat :=
+  let e := fault k t
+  let extra := if operand k t = 0 then [price k] else []
+  let used := Page.charge g 0 (base k :: (extra ++ [if e = 0 then 5 else 50]))
+  if g < used then (14,used,[used]) else if e ≠ 0 then (e,used,[0]) else (0,used,layout k t)
+
+theorem quiet (k : Nat) (h : k ≥ 13) : op k = k-6 ∧ base k = 34 := by simp [op,base,h]
+
+theorem samePrice (k : Nat) (l : 7 ≤ k) (h : k ≤ 11) :
+    price k = price (k+6) := by
+  have a : k < 13 := by omega
+  have b : k + 6 ≥ 13 := by omega
+  simp [price,op,Nat.not_le.mpr a,b]
+
+theorem missing (k : Nat) : operand k 4 = 2 := by simp [operand]
+
+theorem wrong (k : Nat) : fault k 5 = 7 := by simp [fault,operand]
+
+theorem beforePrice (k : Nat) (h : k < 13) :
+    run k 4 76 = (2,76,[0]) := by simp [run,fault,operand,base,Nat.not_le.mpr h,Page.charge]
+
+theorem checksig (k : Nat) (h : k < 6) (v : k ≠ 2) (w : k ≠ 3) :
+    layout k 0 = [0,2] ∧ layout k 1 = [0,1] := by simp [layout,h,v,w]
+
+theorem shortSignature (k : Nat) (h : k < 6) (v : k ≠ 2) :
+    operand k 2 = 9 := by simp [operand,Nat.not_le.mpr h,v]
+
+theorem shortKey (k : Nat) (h : k = 4 ∨ k = 5) :
+    fault k 3 = 9 := by rcases h with rfl | rfl <;> decide
+
+theorem reject (k : Nat) (h : 6 ≤ k) (u : k ≤ 10) :
+    fault k 1 = 5 := by
+  have lt : k < 13 := by omega
+  simp [fault,operand,bad,op,h,u,lt,Nat.not_le.mpr lt]
+
+theorem suppress (k : Nat) (h : 13 ≤ k) (u : k ≤ 16) :
+    fault k 1 = 0 ∧ layout k 1 = [0,1] := by
+  have a : k ≥ 6 := by omega
+  have b : 6 ≤ k-6 := by omega
+  have c : k-6 ≤ 10 := by omega
+  simp [fault,operand,bad,op,h,a,b,c,layout,point,Nat.not_lt.mpr h,Nat.not_lt.mpr a]
+
+theorem recovery : run 2 0 1531 = run 2 2 1531 ∧ run 2 0 1531 = (0,1531,[1,2]) := by decide
+
+theorem tweak : run 3 0 1281 = (0,1281,[2,2]) := by decide
+
+theorem noPoint : layout 2 1 = [0,1] ∧ layout 3 1 = [0,1] := by decide
+
+theorem checkFee : run 4 1 3531 = (0,3531,[0,1]) := by decide
+
+theorem expensive : run 5 0 3530 = (14,3531,[3531]) := by decide
+
+theorem invalidCost : run 10 1 2076 = (5,2076,[0]) := by decide
+
+theorem quietCost : run 16 1 2039 = (0,2039,[0,1]) := by decide
+
+theorem validation : layout 7 0 = [0,0] ∧ layout 13 0 = [0,2] := by decide
+
+theorem zeroScalar : layout 10 2 = [7,0] ∧ layout 16 2 = [7,2] := by decide
+
+theorem orderValue : run 12 0 31 = (0,31,[8,0]) := by decide
+
+end Machine.PublicOps
+#print axioms Machine.PublicOps.quiet
+#print axioms Machine.PublicOps.samePrice
+#print axioms Machine.PublicOps.missing
+#print axioms Machine.PublicOps.wrong
+#print axioms Machine.PublicOps.beforePrice
+#print axioms Machine.PublicOps.checksig
+#print axioms Machine.PublicOps.shortSignature
+#print axioms Machine.PublicOps.shortKey
+#print axioms Machine.PublicOps.reject
+#print axioms Machine.PublicOps.suppress
+#print axioms Machine.PublicOps.recovery
+#print axioms Machine.PublicOps.tweak
+#print axioms Machine.PublicOps.noPoint
+#print axioms Machine.PublicOps.checkFee
+#print axioms Machine.PublicOps.expensive
+#print axioms Machine.PublicOps.invalidCost
+#print axioms Machine.PublicOps.quietCost
+#print axioms Machine.PublicOps.validation
+#print axioms Machine.PublicOps.zeroScalar
+#print axioms Machine.PublicOps.orderValue

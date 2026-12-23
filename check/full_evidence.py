@@ -621,6 +621,48 @@ GROUPS = {
         "'Machine.Child.exception'",
         "'Machine.Child.direct'",
         "'Machine.Child.dynamic'",
+        "'Machine.Digests.zero'",
+        "'Machine.Digests.unit'",
+        "'Machine.Digests.negative'",
+        "'Machine.Digests.seed'",
+        "'Machine.Digests.unaligned'",
+        "'Machine.Digests.cellKinds'",
+        "'Machine.Digests.byteKinds'",
+        "'Machine.Digests.sameWidth'",
+        "'Machine.Digests.reversed'",
+        "'Machine.Digests.builder'",
+        "'Machine.Digests.noSetup'",
+        "'Machine.Digests.chunks'",
+        "'Machine.Digests.maximum'",
+        "'Machine.Digests.alignmentFee'",
+        "'Machine.Digests.exhausted'",
+        "'Machine.Digests.commit'",
+        "'Machine.Digests.extend'",
+        "'Machine.Digests.scaleCost'",
+        "'Machine.Digests.materialize'",
+        "'Machine.Digests.finalize'",
+        "'Machine.PublicOps.quiet'",
+        "'Machine.PublicOps.samePrice'",
+        "'Machine.PublicOps.missing'",
+        "'Machine.PublicOps.wrong'",
+        "'Machine.PublicOps.beforePrice'",
+        "'Machine.PublicOps.checksig'",
+        "'Machine.PublicOps.shortSignature'",
+        "'Machine.PublicOps.shortKey'",
+        "'Machine.PublicOps.reject'",
+        "'Machine.PublicOps.suppress'",
+        "'Machine.PublicOps.recovery'",
+        "'Machine.PublicOps.tweak'",
+        "'Machine.PublicOps.noPoint'",
+        "'Machine.PublicOps.checkFee'",
+        "'Machine.PublicOps.expensive'",
+        "'Machine.PublicOps.invalidCost'",
+        "'Machine.PublicOps.quietCost'",
+        "'Machine.PublicOps.validation'",
+        "'Machine.PublicOps.zeroScalar'",
+        "'Machine.PublicOps.orderValue'",
+        "PASS slice public operations rows 5248",
+        "PASS slice digest API rows 3298",
         "PASS slice child VM rows 1894",
         "PASS slice action rows 1451",
         "PASS slice dictionary prefix rows 14765",
@@ -990,6 +1032,16 @@ GROUPS = {
             "2a8bc571a73739d7c1d5fb78eaa70f5faf1d2cb161847721b645464a828f6991"
         ),
         (
+            "PASS slice digest API calls per client 6596 "
+            "ebf3863464e4dc1a63bab9ef06ea2c3bae2c5df9 "
+            "2a8bc571a73739d7c1d5fb78eaa70f5faf1d2cb161847721b645464a828f6991"
+        ),
+        (
+            "PASS slice public operations calls per client 10496 "
+            "ebf3863464e4dc1a63bab9ef06ea2c3bae2c5df9 "
+            "2a8bc571a73739d7c1d5fb78eaa70f5faf1d2cb161847721b645464a828f6991"
+        ),
+        (
             "OPEN FA52-55 address tail discrepancies 648 v16 v17 "
             "ebf3863464e4dc1a63bab9ef06ea2c3bae2c5df9 "
             "2a8bc571a73739d7c1d5fb78eaa70f5faf1d2cb161847721b645464a828f6991"
@@ -1171,7 +1223,7 @@ def validate(group, text):
     for marker in GROUPS[group]:
         if marker not in text:
             raise ValueError(marker)
-    if group == "controls" and len(re.findall("^Rejected ", text, re.MULTILINE)) != 335:
+    if group == "controls" and len(re.findall("^Rejected ", text, re.MULTILINE)) != 351:
         raise ValueError("mutation count")
     if group == "proofs":
         for name in TARGETS:

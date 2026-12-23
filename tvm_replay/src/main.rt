@@ -2036,11 +2036,95 @@ fn child(key: u64, k: u8, m: u16, r: u8, l: u16, t: u8, g: u16) {
     println!();
 }
 
+fn digest_call(key: u64, k: u8, s: u8, x: u8, t: u8, g: u16) {
+    let err = tvm::digest_error(k,x,t);
+    let mut costs = vec![18u16;tvm::digest_setup(k,s,t) as usize];
+    costs.push(tvm::digest_base(k));
+    if t == 0 {
+        if k < 4 && err == 0 { costs.extend([18,1,26]); }
+        if k == 5 { costs.push(500); }
+        if k == 7 {
+            costs.push(100);
+            if x == 4 { costs.extend([1,100,1]); }
+            else if err == 0 {
+                let bytes = [0u8,3,127][x as usize];
+                costs.push(tvm::digest_snake(bytes) as u16);
+            }
+        }
+        if k == 9 { costs.extend([1,1]); }
+    }
+    costs.push(if err == 0 { 5 } else { 50 });
+    let mut used = 0u16;
+    for c in costs {
+        used += c;
+        if used > g {
+            println!("{} 14 {} {}",key,used,used);
+            return;
+        }
+    }
+    if err != 0 {
+        println!("{} {} {} 0",key,err,used);
+        return;
+    }
+    println!("{} 0 {} {} {} {} {}",key,used,tvm::digest_route(k),tvm::digest_reverse(s),
+             tvm::digest_append(s),tvm::digest_width(s));
+}
+
+fn public_call(key: u64, k: u8, t: u8, g: u16) {
+    let op = tvm::public_op(k);
+    let mut err = tvm::public_operand(k,t);
+    let bad = tvm::public_bad(op,t);
+    let mut costs = vec![tvm::public_base(k)];
+    if err == 0 {
+        costs.push(tvm::public_gas(op));
+        if bad && k < 13 { err = 5; }
+    }
+    costs.push(if err == 0 { 5 } else { 50 });
+    let mut used = 0u16;
+    for c in costs {
+        used += c;
+        if used > g {
+            println!("{} 14 {} {}",key,used,used);
+            return;
+        }
+    }
+    if err != 0 {
+        println!("{} {} {} 0",key,err,used);
+        return;
+    }
+    let kind = if k < 6 { tvm::public_key(k,t) } else if bad { 0 } else { tvm::public_point(op,t) };
+    let flag = tvm::public_flag(k,if k < 6 { t != 1 } else { !bad });
+    println!("{} 0 {} {} {}",key,used,kind,flag);
+}
+
 fn main() {
     let mut args = std::env::args().skip(1);
     while let Some(key) = args.next() {
         let mut next = || args.next().unwrap().parse::<u32>().unwrap();
         let op = next();
+        if op == 2042 {
+            let k = next();
+            let t = next();
+            let g = next();
+            assert!(k < 18 && t < 6 && g <= 4000);
+            assert!(k != 12 || t == 0);
+            if k < 6 { assert!(k != 3 || t != 2); }
+            else { assert!(t != 3 && (t != 2 || k == 10 || k == 16)); }
+            public_call(key.parse().unwrap(),k as u8,t as u8,g as u16);
+            continue;
+        }
+        if op == 2041 {
+            let k = next();
+            let s = next();
+            let x = next();
+            let t = next();
+            let g = next();
+            assert!(k < 10 && s < 16 && t <= 2 && g <= 800);
+            assert!(x < [1,6,6,6,4,4,4,5,4,1][k as usize]);
+            assert!((k == 9 || s == 0) && (t == 0 || (k > 0 && s == 0 && x == 0)));
+            digest_call(key.parse().unwrap(),k as u8,s as u8,x as u8,t as u8,g as u16);
+            continue;
+        }
         if op == 2040 {
             let k = next();
             let m = next();

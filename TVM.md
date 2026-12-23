@@ -41,13 +41,35 @@ Eleven cover small dictionary reads, removals and dispatch.
 Thirteen cover small dictionary writes.
 Twelve cover prefix dictionaries, constants and one-bit subdictionary cuts.
 Seven cover VM output actions and two cover child invocations.
-The remaining 59 need body models. CLEVEL, XLOADQ,
+Ten cover public seed and digest fixtures. Eighteen cover signature and
+point interfaces. The remaining 31 need body models. CLEVEL, XLOADQ,
 STBREFQ, STBREFRQ, integer stores, STZEROES, STONES, ENDXC and
 FA52–FA55 have open native discrepancies.
 An interval can describe many parameterized instructions. No interval is
 excluded on an assumption that its body is unreachable.
 
 ## Evidence
+
+* [Seeds and digests](check/digest_cases.py) cover F810, F811, F814,
+  F815, F900–F904 and F916 with 3,298 cases per version. RANDSEED
+  exposes the resulting seed after each update. The profile uses the
+  fixed seed 1, six integer operands, ordinary cells, one or two
+  SHA256C chunks and SHA-256 or SHA-512 extended hashing, including
+  reverse, append and stack-selected forms. Python hashlib computes
+  the public expected digests. The models select receipt layouts and
+  charge sequences. They do not implement hashing.
+* [Public operations](check/signature_cases.py) cover F910–F915,
+  F920–F926 and B7F921–B7F925 in 5,248 cases per version. Public
+  Ed25519 and P-256 fixtures include valid and changed messages.
+  Public secp256k1 fixtures exercise recovery and a public-key tweak.
+  Ristretto255 cases include ordinary and quiet forms, point and
+  scalar results, and zero scalars. The decision models take the
+  cryptographic outcomes of these fixed fixtures as given. They
+  check VM costs, faults, flags and output selection. The comparator
+  also requires exact native values. Each group adds twenty Lean
+  properties and eight AnTT contracts. Algorithm internals, general
+  cryptographic correctness and the new dual-kernel mappings remain
+  outside this evidence.
 
 * [VM actions](check/action_cases.py) cover FB00, FB02–FB04 and FB06–FB08.
   The 1,451 cases per version include mode, reference and value errors,

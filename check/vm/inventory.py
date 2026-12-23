@@ -241,6 +241,25 @@ for i, (start, assigned, bits, version) in enumerate(rows):
         status = "child VM (one frame)"
     if prefix in (0xFB00, 0xFB02, 0xFB03, 0xFB04, 0xFB06, 0xFB07, 0xFB08):
         status = "output actions (single action)"
+    if prefix in (
+        0xF810,
+        0xF811,
+        0xF814,
+        0xF815,
+        0xF900,
+        0xF901,
+        0xF902,
+        0xF903,
+        0xF904,
+        0xF916,
+    ):
+        status = "digest API (seed and SHA-2 fixtures)"
+    if (
+        0xF910 <= prefix <= 0xF915
+        or 0xF920 <= prefix <= 0xF926
+        or 0xB7F921 <= int(start, 16) <= 0xB7F925
+    ):
+        status = "public operations (signature and point fixtures)"
     if assigned == "0":
         status = "unassigned"
     print(start, end, version, bits, "dispatch", status, sep="\t")
