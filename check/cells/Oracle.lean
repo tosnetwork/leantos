@@ -31,10 +31,11 @@ def main : IO Unit := do
     if line.isEmpty then break
     let some fields := (line.trimAscii.toString.splitOn " ").mapM String.toNat?
       | throw (IO.userError "input")
-    if fields.head? == some 258 || fields.head? == some 259 then
+    if fields.head? == some 258 || fields.head? == some 259 || fields.head? == some 260 then
       let raw := fields.drop 1
       if raw.length > 65535 || raw.any (· > 255) then throw (IO.userError "profile")
-      let op := if fields.head? == some 258 then Order.canonical else Sharing.canonical
+      let op := if fields.head? == some 258 then Order.canonical
+        else if fields.head? == some 259 then Sharing.canonical else Chains.canonical
       let out := (op raw).getD [256]
       IO.println (String.intercalate " " (out.map toString))
       continue

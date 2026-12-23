@@ -623,3 +623,69 @@ def outside_sharing():
         rows = base.copy()
         rows[index] = entry
         yield wide(1, 1, [0], rows)
+
+
+def chain_graphs():
+    """Allocate descendants of zero-weight nodes before ordinary descendants."""
+    out = {}
+    for a in range(2, 96):
+        for b in (2, 3, 8, 15, 31, 32):
+            # Node indices grow from root to leaf in each chain.
+            left = list(range(a))
+            right = list(range(a, a + b))
+            allocated = []
+            for branch, top in ((right, b), (left, min(a, 63 - b))):
+                weight = 0
+                for j in reversed(range(len(branch))):
+                    limit = top if j == 0 else min(63, len(branch) - j)
+                    weight += 1
+                    if weight > limit:
+                        weight = 0
+                        allocated.extend(reversed(branch[j + 1 :]))
+            for branch in (right, left):
+                for node in reversed(branch[1:]):
+                    if node not in allocated:
+                        allocated.append(node)
+            allocated.extend([right[0], left[0]])
+
+            def pack(order, a=a, b=b):
+                refs = [order.index(i) + 1 for i in (0, a)]
+                rows = [(b"R", refs)]
+                for i in order:
+                    children = (
+                        [] if i in (a - 1, a + b - 1) else [order.index(i + 1) + 1]
+                    )
+                    rows.append((b"A" if i < a else b"B", children))
+                return wide(1, 1 if 3 + 4 * (a + b) < 256 else 2, [0], rows)
+
+            normalized = pack(allocated[::-1])
+            for order in (left + right, right + left, allocated[::-1]):
+                out[pack(order)] = normalized
+    return out
+
+
+def outside_chains():
+    base = [(b"R", [1, 3]), (b"A", [2]), (b"A", []), (b"B", [4]), (b"B", [])]
+    for w, z in ((1, 2), (2, 1)):
+        yield wide(w, z, [0], base)
+    for roots in ([1], [0, 0]):
+        yield wide(1, 1, roots, base)
+    for i, item in [
+        (0, (b"R", [3, 1])),
+        (0, (b"R", [1])),
+        (0, (b"S", [1, 3])),
+        (0, (b"R", [1, 1])),
+        (1, (b"A", [])),
+        (1, (b"A", [2, 2])),
+        (1, (b"A", [3])),
+        (2, (b"B", [])),
+        (3, (b"B", [])),
+        (4, (b"BB", [])),
+    ]:
+        yield wide(1, 1, [0], base[:i] + [item] + base[i + 1 :])
+    yield wide(1, 1, [0], base + [(b"A", [])])
+    for a, b in ((96, 2), (2, 33)):
+        chain = [(b"R", [1, a + 1])]
+        for i in range(1, a + b + 1):
+            chain.append((b"A" if i <= a else b"B", [] if i in (a, a + b) else [i + 1]))
+        yield wide(1, 1 if a + b < 64 else 2, [0], chain)

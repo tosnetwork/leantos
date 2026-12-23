@@ -287,6 +287,59 @@ fn sharing(b: &[u32]) -> Option<Vec<u32>> {
     Some(out)
 }
 
+// Decode two disjoint, homogeneous chains below an R node. The ordinary
+// decoder has already checked the envelope, target bounds and forward links.
+fn chains(b: &[u32]) -> Option<Vec<u32>> {
+    if b.len() < 18 || b[..5] != [181,238,156,114,1] || b[7] != 1 { return None; }
+    let count = b[6] as usize;
+    if count < 5 || count > 128 { return None; }
+    let z = if count < 65 { 1 } else { 2 };
+    if b[5] != z || b[9+z as usize] != 0 { return None; }
+    let mut at = 10+z as usize;
+    if b[at..at+3] != [2,2,82] { return None; }
+    let mut heads = [b[at+3],b[at+4]];
+    at += 5;
+    let mut nodes = vec![(82,0)];
+    for _ in 1..count {
+        if b[at] > 1 || b[at+1] != 2 { return None; }
+        nodes.push((b[at+2], if b[at] == 1 { b[at+3] } else { 0 }));
+        at += 3+b[at] as usize;
+    }
+    let mut sizes = [0usize;2];
+    for j in 0..2 {
+        while heads[j] != 0 {
+            let (label,next) = nodes[heads[j] as usize];
+            if label != 65+j as u32 { return None; }
+            sizes[j] += 1;
+            heads[j] = next;
+        }
+    }
+    let a = sizes[0];
+    let c = sizes[1];
+    if 1+a+c != count || a < 2 || a > 95 || c < 2 || c > 32 { return None; }
+    let cut = cells::chain_cut(a as u8,c as u8) as usize;
+    let mut out = b[..10+z as usize].to_vec();
+    out.extend([2,2,82,1,2]);
+    // Lay out A and B independently, then serialize by assigned position.
+    let mut records = vec![(0,0);count];
+    for j in 0..2 {
+        let mut index = 1+j;
+        for i in 1..sizes[j]+1 {
+            let next = if i == sizes[j] { 0 }
+                else if j == 1 { 2+cut+i }
+                else if i <= cut { 2+i }
+                else { 1+c+i };
+            records[index] = (65+j as u32,next);
+            index = next;
+        }
+    }
+    for &(label,next) in records.iter().skip(1) {
+        out.extend([if next == 0 { 0 } else { 1 },2,label]);
+        if next != 0 { out.push(next as u32); }
+    }
+    Some(out)
+}
+
 fn main() {
     let mut bytes = Vec::new();
     let mut observations = Vec::new();
@@ -294,7 +347,7 @@ fn main() {
     let mut order = 0u32;
     for arg in std::env::args().skip(1) {
         let x = arg.parse::<u32>().unwrap();
-        if (x == 258 || x == 259) && order == 0 && bytes.is_empty() && !table {
+        if (x == 258 || x == 259 || x == 260) && order == 0 && bytes.is_empty() && !table {
             order = x;
         } else if x == 257 && !table && order == 0 {
             table = true;
@@ -307,6 +360,7 @@ fn main() {
     if result.is_some() {
         if order == 258 { result = ordered(&bytes); }
         if order == 259 { result = sharing(&bytes); }
+        if order == 260 { result = chains(&bytes); }
     }
     match result {
         Some(out) => { for v in out { println!("{}",v); } }

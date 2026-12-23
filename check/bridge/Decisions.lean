@@ -282,6 +282,10 @@ theorem cellReverseSlot (first other i : Nat) (pair : Bool) (f : Nat → Cells.R
       some (f i) :=
   Cells.Order.lookup first other i pair f mem
 
+theorem cellChainCut (a b : Nat) (h : Cells.Chains.domain a b) :
+    cell_chainCut a b = (if Cells.Chains.unary (a-1) + 1 > Cells.Chains.budget a b then 0
+      else if a ≤ 64 then a - 1 else a - 64) := Cells.Chains.cutWeight a b h
+
 theorem cellBranchKey (a b : Cells.Sharing.Branch)
     (ha : Cells.Sharing.valid a) (hb : Cells.Sharing.valid b) :
     cell_branchKey a.1 a.2.1 a.2.2 = cell_branchKey b.1 b.2.1 b.2.2 ↔
@@ -527,6 +531,7 @@ end DecisionMap
 #print axioms DecisionMap.cellMetadataSlot
 #print axioms DecisionMap.cellReverseSlot
 #print axioms DecisionMap.cellBranchKey
+#print axioms DecisionMap.cellChainCut
 #print axioms DecisionMap.cellRoots
 #print axioms DecisionMap.cellShape
 #print axioms DecisionMap.cellChild

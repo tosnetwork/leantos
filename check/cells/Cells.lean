@@ -1876,3 +1876,280 @@ end Cells.Sharing
 #print axioms Cells.Sharing.childOrder
 #print axioms Cells.Sharing.merged
 #print axioms Cells.Sharing.serialized
+
+namespace Cells.Chains
+
+-- Two unary chains under R. A is allowed one 64-record suffix cut,
+-- B fits its initial allowance and contributes no further cuts.
+def domain (a b : Nat) : Prop := 2 ≤ a ∧ a ≤ 95 ∧ 2 ≤ b ∧ b ≤ 32
+
+def cut (a b : Nat) := if a < 64 then if a + b < 64 then a - 1 else 0 else a - 64
+
+def budget (a b : Nat) := if a ≤ 31 then a else min a (63 - b)
+
+-- A unary chain of n records below the top tier is clipped to 63,
+-- then recalculated using its child's final weight.
+def unary : Nat → Nat
+  | 0 => 0
+  | n + 1 => if unary n + 1 ≤ min (n+1) 63 then unary n + 1 else 0
+
+theorem unaryWeight (n : Nat) (h : n ≤ 95) : unary n = n % 64 := by
+  induction n with
+  | zero => rfl
+  | succ n ih =>
+    rw [unary,ih (by omega)]
+    split <;> omega
+
+theorem topBudget (a b : Nat) (h : domain a b) : budget a b = min a (63-b) := by
+  unfold domain at h
+  unfold budget
+  split <;> omega
+
+theorem cutBound (a b : Nat) (h : domain a b) : cut a b < a := by
+  unfold domain at h
+  unfold cut
+  repeat' first | omega | split
+
+theorem cutWeight (a b : Nat) (h : domain a b) :
+    cut a b = (if unary (a-1) + 1 > budget a b then 0
+                else if a ≤ 64 then a - 1 else a - 64) := by
+  rw [topBudget a b h,unaryWeight (a-1) (by unfold domain at h; omega)]
+  unfold domain at h
+  unfold cut
+  repeat' first | omega | split
+
+def posA (k b i : Nat) := if i = 0 then 1 else if i ≤ k then 2+i else 1+b+i
+def posB (k i : Nat) := if i = 0 then 2 else 2+k+i
+
+def item (label count i next : Nat) : Record :=
+  ⟨false,false,[label],if i+1 < count then [next] else []⟩
+
+def atSlot (a b k j : Nat) : Record :=
+  if j = 0 then ⟨false,false,[82],[1,2]⟩
+  else if j = 1 then item 65 a 0 (posA k b 1)
+  else if j = 2 then item 66 b 0 (posB k 1)
+  else if j ≤ 2+k then item 65 a (j-2) (posA k b (j-2+1))
+  else if j ≤ 1+k+b then item 66 b (j-2-k) (posB k (j-2-k+1))
+  else item 65 a (j-1-b) (posA k b (j-1-b+1))
+
+def graph (a b k : Nat) := (List.range (1+a+b)).map (atSlot a b k)
+
+theorem lookup (a b k j : Nat) (h : j < 1+a+b) :
+    (graph a b k)[j]? = some (atSlot a b k j) := by
+  simp [graph,h]
+
+theorem first (a b k : Nat) :
+    (graph a b k)[0]? = some ⟨false,false,[82],[1,2]⟩ := lookup a b k 0 (by omega)
+
+theorem ascendA (k b i : Nat) (h : b ≥ 2) : posA k b i < posA k b (i+1) := by
+  unfold posA
+  repeat' first | omega | split
+
+theorem ascendB (k i : Nat) : posB k i < posB k (i+1) := by
+  unfold posB
+  repeat' first | omega | split
+
+theorem apart (k b i j : Nat) (h : j < b) : posA k b i ≠ posB k j := by
+  unfold posA posB
+  repeat' first | omega | split
+
+theorem left (a b k i : Nat) (h : domain a b) (u : i < a) :
+    (graph a b k)[posA k b i]? = some (item 65 a i (posA k b (i+1))) := by
+  unfold domain at h
+  rw [lookup a b k _ (by unfold posA; repeat' first | omega | split)]
+  unfold atSlot
+  by_cases z : i = 0
+  · subst i; rfl
+  by_cases s : i ≤ k
+  · rw [show posA k b i = 2+i by simp [posA,z,s]]
+    simp [z,show 2+i ≠ 1 by omega,show 2+i ≤ 2+k by omega]
+  · rw [show posA k b i = 1+b+i by simp [posA,z,s]]
+    simp [show 1+b+i ≠ 1 by omega,show 1+b+i ≠ 2 by omega,show ¬ 1+b+i ≤ 2+k by omega,
+      show ¬ 1+b+i ≤ 1+k+b by omega,show 1+b+i-1-b=i by omega]
+
+theorem right (a b k i : Nat) (h : domain a b) (c : k < a) (u : i < b) :
+    (graph a b k)[posB k i]? = some (item 66 b i (posB k (i+1))) := by
+  unfold domain at h
+  rw [lookup a b k _ (by unfold posB; repeat' first | omega | split)]
+  unfold atSlot
+  by_cases z : i = 0
+  · subst i; rfl
+  rw [show posB k i = 2+k+i by simp [posB,z]]
+  simp [show 2+k+i ≠ 1 by omega,show 2+k+i ≠ 2 by omega,show ¬ 2+k+i ≤ 2+k by omega,
+    show 2+k+i ≤ 1+k+b by omega,show 2+k+i-2-k=i by omega]
+
+
+def trace (cs : List Record) (label : Nat) : Nat → Nat → Option Nat
+  | 0, _ => none
+  | fuel+1, i => do
+    let r ← cs[i]?
+    guard (!r.odd && !r.special && r.payload == [label])
+    match r.refs with
+    | [] => return 1
+    | [j] => guard (i < j); return (← trace cs label fuel j) + 1
+    | _ => none
+
+def width (a b : Nat) := if 1+a+b < 65 then 1 else 2
+
+def read (cs : List Record) : Option (Nat × Nat) := do
+  guard (cs.length ≤ 128)
+  let r ← cs[0]?
+  guard (!r.odd && !r.special && r.payload == [82])
+  let [x,y] := r.refs | none
+  let a ← trace cs 65 95 x
+  let b ← trace cs 66 32 y
+  guard (a ≥ 2 && b ≥ 2 && 1+a+b == cs.length)
+  return (a,b)
+
+def canonical (raw : List Nat) : Option (List Nat) := do
+  let ([0],cs) ← Wide.unpack raw | none
+  let (a,b) ← read cs
+  guard (raw.take 6 == [181,238,156,114,1,width a b])
+  return Wide.pack 1 (width a b) [0] (graph a b (cut a b))
+
+theorem serialized (cs : List Record) (a b : Nat)
+    (valid : Wide.fits 1 (width a b) [0] cs) (ok : read cs = some (a,b)) :
+    canonical (Wide.pack 1 (width a b) [0] cs) =
+      some (Wide.pack 1 (width a b) [0] (graph a b (cut a b))) := by
+  have head : (Wide.pack 1 (width a b) [0] cs).take 6 = [181,238,156,114,1,width a b] := by rfl
+  simp [canonical,head,Wide.roundtrip 1 (width a b) [0] cs valid,ok,guard]
+
+-- Executable level-zero representations. Digest computation itself is a parameter.
+abbrev Hash := List Nat → List Nat
+def chainHash (hash : Hash) (label : Nat) : Nat → List Nat
+  | 0 => hash [0,2,label]
+  | n+1 => hash ([1,2,label,0,n] ++ chainHash hash label n)
+
+def fromGraph (hash : Hash) (cs : List Record) : Nat → Nat → Option (List Nat)
+  | 0, i => do
+    let r ← cs[i]?
+    guard r.refs.isEmpty
+    return hash r.wire
+  | n+1, i => do
+    let r ← cs[i]?
+    let [j] := r.refs | none
+    let digest ← fromGraph hash cs n j
+    return hash (r.wire.dropLast ++ [0,n] ++ digest)
+
+theorem chainResult (hash : Hash) (cs : List Record) (label count : Nat)
+    (pos : Nat → Nat)
+    (h : ∀ j, j < count → cs[pos j]? = some (item label count j (pos (j+1))))
+    (n i : Nat) (len : i+n+1 = count) :
+    fromGraph hash cs n (pos i) = some (chainHash hash label n) := by
+  induction n generalizing i with
+  | zero =>
+    rw [fromGraph,h i (by omega)]
+    simp [item,show ¬ i+1 < count by omega,guard,chainHash,Record.wire]
+  | succ n ih =>
+    rw [fromGraph,h i (by omega)]
+    simp [item,show i+1 < count by omega,ih (i+1) (by omega),chainHash,Record.wire]
+
+
+theorem traced (hash : Hash) (cs : List Record) (label fuel i n : Nat)
+    (h : trace cs label fuel i = some n) :
+    0 < n ∧ n ≤ fuel ∧ fromGraph hash cs (n-1) i = some (chainHash hash label (n-1)) := by
+  induction fuel generalizing i n with
+  | zero => simp [trace] at h
+  | succ fuel ih =>
+    cases e : cs[i]? with
+    | none => simp [trace,e] at h
+    | some r =>
+      obtain ⟨s,o,p,refs⟩ := r
+      have valid : s = false ∧ o = false ∧ p = [label] := by
+        apply Classical.byContradiction
+        intro bad
+        simp [trace,e,guard] at h
+        split at h
+        · grind
+        · contradiction
+      obtain ⟨rfl,rfl,rfl⟩ := valid
+      match refs with
+      | [] =>
+        simp [trace,e,guard] at h
+        subst n
+        simp [fromGraph,e,chainHash,Record.wire,guard]
+      | [j] =>
+        cases t : trace cs label fuel j with
+        | none => simp [trace,e,guard,t] at h
+        | some m =>
+          have hn : n = m+1 := by
+            simp [trace,e,guard,t] at h
+            split at h
+            · simp_all
+            · contradiction
+          obtain ⟨hp,hl,he⟩ := ih j m t
+          subst n
+          cases m with
+          | zero => omega
+          | succ m =>
+            simp [fromGraph,e,chainHash,Record.wire,show fromGraph hash cs m j =
+              some (chainHash hash label m) from he]
+            omega
+      | _::_::_ => simp [trace,e,guard] at h
+
+def rootHash (hash : Hash) (cs : List Record) (a b : Nat) : Option (List Nat) := do
+  let r ← cs[0]?
+  let [x,y] := r.refs | none
+  let leftHash ← fromGraph hash cs (a-1) x
+  let rightHash ← fromGraph hash cs (b-1) y
+  return hash (r.wire.take 3 ++ [0,a-1,0,b-1] ++ leftHash ++ rightHash)
+
+def result (hash : Hash) (a b : Nat) :=
+  hash ([2,2,82,0,a-1,0,b-1] ++ chainHash hash 65 (a-1) ++ chainHash hash 66 (b-1))
+
+theorem outputRoot (hash : Hash) (a b : Nat) (h : domain a b) :
+    rootHash hash (graph a b (cut a b)) a b = some (result hash a b) := by
+  let k := cut a b
+  have ha : fromGraph hash (graph a b k) (a-1) 1 = some (chainHash hash 65 (a-1)) :=
+    chainResult hash _ 65 a (posA k b) (left a b k · h) (a-1) 0 (by unfold domain at h; omega)
+  have hb : fromGraph hash (graph a b k) (b-1) 2 = some (chainHash hash 66 (b-1)) :=
+    chainResult hash _ 66 b (posB k) (fun i => right a b k i h (cutBound a b h))
+      (b-1) 0 (by unfold domain at h; omega)
+  simp [rootHash,first,ha,hb,result,Record.wire,k] at *
+
+theorem inputRoot (hash : Hash) (cs : List Record) (a b : Nat) (h : read cs = some (a,b)) :
+    domain a b ∧ rootHash hash cs a b = some (result hash a b) := by
+  unfold read at h
+  simp only [bind,Option.bind_eq_some_iff] at h
+
+  obtain ⟨_,_,⟨s,o,p,rs⟩,hr,_,hv,ht⟩ := h
+  simp [guard] at hv
+  obtain ⟨rfl,rfl,rfl⟩ := hv
+  split at ht
+  · rename_i x y e
+    simp only [Option.bind_eq_some_iff] at ht
+    obtain ⟨u,hu,w,hw,_,hg,eq⟩ := ht
+    change some (u,w) = some (a,b) at eq
+    obtain ⟨rfl,rfl⟩ := Prod.mk.inj (Option.some.inj eq)
+    have ha := traced hash cs 65 95 x u hu
+    have hb := traced hash cs 66 32 y w hw
+    constructor
+    · simp [guard] at hg
+      unfold domain
+      omega
+    · simp [rootHash,hr,show rs = [x,y] from e,ha.2.2,hb.2.2,result,Record.wire]
+  · contradiction
+
+theorem rootPreserved (hash : Hash) (cs : List Record) (a b : Nat) (h : read cs = some (a,b)) :
+    rootHash hash cs a b = rootHash hash (graph a b (cut a b)) a b := by
+  have t := inputRoot hash cs a b h
+  rw [t.2,outputRoot hash a b t.1]
+
+end Cells.Chains
+#print axioms Cells.Chains.unaryWeight
+#print axioms Cells.Chains.topBudget
+#print axioms Cells.Chains.cutBound
+#print axioms Cells.Chains.cutWeight
+#print axioms Cells.Chains.lookup
+#print axioms Cells.Chains.first
+#print axioms Cells.Chains.ascendA
+#print axioms Cells.Chains.ascendB
+#print axioms Cells.Chains.apart
+#print axioms Cells.Chains.left
+#print axioms Cells.Chains.right
+#print axioms Cells.Chains.serialized
+#print axioms Cells.Chains.chainResult
+#print axioms Cells.Chains.traced
+#print axioms Cells.Chains.outputRoot
+#print axioms Cells.Chains.inputRoot
+#print axioms Cells.Chains.rootPreserved
