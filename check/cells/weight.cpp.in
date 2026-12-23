@@ -1,0 +1,54 @@
+// Supply the already imported child-first rows. Record the cap before settling.
+#include <array>
+#include <cassert>
+#include <iostream>
+#include <algorithm>
+#define DCHECK assert
+
+struct CellInfo {
+  int ref_num, hcnt = 1;
+  int ref_idx[4];
+  unsigned char wt;
+};
+struct BagOfCells {
+  @BOUND@
+  int cell_count = 10, int_hashes;
+  std::array<CellInfo, 10> cell_list_;
+  std::array<CellInfo, 10> limited;
+  void reorder_cells();
+};
+@FIRST@
+  limited = cell_list_;
+@SECOND@
+}
+
+int main() {
+  for (int rows; std::cin >> rows;) {
+    assert(rows == 10);
+    BagOfCells b{};
+    for (int i = 9; i >= 0; --i) {
+      auto &c = b.cell_list_[i];
+      std::cin >> c.ref_num;
+      assert(c.ref_num >= 0 && c.ref_num <= 4);
+      for (int j = 0; j < c.ref_num; ++j) {
+        int child;
+        std::cin >> child;
+        c.ref_idx[j] = 9 - child;
+        assert(c.ref_idx[j] >= 0 && c.ref_idx[j] < i);
+      }
+    }
+    for (CellInfo &dc_info : b.cell_list_) {
+      unsigned sum_child_wt = 1;
+      for (int j = 0; j < dc_info.ref_num; ++j) {
+        sum_child_wt += b.cell_list_[dc_info.ref_idx[j]].wt;
+      }
+      @SEED@
+    }
+    auto original = b.cell_list_;
+    b.reorder_cells();
+    for (int i = 9; i >= 0; --i) {
+      std::cout << +original[i].wt << ' ' << +b.limited[i].wt << ' ' << +b.cell_list_[i].wt << ' ';
+    }
+    std::cout << '\n';
+  }
+}

@@ -39,7 +39,7 @@ from round2 import RTOS, TOS
 from round5 import BINARIES
 
 from cells import frames as frame_check
-from cells import payload, readers, reindex, visit, width
+from cells import payload, readers, reindex, visit, weight, width
 
 HERE = ROOT / "check/cells"
 ORDER = ordered_graphs()
@@ -159,7 +159,7 @@ def model(d, rows):
     os.environ["LEAN_PATH"] = str(d)
     (d / "Cells.lean").write_bytes((HERE / "Cells.lean").read_bytes())
     audit = run(d, "lean", "-DwarningAsError=true", "-o", "Cells.olean", "Cells.lean")
-    if b"sorryAx" in audit or audit.count(b"'Cells.") != 373:
+    if b"sorryAx" in audit or audit.count(b"'Cells.") != 406:
         raise ValueError(audit)
     print(audit.decode())
     total = len(rows)
@@ -262,7 +262,7 @@ OLD_MERKLE_READERS = OLD_WIDTH_READERS | {
 }
 
 
-def native(d, rows, refs):
+def native(d, rows, refs, weighted):
     # Additionally round-trip all valid cache inputs with cache mode enabled.
     extra = [
         ("preserve-" + k, raw, ok)
@@ -381,7 +381,11 @@ def native(d, rows, refs):
         ):
             raise ValueError(result[:160])
         frame_check.native(d, binary, REINDEXED, roots, sha)
+        frame_check.native(d, binary, weighted, roots, sha)
         print("PASS codec", binary, pin)
+    print(
+        "PASS weight 384 graphs 106 reordered 768 native calls per engine 4 edits rejected and restored"
+    )
     print("PASS reindexed frames 2304 native calls per engine")
     print(f"PASS cache reserialization {len(extra)} per engine")
     print(
@@ -449,9 +453,10 @@ if __name__ == "__main__":
         model(Path(tmp), rows)
         if "CODEC_TOOLS" in os.environ:
             payload.replay(Path(tmp))
+            weighted = weight.replay(Path(tmp), HERE / "Weight.lean")
             visit.replay(Path(tmp), HERE / "Visit.lean")
             width.replay(Path(tmp), HERE / "Width.lean")
-            native(Path(tmp), rows, refs)
+            native(Path(tmp), rows, refs, weighted)
             readers.replay(
                 Path(tmp),
                 Path(os.environ["CODEC_TOOLS"]) / "readers",

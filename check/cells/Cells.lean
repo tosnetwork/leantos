@@ -5856,3 +5856,390 @@ end Cells.Visit
 #print axioms Cells.Visit.nonempty
 #print axioms Cells.Visit.output
 #print axioms Cells.Visit.ordered
+
+
+namespace Cells.Weight
+open Visit
+
+abbrev Weights := Nat → Nat
+def put (f : Weights) (i a : Nat) : Weights := fun j => if j = i then a else f j
+def total (f : Weights) (xs : List Nat) := (xs.map f).sum
+
+-- A row's quotas use the original fanout as a fixed denominator.
+def quota (d : Nat) : Nat → Nat → Nat
+  | _, 0 => 0
+  | a, n+1 => a/d + quota d (a+1) n
+
+-- Keep the small weight sum and each exceptional edge in reference order.
+-- A repeated index can occur more than once, even in different classes.
+def partition (f : Weights) (d : Nat) : Nat → List Nat → Nat × List Nat
+  | _, [] => (0,[])
+  | a, i::xs =>
+    let (cost,heavy) := partition f d (a+1) xs
+    if f i ≤ a/d then (f i + cost,heavy) else (cost,i::heavy)
+
+def trim (d : Nat) : Weights → Nat → List Nat → Weights
+  | f, _, [] => f
+  | f, a, i::xs => trim d (put f i (min (f i) (a/d))) (a+1) xs
+
+def limit (f : Weights) (xs : List Nat) :=
+  let (cost,heavy) := partition f xs.length 63 xs
+  trim heavy.length f (63-cost) heavy
+
+variable {a d i j n : Nat} {xs : List Nat} {f g : Weights} {cs : List Record}
+
+theorem quotas (small : d ≤ 4) (pos : 0 < d) (a : Nat) : quota d a d = a := by
+  have cases : d = 1 ∨ d = 2 ∨ d = 3 ∨ d = 4 := by omega
+  rcases cases with rfl|rfl|rfl|rfl <;> simp [quota] <;> omega
+
+theorem sumLe (le : ∀ i, g i ≤ f i) (xs : List Nat) : total g xs ≤ total f xs := by
+  unfold total
+  induction xs with
+  | nil => exact Nat.le_refl _
+  | cons i xs ih => exact Nat.add_le_add (le i) ih
+
+theorem classified (f : Weights) (d a : Nat) (xs : List Nat) :
+    let pair := partition f d a xs
+    pair.1 ≤ quota d a xs.length ∧ pair.2.length ≤ xs.length ∧
+      ∀ g : Weights, (∀ i, g i ≤ f i) → total g xs ≤ pair.1 + total g pair.2 := by
+  induction xs generalizing a with
+  | nil => simp [partition,quota,total]
+  | cons i xs ih =>
+    specialize ih (a+1)
+    simp only [partition,List.length_cons,quota]
+    split
+    · refine ⟨Nat.add_le_add (by assumption) ih.1,by have := ih.2.1; simp;omega,?_⟩
+      intro g le
+      have sub := ih.2.2 g le
+      simp only [total,List.map_cons,List.sum_cons] at *
+      have := le i
+      omega
+    refine ⟨Nat.le_trans ih.1 (Nat.le_add_left _ _),by simpa using ih.2.1,?_⟩
+    intro g le
+    have sub := ih.2.2 g le
+    simp only [total,List.map_cons,List.sum_cons] at *
+    omega
+
+theorem trimmed (d : Nat) (f : Weights) (a : Nat) (xs : List Nat) :
+    let g := trim d f a xs
+    (∀ i, g i ≤ f i) ∧ total g xs ≤ quota d a xs.length := by
+  induction xs generalizing f a with
+  | nil => simp [trim,total,quota]
+  | cons i xs ih =>
+    specialize ih (put f i (min (f i) (a/d))) (a+1)
+    simp only [trim,List.length_cons,quota]
+    constructor
+    · intro j
+      apply Nat.le_trans (ih.1 j)
+      simp [put]
+      split
+      · subst j; exact Nat.min_le_left _ _
+      exact Nat.le_refl _
+    have head := ih.1 i
+    simp only [put,ite_true] at head
+    exact Nat.add_le_add (Nat.le_trans head (Nat.min_le_right _ _)) ih.2
+
+theorem cost (f : Weights) (small : xs.length ≤ 4) :
+    (partition f xs.length 63 xs).1 ≤ 63 := by
+  have h := (classified f xs.length 63 xs).1
+  by_cases empty : xs.length = 0
+  · rw [empty,quota] at h
+    rw [empty];omega
+  rw [quotas small (by omega)] at h
+  exact h
+
+theorem decreases (f : Weights) (xs : List Nat) (i : Nat) : limit f xs i ≤ f i :=
+  (trimmed _ f _ _).1 i
+
+theorem budget (f : Weights) (small : xs.length ≤ 4) : total (limit f xs) xs ≤ 63 := by
+  let pair := partition f xs.length 63 xs
+  have h := classified f xs.length 63 xs
+  have le := h.2.2 (limit f xs) (decreases f xs)
+  have used : pair.1 ≤ 63 := cost f small
+  have short := Nat.le_trans h.2.1 small
+  have cut : total (limit f xs) pair.2 ≤ quota pair.2.length (63-pair.1) pair.2.length :=
+    (trimmed _ _ _ _).2
+  apply Nat.le_trans le
+  change pair.1 + total (limit f xs) pair.2 ≤ 63
+  by_cases e : pair.2.length = 0
+  · rw [e,quota] at cut
+    omega
+  have len : pair.2.length ≤ 4 := short
+  rw [quotas len (by omega)] at cut
+  omega
+
+-- Source rows are numbered in wire order, the reverse of the native
+-- import table. Iterate toward parents for seeding and the final pass.
+def seed (cs : List Record) (i : Nat) (f : Weights) :=
+  put f i (min 255 (1 + total f (edges cs i)))
+
+def initial (cs : List Record) := (List.range cs.length).foldr (seed cs) (fun _ => 0)
+
+def restrict (cs : List Record) (f : Weights) (i : Nat) := limit f (edges cs i)
+def caps (cs : List Record) (f : Weights) := (List.range cs.length).foldl (restrict cs) f
+
+def settle (cs : List Record) (i : Nat) (f : Weights) :=
+  let sum := 1 + total f (edges cs i)
+  put f i (if sum ≤ f i then sum else 0)
+
+def final (cs : List Record) (f : Weights) := (List.range cs.length).foldr (settle cs) f
+def labels (cs : List Record) := fun i => final cs (caps cs (initial cs)) i == 0
+
+def Fanout (cs : List Record) := ∀ i < cs.length, (edges cs i).length ≤ 4
+def Safe (cs : List Record) (f : Weights) := ∀ i < cs.length, total f (edges cs i) ≤ 63
+
+theorem fanout {k : Frames.Kind} {rs : List Nat} {w z : Nat}
+    (f : Frames.fits k w z rs cs) : Fanout cs := by
+  obtain ⟨_,_,_,_,_,_,_,_,rows⟩ := f.1
+  exact fun i hi => (rows _ (List.mem_iff_getElem?.mpr ⟨i,Visit.listed hi⟩)).1.1
+
+theorem drop (cs : List Record) (xs : List Nat) (f : Weights) (i : Nat) :
+    xs.foldl (restrict cs) f i ≤ f i := by
+  induction xs generalizing f with
+  | nil => exact Nat.le_refl _
+  | cons j xs ih => exact Nat.le_trans (ih _) (decreases f (edges cs j) i)
+
+theorem applied (cs : List Record) (xs : List Nat) (f : Weights) (hi : i ∈ xs)
+    (small : (edges cs i).length ≤ 4) :
+    total (xs.foldl (restrict cs) f) (edges cs i) ≤ 63 := by
+  induction xs generalizing f with
+  | nil => contradiction
+  | cons j xs ih =>
+    rcases List.mem_cons.mp hi with rfl|old
+    · exact Nat.le_trans (sumLe (drop cs xs _ ) _) (budget f small)
+    exact ih _ old
+
+theorem limited (f : Weights) (small : Fanout cs) : Safe cs (caps cs f) :=
+  fun i hi => applied cs _ f (List.mem_range.mpr hi) (small i hi)
+
+theorem lower (cs : List Record) (i : Nat) (f : Weights) (j : Nat) :
+    settle cs i f j ≤ f j := by
+  unfold settle put
+  split
+  · subst j
+    split <;> omega
+  exact Nat.le_refl _
+
+theorem reduced (cs : List Record) (xs : List Nat) (f : Weights) (i : Nat) :
+    xs.foldr (settle cs) f i ≤ f i := by
+  induction xs with
+  | nil => exact Nat.le_refl _
+  | cons j xs ih => exact Nat.le_trans (lower cs j _ i) ih
+
+theorem safe (f : Weights) (small : Fanout cs) : Safe cs (final cs (caps cs f)) :=
+  fun i hi => Nat.le_trans (sumLe (reduced cs _ _ ) _) (limited f small i hi)
+
+-- Weights computed at a row never change at later (lower-index) steps.
+theorem untouched (step : Nat → Weights → Weights)
+    (locality : ∀ j f i, j ≠ i → step j f i = f i)
+    (xs : List Nat) (f : Weights) (absent : i ∉ xs) : xs.foldr step f i = f i := by
+  induction xs with
+  | nil => rfl
+  | cons j xs ih =>
+    rw [List.foldr_cons,locality j _ _ (by rintro rfl; simp at absent)]
+    exact ih (fun h => absent (by simp [h]))
+
+theorem recurrence (v : Depth.Valid cs)
+    (fn : Nat → Nat → Nat)
+    (step : Nat → Weights → Weights)
+    (eq : ∀ i f, step i f = put f i (fn (f i) (total f (edges cs i))))
+    (xs : List Nat) (asc : xs.Pairwise (· < ·)) (f : Weights)
+    (hi : i < cs.length) (mem : i ∈ xs) :
+    let g := xs.foldr step f
+    g i = fn (f i) (total g (edges cs i)) := by
+  have locality : ∀ j f i, j ≠ i → step j f i = f i := by
+    intro j a k ne
+    simp [eq,put,Ne.symm ne]
+  induction xs with
+  | nil => contradiction
+  | cons j xs ih =>
+    obtain ⟨ord,rest⟩ := List.pairwise_cons.mp asc
+    have le : j ≤ i := by
+      rcases List.mem_cons.mp mem with rfl|h
+      · exact Nat.le_refl _
+      exact Nat.le_of_lt (ord _ h)
+    let g := xs.foldr step f
+    have same : total (step j g) (edges cs i) = total g (edges cs i) := by
+      unfold total
+      rw [List.map_congr_left (g := g) (fun k hk =>
+        locality j g k (Nat.ne_of_lt (Nat.lt_of_le_of_lt le (Visit.forward v hi hk).1)))]
+    change step j g i = fn (f i) (total (step j g) (edges cs i))
+    rw [same]
+    rcases List.mem_cons.mp mem with rfl|h
+    · have absent : i ∉ xs := fun contra => Nat.lt_irrefl _ (ord i contra)
+      have unchanged : g i = f i := untouched step locality _ f absent
+      rw [eq]
+      simp [put,unchanged]
+    rw [locality j g i (Nat.ne_of_lt (ord i h))]
+    exact ih rest h
+
+theorem seedEq (v : Depth.Valid cs) (hi : i < cs.length) :
+    initial cs i = min 255 (1 + total (initial cs) (edges cs i)) :=
+  recurrence v (fun _ x => min 255 (1+x)) (seed cs) (fun _ _ => rfl)
+    _ List.pairwise_lt_range _ hi (List.mem_range.mpr hi)
+
+theorem finishEq (v : Depth.Valid cs) (hi : i < cs.length) (f : Weights) :
+    let sum := 1 + total (final cs f) (edges cs i)
+    final cs f i = if sum ≤ f i then sum else 0 :=
+  recurrence v (fun cap x => if 1+x ≤ cap then 1+x else 0) (settle cs) (fun _ _ => rfl)
+    _ List.pairwise_lt_range _ hi (List.mem_range.mpr hi)
+
+theorem seedRange (v : Depth.Valid cs) (hi : i < cs.length) :
+    0 < initial cs i ∧ initial cs i ≤ 255 := by
+  rw [seedEq v hi]
+  omega
+
+theorem sumBound (f : Weights) (n : Nat) (xs : List Nat) (bound : ∀ i ∈ xs, f i ≤ n) :
+    total f xs ≤ xs.length*n := by
+  induction xs with
+  | nil => simp [total]
+  | cons i xs ih =>
+    rw [List.length_cons,Nat.succ_mul,Nat.add_comm]
+    exact Nat.add_le_add (bound i (by simp)) (ih (fun j hj => bound j (by simp [hj])))
+
+theorem rawBound (v : Depth.Valid cs) (small : Fanout cs) (hi : i < cs.length) :
+    1 + total (initial cs) (edges cs i) ≤ 1021 := by
+  have := sumBound (initial cs) 255 (edges cs i) (fun _ h =>
+    (seedRange v (Visit.forward v hi h).2).2)
+  specialize small i hi
+  omega
+
+theorem capRange (v : Depth.Valid cs) (hi : i < cs.length) :
+    caps cs (initial cs) i ≤ 255 :=
+  Nat.le_trans (drop cs _ _ i) (seedRange v hi).2
+
+theorem childBound (small : Fanout cs) (hi : i < cs.length) (f : Weights) :
+    1 + total (final cs (caps cs f)) (edges cs i) ≤ 64 := by
+  have := safe f small i hi
+  omega
+
+theorem byteRange (v : Depth.Valid cs) (small : Fanout cs) (hi : i < cs.length) (f : Weights) :
+    final cs (caps cs f) i ≤ 64 := by
+  rw [finishEq v hi]
+  have := childBound small hi f
+  split <;> omega
+
+theorem zeroIff (v : Depth.Valid cs) (hi : i < cs.length) :
+    labels cs i = true ↔
+      caps cs (initial cs) i < 1 + total (final cs (caps cs (initial cs))) (edges cs i) := by
+  unfold labels
+  rw [finishEq v hi]
+  split <;> simp <;> omega
+
+theorem prefixBound (cs : List Record) (small : Fanout cs) (hi : i < cs.length)
+    (f : Weights) (xs ys : List Nat) (split : xs ++ ys = edges cs i) :
+    1 + total (final cs (caps cs f)) xs ≤ 64 := by
+  have h := childBound small hi f
+  rw [←split] at h
+  simp only [total,List.map_append,List.sum_append] at h ⊢
+  omega
+
+variable {rs : List Nat}
+theorem checked (v : Depth.Valid cs) (p : Depth.Plain cs) (r : starts cs rs)
+    (ne : rs ≠ []) :
+    let pair := reorder cs rs (labels cs)
+    Reindex.Valid cs pair.2 rs pair.1 (run cs rs (labels cs)).order.zipIdx :=
+  certificate v p r ne _
+
+theorem output (v : Depth.Valid cs) (p : Depth.Plain cs) (r : starts cs rs)
+    (ne : rs ≠ []) (k : Frames.Kind) (crc : Bool) (w z : Nat)
+    (f : Frames.fits k w z rs cs) :
+    let pair := reorder cs rs (labels cs)
+    let widths := Width.selected k pair.1 pair.2
+    let dst := Visit.encode cs rs (labels cs) k crc
+    Safe cs (final cs (caps cs (initial cs))) ∧
+    Inverse.Bytes dst ∧ Frames.read k crc widths.1 widths.2 dst = some pair ∧
+    dst.length ≤ (Frames.write k crc w z rs cs).length :=
+  ⟨safe _ (fanout f),Visit.output v p r ne _ k crc w z f⟩
+
+theorem ordered (v : Depth.Valid cs) (p : Depth.Plain cs) (r : starts cs rs)
+    (ne : rs ≠ []) (k : Frames.Kind) (crc : Bool) (w z : Nat)
+    (f : Frames.fits k w z rs cs) (hash : Roots.Hash) (b : Nat)
+    (yes : Graph.judge rs cs b = some true) :
+    let pair := reorder cs rs (labels cs)
+    let widths := Width.selected k pair.1 pair.2
+    Frames.approved k crc widths.1 widths.2 b hash (Visit.encode cs rs (labels cs) k crc) =
+      some (rs.map (Depth.value cs hash)) :=
+  Visit.ordered v p r ne _ k crc w z f hash b yes
+
+end Cells.Weight
+
+namespace Cells.Weight
+structure Cached where
+  data : List Nat
+  fallback : Weights
+
+def cache (n : Nat) (f : Weights) : Cached := ⟨(List.range n).map f,f⟩
+def read (c : Cached) (i : Nat) := match c.data[i]? with | some x => x | none => c.fallback i
+theorem readCache (n : Nat) (f : Weights) : read (cache n f) = f := by
+  funext i
+  by_cases h : i < n
+  · simp [read,cache,h]
+  simp [read,cache,h]
+
+def right (n : Nat) (step : Nat → Weights → Weights) (xs : List Nat) (f : Cached) :=
+  xs.foldr (fun i c => cache n (step i (read c))) f
+
+def left (n : Nat) (step : Weights → Nat → Weights) (xs : List Nat) (f : Cached) :=
+  xs.foldl (fun c i => cache n (step (read c) i)) f
+
+theorem rightEq (n : Nat) (step : Nat → Weights → Weights) (xs : List Nat) (f : Cached) :
+    read (right n step xs f) = xs.foldr step (read f) := by
+  unfold right
+  induction xs with
+  | nil => rfl
+  | cons i xs ih => simp only [List.foldr_cons,readCache,ih]
+
+theorem leftEq (n : Nat) (step : Weights → Nat → Weights) (xs : List Nat) (f : Cached) :
+    read (left n step xs f) = xs.foldl step (read f) := by
+  unfold left
+  induction xs generalizing f with
+  | nil => rfl
+  | cons i xs ih => simp only [List.foldl_cons,ih,readCache]
+
+def stages (cs : List Record) :=
+  let n := cs.length
+  let xs := List.range n
+  let a := right n (seed cs) xs (cache n (fun _ => 0))
+  let b := left n (restrict cs) xs a
+  let c := right n (settle cs) xs b
+  (read a,read b,read c)
+
+theorem stagesEq (cs : List Record) : stages cs =
+    (initial cs,caps cs (initial cs),final cs (caps cs (initial cs))) := by
+  simp only [stages, rightEq,leftEq,readCache,initial,caps,final]
+end Cells.Weight
+
+#print axioms Cells.Weight.quotas
+#print axioms Cells.Weight.sumLe
+#print axioms Cells.Weight.classified
+#print axioms Cells.Weight.trimmed
+#print axioms Cells.Weight.cost
+#print axioms Cells.Weight.decreases
+#print axioms Cells.Weight.budget
+#print axioms Cells.Weight.fanout
+#print axioms Cells.Weight.drop
+#print axioms Cells.Weight.applied
+#print axioms Cells.Weight.limited
+#print axioms Cells.Weight.lower
+#print axioms Cells.Weight.reduced
+#print axioms Cells.Weight.safe
+#print axioms Cells.Weight.untouched
+#print axioms Cells.Weight.recurrence
+#print axioms Cells.Weight.seedEq
+#print axioms Cells.Weight.finishEq
+#print axioms Cells.Weight.seedRange
+#print axioms Cells.Weight.sumBound
+#print axioms Cells.Weight.rawBound
+#print axioms Cells.Weight.capRange
+#print axioms Cells.Weight.childBound
+#print axioms Cells.Weight.byteRange
+#print axioms Cells.Weight.zeroIff
+#print axioms Cells.Weight.prefixBound
+#print axioms Cells.Weight.checked
+#print axioms Cells.Weight.output
+#print axioms Cells.Weight.ordered
+#print axioms Cells.Weight.readCache
+#print axioms Cells.Weight.rightEq
+#print axioms Cells.Weight.leftEq
+#print axioms Cells.Weight.stagesEq
