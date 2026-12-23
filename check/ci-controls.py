@@ -2016,6 +2016,7 @@ for group, markers in GROUPS.items():
         for mark in (
             *readers.MARKERS,
             *payload.MARKERS,
+            "PASS improved payloads 1024 lengths 64 branching cases 1088 accepted 42 refused per reader",
             "PASS improved edges 1732 field and packet checks 89 ordered graphs 99 refusals per reader",
             "PASS LZ4 blocks 4680 emitted 2316 matches 2308 overlaps 136 baseline and 10 improved successes 104 refusals per reader",
             "PASS input boundaries 156 frames 90 memory 108 stream 18 strict 1118 size checks 4 edits restored",
@@ -2167,6 +2168,7 @@ for group, markers in GROUPS.items():
             ("Cells.Boundary", 27),
             ("Cells.LZ", 43),
             ("Cells.Delta", 37),
+            ("Cells.Segment", 27),
             ("DecisionMap.cellPayload", 6),
             ("Recovery.Archive", 15),
             ("Recovery.Joint", 17),
