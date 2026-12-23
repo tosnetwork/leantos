@@ -13,7 +13,7 @@ from bridge import ANTT, LIB
 from compare import ROOT, run
 from decision_map import render_maps
 
-PIN = "eadfc1dfa4b380a78f34763d9683b93eff51899c67553ef97ac04b7d3144c209"
+PIN = "63290a8fdb26b0758c10ce9e5a7f51b1db446ed91ba9d823157e11a5529943e6"
 SPEC = [
     "charge",
     "gate",
@@ -255,6 +255,54 @@ SPEC = [
     "trieRoute",
     "trieCut",
     "trieUsed",
+    "actionLegal",
+    "actionAppend",
+    "actionMode",
+    "actionFee",
+    "actionFault",
+    "actionTag",
+    "actionBytes",
+    "actionDepth",
+    "childBase",
+    "childReject",
+    "childLimit",
+    "childSpent",
+    "childCharge",
+    "childExtra",
+    "childStatus",
+    "childSlots",
+    "digestRoute",
+    "digestError",
+    "digestSetup",
+    "digestWidth",
+    "digestReverse",
+    "digestAppend",
+    "digestSnake",
+    "digestBase",
+    "publicOp",
+    "publicBase",
+    "publicOperand",
+    "publicGas",
+    "publicBad",
+    "publicPoint",
+    "publicKey",
+    "publicFlag",
+    "blsError",
+    "blsEarly",
+    "blsBatch",
+    "blsVerify",
+    "blsGroup",
+    "blsFlag",
+    "blsPoint",
+    "blsMap",
+    "extML",
+    "extFalcon",
+    "extLMS",
+    "extPoseidon",
+    "extWidth",
+    "extOutput",
+    "extBudget",
+    "extTerminal",
 ]
 PROOFS = {
     "decode": "decode",
@@ -484,6 +532,54 @@ PROOFS = {
     "trie_route": "trieRoute",
     "trie_cut": "trieCut",
     "trie_used": "trieUsed",
+    "action_legal": "actionLegal",
+    "action_append": "actionAppend",
+    "action_mode": "actionMode",
+    "action_fee": "actionFee",
+    "action_fault": "actionFault",
+    "action_tag": "actionTag",
+    "action_bytes": "actionBytes",
+    "action_depth": "actionDepth",
+    "child_base": "childBase",
+    "child_reject": "childReject",
+    "child_limit": "childLimit",
+    "child_spent": "childSpent",
+    "child_charge": "childCharge",
+    "child_extra": "childExtra",
+    "child_status": "childStatus",
+    "child_slots": "childSlots",
+    "digest_route": "digestRoute",
+    "digest_error": "digestError",
+    "digest_setup": "digestSetup",
+    "digest_width": "digestWidth",
+    "digest_reverse": "digestReverse",
+    "digest_append": "digestAppend",
+    "digest_snake": "digestSnake",
+    "digest_base": "digestBase",
+    "public_op": "publicOp",
+    "public_base": "publicBase",
+    "public_operand": "publicOperand",
+    "public_gas": "publicGas",
+    "public_bad": "publicBad",
+    "public_point": "publicPoint",
+    "public_key": "publicKey",
+    "public_flag": "publicFlag",
+    "bls_error": "blsError",
+    "bls_early": "blsEarly",
+    "bls_batch": "blsBatch",
+    "bls_verify": "blsVerify",
+    "bls_group": "blsGroup",
+    "bls_flag": "blsFlag",
+    "bls_point": "blsPoint",
+    "bls_map": "blsMap",
+    "ext_ml": "extML",
+    "ext_falcon": "extFalcon",
+    "ext_lms": "extLMS",
+    "ext_poseidon": "extPoseidon",
+    "ext_width": "extWidth",
+    "ext_output": "extOutput",
+    "ext_budget": "extBudget",
+    "ext_terminal": "extTerminal",
 }
 AUXILIARY = ["magnitude", "widthRange", "shifted", "wireResult"]
 EDITS = {
@@ -524,17 +620,28 @@ EDITS = {
         "eqb k 5) 9 (cond (eqb k 7) 9 0)",
         "eqb k 5) 9 (cond (eqb k 7) 0 0)",
     ),
+    "action_legal": ("actionLegal", "ltb m 1280)", "ltb m 1279)"),
+    "child_reject": ("childReject", "ltb m 512) 0 5", "ltb m 513) 0 5"),
+    "digest_route": ("digestRoute", "ltb k 8) 5 6", "ltb k 8) 4 6"),
+    "public_operand": (
+        "publicOperand",
+        "eqb t 2) (cond (eqb k 2) 0 9)",
+        "eqb t 2) (cond (eqb k 3) 0 9)",
+    ),
+    "bls_early": (
+        "blsEarly",
+        "eqb k 17) true (eqb k 22)",
+        "eqb k 17) false (eqb k 22)",
+    ),
+    "ext_output": ("extOutput", "eqb k 5) (cond alt 5 4)", "eqb k 5) (cond alt 4 5)"),
 }
 
 
 def contracts():
     source = (ROOT / "tvm/src/lib.rt").read_text()
-    # Other VM families can grow without enrolling unreviewed contracts here.
-    prefix, sep, _ = source.partition("pub fn action_legal(")
-    checked = prefix.rsplit("#[total]", 1)[0]
-    if not sep or hashlib.sha256(checked.encode()).hexdigest() != PIN:
+    if hashlib.sha256(source.encode()).hexdigest() != PIN:
         raise ValueError("review TVM widths, preconditions and result clauses")
-    names = re.findall(r"^pub fn (\w+)\(", checked, re.MULTILINE)
+    names = re.findall(r"^pub fn (\w+)\(", source, re.MULTILINE)
     if names != list(PROOFS):
         raise ValueError("TVM decision inventory")
     return source
@@ -546,17 +653,13 @@ def inventory():
     if len(entries) != source.count("pub fn ") or len(dict(entries)) != len(entries):
         raise ValueError("missing or duplicate TVM entry")
     for name, body in entries:
-        target = "VMMap." + PROOFS[name] if name in PROOFS else "pending"
+        target = "VMMap." + PROOFS[name]
         print(f"tvm.{name}{' '.join(body.split())} | {target}")
 
 
 def programs(edit=None):
     contracts()
-    specs, sep, _ = (
-        (ROOT / "tvm/specs/Lib.antt").read_text().partition("abbrev pub actionLegal :")
-    )
-    if not sep:
-        raise ValueError("missing TVM specification boundary")
+    specs = (ROOT / "tvm/specs/Lib.antt").read_text()
     clean = re.sub(r"--[^\n]*", "", specs)
     if edit:
         _, old, new = EDITS[edit]
@@ -599,6 +702,7 @@ def verify(d):
             "VMRuntime.lean",
             "VMState.lean",
             "VMDicts.lean",
+            "VMEffects.lean",
         )
     )
     for edit in [None, *EDITS, None]:
@@ -641,7 +745,9 @@ def verify(d):
         ):
             raise ValueError(b.stdout)
         print(b.stdout)
-    print("PASS 227 VM decision maps, twenty-one shared mutants rejected and restored")
+    print(
+        "PASS 275 VM decision maps, twenty-seven shared mutants rejected and restored"
+    )
 
 
 if __name__ == "__main__":

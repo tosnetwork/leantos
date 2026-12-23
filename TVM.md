@@ -1,6 +1,6 @@
 # Round 12 · Codepage zero and selected instruction bodies
 
-[TVM decision maps](BRIDGE.md#tvm-decisions) connect 227 Rattle functions to Lean. Run `python3 check/vm_map.py --inventory` for the complete list of checked and pending correspondences.
+[TVM decision maps](BRIDGE.md#tvm-decisions) connect all 275 public Rattle functions in tvm/src/lib.rt to Lean. Run `python3 check/vm_map.py --inventory` for the complete list of checked correspondences.
 
 **Partial.** The [interval inventory](check/vm/coverage.tsv) covers codepage
 zero as initialized without debugging. Columns give hexadecimal start,
@@ -107,8 +107,8 @@ remaining proof, build and tool provenance records.
   the 34-gas fetch or pay the entire body. Partial cell-read exhaustion
   is excluded. Neither group implements the cryptographic primitives.
   The primitive outcomes are fixture assumptions. Each group adds twenty
-  Lean properties and eight AnTT contracts. The new dual-kernel mappings
-  are pending.
+  Lean properties and eight AnTT contracts. The [interface maps](check/bridge/VMEffects.lean)
+  check the public selectors, prices and tags.
 
 * [Seeds and digests](check/digest_cases.py) cover F810, F811, F814,
   F815, F900–F904 and F916 with 3,298 cases per version. RANDSEED
@@ -127,9 +127,9 @@ remaining proof, build and tool provenance records.
   cryptographic outcomes of these fixed fixtures as given. They
   check VM costs, faults, flags and output selection. The comparator
   also requires exact native values. Each group adds twenty Lean
-  properties and eight AnTT contracts. Algorithm internals, general
-  cryptographic correctness and the new dual-kernel mappings remain
-  outside this evidence.
+  properties and eight AnTT contracts. The [interface maps](check/bridge/VMEffects.lean)
+  cover VM decisions. Algorithm internals and general cryptographic
+  correctness remain outside this evidence.
 
 * [VM actions](check/action_cases.py) cover FB00, FB02–FB04 and FB06–FB08.
   The 1,451 cases per version include mode, reference and value errors,
@@ -148,8 +148,9 @@ remaining proof, build and tool provenance records.
   the stack can exceed the debit to the parent. No recursive execution,
   general continuation, cross-frame cache or arbitrary c7 claim.
   Each group contributes 20 Lean properties and eight AnTT contracts
-  for decisions on the projected inputs. Their dual-kernel mappings,
-  byte decoding and driver correspondence remain open.
+  for decisions on the projected inputs. The [decision maps](check/bridge/VMEffects.lean)
+  compare these contracts with Machine. Byte decoding and driver
+  correspondence remain open.
 
 * [Prefix dictionaries](check/dict_prefix_cases.py) cover F470–F473,
   F4A4, F4A8–F4AC and the two ranges F4B1–F4B3 and F4B5–F4B7.
@@ -163,7 +164,8 @@ remaining proof, build and tool provenance records.
   eight. Twenty Lean results cover lookup, eligibility, allocation,
   gas and selected result paths. Eight AnTT contracts cover lookup,
   edits, node count, base cost, fault, route, cut cost and consumption.
-  Their dual-kernel mappings remain open. Byte encoding, native hashes,
+  [VMDicts](check/bridge/VMDicts.lean) checks these relations.
+  Byte encoding, native hashes,
   general continuations, deeper trees and driver composition are
   outside these proofs.
 
@@ -180,7 +182,8 @@ remaining proof, build and tool provenance records.
   Twenty Lean properties cover conditional mutation, key preservation,
   masks, result layout and selected charges. Eight AnTT contracts
   cover membership, permission, mask, fresh nodes, old value, status,
-  builder setup and input error. Their dual-kernel mappings remain open.
+  builder setup and input error. [VMDicts](check/bridge/VMDicts.lean)
+  checks these relations.
   The projection assumes ordinary cells and eight-bit keys. It does
   not prove arbitrary dictionary encoding, rendering or hashing.
 
@@ -197,7 +200,7 @@ remaining proof, build and tool provenance records.
   The 20 Lean properties cover key eligibility, order, removal and
   selected cost and continuation paths. Eight AnTT contracts cover
   mode, signed rank, eligibility, order, selection, root mask, neighbor
-  charge and routing. These functions await dual-kernel mappings.
+  charge and routing. [VMDicts](check/bridge/VMDicts.lean) checks these relations.
   The projection assumes eight-bit keys and ordinary cells. Driver
   composition, stack rendering and hashes, arbitrary tries and
   general continuation execution are outside these proofs.
@@ -213,8 +216,8 @@ remaining proof, build and tool provenance records.
   Twenty Lean theorems include rounding bounds, the flat gas threshold,
   the forwarding lump sum, signed ID boundaries, missing keys and gas
   exhaustion. Eight AnTT contracts cover entry, lookup cost, encoding
-  width, result shape and four fee calculations. These functions remain
-  pending in the separate dual-kernel map. The fixtures use a 16-bit
+  width, result shape and four fee calculations. [VMDicts](check/bridge/VMDicts.lean)
+  checks these relations. The fixtures use a 16-bit
   size parameter up to 65,533, a 2^63 fee probe, and selected stack faults.
   The driver, configuration parsing, tuple and cell rendering, arbitrary
   prices, deep dictionaries, repeated calls and malformed c7 values
@@ -1070,4 +1073,5 @@ Version equality, truncation, exact gas and selected instruction bodies mutants 
 The table does not certify instruction bodies, signed 257-bit bounds,
 arbitrary continuations, nested exception handlers, cell operations,
 variable gas or multi-instruction rollback. These remain R12 obligations.
-The mapping between independent proof systems remains part of MAP.
+The decision maps cover the current public TVM contracts. They leave
+composition of the replay driver and native equivalence open.

@@ -247,7 +247,7 @@ def render_maps(module, specs, clean, expected, mutant=None):
     if list(previous) != expected:
         raise ValueError(module)
     if module == "tvm":
-        lean = [re.sub(r"\bgiven\b", "«given»", line) for line in lean]
+        lean = [re.sub(r"\b(given|have)\b", r"«\1»", line) for line in lean]
     if module == "certificates":
         # Handover already exports a distinct admit function.
         lean = [line.replace("common_admit ", "common_admitId ") for line in lean]
