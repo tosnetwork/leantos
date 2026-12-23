@@ -49,6 +49,12 @@ flow, 20 closure, 20 storage statistics, 20 gas flow, 20 parameter read,
 20 configuration and 20 each for dictionary reads, writes and prefix operations. Actions, child calls, digest, public operations, BLS and extension fixtures add 20 theorems each.
 The native checks use the same VM build with the D722 fix from RTOS #344.
 
+[The CP0 evidence index](TVM.md#evidence-by-interval) checks the Machine
+proof names and links all assigned ranges to family-level model evidence.
+Hosted controls exercise fifteen rejection paths. The controlled audit
+also requires exactly one complete native line per VM replay group and
+per group of known VM differences.
+
 ## Settlement expressions
 
 The [printer audit](check/printed.py) imports Transfer.Settle and

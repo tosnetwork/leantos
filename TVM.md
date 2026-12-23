@@ -48,9 +48,44 @@ some body evidence. Many projections are deliberately finite. This count
 does not imply complete input coverage, client agreement or proof of all
 instruction semantics. CLEVEL, XLOADQ,
 STBREFQ, STBREFRQ, integer stores, STZEROES, STONES, ENDXC and
-FA52–FA55 have open native discrepancies.
+FA52–FA55 have known discrepancies in the pinned native replay.
 An interval can describe many parameterized instructions. No interval is
 excluded on an assumption that its body is unreachable.
+
+## Evidence by interval
+
+Run `python3 check/vm_catalog.py --tsv` for 634 assigned rows. The
+[family index](check/vm/families.tsv) joins the interval table to each
+projection. A row gives the half-open opcode range, minimum version,
+width, example domain and examples still outside the model. The
+`public_vectors` column flags the four families using public primitive
+fixtures. The 122 unassigned ranges have dispatch checks only.
+
+* `lean_family` names the dispatch and family properties from
+  [Machine.lean](check/vm/Machine.lean). `rattle_family` lists the
+  corresponding group of decision functions and `antt_direct` lists
+  the specifications referenced directly in their contracts. Helpers
+  shared across body groups are indexed under their primary family.
+  These family references do not trace calls or establish that every
+  property holds for every opcode.
+* `listed_maps` and `pending_maps` follow the decision map inventory.
+  A listed map addresses a decision function. Whole-instruction
+  equivalence remains open even if a row has no pending maps.
+* `case_sources` points into `check/`. The expected model counts are
+  per group and include the three compound rows that run only in Lean
+  and Rattle. Open differences are separate. Native counts are **per
+  replay group and per client**, across versions 16 and 17.
+  Several rows share a group. Never add these figures across rows.
+  `open_group` flags 16 affected intervals across seven groups of
+  native disagreements on the pinned executors (Rust 8db0f1bb).
+  These are historical observations. A later pair can agree on some
+  of these cases. An empty entry does not establish universal agreement.
+
+The default command checks the index only. To require the exact native
+receipt lines as well, add `--log path/to/suite.log` from a timed full
+run. That option checks paired model rows, matching and open group
+markers and exit status. The full CI audit separately checks the
+remaining proof, build and tool provenance records.
 
 ## Evidence
 
