@@ -5,7 +5,7 @@ import json
 import os
 from pathlib import Path
 
-from compare import ATTEMPT_TREES, PRINTED, ROOT, run, tos_tree
+from compare import ATTEMPT_TREES, PRINTED, ROOT, SEND_TREES, run, tos_tree
 
 SETTLEMENT = "73a5562b33e28f5251b13fcdd25ba332fc3c85ff"
 RUST_BASE = "44ef248666a7de7a61e2ea2ca6c1f11cdd6ebcfc"
@@ -19,10 +19,11 @@ def tree(rev):
 
 
 def reviewed(tos, rtos):
-    accepted = tos == SETTLEMENT or tos_tree(ROOT.parent / "tos", tos) in (
-        PRINTED,
-        *ATTEMPT_TREES,
-    )
+    key = tos_tree(ROOT.parent / "tos", tos)
+    if key in SEND_TREES and rtos == RUST_BASE:
+        # The integrated C++ path requires the second pool and block run.
+        return False
+    accepted = tos == SETTLEMENT or key in (PRINTED, *ATTEMPT_TREES)
     return accepted and (rtos == RUST_BASE or tree(rtos) in BUILDS)
 
 
@@ -40,3 +41,39 @@ def engines(rev):
         print("Main engine", key, var, digest, flush=True)
         os.environ[var] = str(file)
     return BUILDS[key]
+
+
+# Only the proof harness changed after the first of these three trees.
+CPP = {
+    "conformance-ref-cli": "f3a4ff5812e043506c68cd0ffc2c287cb588a7fa9f2b4d3ccfd7e23850d482bd",
+    "libconformance-ref.so": "f9e5a3f9848407e0d9625b75ea30e5c9b1544e25d754ae086be5d545fba21e6a",
+    "libemulator.so": "661a63f6abbdd94d9c984d5139b40758ac0610eddec0e1b9880540c40397d1ae",
+}
+
+
+def cpp_engines(tos):
+    key = tos_tree(ROOT.parent / "tos", tos)
+    if key not in SEND_TREES:
+        return {}
+    tools = Path(os.environ["RATOS_MAIN_TOOLS"]).resolve() / SEND_TREES[0]
+    for name, digest in CPP.items():
+        path = tools / name
+        if hashlib.sha256(path.read_bytes()).hexdigest() != digest:
+            raise ValueError(path)
+    # The reviewed CLI has a build-directory RUNPATH. Prefer the archived
+    # libraries and verify the loader actually selected both pinned files.
+    os.environ["LD_LIBRARY_PATH"] = str(tools)
+    cli = tools / "conformance-ref-cli"
+    links = run(tools, "ldd", cli).decode().splitlines()
+    for lib in ("libconformance-ref.so", "libemulator.so"):
+        if not any(
+            line.strip().startswith(f"{lib} => {tools / lib} (") for line in links
+        ):
+            raise ValueError(f"wrong runtime library: {lib}")
+    os.environ["TRANSFER_CLI"] = str(cli)
+    os.environ["TRANSFER_EMULATOR"] = str(tools / "libemulator.so")
+    return CPP
+
+
+def cpp_receipt(stage, tos):
+    return " ".join(["PASS main C++", stage, tos, *CPP.values()])

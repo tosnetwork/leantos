@@ -8,7 +8,7 @@ import tempfile
 from pathlib import Path
 
 from compare import ROOT, run, source
-from native_scope import engines, reviewed
+from native_scope import cpp_engines, cpp_receipt, engines, reviewed
 from round2 import RTOS, TOS
 
 FILES = {
@@ -28,8 +28,10 @@ def verify(d, tos, rtos):
         raise ValueError(
             "new main tips: review native artifacts and update transfer pins"
         )
+    cpp = {}
     if rtos != RTOS:
         engines(rtos)
+        cpp = cpp_engines(tos)
         print("Main transfer executor selected", rtos)
     print("transfer revisions", tos, rtos, flush=True)
     archive = run(
@@ -79,6 +81,8 @@ def verify(d, tos, rtos):
         os.environ["TRANSFER_LOG"] = str(log)
         args.extend(("--keep", log))
     subprocess.run([*uv, *args], cwd=d, check=True)
+    if cpp:
+        print(cpp_receipt("transfer", tos), flush=True)
     subprocess.run(
         [
             *uv,

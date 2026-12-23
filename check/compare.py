@@ -77,7 +77,13 @@ def controls():
 
 # Merge commits may have a new identity. Only these exact trees add printed rules.
 PRINTED = "e3a6f3bc5bdcd11e0109119c9cb01012344a7dc6"
+SEND_TREES = (
+    "4f3de5f22944951002d7ed47c5b0878ff4d79bc9",  # production integration
+    "9f9ce0315f35acc3fe6055141f1b1ea78f14ff1d",  # publication proof
+    "0871288cfe47788da3ead6ecd29582e322573c28",  # entry proof
+)
 ATTEMPT_TREES = (
+    *SEND_TREES,
     "b8a550831dd65ba5530a8a27cbc93077630fefe8",  # isolated attempt
     "91c6c4d8146a1bd887962fb8881625f8808f09e3",  # adapter
     "2d5e6586b4373a160bbb3b58f4219fb7b51dab2e",  # dispatch fixture

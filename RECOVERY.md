@@ -38,6 +38,9 @@ BLOCK_LOG must name a fresh output directory for round 7. After that
 step, python3 check/round14.py --main reuses the pinned contexts,
 transaction projection and uninterrupted C++ receipts. It repeats real
 block execution with both frozen clients and the reviewed Rust main.
+For the [integrated C++ send trees](CI.md#integrated-c-sends), it also
+runs the rebuilt C++ client. The runner finishes the frozen clients
+before selecting the shared libraries for the fourth run.
 Fresh processes execute batches of the remaining queue. Every committed
 native result must match the uninterrupted one including state root and
 ordered transaction and account hashes. Fees, input and ordered output

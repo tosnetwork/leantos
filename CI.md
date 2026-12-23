@@ -203,6 +203,45 @@ the previous test expression. The fixture has no production callers.
 A different merge order or changed source yielding a different tree
 requires a fresh comparison before native execution.
 
+## Integrated C++ sends
+
+Three TOS trees require a second C++ execution. The send call site in
+cea0b0ad (4f3de5f2) uses the checked arithmetic in production. The
+publication proof in 88437114 (9f9ce031) and the entry proof in 23041c90
+(0871288c) change only formal files and the formal workflow relative to
+cea0b0ad. The three trees share the transfer definitions, case files,
+generated rules and native sources. Only the exact tree IDs in
+`check/compare.py` are eligible. Use a reviewed RTOS executor tree from
+`check/executor-builds.json` for the second run.
+
+Build the Release targets `emulator` and `conformance-ref-cli` from
+cea0b0ad with Clang and a shared emulator. Retain these three artifacts
+together under
+`$RATOS_MAIN_TOOLS/4f3de5f22944951002d7ed47c5b0878ff4d79bc9/`.
+
+* `test/conformance/conformance-ref-cli`
+* `test/conformance/libconformance-ref.so`
+* `emulator/libemulator.so`
+
+Copy the files by basename. The Linux runner verifies all three SHA-256
+digests in `check/native_scope.py`, then sets LD_LIBRARY_PATH for the
+second execution and checks both library resolutions with ldd. Build
+paths and Git metadata can affect these files. Review changed digests
+and their provenance before accepting another build.
+
+Keep the frozen binaries and corpus for the first run. The second
+execution covers transfers, pool admission and payments, blocks and
+offline recovery. Each of the three stages (transfer, pool-block and
+recovery) emits one receipt with the TOS commit and all three digests.
+The evidence checker requires each receipt exactly once and compares
+all 158 C++ transfer rows to the frozen execution. Only a nonnegative
+finite elapsed_time value in an emulator response may differ. Inputs,
+transactions, accounts, actions, error results, VM logs and the presence
+of timing fields must agree. Recovery
+finishes both frozen clients before switching the C++ library path.
+VM instruction and codec tests retain their own pins. This replay does
+not establish equivalence for arbitrary transactions or live storage.
+
 ## Production executor changes after 44ef2486
 
 The RTOS external message limit change touches account and transaction

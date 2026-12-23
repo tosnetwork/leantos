@@ -6,6 +6,9 @@ import json
 import re
 from pathlib import Path
 
+from compare import ROOT, SEND_TREES, tos_tree
+from native_scope import cpp_receipt
+
 GROUPS = {
     "proofs": [
         "RATOS 94 PASS",
@@ -218,13 +221,47 @@ def check_main(log, revisions):
                 raise ValueError(marker)
 
 
+def check_cpp(log, tos):
+    if tos_tree(ROOT.parent / "tos", tos) in SEND_TREES:
+        for stage in ("transfer", "pool-block", "recovery"):
+            marker = cpp_receipt(stage, tos)
+            if log.splitlines().count(marker) != 1:
+                raise ValueError(marker)
+        return True
+    return False
+
+
+def compare_transfers(frozen, current):
+    def record(line):
+        row = json.loads(line)
+        if "answer" in row:
+            answer = json.loads(row["answer"])
+            if "elapsed_time" in answer:
+                time = answer["elapsed_time"]
+                if type(time) not in (int, float) or not 0 <= time < float("inf"):
+                    raise ValueError("invalid emulator timing")
+                answer["elapsed_time"] = 0
+            row["answer"] = answer
+        return json.dumps(row, sort_keys=True, allow_nan=False)
+
+    pairs = zip(
+        frozen.read_text().splitlines(), current.read_text().splitlines(), strict=True
+    )
+    for index, (before, after) in enumerate(pairs, 1):
+        if record(before) != record(after):
+            raise ValueError(f"changed C++ transfer evidence at row {index}")
+
+
 def audit(d):
     log = (d / "suite.log").read_text()
     for group in GROUPS:
         validate(group, log)
     controls = (d / "controls.log").read_text()
     check_controls(controls)
-    check_main(log, (d / "revision").read_text().splitlines())
+    revisions = (d / "revision").read_text().splitlines()
+    check_main(log, revisions)
+    if check_cpp(log, revisions[-2]):
+        compare_transfers(d / "transfer/cpp.jsonl", d / "transfer-main/cpp.jsonl")
     counts = dict(COUNTS)
     if "Pool code unchanged at reviewed main pair" in log:
         if "Reviewed proof-only change" not in log:
