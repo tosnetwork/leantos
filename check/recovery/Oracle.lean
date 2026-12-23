@@ -2,6 +2,21 @@ import Recovery
 open Recovery
 
 def main (args : List String) : IO Unit := do
+  if args.head! == "startup" then
+    let mut rest := args.tail!
+    while !rest.isEmpty do
+      match rest with
+      | mask :: writes :: tail =>
+        let v := mask.toNat!
+        let b := writes.toNat!
+        if 16 ≤ v || 8 ≤ b then throw <| IO.userError "startup flags"
+        let a := durablePrefix (v.testBit 0) (v.testBit 1) (v.testBit 2) (v.testBit 3)
+        let next := repair a (b.testBit 0)
+        let mid := repair next (b.testBit 1)
+        IO.println s!"{a} {next} {mid} {repair mid (b.testBit 2)}"
+        rest := tail
+      | _ => throw <| IO.userError "startup event"
+    return
   if args.head! == "queue" then
     let mut sent := 0
     let mut rest := args.tail!

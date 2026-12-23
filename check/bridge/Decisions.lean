@@ -45,6 +45,15 @@ theorem ack (s p r m f : Nat) (b : Bool) :
   unfold common_ack common_next Recovery.acknowledge Recovery.advance
   grind
 
+theorem durablePrefix (j s p m : Bool) :
+    common_durablePrefix j s p m = Recovery.durablePrefix j s p m := by
+  cases j <;> cases s <;> cases p <;> cases m <;> decide
+
+theorem repair (a : Nat) (b : Bool) :
+    common_repair a b = Recovery.repair a b := by
+  unfold common_repair Recovery.repair
+  grind
+
 open Simplex.Trace
 
 theorem approval {H : Type} [DecidableEq H] {X : Setting H} (L : Votes X)
@@ -498,6 +507,8 @@ end DecisionMap
 #print axioms DecisionMap.advance
 #print axioms DecisionMap.emitted
 #print axioms DecisionMap.ack
+#print axioms DecisionMap.durablePrefix
+#print axioms DecisionMap.repair
 #print axioms DecisionMap.approval
 #print axioms DecisionMap.handoff
 #print axioms DecisionMap.timing

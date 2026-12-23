@@ -80,7 +80,7 @@ Three additional controls in the Lean job compile changed printers in
 a temporary directory. Reversing C++ branches, negating the Rust
 condition and changing addition to subtraction must break the matching
 proof. The original module is rebuilt before the final axiom audit.
-These checks run separately from 313 script mutations,
+These checks run separately from 317 script mutations,
 including the standalone quorum case.
 
 ### Attempt and finish
@@ -169,7 +169,7 @@ subscription to untrusted pushes.
 Use the [toolchain](README.md#reproduce), [native source verifiers](BRIDGE.md),
 [fee targets](FEES.md#reproduce), [transaction engines](TRANSFERS.md#reproduce)
 and [pool archive](POOL.md#reproduce). Prepare the six environment paths
-described there plus POOL_SOURCE and [both block tools](BLOCKS.md), [restart tools](RESTART.md) and [elector tools](ELECTOR.md) plus the [CP0 table dumper](TVM.md) and [codec binaries](CELLS.md). Set RECOVERY_TOOLS to the directory of [reviewed RocksDB adapters](RECOVERY.md#native-storage). Fetch native main refs first.
+described there plus POOL_SOURCE and [both block tools](BLOCKS.md), [restart tools](RESTART.md) and [elector tools](ELECTOR.md) plus the [CP0 table dumper](TVM.md) and [codec binaries](CELLS.md). Set RECOVERY_TOOLS to the combined directory of [reviewed RocksDB adapters](RECOVERY.md#native-storage) and [native startup fixtures](RECOVERY.md#native-startup). Fetch native main refs first.
 
 ```bash
 # Run from the reviewed RATOS checkout. Supply its full SHA independently.
@@ -185,7 +185,7 @@ write permission. No logs, local paths or native material are posted.
 
 The runner requires the eighteen Lean modules, all fourteen theorem artifacts,
 the shared-expression and symbolic checks, native executions, comparator
-failures, the separate quorum failure, 312 other mutation failures and
+failures, the separate quorum failure, 316 other mutation failures and
 restoration. It checks
 the receipt counts and records their digests. See `manifest`, `revision`,
 `suite.log`, `controls.log` and `lean.log` in the output directory. Keep

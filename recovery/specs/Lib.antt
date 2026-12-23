@@ -21,3 +21,14 @@ emit done pos size linked durable =
 abbrev pub ack : ℕ → ℕ → ℕ → ℕ → ℕ → Bool → ℕ
 ack sent pos ready msg front durable =
   next sent pos ready (eqb msg front) durable
+
+-- Count only ordered durability prefixes. Gaps use a separate refusal code.
+abbrev pub durablePrefix : Bool → Bool → Bool → Bool → ℕ
+durablePrefix journal signatures proof marker =
+  cond marker (cond proof (cond signatures (cond journal 4 5) 5) 5)
+    (cond proof (cond signatures (cond journal 3 5) 5)
+      (cond signatures (cond journal 2 5) (cond journal 1 0)))
+
+abbrev pub repair : ℕ → Bool → ℕ
+repair stage committed =
+  cond (eqb stage 0) 0 (cond (ltb stage 4) (cond committed (stage + 1) stage) stage)
