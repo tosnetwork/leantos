@@ -759,3 +759,201 @@ end Recovery.Joint
 #print axioms Recovery.Joint.fees
 #print axioms Recovery.Joint.noDoubleApply
 #print axioms Recovery.Joint.witness
+
+namespace Recovery.Close
+
+-- One completed delivery and one immutable close binding. Model the old and
+-- new durable outcomes of a write error separately from the writer's view.
+structure Row where
+  payload : Bool
+  offer : Bool
+  released : Bool
+  journal : Bool
+  deriving DecidableEq
+
+structure State where
+  disk : Row
+  blocked : Bool
+  deriving DecidableEq
+
+inductive Result where
+  | ok
+  | missed
+  | stored
+  deriving DecidableEq
+
+structure Request where
+  pos : Fin 3
+  same : Bool
+  result : Result
+
+inductive Action where
+  | write (r : Request)
+  | reopen
+
+def layout (n : Nat) : Row := ⟨decide (n < 2),n == 1,n == 2,n == 3⟩
+
+def phase (d : Row) : Nat :=
+  if d.journal then 3 else if d.released then 2 else if d.offer then 1 else 0
+
+def valid (s : State) := s.disk = layout (phase s.disk)
+def visible (s : State) := if s.blocked then none else some s.disk
+
+def eligible (d : Row) (p : Fin 3) : Bool :=
+  if p.val = 0 then d.payload && !d.offer
+  else if p.val = 1 then d.payload && d.offer
+  else d.released
+
+def install (d : Row) (p : Fin 3) : Row :=
+  if p.val = 0 then {d with offer := true}
+  else if p.val = 1 then {d with payload := false,offer := false,released := true}
+  else {d with released := false,journal := true}
+
+def step (s : State) : Action → State
+  | .reopen => {s with blocked := false}
+  | .write r =>
+    if s.blocked || !r.same || !eligible s.disk r.pos then s
+    else ⟨if r.result = .missed then s.disk else install s.disk r.pos,r.result != .ok⟩
+
+def event (s : State) : Action → Event
+  | .reopen => ⟨0,false,false⟩
+  | .write r => ⟨r.pos.val,!s.blocked && r.same,r.result != .missed⟩
+
+def finish (s : State) (xs : List Action) := xs.foldl step s
+
+theorem bound (d : Row) : phase d ≤ 3 := by
+  unfold phase
+  grind
+
+theorem atPhase (n : Nat) (h : n ≤ 3) : phase (layout n) = n := by
+  have : n = 0 ∨ n = 1 ∨ n = 2 ∨ n = 3 := by omega
+  rcases this with rfl|rfl|rfl|rfl <;> rfl
+
+theorem corresponds (s : State) (ok : valid s) (a : Action) :
+    (step s a).disk = layout (advance 3 (phase s.disk) (event s a)) := by
+  cases a with
+  | reopen => simpa [step,event,advance,valid] using ok
+  | write r =>
+    obtain ⟨d,b⟩ := s
+    change d = layout (phase d) at ok
+    generalize h : phase d = n at *
+    have hn : n ≤ 3 := h ▸ bound d
+    subst d
+    obtain ⟨p,m,k⟩ := r
+    have eq : n = 0 ∨ n = 1 ∨ n = 2 ∨ n = 3 := by omega
+    rcases eq with rfl|rfl|rfl|rfl <;> cases b <;> cases m <;> cases k <;>
+      revert p <;> decide
+
+theorem projection (s : State) (ok : valid s) (a : Action) :
+    phase (step s a).disk = advance 3 (phase s.disk) (event s a) := by
+  rw [corresponds s ok, atPhase]
+  have := bound s.disk
+  have := single 3 (phase s.disk) (event s a)
+  omega
+
+theorem preserved (s : State) (ok : valid s) (a : Action) : valid (step s a) := by
+  rw [valid,projection s ok,corresponds s ok]
+
+theorem safe (s : State) (ok : valid s) (xs : List Action) :
+    valid (finish s xs) ∧ phase s.disk ≤ phase (finish s xs).disk := by
+  induction xs generalizing s with
+  | nil => exact ⟨ok,Nat.le_refl _⟩
+  | cons a xs ih =>
+    have mid := ih _ (preserved s ok a)
+    refine ⟨mid.1,Nat.le_trans ?_ mid.2⟩
+    rw [projection s ok]
+    have := single 3 (phase s.disk) (event s a)
+    omega
+
+theorem atomic (s : State) (ok : valid s) (xs : List Action) :
+    let d := (finish s xs).disk
+    (d.payload = false ↔ d.released ∨ d.journal) ∧
+    ¬(d.released ∧ d.journal) ∧ (d.offer → d.payload) := by
+  dsimp only
+  have h := (safe s ok xs).1
+  unfold valid at h
+  rw [h]
+  have := bound (finish s xs).disk
+  simp [layout]
+  omega
+
+theorem refused (s : State) (r : Request) (h : ¬r.same) : step s (.write r) = s := by
+  simp [step,h]
+
+theorem fenced (s : State) (h : s.blocked) (rs : List Request) :
+    finish s (rs.map Action.write) = s ∧ visible s = none := by
+  refine ⟨?_,by simp [visible,h]⟩
+  induction rs with
+  | nil => rfl
+  | cons r rs ih => simpa [finish,step,h] using ih
+
+theorem reopen (s : State) : visible (step s .reopen) = some s.disk := rfl
+
+theorem uncertain (s : State) (r : Request) (go : ¬s.blocked ∧ r.same ∧ eligible s.disk r.pos)
+    (error : r.result ≠ .ok) :
+    let t := step s (.write r)
+    visible t = none ∧
+    (t.disk = s.disk ∨ t.disk = install s.disk r.pos) := by
+  obtain ⟨a,b,c⟩ := go
+  simp [visible,step,a,b,c,error]
+  grind
+
+theorem checkpoint (s : State) (xs ys : List Action) :
+    finish s (xs ++ ys) = finish (finish s xs) ys := List.foldl_append
+
+theorem terminal (s : State) (ok : valid s) (xs : List Action) (gone : s.disk.payload = false) :
+    (finish s xs).disk.payload = false := by
+  have h := safe s ok xs
+  unfold valid at ok h
+  rw [ok] at gone
+  rw [h.1]
+  simp [layout] at gone ⊢
+  omega
+
+theorem staleRequest (s : State) (ok : valid s) (r : Request) (past : r.pos.val < phase s.disk) :
+    step s (.write r) = s := by
+  have no : eligible s.disk r.pos = false := by
+    unfold valid at ok
+    rw [ok]
+    have := bound s.disk
+    simp [eligible,layout]
+    grind
+  simp [step,no]
+
+theorem noRepeat (s : State) (ok : valid s) (r t : Request) (xs : List Action)
+    (changed : (step s (.write r)).disk ≠ s.disk) (same : r.pos = t.pos) :
+    let u := finish (step s (.write r)) xs
+    step u (.write t) = u := by
+  have ⟨v,h⟩ := safe _ (preserved s ok (.write r)) xs
+  apply staleRequest _ v
+  rw [projection s ok] at h
+  have inc : advance 3 (phase s.disk) (event s (.write r)) ≠ phase s.disk := by
+    intro equal
+    exact changed ((corresponds s ok (.write r)).trans (by rw [equal]; exact Eq.symm ok))
+  have good := (single 3 (phase s.disk) (event s (.write r))).resolve_left inc
+  have pos : phase s.disk = r.pos.val := good.2.1
+  rw [← same]
+  omega
+
+theorem retry :
+    finish ⟨layout 0,false⟩ [.write ⟨0,true,.ok⟩,.write ⟨1,true,.stored⟩,
+      .write ⟨2,true,.ok⟩,.reopen,.write ⟨1,true,.ok⟩,.write ⟨2,true,.missed⟩,
+      .reopen,.write ⟨2,true,.ok⟩] = ⟨layout 3,false⟩ := by decide
+
+end Recovery.Close
+#print axioms Recovery.Close.bound
+#print axioms Recovery.Close.atPhase
+#print axioms Recovery.Close.corresponds
+#print axioms Recovery.Close.projection
+#print axioms Recovery.Close.preserved
+#print axioms Recovery.Close.safe
+#print axioms Recovery.Close.atomic
+#print axioms Recovery.Close.refused
+#print axioms Recovery.Close.fenced
+#print axioms Recovery.Close.reopen
+#print axioms Recovery.Close.uncertain
+#print axioms Recovery.Close.checkpoint
+#print axioms Recovery.Close.terminal
+#print axioms Recovery.Close.staleRequest
+#print axioms Recovery.Close.noRepeat
+#print axioms Recovery.Close.retry

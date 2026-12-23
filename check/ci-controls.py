@@ -50,6 +50,7 @@ import push_cases
 import read_cases
 import recovery_archive
 import recovery_boot
+import recovery_close
 import recovery_history
 import recovery_store
 import ref_flow_cases
@@ -273,6 +274,22 @@ def check_decisions():
 
 
 check_decisions()
+
+
+def check_close():
+    compare = recovery_close.compare
+    states = [(1, 3, 0), (2, 16, 1), (2, 4, 3), (3, 8, 2)]
+    for i, other in [(0, (0, 1, 3)), (1, (2, 4, 1)), (2, (2, 16, 3)), (3, (3, 8, 3))]:
+        revised = states.copy()
+        revised[i] = other
+        fails(compare, states, revised)
+    fails(compare, states, states[:-1])
+    fails(compare, states, states + [states[-1]])
+    compare(states, states)
+    print("PASS outbox close controls restored")
+
+
+check_close()
 
 
 def check_joint():
@@ -1389,6 +1406,7 @@ for group, markers in GROUPS.items():
             *recovery_boot.MARKERS,
             *recovery_history.MARKERS,
             *recovery_archive.MARKERS,
+            *recovery_close.MARKERS,
         ):
             fails(validate, group, data.replace(mark, ""))
         for tool in recovery_store.TOOLS:
@@ -1399,6 +1417,7 @@ for group, markers in GROUPS.items():
             "Refuted shared payload edit in AnTT and Lean",
             "PASS Rattle payload decisions 65536 inputs and 768 ordinary frames",
             "PASS recovery padded selectors 2 archive 2 queue",
+            recovery_close.PROFILE,
             "PASS recovery unsigned fields 2 plus signs 8 refusals",
         ):
             fails(validate, group, data.replace(marker, ""))
@@ -1455,6 +1474,7 @@ for group, markers in GROUPS.items():
             ("DecisionMap.cellPayload", 6),
             ("Recovery.Archive", 15),
             ("Recovery.Joint", 17),
+            ("Recovery.Close", 16),
         ]:
             prefix = (
                 f"'{namespace}"

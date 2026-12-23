@@ -317,6 +317,51 @@ trusted. Native reopen results establish the checked endpoints. The tests
 do not trace every native write, establish exactly-once network delivery
 or assert a shared chain between these Rust scenarios and C++.
 
+## Closing a completed delivery
+
+For one fixed delivery and generation, a completed payload stays in the
+outbox until durable confirmation. The [close model](check/recovery/Recovery.lean)
+tracks the payload, outstanding offer, release record and cleanup journal
+independently. One atomic write changes them at each step.
+
+| Committed step | Payload | Open offer | Release record | Cleanup journal |
+| --- | --- | --- | --- | --- |
+| Initial | yes | no | no | no |
+| Offer | yes | yes | no | no |
+| Confirmation | no | no | yes | no |
+| Cleanup | no | no | no | yes |
+
+An error can leave either the old or the new snapshot on disk. Both
+outcomes disable reads and writes until a successful reopen. Lean proves
+that an arbitrary trace preserves the four allowed layouts, that the
+payload cannot reappear and that a completed position cannot change
+state again after intervening requests. The projection onto the
+[existing cursor](BRIDGE.md) accounts for stage order, matching,
+writer availability and whether the batch persisted.
+
+The [driver](check/recovery_close.py) compares 2,888 two-action traces
+between Lean and Python. It starts from every layout with both writer
+states. Each request varies the stage, binding match and three write
+outcomes. A separate action reopens the store. Both intermediate and
+final observations include the durable stage, visible records or read
+refusal, and emitted slot. Rattle checks the 48 distinct effective
+cursor inputs, including each prefix needed to reach them.
+
+Twelve isolated Rust tests cover the close protocol. Two use real
+RocksDB snapshots. They check retention and refusal to recreate a
+closed delivery after reopening, and admission up to 16,384 records
+while preserving both pending deliveries on refusal. The capacity
+fixture seeds encoded history. It does not run 16,384 native deliveries.
+Other cases use a test store or codec to exercise generation allocation,
+identity mismatch, replay, uncertain writes and exact removal alongside
+the cleanup journal.
+
+The model assumes the native eligibility, binding and custody checks
+have supplied a match decision. Cleanup represents a single journal
+entry for this identity. The tests do not prove the implementation of
+the batch API or exercise real disk exhaustion, live transmission or
+the separate storage and recovery of a remote receipt.
+
 ## Archive resume and independent progress
 
 A checked masterchain head may be ahead of the shard client. A newly
