@@ -309,6 +309,11 @@ Merge each subsequent input into the preceding result in order.
 | 94b79594 | 587a2803 | reuse 7ff7af91 |
 | 4ea60e80 | 6d9617ae | reuse 7ff7af91 |
 | 47ff0aeb | bade24a5 | reuse 7ff7af91 |
+| 42aa7712 | 68d4e889 | reuse 7ff7af91 |
+
+The last row adds the paired-send proof to bade24a5. Merging
+42aa7712 directly into 382e8420 gives 2f71844d. Reuse 7de405a0
+for that separate preview, which excludes the SDCUTLAST change.
 
 There is also an independent StateInit preview. Merge 362babe1
 directly into 382e8420 to get 1106d8bf. Rebuild all three tools for
