@@ -91,7 +91,7 @@ def term(text, args, previous):
             expr = parse()
 
             def product(x):
-                while tokens[-1] in ("*", "/"):
+                while tokens[-1] in ("*", "/", "%"):
                     x = (tokens.pop(), x, parse())
                 return x
 
@@ -118,7 +118,7 @@ def render(tree, lean):
         return tree
     op, *children = tree
     parts = [render(c, lean) for c in children]
-    if op in ("+", "-", "*", "/"):
+    if op in ("+", "-", "*", "/", "%"):
         return f"({parts[0]} {op} {parts[1]})"
     if lean:
         if op == "cond":
@@ -236,6 +236,8 @@ def render_maps(module, specs, clean, expected, mutant=None):
         )
     if list(previous) != expected:
         raise ValueError(module)
+    if module == "tvm":
+        lean = [re.sub(r"\bgiven\b", "«given»", line) for line in lean]
     if module == "certificates":
         # Handover already exports a distinct admit function.
         lean = [line.replace("common_admit ", "common_admitId ") for line in lean]

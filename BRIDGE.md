@@ -214,8 +214,8 @@ Entries marked `pending` still lack this dual-kernel check. The
 contracts.
 
 [VMMap](check/bridge/VMDecisions.lean) imports the actual [Lean
-machine](check/vm/Machine.lean). The runner pins 28 Rattle
-declarations and parses 33 corresponding [AnTT definitions](tvm/specs/Lib.antt).
+machine](check/vm/Machine.lean). The runner pins 70 Rattle
+declarations and parses 75 corresponding [AnTT definitions](tvm/specs/Lib.antt).
 Each expression tree supplies both renderings. The Lean proofs use
 unbounded naturals for the values of the unsigned inputs. The
 Rattle contract still requires its declared input widths and any
@@ -257,6 +257,57 @@ additional bounds shown below.
 | tvm.window | windowStart, windowEnd | Windows.cut on a zero-based span for modes 0–4 and an offset at most its length | relative start and exclusive end |
 | tvm.window_fits | windowFits | Windows.applyCut using both bit and reference intervals | success code on fit, exact refusal including unchanged spans and zero flag for quiet split |
 
+### Cell reads, writes and data pushes
+
+[VMCells](check/bridge/VMCells.lean) uses the same Machine definitions.
+An input listed as a successful check may also represent quiet refusal
+when that operation returns status zero.
+
+| Rattle function | AnTT | Lean target and input relation | Result or refusal |
+| --- | --- | --- | --- |
+| tvm.prefix_width | prefixWidth | Begins.step on an immediate prefix | field shorter than the required width exactly on code 6 |
+| tvm.prefix_cut | prefixCut | Begins.check returning zero with the actual prefix comparison | consumed width or zero on a quiet miss |
+| tvm.ref_fault | refFault | Reads.reference on a reference index and count | code 0 or 9 |
+| tvm.run_step | runStep | Reads.leading on a run of the desired bit followed by one bit | updated run length |
+| tvm.load_width | loadWidth | Loads.step on an immediate byte, tag 2 | Loads.split with the decoded width |
+| tvm.load_slices | loadSlices | Loads.split on fit or in quiet mode | output length in four-field slices plus the quiet flag |
+| tvm.integer_limit | integerLimit | Numbers.step with opcode below 8, tag 2 and a present argument | exact Capacity.arg fault or Numbers.load on the decoded width |
+| tvm.padded_width | paddedWidth | Numbers.step with opcode 16–23 and tag 2 | encoded zero-padded integer at the selected width |
+| tvm.little_source | littleSource | byte-aligned field with a valid byte index and bit below 8 | bit lookup in the corresponding reversed byte slice of Numbers.little |
+| tvm.cell_level | cellLevel | Metadata.level with a three-bit mask | highest level |
+| tvm.depth_step | depthStep | Metadata.sliceDepth before and after prepending a child | updated depth |
+| tvm.slot_step | slotStep | Metadata.rank through the earlier positions and the current mask bit | rank after this bit, capped by level |
+| tvm.cold_cost | coldCost | OpenCell.run with load flag, base at most 26 and budget | status and gas from Literal.run using the projected cost |
+| tvm.end_fault | endFault | OpenCell.step for 0xd1 with tag 2 | code 9 exactly for remaining data or references |
+| tvm.quiet_items | quietItems | OpenCell.step for 0x3b with tag 3, success for ordinary cells | result length |
+| tvm.builder_fits | builderFits | Builder.fits on current and added bits and references | exact joint capacity bit |
+| tvm.builder_fault | builderFault | Builder.check on the same counts | code 8 or success including quiet refusal |
+| tvm.builder_free | builderFree | Builder.step for 0x37, tag 2 with counts within capacity | available bits and references |
+| tvm.builder_charge | allocate | Builder.spend on the base followed by optional allocation | cost including 500 only when reached |
+| tvm.store_bits | storeBits | Store.store with room, either order and either quiet flag | resulting bit count |
+| tvm.store_refs | storeRefs | Store.store with room, either order and either quiet flag | resulting reference count |
+| tvm.store_alloc | storeAlloc | Store.allocation on tag 3 with the computed room bit | presence of the 500 charge |
+| tvm.restore_index | restoreIndex | Store.rollback with the same operand order | both restored indices and failure flag |
+| tvm.store_failure | storeFailure | IntegerStore.write in ordinary mode using space and non-NaN fit | space error 8 before value error 5 or success |
+| tvm.write_fault | writeFault | IntegerStore.reject with the failure code | reported code or quiet suppression |
+| tvm.write_index | writeIndex | IntegerStore.index on a position inside a big-endian field | source bit |
+| tvm.little_index | littleIndex | IntegerStore.index on a byte and position below 8 | little-endian source bit |
+| tvm.inline_width | inlineWidth | BitStore.literal with word count and raw integer | bits extracted at the selected width before trimming |
+| tvm.mark_step | markStep | BitStore.trim before and after appending a bit | trimmed length |
+| tvm.repeat_fault | repeatFault | BitStore.valueFault on an operand and limit | type error 7, range error 5 or success |
+| tvm.repeat_bit | repeatBit | BitStore.fill with tag 2 and valid arguments | exact repeated payload passed to BitStore.append |
+| tvm.inline_fault | inlineFault | BitStore.inline with payload completeness and required references computed from the opcode | code 6 exactly on incomplete payload or insufficient references |
+| tvm.end_operand | endOperand | SpecialEnd.outcome assuming valid content | underflow or type error before content checks |
+| tvm.pruned_width | prunedWidth | SpecialEnd.pruned with width from the mask population | acceptance including references, mask and depth checks |
+| tvm.merkle_width | merkleWidth | SpecialEnd.merkle with supplied ordered hashes and zero-depth children | acceptance including arity and payload |
+| tvm.depth_ok | depthOk | SpecialEnd.depths with a leading byte pair | depth at most 1024 and the remaining list valid |
+| tvm.special_fault | specialFault | SpecialEnd.outcome with tag 4 and nonzero flag | code 8 only on a required but invalid special cell |
+| tvm.data_header | dataHeader | DataPush.layout on the opcode | header width in bits |
+| tvm.data_refs | dataRefs | DataPush.layout on the opcode and second byte | reference count |
+| tvm.data_octets | dataOctets | DataPush.layout with the third byte below 256 | encoded byte count |
+| tvm.data_fault | dataFault | DataPush.run on this layout with at most four required references and budget covering the exception | truncation exactly on code 6 with base plus 50 spent |
+| tvm.data_cold | dataCold | DataPush.run with exact byte and reference counts, at most four references and no follow-up call | spent gas including optional cold read and final charge |
+
 Three auxiliary proofs relate natural logarithms to magnitude width,
 signed and unsigned widths to mathematical bounds, and multiplication
 by a positive power of two to widening the destination. These are not
@@ -264,7 +315,9 @@ additional function correspondences.
 
 The controls raise the enabled decode charge, lower the dynamic
 operand limit, accept a negative unsigned input, and reverse the
-slice data capacity check. Each must fail its named AnTT equality
+slice data capacity check. Three more reverse the reference-index
+comparison, allow a 1024th builder bit and increase a data header by
+one bit. Each must fail its named AnTT equality
 and Lean theorem before the original succeeds again. The unsigned
 interpretation, extraction and rendering code, input projections and
 manual choice of corresponding contract clauses are trusted. The

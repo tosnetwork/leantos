@@ -1,6 +1,6 @@
 # Round 12 · Codepage zero and selected instruction bodies
 
-[TVM decision maps](BRIDGE.md#tvm-decisions) connect 28 Rattle functions to Lean. Run `python3 check/vm_map.py --inventory` for the complete list of checked and pending correspondences.
+[TVM decision maps](BRIDGE.md#tvm-decisions) connect 70 Rattle functions to Lean. Run `python3 check/vm_map.py --inventory` for the complete list of checked and pending correspondences.
 
 **Partial.** The [interval inventory](check/vm/coverage.tsv) covers codepage
 zero as initialized without debugging. Columns give hexadecimal start,
