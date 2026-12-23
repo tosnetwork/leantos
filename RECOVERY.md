@@ -278,6 +278,50 @@ implementation, or derive a complete serialized post-state for every
 transaction. Each final segment boundary lacks a subsequent in-segment
 predecessor check. These distinctions still limit M3.
 
+## Account continuity and message order
+
+[The account replay](check/causal.py) carries each account's most
+recent transaction across blocks in the same fixture segment. Lean
+proves that whenever the entire sequence succeeds, each observed
+predecessor matches the account's prior state hash, transaction hash
+and logical time, and the current logical time strictly increases.
+On success the result equals the block transaction fold over that
+segment. The first observation of each account in each segment has
+no earlier record in this model. The replay checks 79 predecessors
+within a block and 356 across blocks. Changing any of the 435 prior
+logical times must cause a refusal.
+
+The [input reader](check/block/causal_inputs.py) retains the original
+message cells and reads the input tag from the first one or two bits.
+Of 576 transactions, 404 have no input, 49 have an external input
+and 123 have an internal input. Eleven internal inputs have no
+matching sender in this corpus. All 112 outputs match distinct
+internal inputs in the same block, including six bounced messages.
+
+For a matched ID, the sender account must agree with the message
+source, the receiving account must agree with the destination, and
+the creation time must lie strictly between their transaction logical
+times. Account identity here is the projected 256-bit account field
+within the fixture segment. The model does not establish routing
+between workchains. The driver rejects a changed source or a creation
+time equal to the receiver time for each matched input.
+
+The causal path proof excludes cycles and preserves paths under a
+permutation of the transaction list. In the fixture traversal 57
+matched messages list the sender first and 55 list the receiver
+first. The driver checks delivery on both the original and reversed
+lists. This permutation check applies only to message matching.
+Account processing and durable FIFO publication retain the original
+order.
+
+Each selected native codec checks the types and root identities of
+576 transaction cells and 284 message occurrences, comprising 172
+inputs and 112 outputs. Both decoder verdict fields and the ordered
+serialization digests must match the pinned transcript. The proof
+uses fields projected from these authenticated cells. It does not
+reconstruct the eleven missing origins or establish general
+inter-block delivery, balance conservation or remote acknowledgment.
+
 ## Native startup
 
 The [startup checks](check/recovery_boot.py) run two different production

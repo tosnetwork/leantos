@@ -6,6 +6,7 @@ import json
 import re
 from pathlib import Path
 
+import causal
 import credit_native
 import recovery_archive
 import recovery_boot
@@ -1429,6 +1430,21 @@ GROUPS = {
         "PASS recovery padded selectors 2 archive 2 queue",
         recovery_close.PROFILE,
         "PASS recovery unsigned fields 2 plus signs 8 refusals",
+        "'Causal.stopped'",
+        "'Causal.goodStep'",
+        "'Causal.goodPrefix'",
+        "'Causal.latestStep'",
+        "'Causal.history'",
+        "'Causal.predecessor'",
+        "'Causal.sameFold'",
+        "'Causal.receiver'",
+        "'Causal.distinct'",
+        "'Causal.oneByKey'",
+        "'Causal.uniqueReceiver'",
+        "'Causal.required'",
+        "'Causal.increasing'",
+        "'Causal.acyclic'",
+        "'Causal.reorderPath'",
         "'RootUpdate.size'",
         "'RootUpdate.bytes'",
         "'RootUpdate.decoded'",
@@ -1864,6 +1880,7 @@ GROUPS = {
         *recovery_close.MARKERS,
         storage_marker("TRANSFER_CLI"),
         storage_marker("BLOCK_RUST"),
+        "PASS 79 local 356 cross-block links 112 deliveries 55 receiver-first 659 edits",
         "PASS 366 root updates 319 state links 2196 rejected edits",
         "PASS recovery 366 blocks 47 segments 576 transactions 112 messages 6 cuts per engine",
     ],
@@ -2026,6 +2043,13 @@ def audit(d):
     recovery_receipts.validate(log, engines)
     successor.validate(log, engines)
     root_update.validate(log, engines, revisions[-1])
+    causal.validate(
+        log,
+        [
+            (label, sha, root_update.codec(label, sha, revisions[-1]))
+            for label, sha in engines
+        ],
+    )
     if check_cpp(log, revisions[-2]):
         compare_transfers(d / "transfer/cpp.jsonl", d / "transfer-main/cpp.jsonl")
     counts = dict(COUNTS)

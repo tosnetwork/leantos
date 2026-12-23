@@ -70,9 +70,59 @@ def roots (stdin : IO.FS.Stream) (n : Nat) : IO Unit := do
     s := RootUpdate.submit chain s i b e true
     IO.println s!"{s.q.done} {s.ledger.root} {s.ledger.fees} {s.ledger.applied.length} {s.q.box.published.length}"
 
+def accountEvents (xs : List Nat) : IO (Bool × List Causal.Event) := do
+  let n::rest := xs | throw (IO.userError "missing count")
+  let b ← candidate (rest.drop (5*n))
+  if n != b.txs.length then throw (IO.userError "account event count")
+  let mut details := rest.take (5*n)
+  let mut rows := []
+  for t in b.txs do
+    let lt::kind::src::dest::created::tail := details | throw (IO.userError "header fields")
+    if kind > 2 || ((kind == 0) != (t.input == 0)) || (kind != 0 && dest != t.account) then
+      throw (IO.userError "message kind or destination")
+    rows := (⟨t,lt,kind,src,dest,created⟩ : Causal.Event) :: rows
+    details := tail
+  return (b.first,rows.reverse)
+
+def causal (stdin : IO.FS.Stream) (n : Nat) : IO Unit := do
+  let mut s := Block.empty 0
+  for _ in [:n] do
+    let (first,events) ← accountEvents (← parse (← stdin.getLine))
+    if first then s := Block.empty 0
+    let mut localAccounts := []
+    let mut localCount := 0
+    let mut priorCount := 0
+    let mut forward := 0
+    let mut backward := 0
+    let mut unmatched := 0
+    unless Causal.delivered events && Causal.delivered events.reverse do
+      throw (IO.userError "incomplete delivery")
+    for (e,j) in events.zipIdx do
+      let account := e.tx.account
+      if (s.last account).isSome then
+        if localAccounts.contains account then localCount := localCount + 1
+        else priorCount := priorCount + 1
+        if (Causal.apply s {e with previousLT := e.previousLT + 1}).code != 8 then
+          throw (IO.userError "accepted previous time")
+      localAccounts := account :: localAccounts
+      s := Causal.apply s e
+      if s.code != 0 then throw (IO.userError "account continuity")
+      if e.kind == 1 then
+        match events.zipIdx.find? (fun row => row.1.tx.outputs.contains e.tx.input) with
+        | none => unmatched := unmatched + 1
+        | some (_,i) =>
+          if i < j then forward := forward + 1 else backward := backward + 1
+          for bad in [{e with created := e.tx.lt}, {e with src := 0}] do
+            if Causal.delivered (events.set j bad) then throw (IO.userError "accepted changed delivery")
+    let external := (events.filter (·.kind == 2)).length
+    let missing := (events.filter (·.kind == 0)).length
+    IO.println s!"{localCount} {priorCount} {forward} {backward} {unmatched} {external} {missing}"
+  unless (← stdin.getLine).isEmpty do throw (IO.userError "trailing account events")
+
 def main (args : List String) : IO Unit := do
   let stdin ← IO.getStdin
   let [n] ← parse (← stdin.getLine) | throw (IO.userError "size")
+  if args == ["causal"] then return ← causal stdin n
   if args == ["roots"] then return ← roots stdin n
   unless args.isEmpty do throw (IO.userError "mode")
   let mut blocks := []

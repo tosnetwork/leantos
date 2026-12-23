@@ -406,3 +406,175 @@ end RootUpdate
 #print axioms RootUpdate.refused
 #print axioms RootUpdate.preserved
 #print axioms RootUpdate.installed
+
+namespace Causal
+
+-- Each input uses a local ID for the authenticated message cell.
+-- Kinds 0, 1 and 2 mean no input, internal and external respectively.
+structure Event where
+  tx : Block.Tx
+  previousLT : Nat
+  kind : Nat
+  src : Nat
+  dest : Nat
+  created : Nat
+  deriving DecidableEq
+
+def previous (p : Option Block.Tx) (e : Event) :=
+  match p with
+  | none => true
+  | some t => t.lt == e.previousLT
+
+def apply (s : Block.State) (e : Event) : Block.State :=
+  if s.code ≠ 0 then s
+  else if previous (s.last e.tx.account) e then Block.step s e.tx
+  else {s with code := 8}
+
+def run (s : Block.State) (xs : List Event) := xs.foldl apply s
+
+def remember (a : Nat) (p : Option Block.Tx) (e : Event) :=
+  if e.tx.account = a then some e.tx else p
+
+def latest (a : Nat) (p : Option Block.Tx) (xs : List Event) := xs.foldl (remember a) p
+
+variable (s : Block.State) (e : Event) (xs ys : List Event)
+
+theorem stopped (bad : s.code ≠ 0) : run s xs = s := by
+  induction xs with
+  | nil => rfl
+  | cons e xs ih =>
+    change run (apply s e) xs = s
+    simpa [apply,bad] using ih
+
+theorem goodStep (ok : (apply s e).code = 0) :
+    s.code = 0 ∧ previous (s.last e.tx.account) e ∧ apply s e = Block.step s e.tx := by
+  unfold apply at *
+  split <;> simp_all
+  split at ok <;> simp_all
+
+theorem goodPrefix (ok : (run s (xs ++ ys)).code = 0) : (run s xs).code = 0 := by
+  have eq : run s (xs ++ ys) = run (run s xs) ys := List.foldl_append
+  by_cases h : (run s xs).code = 0
+  · exact h
+  · rwa [eq,stopped _ _ h] at ok
+
+theorem latestStep (a : Nat) (ok : (apply s e).code = 0) :
+    (apply s e).last a = remember a (s.last a) e := by
+  obtain ⟨_,_,h⟩ := goodStep s e ok
+  rw [h] at ok ⊢
+  obtain ⟨code,link,_⟩ := Block.applied s e.tx ok
+  simp [Block.step,code,link,remember,eq_comm]
+
+theorem history (a : Nat) (ok : (run s xs).code = 0) :
+    (run s xs).last a = latest a (s.last a) xs := by
+  induction xs generalizing s with
+  | nil => rfl
+  | cons t xs ih =>
+    have good : (apply s t).code = 0 := goodPrefix s [t] xs ok
+    change (run (apply s t) xs).last a = _
+    rw [ih _ ok,latestStep s t a good]
+    rfl
+
+theorem predecessor (t : Block.Tx) (ok : (run s (xs ++ e :: ys)).code = 0)
+    (seen : latest e.tx.account (s.last e.tx.account) xs = some t) :
+    t.after = e.tx.before ∧ t.hash = e.tx.prior ∧ t.lt = e.previousLT ∧ t.lt < e.tx.lt := by
+  have good : (apply (run s xs) e).code = 0 := by
+    rw [show run s (xs ++ e :: ys) = run (run s xs) (e :: ys) from List.foldl_append] at ok
+    exact goodPrefix (run s xs) [e] ys ok
+  have eq := (history s xs e.tx.account (goodPrefix s xs (e::ys) ok)).trans seen
+  obtain ⟨_,lt,step⟩ := goodStep _ _ good
+  rw [step] at good
+  have link := (Block.applied _ _ good).2.1
+  simp [eq,previous,Block.linked] at lt link
+  exact ⟨link.1.1.symm,link.1.2.symm,lt,link.2⟩
+
+theorem sameFold (ok : (run s xs).code = 0) :
+    run s xs = (xs.map Event.tx).foldl Block.step s := by
+  induction xs generalizing s with
+  | nil => rfl
+  | cons t xs ih =>
+    have good : (apply s t).code = 0 := goodPrefix s [t] xs ok
+    change run (apply s t) xs = _
+    rw [ih _ ok,(goodStep s t good).2.2]
+    rfl
+
+def sends (xs : List Event) := xs.flatMap (fun t => t.tx.outputs)
+def receives (xs : List Event) := (xs.map (·.tx.input)).filter (· != 0)
+def matched (m : Nat) (a b : Event) : Bool :=
+  decide (m ≠ 0 ∧ b.tx.input = m ∧ b.kind = 1 ∧ b.src = a.tx.account ∧
+    b.dest = b.tx.account ∧ a.tx.lt < b.created ∧ b.created < b.tx.lt)
+
+def delivered (xs : List Event) : Bool :=
+  decide ((sends xs).Nodup ∧ (receives xs).Nodup) &&
+  xs.all fun a => a.tx.outputs.all fun m => xs.any fun b => matched m a b
+
+theorem receiver (ok : delivered xs) (src : e ∈ xs) (m : Nat) (sent : m ∈ e.tx.outputs) :
+    ∃ b ∈ xs, matched m e b := by
+  simp only [delivered,Bool.and_eq_true,List.all_eq_true,List.any_eq_true] at ok
+  exact ok.2 _ src _ sent
+
+theorem distinct (ok : delivered xs) :
+    (sends xs).Nodup ∧ (receives xs).Nodup := by
+  simpa only [decide_eq_true_eq] using (Bool.and_eq_true _ _).mp ok |>.1
+
+theorem oneByKey (a b : Event) (key : Event → Nat)
+    (ok : (xs.map key).Nodup) (ha : a ∈ xs) (hb : b ∈ xs) (eq : key a = key b) : a = b := by
+  induction xs with
+  | nil => contradiction
+  | cons c cs ih =>
+    simp only [List.map_cons,List.nodup_cons,List.mem_map,List.mem_cons] at ok ha hb
+    grind
+
+theorem uniqueReceiver (ok : delivered xs) (a b : Event) (m : Nat) (ha : a ∈ xs)
+    (hb : b ∈ xs) (x : matched m e a) (y : b.tx.input = m) : a = b := by
+  have nd := (distinct xs ok).2
+  simp only [matched,decide_eq_true_eq] at x
+  have eq : receives xs = (xs.filter (fun t => t.tx.input != 0)).map (·.tx.input) := by
+    simp [receives,List.filter_map,Function.comp_def]
+  rw [eq] at nd
+  exact oneByKey _ a b _ nd (by simp [ha,x.2.1,x.1]) (by simp [hb,y,x.1]) (x.2.1.trans y.symm)
+
+inductive Path (xs : List Event) : Event → Event → Prop
+  | edge (a b : Event) (m : Nat) (src : a ∈ xs) (dst : b ∈ xs)
+      (out : m ∈ a.tx.outputs) (ok : matched m a b) : Path xs a b
+  | trans {a b c : Event} (left : Path xs a b) (right : Path xs b c) : Path xs a c
+
+theorem required (ok : delivered xs) (a b : Event) (src : a ∈ xs) (dst : b ∈ xs)
+    (out : b.tx.input ∈ a.tx.outputs) :
+    Path xs a b ∧ b.kind = 1 ∧ b.src = a.tx.account ∧ b.dest = b.tx.account ∧
+      a.tx.lt < b.created ∧ b.created < b.tx.lt := by
+  obtain ⟨r,hr,matchR⟩ := receiver a xs ok src _ out
+  have eq := uniqueReceiver a xs ok r b _ hr dst matchR rfl
+  subst r
+  exact ⟨.edge a b _ src dst out matchR, (of_decide_eq_true matchR).2.2⟩
+
+theorem increasing (a b : Event) (h : Path xs a b) : a.tx.lt < b.tx.lt := by
+  induction h with
+  | edge a b m _ _ _ ok =>
+    simp only [matched,decide_eq_true_eq] at ok
+    exact Nat.lt_trans ok.2.2.2.2.2.1 ok.2.2.2.2.2.2
+  | trans _ _ left right => exact Nat.lt_trans left right
+
+theorem acyclic : ¬ Path xs e e := fun h => Nat.lt_irrefl _ (increasing xs e e h)
+
+theorem reorderPath (a b : Event) (h : Path xs a b) (perm : xs.Perm ys) : Path ys a b := by
+  induction h with
+  | edge a b m src dst out ok => exact .edge a b m (perm.mem_iff.mp src) (perm.mem_iff.mp dst) out ok
+  | trans _ _ left right => exact .trans left right
+
+end Causal
+#print axioms Causal.stopped
+#print axioms Causal.goodStep
+#print axioms Causal.goodPrefix
+#print axioms Causal.latestStep
+#print axioms Causal.history
+#print axioms Causal.predecessor
+#print axioms Causal.sameFold
+#print axioms Causal.receiver
+#print axioms Causal.distinct
+#print axioms Causal.oneByKey
+#print axioms Causal.uniqueReceiver
+#print axioms Causal.required
+#print axioms Causal.increasing
+#print axioms Causal.acyclic
+#print axioms Causal.reorderPath

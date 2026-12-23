@@ -61,7 +61,9 @@ Neither model executes TVM, derives the Merkle update, proves correctness
 of the queue import policy or derives every native reason from raw bytes.
 [Round 14](RECOVERY.md#state-update-bytes-and-roots) separately checks
 the serialized update, its child observations and the published root.
-Equivalence of the full production transition remains M3.
+It also [checks prior logical times and message causality](RECOVERY.md#account-continuity-and-message-order)
+across the authenticated transaction cells. Equivalence of the full
+production transition remains M3.
 
 ## Reproduce
 
