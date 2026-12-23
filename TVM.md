@@ -1017,24 +1017,39 @@ remaining proof, build and tool provenance records.
   The test keeps all 1,528 exceptional rows per version. Lean proves
   the zero result for the mathematical operation separately from the
   observed rule, and cancellation before checking bounds. AnTT checks
-  the width and range decisions. Bit assembly remains differential.
+  the width and range decisions. Lean relates each selected bit to a
+  520-bit shift and proves the signed result by multiplication or floor
+  division. A source beyond bit 519 reads the sign byte. For every
+  nonzero input, shifting left increases the signed width by exactly
+  the distance. For zero the model keeps the observed 260 cutoff.
 * B608–B60B and B7B608–B7B60B add 1,402 rows per version. MINMAX
   returns the smaller then larger operand. A quiet NaN input produces
   two NaNs. ABS rejects the minimum signed value or returns a quiet NaN.
-  Lean proves the ordered permutation and the absolute value bounds.
+  Lean connects both extrema selectors to the signed byte comparison
+  and proves that byte 32 of the absolute value is zero exactly when
+  the input exceeds the signed minimum.
   AnTT checks operand selection given the comparison result.
   The combined runner requires 174,466 rows per version and 348,932
   calls per client. Some null rows differ only in the model payload
   and produce identical native requests.
 * Lean checks four bit-vector identities, both zero-width tests, rejection
   of negative unsigned inputs and dynamic width error precedence. AnTT
-  checks width acceptance and the invalid size status. The bit scan and
-  two's complement encoding are still checked through replay.
+  checks width acceptance and the invalid size status. Lean reconstructs
+  the last set bit after XOR with the sign byte. The resulting count
+  agrees with the logarithmic width, including zero and minus one.
+  It proves the signed and unsigned fit decisions for every width and
+  the two-byte dynamic bound for ordinary operands. Each of the 520
+  bit positions in the bytewise logic agrees with the corresponding bit
+  of a sign-extended 257-bit result.
 * Lean proves sign reversal, equality and order, complementary predicates,
   immediate correspondence, NaN detection and valid CHKNAN identity.
   Rattle scans low bytes first, then compares the sign bytes in reverse
   order. AnTT checks the per-byte decision and predicate selector.
-  The loop and the mapping from opcodes to predicates rely on replay.
+  Lean reconstructs that traversal and relates driver selectors 24–35
+  to the comparison model for every ordinary signed input and byte
+  immediate. These proofs concern mathematical reconstructions of
+  the selections, scan and shifts. Compiled loop behavior, byte writes,
+  stack parsing, gas and native execution still rely on replay.
 * Lean evaluates mathematical integers and proves the range decision,
   quiet output, reversed subtraction, cancellation before checking the
   result and binary underflow precedence. Rattle uses 65 little-endian
