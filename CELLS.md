@@ -442,6 +442,32 @@ the level-zero admission theorem to arbitrary exotic graphs. It does
 not open a pruned commitment or model virtualization, multiple child
 masks, stored hash metadata or higher-level root acceptance.
 
+## Stateless compressed envelopes
+
+[Envelope](check/cells/Cells.lean) dispatches tags 0 and 1 under the
+readers’ 65,536-byte limit and rejects other tags without a predecessor.
+For tag 0 the declared size bounds the expanded body. For tag 1 it must
+match exactly. The improved header parser recovers the root list in
+order, including duplicates, the node count and the remaining bytes.
+For any byte stream, success is equivalent to the exact header layout
+and count and index constraints. In particular the two count words and
+four bytes per root reduce the effective root ceiling from 16,384 to
+16,382 even before reading the graph.
+
+The proofs factor out the block decoder. They also instantiate it for
+one canonical LZ4 final literal sequence with no matches and at most one
+length extension, covering lengths 0 through 269. Both envelope modes
+require nonempty output. [Replay](check/cells/compressed.py) passes the
+same 67 packets through Lean and both pinned native readers. The 26
+valid packets compare ordered root depths and hashes, including a
+baseline declaration of 65,536. The other 41 require a reported native
+error with no output. They cover short size words, missing literal data,
+length mismatches, unknown or stateful tags, short improved headers and
+invalid counts and indexes. The tests compare final verdicts without
+equating failure stages. Header acceptance alone leaves the graph
+unchecked. General LZ4 block equivalence, the separate precheck API and
+stateful decompression remain open.
+
 ## Stored root metadata
 
 Cells.Stored extends the compact profile to a single level-zero root

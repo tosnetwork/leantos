@@ -1642,6 +1642,7 @@ for group, markers in GROUPS.items():
         for mark in (
             *readers.MARKERS,
             *payload.MARKERS,
+            "PASS stateless envelopes 67 packets 52 native root checks 82 native refusals",
             "PASS pruned levels 47 chains 282 frames 96 depth refusals 1488 compressed decodes 3 controls",
             "PASS state graphs 1403 shared subgraphs 247171 rows 67096 repeated references 1391 reordered",
             "PASS mixed sharing 72 triples 936 observations 144 field refusals 576 compressed decodes",
@@ -1758,6 +1759,7 @@ for group, markers in GROUPS.items():
             ("Cells.Mixed", 28),
             ("Cells.Index", 26),
             ("Cells.Levels", 34),
+            ("Cells.Envelope", 20),
             ("DecisionMap.cellPayload", 6),
             ("Recovery.Archive", 15),
             ("Recovery.Joint", 17),
