@@ -386,6 +386,11 @@ or after 9fc7291b in the right column. Both give 90334f2e. Only
 proofs and their workflow differ from 606c129d, whose three tools
 are reused. The left column ended before this proof.
 
+The append proof at ea5c07f2 checks the unaligned loop used in
+the preceding copy proof. Merge it into 25ed9172 directly or after
+1abfda8d. Both paths produce bd891189. Only proofs and their
+workflow differ from 606c129d. Reuse its three tools.
+
 For reuse, compare the **full** tree to the indicated build. Only
 formal/ and .github/workflows/formal.yml may differ. Require the
 full IDs in both registries and recheck the three artifact hashes.
