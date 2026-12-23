@@ -2228,11 +2228,45 @@ fn nested_try(key: u64, depth: u8, mask: u16, budget: u32) {
     println!();
 }
 
+fn credit_flow(key: u64, a: u16, b: u16, fault: bool, credit: u16, cap: u16) {
+    let mut left = credit;
+    let mut budget = credit;
+    let mut saved = 0u8;
+    let mut used = 0u16;
+    for op in vec![a,b] {
+        used += 26;
+        let total = tvm::credit_limit(op,budget,cap);
+        if !tvm::credit_pay(used,budget,total) {
+            println!("{} 14 {} {} {} {} {}",key,used,saved,left,budget,used);
+            return;
+        }
+        budget = total;
+        left = tvm::credit_left(op,left);
+        saved = tvm::credit_snapshot(op,saved);
+    }
+    used += 26;
+    if used <= budget { used += if fault { 50 } else { 5 }; }
+    if used > budget { println!("{} 14 {} {} {} {} {}",key,used,saved,left,budget,used); }
+    else if fault { println!("{} 16 {} {} {} {} 0",key,used,saved,left,budget); }
+    else { println!("{} 0 {} 1 {} {} 78",key,used,left,budget); }
+}
+
 fn main() {
     let mut args = std::env::args().skip(1);
     while let Some(key) = args.next() {
         let mut next = || args.next().unwrap().parse::<u32>().unwrap();
         let op = next();
+        if op == 2047 {
+            let a = next();
+            let b = next();
+            let fault = next();
+            let credit = next();
+            let cap = next();
+            assert!(a <= 10003 && b <= 10003 && fault <= 1);
+            assert!(credit > 0 && credit <= cap && cap <= 10000);
+            credit_flow(key.parse().unwrap(),a as u16,b as u16,fault == 1,credit as u16,cap as u16);
+            continue;
+        }
         if op == 2046 {
             let depth = next();
             let mask = next();

@@ -320,6 +320,10 @@ mutate '/pub fn nested_width/,/^}/s/level < 3/level < 2/' nested_width
 mutate '/pub fn nested_dispatch/,/^}/s/1 } else { 2/2 } else { 1/' nested_dispatch
 mutate '/pub fn nested_exit/,/^}/s/code != 0/code == 0/' nested_exit
 mutate '/pub fn nested_finish/,/^}/s/50 }/49 }/' nested_finish
+mutate '/pub fn credit_limit/,/^}/s/{ op-2 }/{ cap }/' credit_limit
+mutate '/pub fn credit_pay/,/^}/s/used <= proposed/used < proposed/' credit_pay
+mutate '/pub fn credit_left/,/^}/s/op == 1/op == 0/' credit_left
+mutate '/pub fn credit_snapshot/,/^}/s/op == 1/op == 2/' credit_snapshot
 cp tvm/src/lib.rt "$sandbox/tvm/src/"
 build
 echo 'PASS: tvm mutants rejected, original restored'

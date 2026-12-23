@@ -1,6 +1,6 @@
 # Round 12 · Codepage zero and selected instruction bodies
 
-[TVM decision maps](BRIDGE.md#tvm-decisions) connect all 283 public Rattle functions in tvm/src/lib.rt to Lean. Run `python3 check/vm_map.py --inventory` for the complete list of checked correspondences.
+[TVM decision maps](BRIDGE.md#tvm-decisions) connect all 287 public Rattle functions in tvm/src/lib.rt to Lean. Run `python3 check/vm_map.py --inventory` for the complete list of checked correspondences.
 
 **Partial.** The [interval inventory](check/vm/coverage.tsv) covers codepage
 zero as initialized without debugging. Columns give hexadecimal start,
@@ -1103,6 +1103,37 @@ exit and final return or exception fee. The bounded native checks
 exercise byte encoding, projection and control transfer. They assume
 ordinary TRY with no captured arguments or register changes. General
 continuations, nested TRYARGS and arbitrary handler bodies remain open.
+
+## External-message gas credit
+
+[Gas credit cases](check/credit_cases.py) start with zero purchased
+limit, positive credit no greater than the cap and two consecutive
+operations chosen from ACCEPT, SETGASLIMIT and COMMIT. The suffix
+reads GASCONSUMED then returns, or throws 16. The two operation slots
+use 0 for ACCEPT, 1 for COMMIT and n+2 for a request of n gas.
+The replay covers 13,824 distinct rows per version, or 27,648 calls
+per client. It checks budgets around both instructions, the suffix
+and the return and exception fees. The tested cap equals the initial
+credit or 10,000.
+
+For COMMIT followed by SETGASLIMIT, the cumulative charge is 52.
+With 128 credit and a cap of 10,000, requesting 51 fails immediately
+and keeps the credit. Requesting 52 replaces the total budget and
+clears credit. The next instruction then exhausts gas at 78. Both
+programs retain the explicit commit. Two COMMITs and a normal return
+can publish VM state while credit remains outstanding.
+
+The Lean model proves funding and rejection conditions, composition,
+budget bounds, charge accounting, suffix independence after exhaustion
+and credit preservation or clearing over arbitrary lists of these three
+operations. Four Rattle decisions cover the proposed limit, ability
+to pay, remaining credit and snapshot. Both models report credit and
+budget to the independent comparator. The native VM receipts expose
+only the exit, gas, stack and commitment for comparison with those
+models. They do not expose final credit or transaction acceptance.
+A VM commit alone does not imply external-message acceptance.
+The projection excludes early termination on acceptance, arbitrary
+integer encodings, account charging and transaction settlement.
 
 ## Reproduce
 

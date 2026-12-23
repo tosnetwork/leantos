@@ -20,6 +20,7 @@ import closure_cases
 import commit_cases
 import compare
 import config_cases
+import credit_cases
 import custom_cases
 import data_size_cases
 import decision_map
@@ -212,6 +213,22 @@ def check_nested():
 
 
 check_nested()
+
+
+def check_credit():
+    obs = credit_cases.observation
+    obs((1, 1, 0, 83, 10000), 0, 83, [1, 83, 83, 78])
+    fails(obs, (1, 1, 0, 83, 10000), 0, 83, [1, 0, 83, 78])
+    fails(obs, (1, 0, 0, 51, 10000), 0, 83, [1, 0, 10000, 78])
+    fails(obs, (1, 0, 0, 52, 10000), 14, 52, [1, 52, 52, 52])
+    fails(obs, (1, 53, 0, 128, 10000), 14, 52, [1, 0, 51, 52])
+    fails(obs, (1, 54, 0, 128, 10000), 14, 78, [1, 0, 180, 78])
+    fails(obs, (0, 1, 1, 26, 10000), 16, 128, [0, 0, 10000, 0])
+    fails(obs, (0, 0, 0, 26, 26), 0, 83, [1, 0, 10000, 78])
+    print("PASS credit comparison controls restored")
+
+
+check_credit()
 
 
 def check_decisions():
@@ -1310,7 +1327,7 @@ with tempfile.TemporaryDirectory() as d:
     p.write_text('{"key":1}\n')
     count_rows(p, 1)
 for group, markers in GROUPS.items():
-    data = "Exit status: 0\n" + "\n".join(markers) + "\n" + "Rejected edit\n" * 383
+    data = "Exit status: 0\n" + "\n".join(markers) + "\n" + "Rejected edit\n" * 387
     data += "".join("0" * 64 + f"  bazel-bin/{n}/{n}.theorem\n" for n in TARGETS)
     for bad in (
         data.replace(markers[0], "WRONG"),
@@ -1377,6 +1394,7 @@ for group, markers in GROUPS.items():
             ("Machine.VMExtensions", 20),
             ("Machine.Checkpoint", 20),
             ("Machine.Nested", 22),
+            ("Machine.Credit", 22),
             ("Cells.MarkedCache", 8),
             ("Cells.MarkedLegacy", 8),
             ("Cells.Order", 24),
@@ -1411,7 +1429,7 @@ for group, markers in GROUPS.items():
                 for script in scripts
                 for line in script.read_text().splitlines()
             )
-            != 383
+            != 387
         ):
             raise ValueError("update mutation evidence count and documentation")
 records = (
