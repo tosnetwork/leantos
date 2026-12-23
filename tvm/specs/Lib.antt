@@ -542,3 +542,32 @@ closureJump p r n = cond (eqb p 0) (cond (eqb r n) 0 (closureSpill r))
 
 abbrev pub closureReturn : ℕ → ℕ → ℕ
 closureReturn p n = cond (eqb n p) 0 (closureSpill (n + 1))
+
+-- F940..F943. Tags 1/3 are null/cell, tag 4 is a slice. Count codes
+-- 40..44 represent a wide bound, negative, null, absent and NaN.
+abbrev pub sizeType : ℕ → ℕ → ℕ
+sizeType op t = cond (ltb op 2) (cond (eqb t 1) 0 (cond (eqb t 3) 0 7))
+  (cond (eqb t 4) 0 7)
+
+abbrev pub sizeEntry : ℕ → ℕ → ℕ → ℕ
+sizeEntry op t x = cond (eqb t 0) 2 (cond (eqb x 43) 2
+  (cond (eqb (sizeType op t) 0)
+    (cond (eqb x 42) 7 (cond (eqb x 41) 5 (cond (eqb x 44) 5 0))) 7))
+
+abbrev pub sizeBranches : ℕ → ℕ
+sizeBranches s = cond (ltb s 6) 0 (cond (eqb s 8) 1 2)
+
+abbrev pub sizeCells : ℕ → ℕ → ℕ → ℕ
+sizeCells t s d = cond (eqb t 1) 0 ((sizeBranches s + d) + cond (eqb t 3) 1 0)
+
+abbrev pub sizeBits : ℕ → ℕ → ℕ → ℕ
+sizeBits t s w = cond (eqb t 1) 0 (w + sizeBranches s)
+
+abbrev pub sizeLinks : ℕ → ℕ
+sizeLinks s = cond (ltb s 5) s (cond (eqb s 5) 4 (cond (eqb s 7) 4 2))
+
+abbrev pub sizeRefs : ℕ → ℕ → ℕ → ℕ
+sizeRefs t s d = cond (eqb t 1) 0 ((sizeLinks s + sizeBranches s) + (d - 1))
+
+abbrev pub sizeVisits : ℕ → ℕ → ℕ
+sizeVisits n x = cond (eqb x 40) n (cond (ltb n x) n x)

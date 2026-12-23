@@ -345,6 +345,27 @@ GROUPS = {
         "'Machine.ClosureFlow.unpaid'",
         "'Machine.ClosureFlow.rotation'",
         "'Machine.ClosureFlow.delayedGas'",
+        "'Machine.DataSize.ordinary'",
+        "'Machine.DataSize.equalChildren'",
+        "'Machine.DataSize.differentChildren'",
+        "'Machine.DataSize.repeatedChildren'",
+        "'Machine.DataSize.countRoot'",
+        "'Machine.DataSize.sameBits'",
+        "'Machine.DataSize.sameRefs'",
+        "'Machine.DataSize.repeatCells'",
+        "'Machine.DataSize.repeatRefs'",
+        "'Machine.DataSize.nullTotals'",
+        "'Machine.DataSize.noLimit'",
+        "'Machine.DataSize.typeFirst'",
+        "'Machine.DataSize.sliceNull'",
+        "'Machine.DataSize.bounded'",
+        "'Machine.DataSize.complete'",
+        "'Machine.DataSize.quietFail'",
+        "'Machine.DataSize.loudFail'",
+        "'Machine.DataSize.unpaid'",
+        "'Machine.DataSize.boundary'",
+        "'Machine.DataSize.shortGas'",
+        "PASS slice data size rows 32960",
         "PASS slice closure flow rows 79022",
         "PASS slice catch flow rows 55746",
         "PASS slice code page rows 107414",
@@ -491,6 +512,11 @@ GROUPS = {
         ),
         (
             "PASS slice closure flow calls per client 158044 "
+            "ebf3863464e4dc1a63bab9ef06ea2c3bae2c5df9 "
+            "2a8bc571a73739d7c1d5fb78eaa70f5faf1d2cb161847721b645464a828f6991"
+        ),
+        (
+            "PASS slice data size calls per client 65920 "
             "ebf3863464e4dc1a63bab9ef06ea2c3bae2c5df9 "
             "2a8bc571a73739d7c1d5fb78eaa70f5faf1d2cb161847721b645464a828f6991"
         ),
@@ -656,7 +682,7 @@ def validate(group, text):
     for marker in GROUPS[group]:
         if marker not in text:
             raise ValueError(marker)
-    if group == "controls" and len(re.findall("^Rejected ", text, re.MULTILINE)) != 213:
+    if group == "controls" and len(re.findall("^Rejected ", text, re.MULTILINE)) != 221:
         raise ValueError("mutation count")
     if group == "proofs":
         for name in TARGETS:

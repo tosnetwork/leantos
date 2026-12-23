@@ -1523,11 +1523,59 @@ fn closure_flow(key: u64, k: u8, p: u16, r: u16, m: u8, n: u16, budget: u32) {
     println!();
 }
 
+fn data_size(key: u64, op: u8, t: u8, s: u8, w: u16, d: u8, x: u8, budget: u32) {
+    let mut costs = Vec::new();
+    if x == 44 { costs.push(26u32); }
+    costs.push(26);
+    let mut status = tvm::size_entry(op,t,x);
+    let mut result = Vec::new();
+    if status == 0 {
+        let n = tvm::size_cells(t,s,d);
+        let visits = tvm::size_visits(n,x);
+        for _ in 0..visits { costs.push(100); }
+        if visits == n {
+            result.push(n as u32);
+            result.push(tvm::size_bits(t,s,w));
+            result.push(tvm::size_refs(t,s,d) as u32);
+            if op % 2 == 0 { result.push(1); }
+        } else if op % 2 == 0 {
+            result.push(0);
+        } else {
+            status = 8;
+        }
+    }
+    costs.push(if status == 0 { 5 } else { 50 });
+    let mut gas = 0u32;
+    for charge in costs {
+        gas += charge;
+        if gas > budget {
+            println!("{} 14 {} {}",key,gas,gas);
+            return;
+        }
+    }
+    print!("{} {} {}",key,status,gas);
+    if status != 0 { print!(" 0"); }
+    for value in result { print!(" {}",value); }
+    println!();
+}
+
 fn main() {
     let mut args = std::env::args().skip(1);
     while let Some(key) = args.next() {
         let mut next = || args.next().unwrap().parse::<u32>().unwrap();
         let op = next();
+        if op == 2028 {
+            let k = next();
+            let t = next();
+            let s = next();
+            let w = next();
+            let d = next();
+            let x = next();
+            let b = next();
+            assert!(k <= 3 && t <= 4 && s <= 8 && w <= 1023 && d <= 30 && x <= 44 && b <= 4096);
+            data_size(key.parse().unwrap(),k as u8,t as u8,s as u8,w as u16,d as u8,x as u8,b);
+            continue;
+        }
         if op == 2027 {
             let k = next();
             let p = next();
