@@ -51,6 +51,7 @@ import open_cases
 import page_cases
 import param_cases
 import push_cases
+import queue_delta
 import read_cases
 import rebind
 import recovery_archive
@@ -579,6 +580,19 @@ def check_recovery_snapshots():
             ):
                 fails(immediate.validate, "\n".join(bad), paired)
             immediate.validate("\n".join(deliveries), paired)
+            deltas = [queue_delta.marker(*entry) for entry in paired]
+            for bad in (
+                deltas[:-1],
+                deltas + [deltas[-1]],
+                deltas[::-1],
+                [
+                    deltas[0].replace("48 cells", "47 cells"),
+                    *deltas[1:],
+                ],
+                [*deltas[:-1], deltas[-1] + "0"],
+            ):
+                fails(queue_delta.validate, "\n".join(bad), paired)
+            queue_delta.validate("\n".join(deltas), paired)
     fails(receipts.publish, "frozen-cpp", frozen[0][1], ["wrong", *checkpoints[1:]])
     print("PASS recovery snapshot manifest controls restored")
 
@@ -1822,6 +1836,7 @@ for group, markers in GROUPS.items():
             *recovery_cleanup.MARKERS,
             *recovery_queue.MARKERS,
             recovery_queue.NATIVE,
+            *queue_delta.MARKERS,
         ):
             fails(validate, group, data.replace(mark, ""))
         for tool in recovery_store.TOOLS:
@@ -1836,6 +1851,7 @@ for group, markers in GROUPS.items():
             recovery_lease.PROFILE,
             recovery_cleanup.PROFILE,
             recovery_queue.PROFILE,
+            queue_delta.MODEL,
             "PASS recovery unsigned fields 2 plus signs 8 refusals",
         ):
             fails(validate, group, data.replace(marker, ""))
@@ -1948,6 +1964,7 @@ for group, markers in GROUPS.items():
             ("Cleanup", 33),
             ("Outbound", 35),
             ("Immediate", 15),
+            ("QueueDelta", 39),
         ]:
             prefix = (
                 f"'{namespace}"

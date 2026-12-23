@@ -13,6 +13,7 @@ import account_path
 import causal
 import footprint
 import immediate
+import queue_delta
 import rebind
 import recovery_archive
 import recovery_boot
@@ -431,6 +432,7 @@ def replay(d, tips):
     diagnosis = refusal.project(d)
     typed, events = causal.project(d, rows, commands, labels)
     deliveries = immediate.project(d, rows, labels, events)
+    deltas, attempts = queue_delta.prepare(d)
     balances, flows = value_flow.project(d, rows, commands, labels)
     refunds = refund.project(d, rows, commands, labels)
     accounts, groups = account_path.project(d, rows, commands, labels)
@@ -443,6 +445,7 @@ def replay(d, tips):
     recovery_lease.replay(d, tools)
     recovery_cleanup.replay(d, tools)
     recovery_queue.replay(d, tools)
+    queue_delta.replay(d, tools, deltas, attempts)
 
     def execute(label, name, digest):
         binary = Path(os.environ[name])
@@ -468,6 +471,7 @@ def replay(d, tips):
             rebuilt,
             (*diagnosis, refused),
             deliveries,
+            deltas,
             binary,
             label,
             digest,

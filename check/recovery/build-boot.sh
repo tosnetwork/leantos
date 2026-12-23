@@ -21,6 +21,7 @@ install -m644 "$out/cpp-src/test/pq-native/data/c04-pq-genesis.boc" "$out/tools/
     cargo test -p rtos --lib --no-run --locked --offline -j "$jobs" \
         --message-format=json-render-diagnostics >"$out/artifacts.jsonl"
     cargo build -p rtos --bin rtos --locked --offline -j "$jobs"
+    cargo build -p rtos --example validate_conformance --locked --offline -j "$jobs"
 )
 test_binary=$(python3 - "$out/artifacts.jsonl" <<'PY'
 import json, sys
@@ -35,6 +36,7 @@ PY
 )
 install -m644 "$out/src/rtos/src/tests/static"/{b571525,ss571525} "$out/tools/"
 install -m755 "$test_binary" "$out/tools/node-tests"
+install -m755 "$out/target/debug/examples/validate_conformance" "$out/tools/validate_conformance"
 install -m755 "$out/target/debug/rtos" "$out/tools/rtos"
 install -m755 "${RECOVERY_TOOLS:?build the storage adapters first}"/store-{cpp,rust} "$out/tools/"
 sha256sum "$out/tools"/*

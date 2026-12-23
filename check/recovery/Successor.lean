@@ -3550,3 +3550,429 @@ end Immediate
 #print axioms Immediate.initiation
 #print axioms Immediate.descriptorOrder
 #print axioms Immediate.publication
+
+namespace QueueDelta
+
+-- Prefix and message form the 352-bit dictionary key. The projection
+-- recomputes the next prefix and the envelope's message hash.
+structure Item where
+  destination : Nat
+  msg : Nat
+  envelope : Nat
+  emitted : Nat
+  stored : Nat
+  deriving DecidableEq
+
+structure Queue where
+  count : Nat
+  minimum : Nat
+  rows : List Item
+  deriving DecidableEq
+
+structure Note where
+  msg : Nat
+  tag : Nat
+  envelope : Nat
+  previous : Nat
+  destination : Nat
+  deriving DecidableEq
+
+structure Change where
+  start : Nat
+  stop : Nat
+  prior : Queue
+  post : Queue
+  notes : List Note
+  deriving DecidableEq
+
+def key (i : Item) := i.destination * 2^256 + i.msg
+
+def valid (q : Queue) : Bool :=
+  decide (q.count = q.rows.length ∧ (q.rows.map Item.msg).Nodup ∧
+    q.rows.Pairwise fun a b => key a < key b) &&
+  q.rows.all (fun i => decide (i.emitted ≤ i.stored ∧ q.minimum ≤ i.emitted)) &&
+  (if q.rows.isEmpty then q.minimum == 0 else q.rows.any fun i => i.emitted == q.minimum)
+
+variable (x : Change) (d : Note) (i : Item)
+
+def out := x.prior.rows.filter fun r => !x.post.rows.contains r
+def ins := x.post.rows.filter fun r => !x.prior.rows.contains r
+
+def left := if [4,7,12,13].contains d.tag then
+  x.prior.rows.find? (fun r => r.msg == d.msg) else none
+
+def right := if [1,3,7].contains d.tag then
+  x.post.rows.find? (fun r => r.msg == d.msg) else none
+
+def link :=
+  match left x d, right x d with
+  | some a,none => [4,12,13].contains d.tag && a.envelope == d.envelope && (d.tag != 13 || a.destination == d.destination)
+  | none,some b => [1,3].contains d.tag && b.envelope == d.envelope &&
+      (if d.tag == 1 then b.stored == b.emitted else b.stored == x.start)
+  | some a,some b => d.tag == 7 && a.envelope == d.previous && b.envelope == d.envelope &&
+      a.destination != b.destination && a.emitted == b.emitted && b.stored == x.start
+  | none,none => false
+
+def accept : Bool :=
+  valid x.prior && valid x.post &&
+  decide (x.start < x.stop ∧ (x.notes.map Note.msg).Nodup) &&
+  x.notes.all (link x) &&
+  decide ((out x).Perm (x.notes.filterMap (left x)) ∧
+          (ins x).Perm (x.notes.filterMap (right x))) &&
+  (out x).all (fun r => decide (r.stored < x.start)) &&
+  (ins x).all (fun r => decide (x.start ≤ r.stored ∧ r.stored < x.stop)) &&
+  (out x).all (fun a => (ins x).all fun b => key a != key b)
+
+theorem removed : i ∈ out x ↔ i ∈ x.prior.rows ∧ i ∉ x.post.rows := by simp [out]
+theorem added : i ∈ ins x ↔ i ∈ x.post.rows ∧ i ∉ x.prior.rows := by simp [ins]
+
+variable (ok : accept x)
+include ok
+
+theorem endpoints : valid x.prior ∧ valid x.post := by
+  simp only [accept,Bool.and_eq_true] at ok
+  exact ok.1.1.1.1.1.1
+
+theorem bindings : (out x).Perm (x.notes.filterMap (left x)) ∧
+    (ins x).Perm (x.notes.filterMap (right x)) := by
+  simp only [accept,Bool.and_eq_true,decide_eq_true_eq] at ok
+  exact ok.1.1.1.2
+
+theorem referenced (hd : d ∈ x.notes) : link x d := by
+  simp only [accept,Bool.and_eq_true,List.all_eq_true] at ok
+  exact ok.1.1.1.1.2 d hd
+
+theorem deletion :
+    i ∈ x.prior.rows ∧ i ∉ x.post.rows ↔ ∃ n ∈ x.notes, left x n = some i := by
+  rw [←removed,(bindings x ok).1.mem_iff,List.mem_filterMap]
+
+theorem insertion :
+    i ∈ x.post.rows ∧ i ∉ x.prior.rows ↔ ∃ n ∈ x.notes, right x n = some i := by
+  rw [←added,(bindings x ok).2.mem_iff,List.mem_filterMap]
+
+theorem before (hi : i ∈ out x) : i.stored < x.start := by
+  simp only [accept,Bool.and_eq_true,List.all_eq_true,decide_eq_true_eq] at ok
+  exact ok.1.1.2 _ hi
+
+theorem during (hi : i ∈ ins x) : x.start ≤ i.stored ∧ i.stored < x.stop := by
+  simp only [accept,Bool.and_eq_true,List.all_eq_true,decide_eq_true_eq] at ok
+  exact ok.1.2 _ hi
+
+theorem noOverwrite (a b : Item) (ha : a ∈ out x) (hb : b ∈ ins x) : key a ≠ key b := by
+  simp only [accept,Bool.and_eq_true,List.all_eq_true,bne_iff_ne] at ok
+  exact ok.2 _ ha _ hb
+
+omit ok in
+theorem counts {q : Queue} (h : valid q) :
+    q.count = q.rows.length ∧ (q.rows.map Item.msg).Nodup ∧
+      q.rows.Pairwise (fun a b => key a < key b) := by
+  simp only [valid,Bool.and_eq_true,decide_eq_true_eq] at h
+  exact h.1.1
+
+omit ok in
+theorem unique {q : Queue} (h : valid q) : q.rows.Nodup :=
+  ((counts h).2.2.imp (by intro a b lt eq;subst b;exact Nat.lt_irrefl _ lt))
+
+omit ok in
+theorem low {q : Queue} (h : valid q) (hi : i ∈ q.rows) :
+    q.minimum ≤ i.emitted ∧ i.emitted ≤ i.stored := by
+  simp only [valid,Bool.and_eq_true,List.all_eq_true,decide_eq_true_eq] at h
+  exact (h.1.2 _ hi).symm
+
+omit ok in
+theorem minimum {q : Queue} (h : valid q) (has : q.rows ≠ []) :
+    ∃ a ∈ q.rows, a.emitted = q.minimum := by
+  simp [valid,has] at h
+  exact h.2
+
+theorem preserved :
+    x.prior.rows.filter (x.post.rows.contains ·) =
+      x.post.rows.filter (x.prior.rows.contains ·) := by
+  obtain ⟨a,b⟩ := endpoints x ok
+  apply List.Perm.eq_of_pairwise (le:=fun i j => key i < key j)
+    (fun _ _ _ _ h k => False.elim (Nat.lt_asymm h k))
+    ((counts a).2.2.filter _) ((counts b).2.2.filter _)
+  apply (List.perm_ext_iff_of_nodup ((unique a).filter _) ((unique b).filter _)).mpr
+  simp [and_comm]
+
+theorem balance : x.prior.count + (ins x).length = x.post.count + (out x).length := by
+  obtain ⟨a,b⟩ := endpoints x ok
+  rw [(counts a).1,(counts b).1]
+  have old := (List.filter_append_perm (x.post.rows.contains ·) x.prior.rows).length_eq
+  have new := (List.filter_append_perm (x.prior.rows.contains ·) x.post.rows).length_eq
+  rw [List.length_append,preserved x ok] at old
+  rw [List.length_append] at new
+  unfold out ins
+  omega
+
+theorem counted :
+    x.prior.count + (x.notes.filterMap (right x)).length =
+      x.post.count + (x.notes.filterMap (left x)).length := by
+  rw [←(bindings x ok).1.length_eq,←(bindings x ok).2.length_eq,balance x ok]
+
+
+omit ok in
+theorem leftKey (h : left x d = some i) : i.msg = d.msg := by
+  unfold left at h
+  split at h
+  · simpa using List.find?_some h
+  contradiction
+
+omit ok in
+theorem rightKey (h : right x d = some i) : i.msg = d.msg := by
+  unfold right at h
+  split at h
+  · simpa using List.find?_some h
+  contradiction
+
+theorem removedAt (hd : d ∈ x.notes) (h : left x d = some i) :
+    i ∈ x.prior.rows ∧ i ∉ x.post.rows ∧ i.stored < x.start := by
+  have gone := (deletion x i ok).mpr ⟨d,hd,h⟩
+  exact ⟨gone.1,gone.2,before x i ok ((removed x i).mpr gone)⟩
+
+theorem addedAt (hd : d ∈ x.notes) (h : right x d = some i) :
+    i ∈ x.post.rows ∧ i ∉ x.prior.rows ∧ x.start ≤ i.stored ∧
+      i.stored < x.stop ∧ i.emitted ≤ i.stored := by
+  have fresh := (insertion x i ok).mpr ⟨d,hd,h⟩
+  have t := during x i ok ((added x i).mpr fresh)
+  exact ⟨fresh.1,fresh.2,t.1,t.2,(low i (endpoints x ok).2 fresh.1).2⟩
+
+theorem queued (hd : d ∈ x.notes) (tag : d.tag = 1 ∨ d.tag = 3) :
+    left x d = none ∧ ∃ b ∈ x.post.rows, right x d = some b ∧ b.msg = d.msg ∧
+      b.envelope = d.envelope ∧ (if d.tag = 1 then b.stored = b.emitted else b.stored = x.start) := by
+  have nil : left x d = none := by rcases tag with h|h <;> simp [left,h]
+  have hl := referenced x d ok hd
+  rw [link,nil] at hl
+  refine ⟨nil,?_⟩
+  cases h : right x d with
+  | none => simp [h] at hl
+  | some b =>
+    refine ⟨b,(addedAt x d b ok hd h).1,rfl,rightKey x d b h,?_⟩
+    rcases tag with he|he <;> simp [h,he] at hl ⊢ <;> exact hl
+
+theorem dequeued (hd : d ∈ x.notes) (tag : d.tag = 4 ∨ d.tag = 12 ∨ d.tag = 13) :
+    right x d = none ∧ ∃ a ∈ x.prior.rows, left x d = some a ∧ a.msg = d.msg ∧
+      a.envelope = d.envelope ∧ (d.tag = 13 → a.destination = d.destination) := by
+  have nil : right x d = none := by rcases tag with h|h|h <;> simp [right,h]
+  have hl := referenced x d ok hd
+  rw [link,nil] at hl
+  refine ⟨nil,?_⟩
+  cases h : left x d with
+  | none => simp [h] at hl
+  | some a =>
+    refine ⟨a,(removedAt x d a ok hd h).1,rfl,leftKey x d a h,?_⟩
+    rcases tag with he|he|he <;> simp [h,he] at hl ⊢ <;> exact hl
+
+theorem requeued (hd : d ∈ x.notes) (tag : d.tag = 7) :
+    ∃ a ∈ x.prior.rows, ∃ b ∈ x.post.rows, left x d = some a ∧ right x d = some b ∧
+      a.msg = d.msg ∧ b.msg = d.msg ∧ a.envelope = d.previous ∧ b.envelope = d.envelope ∧
+      a.destination ≠ b.destination ∧ a.emitted = b.emitted ∧
+      a.stored < x.start ∧ b.stored = x.start := by
+  have hl := referenced x d ok hd
+  unfold link at hl
+  cases l : left x d <;> cases r : right x d <;> simp [l,r,tag] at hl
+  rename_i a b
+  have old := removedAt x d a ok hd l
+  have new := addedAt x d b ok hd r
+  exact ⟨a,old.1,b,new.1,rfl,rfl,leftKey x d a l,rightKey x d b r,hl.1.1.1.1,hl.1.1.1.2,
+    hl.1.1.2,hl.1.2,old.2.2,hl.2⟩
+
+theorem neutral (single : x.notes = [d]) (tag : d.tag = 7) :
+    x.post.count = x.prior.count := by
+  obtain ⟨_,_,_,_,l,r,_⟩ := requeued x d ok (by simp [single]) tag
+  have h := counted x ok
+  simpa [single,l,r,eq_comm] using h
+
+-- A plan contains independent authenticated before/after pairs. Its ordinal
+-- is a test cursor, never a claim of ancestry between consecutive fixtures.
+structure Snapshot where
+  blockId : Nat
+  priorRoot : Nat
+  postRoot : Nat
+  change : Change
+  deriving DecidableEq
+
+structure Attempt where
+  pos : Nat
+  candidate : Snapshot
+  approved : Bool
+  durable : Bool
+
+variable (plan : List Snapshot) (op : Attempt) (ops : List Attempt) (cursor : Nat)
+omit ok
+
+def event : Recovery.Event :=
+  ⟨op.pos, op.approved && plan[op.pos]? == some op.candidate && accept op.candidate.change,
+    op.durable⟩
+
+def advance := Recovery.advance plan.length cursor (event plan op)
+
+def finish := Recovery.run plan.length cursor (ops.map (event plan))
+
+def receipts := Recovery.replay plan cursor (ops.map (event plan))
+
+def pending := (plan.drop cursor).map fun s => (s.priorRoot,s.change.prior)
+
+def installed := (plan.take cursor).map fun s => (s.postRoot,s.change.post)
+
+theorem committed (progress : advance plan op cursor ≠ cursor) :
+    cursor = op.pos ∧ op.approved ∧ op.durable ∧ plan[cursor]? = some op.candidate ∧
+      accept op.candidate.change ∧ advance plan op cursor = cursor + 1 := by
+  unfold advance Recovery.advance event at progress ⊢
+  simp only [Bool.and_eq_true,beq_iff_eq] at progress ⊢
+  split at progress <;> grind
+
+theorem refused (no : op.approved = false ∨ op.durable = false ∨
+    plan[cursor]? ≠ some op.candidate ∨ accept op.candidate.change = false) :
+    advance plan op cursor = cursor := by
+  by_cases change : advance plan op cursor = cursor
+  · exact change
+  obtain ⟨_,a,b,c,d,_⟩ := committed plan op cursor change
+  grind
+
+theorem unchanged (no : advance plan op cursor = cursor) :
+    pending plan (advance plan op cursor) = pending plan cursor ∧
+    installed plan (advance plan op cursor) = installed plan cursor := by rw [no];simp
+
+theorem publication (change : advance plan op cursor ≠ cursor) :
+    installed plan (advance plan op cursor) = installed plan cursor ++
+      [(op.candidate.postRoot,op.candidate.change.post)] ∧
+    pending plan cursor = (op.candidate.priorRoot,op.candidate.change.prior) ::
+      pending plan (advance plan op cursor) := by
+  obtain ⟨_,_,_,found,_,inc⟩ := committed plan op cursor change
+  rw [inc]
+  constructor
+  · simp [installed,List.take_add_one,found]
+  · obtain ⟨lt,e⟩ := List.getElem?_eq_some_iff.mp found
+    unfold pending
+    rw [List.drop_eq_getElem_cons lt,List.map_cons,e]
+
+theorem once (change : advance plan op cursor ≠ cursor) :
+    advance plan op (finish plan ops (advance plan op cursor)) =
+      finish plan ops (advance plan op cursor) :=
+  Recovery.once (e:=event plan op) change (ops.map (event plan)) _ rfl
+
+theorem restore :
+    plan.take cursor ++ receipts plan ops cursor = plan.take (finish plan ops cursor) :=
+  Recovery.resumed plan cursor (ops.map (event plan))
+
+theorem checkpoint (tail : List Attempt) :
+    finish plan (ops ++ tail) cursor = finish plan tail (finish plan ops cursor) := by
+  simp only [finish,List.map_append,Recovery.checkpoint]
+
+theorem ledger :
+    installed plan cursor ++ (receipts plan ops cursor).map (fun s => (s.postRoot,s.change.post)) =
+      installed plan (finish plan ops cursor) := by
+  rw [installed,installed,← List.map_append,restore]
+
+theorem outstanding :
+    (receipts plan ops cursor).map (fun s => (s.priorRoot,s.change.prior)) ++
+      pending plan (finish plan ops cursor) = pending plan cursor := by
+  have e := restore plan ops cursor
+  have h : receipts plan ops cursor ++ plan.drop (finish plan ops cursor) = plan.drop cursor := by
+    apply List.append_cancel_left (as:=plan.take cursor)
+    rw [←List.append_assoc,e,List.take_append_drop,List.take_append_drop]
+  rw [pending,pending,←List.map_append,h]
+
+theorem delivered (unique : (plan.map Snapshot.blockId).Nodup) :
+    ((receipts plan ops 0).map Snapshot.blockId).Nodup ∧
+      ∀ id ∈ (receipts plan ops 0).map Snapshot.blockId,
+        id ∉ (plan.drop (finish plan ops 0)).map Snapshot.blockId := by
+  have h := Recovery.queue plan (ops.map (event plan))
+  change receipts plan ops 0 ++ plan.drop (finish plan ops 0) = plan at h
+  rw [←h,List.map_append,List.nodup_append] at unique
+  exact ⟨unique.1,fun _ p q => unique.2.2 _ p _ q rfl⟩
+
+
+def survivors := x.prior.rows.filter fun r => !(out x).contains r
+
+include ok
+theorem rebuild : (survivors x ++ ins x).Perm x.post.rows := by
+  have kept : survivors x = x.prior.rows.filter (x.post.rows.contains ·) := by
+    unfold survivors
+    apply List.filter_congr
+    intro r hr
+    simp [removed,hr]
+  rw [kept,preserved x ok]
+  exact List.filter_append_perm _ _
+
+theorem deterministic (y : Change) (other : accept y)
+    (prior : x.prior = y.prior) (removedEq : out x = out y) (addedEq : ins x = ins y) :
+    x.post = y.post := by
+  have eq : survivors x = survivors y := by simp [survivors,prior,removedEq]
+  have h := rebuild x ok
+  rw [eq,addedEq] at h
+  have a := (endpoints x ok).2
+  have b := (endpoints y other).2
+  have rows := List.Perm.eq_of_pairwise (le:=fun i j => key i < key j)
+    (fun _ _ _ _ h k => False.elim (Nat.lt_asymm h k)) (counts a).2.2 (counts b).2.2
+    (h.symm.trans (rebuild y other))
+  have lt : x.post.minimum = y.post.minimum := by
+    by_cases z : x.post.rows = []
+    · have empty : y.post.rows = [] := rows.symm.trans z
+      simp [valid,z,empty] at a b
+      exact a.2.trans b.2.symm
+    · obtain ⟨u,hu,eu⟩ := minimum a z
+      obtain ⟨v,hv,ev⟩ := minimum b (by rwa [←rows])
+      apply Nat.le_antisymm
+      · rw [←ev];exact (low v a (by rwa [rows])).1
+      · rw [←eu];exact (low u b (by rwa [←rows])).1
+  have n : x.post.count = y.post.count := by rw [(counts a).1,(counts b).1,rows]
+  cases hx : x.post
+  cases hy : y.post
+  simp [hx,hy] at n lt rows
+  simp [n,lt,rows]
+
+omit ok in
+theorem pairIff (a b : Item) (l : left x d = some a) (r : right x d = some b) :
+    link x d ↔ d.tag = 7 ∧ a.envelope = d.previous ∧ b.envelope = d.envelope ∧
+      a.destination ≠ b.destination ∧ a.emitted = b.emitted ∧ b.stored = x.start := by
+  simp [link,l,r,and_assoc]
+
+omit ok in
+theorem advances (candidate : Snapshot) (atPos : plan[cursor]? = some candidate)
+    (checked : accept candidate.change) :
+    advance plan ⟨cursor,candidate,true,true⟩ cursor = cursor + 1 := by
+  obtain ⟨h,eq⟩ := List.getElem?_eq_some_iff.mp atPos
+  simp [advance,event,Recovery.advance,h,eq,checked]
+
+end QueueDelta
+#print axioms QueueDelta.removed
+#print axioms QueueDelta.added
+#print axioms QueueDelta.endpoints
+#print axioms QueueDelta.bindings
+#print axioms QueueDelta.referenced
+#print axioms QueueDelta.deletion
+#print axioms QueueDelta.insertion
+#print axioms QueueDelta.before
+#print axioms QueueDelta.during
+#print axioms QueueDelta.noOverwrite
+#print axioms QueueDelta.counts
+#print axioms QueueDelta.unique
+#print axioms QueueDelta.low
+#print axioms QueueDelta.minimum
+#print axioms QueueDelta.preserved
+#print axioms QueueDelta.balance
+#print axioms QueueDelta.counted
+#print axioms QueueDelta.leftKey
+#print axioms QueueDelta.rightKey
+#print axioms QueueDelta.removedAt
+#print axioms QueueDelta.addedAt
+#print axioms QueueDelta.queued
+#print axioms QueueDelta.dequeued
+#print axioms QueueDelta.requeued
+#print axioms QueueDelta.neutral
+#print axioms QueueDelta.committed
+#print axioms QueueDelta.refused
+#print axioms QueueDelta.unchanged
+#print axioms QueueDelta.publication
+#print axioms QueueDelta.once
+#print axioms QueueDelta.restore
+#print axioms QueueDelta.checkpoint
+#print axioms QueueDelta.ledger
+#print axioms QueueDelta.outstanding
+#print axioms QueueDelta.delivered
+#print axioms QueueDelta.rebuild
+#print axioms QueueDelta.deterministic
+#print axioms QueueDelta.pairIff
+#print axioms QueueDelta.advances

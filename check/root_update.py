@@ -11,6 +11,7 @@ import account_path
 import causal
 import footprint
 import immediate
+import queue_delta
 import rebind
 import refund
 import refusal
@@ -122,6 +123,7 @@ def check(
     rebuilt,
     diagnosis,
     deliveries,
+    deltas,
     binary,
     label,
     digest,
@@ -180,6 +182,7 @@ def check(
     rebind.check(d, rebuilt, binary, label, digest, pin)
     refusal.check(d, diagnosis, binary, label, digest, pin)
     immediate.check(d, deliveries, binary, label, digest, pin)
+    queue_delta.check(d, deltas, binary, label, digest, pin)
 
 
 def marker(label, digest, pin):
