@@ -560,6 +560,47 @@ fn main() {
     while let Some(key) = args.next() {
         let mut next = || args.next().unwrap().parse::<u32>().unwrap();
         let op = next();
+        if op == 2007 {
+            let k = next();
+            let budget = next();
+            let tag = next();
+            let bits = next();
+            let refs = next();
+            let arg = next();
+            assert!(k == 0xd6 || (0x18 <= k && k <= 0x1f));
+            assert!(tag <= 2 && bits <= 1023 && refs <= 4);
+            let dynamic = k <= 0x1b;
+            let long = k >= 0x1c && k <= 0x1f;
+            let preload = k != 0xd6 && k % 2 == 1;
+            let quiet = k != 0xd6 && k % 4 >= 2;
+            let mut fault = 0u8;
+            let mut width = 0u32;
+            if !dynamic && arg > 255 { fault = 6; }
+            else if tag == 0 || (dynamic && arg == 0) { fault = 2; }
+            else if dynamic { fault = slice_arg(arg,1023); }
+            if fault == 0 {
+                if tag != 2 { fault = 7; }
+                else {
+                    width = if dynamic { arg - 3 } else { tvm::load_width(arg as u8) as u32 };
+                    fault = tvm::slice_fault(quiet,width <= bits);
+                }
+            }
+            let (status,gas) = tvm::meter(if long { 34 } else { 26 },budget,fault);
+            if status != 0 {
+                println!("{} {} {} {}",key,status,gas,if status == 14 { gas } else { 0 });
+            } else {
+                let fits = width <= bits;
+                let count = tvm::load_slices(preload,fits);
+                print!("{} 0 {}",key,gas);
+                for i in 0..count {
+                    if fits && i == 0 { print!(" 0 {} 0 0",width); }
+                    else { print!(" {} {} 0 {}",if fits { width } else { 0 },bits,refs); }
+                }
+                if quiet { print!(" {}",if fits { -1 } else { 0 }); }
+                println!();
+            }
+            continue;
+        }
         if op == 2006 {
             let k = next();
             let budget = next();

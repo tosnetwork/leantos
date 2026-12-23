@@ -137,3 +137,9 @@ refFault i refs = cond (ltb i refs) 0 9
 
 abbrev pub runStep : ℕ → ℕ → ℕ → ℕ
 runStep n bit want = cond (eqb bit want) (n + 1) n
+
+abbrev pub loadWidth : ℕ → ℕ
+loadWidth field = field + 1
+
+abbrev pub loadSlices : Bool → Bool → ℕ
+loadSlices preload fits = cond fits (cond preload 1 2) (cond preload 0 1)

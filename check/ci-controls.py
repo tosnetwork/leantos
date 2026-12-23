@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 import begins_cases
 import compare
+import load_cases
 import native_scope
 import read_cases
 import slice_replay
@@ -96,6 +97,30 @@ def check_reads():
 
 
 check_reads()
+
+
+def check_loads():
+    row = (0x1A, 31, 2, 7, 4, 6)
+    observe = load_cases.observation
+    values = [0, 3, 0, 0, 3, 7, 0, 4, -1]
+    expected = observe(row, 0, 31, values)
+    for bad in (
+        values[:-1],
+        values[:-1] + [0],
+        values[:4] + [-1],
+        values[:-2] + [5, -1],
+    ):
+        fails(observe, row, 0, 31, bad)
+    for wrong in ([0, 3, 0, 4, *values[4:]], values[4:8] + values[:4] + [-1]):
+        stack = observe(row, 0, 31, wrong)[3]
+        other = {"exit_code": 0, "gas_used": 31, "committed": True, "stack": stack}
+        fails(slice_replay.check_results, 17, [row], [other], [other], [expected])
+    if observe((0x1B, 31, 2, 0, 4, 4), 0, 31, [0])[3] != ["0"]:
+        raise ValueError("preload miss")
+    print("PASS load comparator restored")
+
+
+check_loads()
 with tempfile.TemporaryDirectory() as d:
     p = Path(d) / "inputs"
     fails(count_rows, p, 1)
@@ -104,7 +129,7 @@ with tempfile.TemporaryDirectory() as d:
     p.write_text('{"key":1}\n')
     count_rows(p, 1)
 for group, markers in GROUPS.items():
-    data = "Exit status: 0\n" + "\n".join(markers) + "\n" + "Rejected edit\n" * 93
+    data = "Exit status: 0\n" + "\n".join(markers) + "\n" + "Rejected edit\n" * 95
     data += "".join("0" * 64 + f"  bazel-bin/{n}/{n}.theorem\n" for n in TARGETS)
     for bad in (
         data.replace(markers[0], "WRONG"),
@@ -126,7 +151,7 @@ for group, markers in GROUPS.items():
                 for script in scripts
                 for line in script.read_text().splitlines()
             )
-            != 93
+            != 95
         ):
             raise ValueError("update mutation evidence count and documentation")
 records = (

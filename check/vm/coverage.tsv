@@ -303,12 +303,12 @@ d20000	d30000	0	16	dispatch	open
 d30000	d40000	0	16	dispatch	open
 d40000	d50000	0	8	dispatch	slice reads
 d50000	d60000	0	8	dispatch	open
-d60000	d70000	0	16	dispatch	open
+d60000	d70000	0	16	dispatch	slice loads
 d70000	d70800	0	16	dispatch	open
 d70800	d71000	0	24	dispatch	open
 d71000	d71800	0	16	dispatch	open
-d71800	d71c00	0	16	dispatch	open
-d71c00	d72000	0	24	dispatch	open
+d71800	d71c00	0	16	dispatch	slice loads
+d71c00	d72000	0	24	dispatch	slice loads
 d72000	d72100	0	16	dispatch	slice windows
 d72100	d72200	0	16	dispatch	slice windows
 d72200	d72300	0	16	dispatch	slice windows

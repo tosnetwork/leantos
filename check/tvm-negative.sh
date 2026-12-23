@@ -57,6 +57,8 @@ mutate 's/bytes as u16 + 3/bytes as u16 + 2/' inline_bits
 mutate 's/if hit { n } else { 0 }/if hit { 0 } else { n }/' consumed
 mutate 's/index >= refs/index > refs/' reference_bound
 mutate 's/if bit == want/if bit != want/' leading_count
+mutate 's/field as u16 + 1/field as u16 + 0/' loaded_bits
+mutate '/if preload { if fits/s/else if fits { 2 }/else if fits { 1 }/' slice_count
 cp tvm/src/lib.rt "$sandbox/tvm/src/"
 build
 echo 'PASS: tvm mutants rejected, original restored'

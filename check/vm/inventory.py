@@ -58,6 +58,8 @@ for i, (start, assigned, bits, version) in enumerate(rows):
         status = "slice prefixes"
     if byte == 0xD4 or prefix in (0xD748, 0xD74C, 0xD760, 0xD761, 0xD762):
         status = "slice reads"
+    if byte == 0xD6 or prefix in (0xD718, 0xD71C):
+        status = "slice loads"
     if assigned == "0":
         status = "unassigned"
     print(start, end, version, bits, "dispatch", status, sep="\t")
