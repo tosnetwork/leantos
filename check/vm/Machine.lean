@@ -4577,3 +4577,129 @@ end Machine.Division
 #print axioms Machine.Division.badShift
 #print axioms Machine.Division.quietShift
 #print axioms Machine.Division.handler
+
+namespace Machine.ConfigQuery
+
+-- Only the selected transaction context fields are observed. Both
+-- dictionaries have key 19 as their sole entry. Costs are for cold reads.
+def gid (p : Nat) := [0,1,2147483647,2147483648,4294967295][p]?.getD 0
+
+def signedId (x : Nat) : Int := if x < 2^31 then x else (x:Int)-2^32
+
+def error (k a : Nat) : Nat :=
+  if a = 1 then 2 else if a = 2 ∨ a = 5 then 7
+  else if 2 ≤ k ∧ (a = 3 ∨ (a = 4 ∧ k ≠ 9)) then 5 else 0
+
+def rounded (n : Nat) := (n + 65535) / 65536
+
+def gasPrice (x : Nat) (mc simple : Bool) :=
+  (if simple then 0 else 7) + rounded ((if simple then x else x-3) * (if mc then 65537 else 32767))
+
+def storage (n b delta : Nat) (mc : Bool) :=
+  rounded ((n*(if mc then 101 else 23) + b*(if mc then 47 else 17))*delta)
+
+def forward (n b : Nat) (mc simple : Bool) :=
+  (if simple then 0 else if mc then 23 else 17) +
+    rounded (n*(if mc then 999 else 443) + b*(if mc then 47 else 31))
+
+def original (x : Nat) (mc : Bool) := x*65536 / (65536 - if mc then 16384 else 21845)
+
+-- Result tags indicate a number, null, cell with or without flag,
+-- history item, or a signed global ID encoded as a 32-bit word.
+def output (k p a x : Nat) (mc : Bool) : List Nat :=
+  let hit := a = 0 ∧ x = 19
+  if k ≤ 1 then
+    if hit then [3-k,gid p] else [k,0]
+  else if k ≤ 4 then [4,k-2]
+  else if k = 5 then [5,gid p]
+  else if k = 6 ∨ k = 10 then [0,gasPrice x mc (k == 10)]
+  else if k = 7 then [0,storage x (x+1) (x+2) mc]
+  else if k = 9 then [0,original (if a = 4 then 2^63 else x) mc]
+  else if k = 12 then [0,if hit then 123 else 0]
+  else [0,forward x (x+1) mc (k == 11)]
+
+def run (k p a x : Nat) (mc : Bool) (g : Nat) : Nat × Nat × List Nat :=
+  let e := error k a
+  let width := if 2 ≤ k ∧ k ≤ 4 then 34 else 26
+  let load := if e = 0 ∧ ((k ≤ 1 ∧ a ≠ 4) ∨ k = 12) then [100] else []
+  let used := Page.charge g 0 ([width] ++ load ++ [if e = 0 then 5 else 50])
+  if g < used then (14,used,[used]) else if e ≠ 0 then (e,used,[0]) else (0,used,output k p a x mc)
+
+theorem ceiling (n : Nat) : n ≤ rounded n * 65536 ∧ rounded n * 65536 < n+65536 := by
+  unfold rounded
+  omega
+
+theorem exact (n : Nat) : rounded (n*65536) = n := by unfold rounded; omega
+
+theorem flat (x : Nat) (mc : Bool) (h : x ≤ 3) : gasPrice x mc false = 7 := by
+  simp [gasPrice,Nat.sub_eq_zero_of_le h,rounded]
+
+theorem gasVariable (x : Nat) (mc : Bool) :
+    gasPrice (x+3) mc false = 7 + gasPrice x mc true := by simp [gasPrice]
+
+theorem storageZero (n b : Nat) (mc : Bool) : storage n b 0 mc = 0 := by
+  simp [storage,rounded]
+
+theorem forwardLump (n b : Nat) (mc : Bool) :
+    forward n b mc false = (if mc then 23 else 17) + forward n b mc true := by simp [forward]
+
+theorem originalFloor (x : Nat) (mc : Bool) :
+    let d := 65536 - if mc then 16384 else 21845
+    original x mc * d ≤ x*65536 ∧ x*65536 < (original x mc+1)*d := by
+  cases mc <;> simp [original] <;> omega
+
+theorem globalSign : signedId (gid 2) = 2147483647 ∧ signedId (gid 3) = -2147483648 ∧
+    signedId (gid 4) = -1 := by decide
+
+theorem history (k p x : Nat) (mc : Bool) (lo : 2 ≤ k) (hi : k ≤ 4) :
+    output k p 0 x mc = [4,k-2] := by simp [output,hi,show ¬ k ≤ 1 by omega]
+
+theorem pair (p : Nat) (mc : Bool) : output 0 p 0 19 mc = [3,gid p] := by rfl
+
+theorem optional (p : Nat) (mc : Bool) : output 1 p 0 19 mc = [2,gid p] := by rfl
+
+theorem miss (k p x : Nat) (mc : Bool) (h : k ≤ 1) (nok : x ≠ 19) :
+    output k p 0 x mc = [k,0] := by simp [output,h,nok]
+
+theorem extra (p x : Nat) (mc : Bool) : output 12 p 0 x mc = [0,if x = 19 then 123 else 0] := by
+  simp [output]
+
+theorem absent (k : Nat) : error k 1 = 2 := by simp [error]
+
+theorem wrong (k a : Nat) (h : a = 2 ∨ a = 5) : error k a = 7 := by
+  rcases h with rfl|rfl <;> rfl
+
+theorem oversized (k : Nat) (h : k ≥ 6) : error k 4 = 0 ↔ k = 9 := by
+  simp [error,show 2 ≤ k by omega]
+
+theorem skipped (p x : Nat) (mc : Bool) : run 1 p 4 x mc 31 = (0,31,[1,0]) := by
+  simp [run,error,output] <;> rfl
+
+theorem cold (p x : Nat) (mc : Bool) : run 0 p 0 x mc 125 = (14,126,[126]) := by rfl
+
+theorem shortReturn (p x : Nat) (mc : Bool) : run 12 p 0 x mc 130 = (14,131,[131]) := by rfl
+
+theorem handler (p x : Nat) (mc : Bool) : run 7 p 3 x mc 75 = (14,76,[76]) := by rfl
+
+end Machine.ConfigQuery
+
+#print axioms Machine.ConfigQuery.ceiling
+#print axioms Machine.ConfigQuery.exact
+#print axioms Machine.ConfigQuery.flat
+#print axioms Machine.ConfigQuery.gasVariable
+#print axioms Machine.ConfigQuery.storageZero
+#print axioms Machine.ConfigQuery.forwardLump
+#print axioms Machine.ConfigQuery.originalFloor
+#print axioms Machine.ConfigQuery.globalSign
+#print axioms Machine.ConfigQuery.history
+#print axioms Machine.ConfigQuery.pair
+#print axioms Machine.ConfigQuery.optional
+#print axioms Machine.ConfigQuery.miss
+#print axioms Machine.ConfigQuery.extra
+#print axioms Machine.ConfigQuery.absent
+#print axioms Machine.ConfigQuery.wrong
+#print axioms Machine.ConfigQuery.oversized
+#print axioms Machine.ConfigQuery.skipped
+#print axioms Machine.ConfigQuery.cold
+#print axioms Machine.ConfigQuery.shortReturn
+#print axioms Machine.ConfigQuery.handler

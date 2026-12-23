@@ -1816,11 +1816,51 @@ fn division(key: u64, k: u8, f: u8, t: u8, s: u16, g: u32,
     println!();
 }
 
+fn config_query(key: u64, k: u8, p: u8, a: u8, x: u16, mc: bool, g: u16) {
+    let err = tvm::query_error(k,a);
+    let mut cost = tvm::query_width(k) as u16;
+    if cost <= g { cost += tvm::query_load(k,a,err) as u16; }
+    if cost <= g { cost += if err == 0 { 5 } else { 50 }; }
+    if cost > g {
+        println!("{} 14 {} {}",key,cost,cost);
+        return;
+    }
+    if err != 0 {
+        println!("{} {} {} 0",key,err,cost);
+        return;
+    }
+    let found = a == 0 && x == 19;
+    let form = tvm::query_form(k,found);
+    let gid = if p == 0 { 0u128 } else if p == 1 { 1 } else if p == 2 { 2147483647 }
+              else if p == 3 { 2147483648 } else { 4294967295 };
+    let value = if k < 2 { if found { gid } else { 0 } }
+        else if k < 5 { (k-2) as u128 }
+        else if k == 5 { gid }
+        else if k == 6 || k == 10 { tvm::query_gas(x,mc,k == 10) as u128 }
+        else if k == 7 { tvm::query_storage(x,x+1,x+2,mc) as u128 }
+        else if k == 9 { tvm::query_original(if a == 4 { 9223372036854775808u64 } else { x as u64 },mc) }
+        else if k == 12 { if found { 123 } else { 0 } }
+        else { tvm::query_forward(x,x+1,mc,k == 11) as u128 };
+    println!("{} 0 {} {} {}",key,cost,form,value);
+}
+
 fn main() {
     let mut args = std::env::args().skip(1);
     while let Some(key) = args.next() {
         let mut next = || args.next().unwrap().parse::<u32>().unwrap();
         let op = next();
+        if op == 2035 {
+            let k = next();
+            let p = next();
+            let a = next();
+            let x = next();
+            let mc = next();
+            let g = next();
+            assert!(k <= 12 && p <= 4 && a <= 5 && x <= 65533 && mc <= 1 && g <= 250);
+            assert!(k <= 1 || k > 5 || a == 0);
+            config_query(key.parse().unwrap(),k as u8,p as u8,a as u8,x as u16,mc == 1,g as u16);
+            continue;
+        }
         if op == 2034 {
             let k = next();
             let f = next();

@@ -36,13 +36,32 @@ Four cover global variable access and c7 readback.
 Sixteen cover message address loads, parsing, rewrites and stores.
 Eight cover dictionary wrappers.
 Thirteen cover signed division and remainder.
-The remaining 117 need body models. CLEVEL, XLOADQ,
+Thirteen cover configuration queries with fixed c7 witnesses.
+The remaining 104 need body models. CLEVEL, XLOADQ,
 STBREFQ, STBREFRQ, integer stores, STZEROES, STONES, ENDXC and
 FA52–FA55 have open native discrepancies.
 An interval can describe many parameterized instructions. No interval is
 excluded on an assumption that its body is unreachable.
 
 ## Evidence
+
+* [Configuration queries](check/config_cases.py) cover F832–F833,
+  F83400–F83402, F835–F838, F83A–F83C and F880. Each client executes
+  2,736 requests per version on v16 and v17. The projection supplies
+  singleton roots keyed by 19, an extra balance of 123, three history
+  entries, five signed global IDs and two sets of prices. Gas prices
+  use one flat prefix and an extended record. Reads start cold.
+  The fixtures construct the observed c7 fields directly and do not
+  constitute an authenticated chain configuration.
+  Twenty Lean theorems include rounding bounds, the flat gas threshold,
+  the forwarding lump sum, signed ID boundaries, missing keys and gas
+  exhaustion. Eight AnTT contracts cover entry, lookup cost, encoding
+  width, result shape and four fee calculations. These functions remain
+  pending in the separate dual-kernel map. The fixtures use a 16-bit
+  size parameter up to 65,533, a 2^63 fee probe, and selected stack faults.
+  The driver, configuration parsing, tuple and cell rendering, arbitrary
+  prices, deep dictionaries, repeated calls and malformed c7 values
+  are outside the proofs.
 
 * [Division](check/division_cases.py) covers the eight A9 and five
   B7A9 intervals. Each client executes 27,328 cases per version on
