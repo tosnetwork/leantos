@@ -3262,3 +3262,114 @@ end Machine.VarInteger
 #print axioms Machine.VarInteger.noOperands
 #print axioms Machine.VarInteger.loadBudget
 #print axioms Machine.VarInteger.storeBudget
+
+namespace Machine.Page
+
+-- CP0 with logging disabled. x is the available byte count for FE,
+-- or the biased signed operand for SETCPX.
+def payload (op : Nat) : Nat := if 240 ≤ op then op % 16 + 1 else 0
+
+def immediate (byte : Nat) : Int :=
+  if byte < 240 then (byte : Int) else (byte : Int) - 256
+
+def stackPage (tag x : Nat) : Nat :=
+  match tag with
+  | 0 => 2
+  | 1 => if (x : Int) - 32768 = 0 then 0 else 6
+  | 3 => 7
+  | _ => 5
+
+def fault (op tag x : Nat) : Nat :=
+  if op < 256 then if x < payload op then 6 else 0
+  else if op = 496 then stackPage tag x
+  else if immediate (op - 256) = 0 then 0 else 6
+
+def charge (g used : Nat) : List Nat → Nat
+  | [] => used
+  | c :: cs => if g < used+c then used+c else charge g (used+c) cs
+
+def run (op tag x g : Nat) : Nat × Nat × List Nat :=
+  let code := fault op tag x
+  let before := if tag = 4 then [26] else []
+  let after := if code ≠ 0 then [50] else if tag = 5 then [5] else [18,5]
+  let used := charge g 0 (before ++ [26] ++ after)
+  if used > g then (14,used,[used])
+  else if code ≠ 0 then (code,used,[0])
+  else (0,used,if tag = 5 then [] else [7])
+
+theorem plain (op : Nat) (h : op < 240) : payload op = 0 := by
+  simp [payload,Nat.not_le.mpr h]
+
+theorem length (op : Nat) (lo : 240 ≤ op) (hi : op < 256) : payload op = op-239 := by
+  simp only [payload,ite_eq_left lo]
+  omega
+
+theorem truncated (op tag n : Nat) (h : op < 256) (short : n < payload op) :
+    fault op tag n = 6 := by simp [fault,h,short]
+
+theorem complete (op tag n : Nat) (h : op < 256) (ok : payload op ≤ n) :
+    fault op tag n = 0 := by simp [fault,h,Nat.not_lt.mpr ok]
+
+theorem negative (byte : Nat) (lo : 240 < byte) (hi : byte < 256) :
+    -15 ≤ immediate byte ∧ immediate byte < 0 := by
+  unfold immediate
+  split <;> omega
+
+theorem direct (byte : Nat) (hi : byte < 256) (valid : byte ≠ 240) :
+    fault (256+byte) 0 0 = if byte = 0 then 0 else 6 := by
+  unfold fault immediate
+  have eq : (if 256+byte-256 < 240 then ((256+byte-256 : Nat) : Int) else ((256+byte-256 : Nat) : Int)-256) = 0 ↔ byte = 0 := by
+    split <;> omega
+  simp only [ite_eq_right (show ¬256+byte < 256 by omega),ite_eq_right (show 256+byte ≠ 496 by omega),eq]
+
+theorem dynamic (x : Nat) : fault 496 1 x = 0 ↔ x = 32768 := by
+  simp [fault,stackPage]
+  omega
+
+theorem empty : fault 496 0 0 = 2 := by decide
+theorem wrongType : fault 496 3 0 = 7 := by decide
+theorem outside (x : Nat) : fault 496 2 x = 5 := by rfl
+theorem nan : fault 496 4 0 = 5 := by decide
+
+theorem firstCharge (op x g : Nat) (h : g < 26) :
+    run op 0 x g = (14,26,[26]) := by simp [run,charge,h]
+
+theorem noFault (op x g : Nat) (ok : fault op 0 x = 0) (h : 49 ≤ g) :
+    run op 0 x g = (0,49,[7]) := by
+  simp [run,ok,charge,show ¬g < 26 by omega,show ¬g < 44 by omega,show ¬g < 49 by omega]
+
+theorem returnCost (op x g : Nat) (ok : fault op 0 x = 0) (lo : 44 ≤ g) (hi : g < 49) :
+    run op 0 x g = (14,49,[49]) := by
+  simp [run,ok,charge,show ¬g < 26 by omega,Nat.not_lt.mpr lo,hi]
+
+theorem stringEnd (op x : Nat) (h : op < 256) (n : x = payload op) :
+    run op 5 x 31 = (0,31,[]) := by simp [run,complete op 5 x h (by omega),charge]
+
+theorem refused (op x g : Nat) (bad : fault op 0 x ≠ 0) (h : 76 ≤ g) :
+    run op 0 x g = (fault op 0 x,76,[0]) := by
+  simp [run,bad,charge,show ¬g < 26 by omega,Nat.not_lt.mpr h]
+
+theorem exceptionCost (op x g : Nat) (bad : fault op 0 x ≠ 0) (lo : 26 ≤ g) (hi : g < 76) :
+    run op 0 x g = (14,76,[76]) := by
+  simp [run,bad,charge,Nat.not_lt.mpr lo,hi]
+
+theorem nanCost : run 496 4 0 102 = (5,102,[0]) := by decide
+end Machine.Page
+#print axioms Machine.Page.plain
+#print axioms Machine.Page.length
+#print axioms Machine.Page.truncated
+#print axioms Machine.Page.complete
+#print axioms Machine.Page.negative
+#print axioms Machine.Page.direct
+#print axioms Machine.Page.dynamic
+#print axioms Machine.Page.empty
+#print axioms Machine.Page.wrongType
+#print axioms Machine.Page.outside
+#print axioms Machine.Page.nan
+#print axioms Machine.Page.firstCharge
+#print axioms Machine.Page.noFault
+#print axioms Machine.Page.returnCost
+#print axioms Machine.Page.stringEnd
+#print axioms Machine.Page.refused
+#print axioms Machine.Page.exceptionCost
+#print axioms Machine.Page.nanCost

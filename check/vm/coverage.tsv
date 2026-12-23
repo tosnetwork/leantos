@@ -749,8 +749,8 @@ fb0600	fb0700	0	16	dispatch	open
 fb0700	fb0800	0	16	dispatch	open
 fb0800	fb0900	4	16	dispatch	open
 fb0900	fe0000	0	0	dispatch	unassigned
-fe0000	fef000	0	16	dispatch	open
-fef000	ff0000	0	16	dispatch	open
-ff0000	fff000	0	16	dispatch	open
-fff000	fff100	0	16	dispatch	open
-fff100	1000000	0	16	dispatch	open
+fe0000	fef000	0	16	dispatch	debug and code page selection (CP0, tracing disabled)
+fef000	ff0000	0	16	dispatch	debug and code page selection (CP0, tracing disabled)
+ff0000	fff000	0	16	dispatch	debug and code page selection (CP0, tracing disabled)
+fff000	fff100	0	16	dispatch	debug and code page selection (CP0, tracing disabled)
+fff100	1000000	0	16	dispatch	debug and code page selection (CP0, tracing disabled)
