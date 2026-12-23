@@ -382,7 +382,48 @@ def checkRebuild (trees : Array Rebind.Tree) (table : StateRoots.Table) (prior :
     throw (IO.userError "different state submission")
   return next
 
-def stateRoots (stdin : IO.FS.Stream) (n : Nat) : IO Unit := do
+def history (stdin : IO.FS.Stream) (trees : Array Rebind.Tree)
+    (rows : List (StateRoots.Slots × Candidate × RootUpdate.Evidence)) : IO Unit := do
+  let mut entries := []
+  for (slots,b,e) in rows do
+    let some p := trees[slots.previous]? | throw (IO.userError "image previous")
+    let some a := trees[slots.old]? | throw (IO.userError "image old")
+    let some t := trees[slots.post]? | throw (IO.userError "image post")
+    entries := (⟨b,e,p,a,t⟩ : History.Entry) :: entries
+  let plan := entries.reverse
+  let mut s := History.empty 0
+  repeat
+    let line ← stdin.getLine
+    if line.isEmpty then break
+    match ← parse line with
+    | [0,i,d] =>
+      if d > 1 then throw (IO.userError "tree durability")
+      let some entry := plan[i]? | throw (IO.userError "image index")
+      if !entry.candidate.first && i == s.store.q.done && d == 1 then
+        let wrong := {s with tree := some (changePayload entry.previous)}
+        if History.anchored wrong entry ||
+            decide ((History.persist plan wrong i true).store ≠ wrong.store) then
+          throw (IO.userError "wrong tree advanced")
+      s := History.update plan s (.store i (d == 1))
+    | [1,i,m,d] =>
+      if d > 1 then throw (IO.userError "claim durability")
+      s := History.update plan s (.acknowledge i m (d == 1))
+    | [2] =>
+      let reopened := History.restore plan 0 s.store.q.done s.store.q.box.claimed.length
+      if reopened.tree != s.tree || decide (reopened.store ≠ s.store) then
+        throw (IO.userError "tree restoration")
+      s := reopened
+    | _ => throw (IO.userError "history action")
+    let q := s.store.q.box
+    let some tree := s.tree | throw (IO.userError "missing image")
+    let node := Rebind.root tree
+    if s.store.ledger.root != node.hash then throw (IO.userError "image hash")
+    let header := [node.hash,node.depth,s.store.q.done,s.store.ledger.fees,
+      s.store.ledger.applied.length,q.published.length,q.claimed.length]
+    let fields := header ++ s.store.ledger.applied ++ q.claimed ++ q.pending
+    IO.println (String.intercalate " " (fields.map toString))
+
+def stateRoots (stdin : IO.FS.Stream) (n : Nat) (trace : Bool) : IO Unit := do
   let mut table : StateRoots.Table := #[]
   let mut trees : Array Rebind.Tree := #[]
   for _ in [:n] do
@@ -398,8 +439,9 @@ def stateRoots (stdin : IO.FS.Stream) (n : Nat) : IO Unit := do
     if StateRoots.valid table c {r with depth := depth+1} || StateRoots.valid table bad r then
       throw (IO.userError "changed state record")
     -- The caller checks the exact preimage and runs SHA-256 on each ordinary row.
-    if c.special then IO.println "1"
-    else IO.println (String.intercalate " " ((Cells.Admit.inputAt table c).2.map toString))
+    unless trace do
+      if c.special then IO.println "1"
+      else IO.println (String.intercalate " " ((Cells.Admit.inputAt table c).2.map toString))
     let some children := c.refs.mapM fun j => trees[j]?
       | throw (IO.userError "missing child")
     let node := if c.special then Rebind.Tree.anchor r
@@ -412,6 +454,7 @@ def stateRoots (stdin : IO.FS.Stream) (n : Nat) : IO Unit := do
     let a::b::c::fields ← parse (← stdin.getLine) | throw (IO.userError "state slots")
     let slots : StateRoots.Slots := ⟨a,b,c⟩
     cases := (slots,← witness fields) :: cases
+  if trace then return ← history stdin trees cases.reverse
   unless (← stdin.getLine).isEmpty do throw (IO.userError "trailing state rows")
   let rows := cases.reverse
   let chain := rows.map (·.2.1)
@@ -433,7 +476,8 @@ def main (args : List String) : IO Unit := do
   if args == ["accounts"] then return ← accounts stdin n
   if args == ["settlements"] then return ← settlements stdin n
   if args == ["footprints"] then return ← footprints stdin n
-  if args == ["state-roots"] then return ← stateRoots stdin n
+  if args == ["state-roots"] then return ← stateRoots stdin n false
+  if args == ["history"] then return ← stateRoots stdin n true
   if args == ["flows"] then return ← flows stdin n
   if args == ["roots"] then return ← roots stdin n
   unless args.isEmpty do throw (IO.userError "mode")
