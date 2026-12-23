@@ -69,3 +69,25 @@ def replay(
         )
         check_results(v, cases, cpp, rs, expected)
     print(f"PASS slice {name} calls per client", len(cases) * 2, TREE, VM)
+
+
+def reproduce(d, all_rows, known, expected, request, check_gap):
+    """Replay open differences separately from strict equality comparisons."""
+    rust = Path(os.environ["RATOS_MAIN_TOOLS"]) / TREE / "conformance"
+    if hashlib.sha256(rust.read_bytes()).hexdigest() != VM:
+        raise ValueError(rust)
+    for v in (16, 17):
+        if len({request(row, v) for row in all_rows}) != len(all_rows):
+            raise ValueError("distinct requests including open differences")
+        data = "".join(request(r, v) for r in known).encode()
+        cpp, rs = (
+            [
+                json.loads(x)
+                for x in subprocess.check_output(
+                    [client, "vm"], input=data, cwd=d
+                ).splitlines()
+            ]
+            for client in (os.environ["TRANSFER_CLI"], rust)
+        )
+        for row, c, r, obs in zip(known, cpp, rs, expected, strict=True):
+            check_gap(v, row, c, r, obs)

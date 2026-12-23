@@ -3,13 +3,10 @@
 import base64
 import hashlib
 import json
-import os
-import subprocess
 from functools import cache
-from pathlib import Path
 
 from cells.cases import bag
-from slice_replay import replay
+from slice_replay import replay, reproduce
 from window_cases import TREE, VM
 
 
@@ -183,22 +180,5 @@ def metadata(d, binary, native):
     )
     if not native:
         return
-    rust = Path(os.environ["RATOS_MAIN_TOOLS"]) / TREE / "conformance"
-    if hashlib.sha256(rust.read_bytes()).hexdigest() != VM:
-        raise ValueError(rust)
-    for v in (16, 17):
-        if len({request(row, v) for row in all_rows}) != 1430:
-            raise ValueError("distinct metadata requests")
-        data = "".join(request(r, v) for r in known).encode()
-        cpp, rs = (
-            [
-                json.loads(x)
-                for x in subprocess.check_output(
-                    [client, "vm"], input=data, cwd=d
-                ).splitlines()
-            ]
-            for client in (os.environ["TRANSFER_CLI"], rust)
-        )
-        for row, c, r, obs in zip(known, cpp, rs, expected, strict=True):
-            check_gap(v, row, c, r, obs)
+    reproduce(d, all_rows, known, expected, request, check_gap)
     print("OPEN CLEVEL discrepancies 8 masks 2 4 5 6 v16 v17", TREE, VM)
