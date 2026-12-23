@@ -3,7 +3,7 @@ Dispatch	*	756	decode	round12	-	all intervals	full instruction semantics
 Small	a00000,a80000	2	finish,calc	round12	arithmetic	small ADD and MUL operands	general integer inputs
 Shuffle	single-byte shuffle	10	shape,slot	round12	shuffle	single-byte shuffles	compiled stack operations and aliasing
 Compound	compound stack projection	29	exchange,meter	round12	compound	encoded stack projections	three model-only rows and compiled stack operations
-Dynamic	dynamic stack up to 255 inputs	11	operand,room	round12	dynamic	initial stack up to 255	deeper initial stacks
+Dynamic	dynamic stack up to 255 inputs	11	operand,room	round12	dynamic	initial stack up to 255	compiled moves and gas above 255 input slots
 Tuples	null and tuple tags	34	tuple_meter,tuple_width	tuple_cases	tuple	flat and selected nested tuples	arbitrary nesting and sharing
 Literal	integer literals	8	padding,long_fault	literal_cases	literal	fixed long payload patterns	compiled byte stores and arbitrary trailers
 Arithmetic	signed arithmetic	18	limb,arithmetic_fault	arithmetic_cases	signed integer operations	signed boundary examples	compiled loop correspondence and general metering

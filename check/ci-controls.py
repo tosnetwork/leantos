@@ -1636,6 +1636,7 @@ for group, markers in GROUPS.items():
             ("Machine.Reads", 28),
             ("Machine.Shuffle", 8),
             ("Machine.Compound", 32),
+            ("Machine.Dynamic", 43),
             ("Machine.Arithmetic", 35),
             ("Machine.RepeatPair", 20),
             ("Cells.MarkedCache", 8),
