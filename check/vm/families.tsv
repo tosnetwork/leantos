@@ -28,7 +28,7 @@ SpecialEnd	ENDXC	1	end_operand,pruned_width,merkle_width,depth_ok,special_fault	
 DataPush	data pushes	8	data_header,data_refs,data_octets,data_fault,data_cold	push_cases	data push	ordinary leaves and short CALLX probes	arbitrary continuations
 Flow	control flow	16	flow_conts,flow_args,flow_price,flow_fault,flow_path	flow_cases	control flow	initial returns and short targets	general continuation environments
 RefFlow	reference flow	14	target_refs,target_stack,target_fault,target_path,target_cold,target_view	ref_flow_cases	reference flow	cold children and residual code	general cache and code histories
-ArgFlow	argument flow	10	arg_count,arg_bad,arg_literal,arg_priority,arg_cont,arg_entry,arg_restore,arg_tail	arg_flow_cases	argument flow	short targets with captured callers	unbounded call chains
+ArgFlow	argument flow	10	arg_count,arg_bad,arg_literal,arg_priority,arg_cont,arg_entry,arg_restore,arg_tail	arg_flow_cases	argument flow	short targets and nested fixed calls	arbitrary call graphs
 ThrowFlow	throw flow	10	throw_form,throw_fault,throw_taken,throw_finish	throw_flow_cases	throw flow	initial exception handler	general saved exception handlers
 LoopFlow	loop flow	16	loop_count,loop_price,loop_skip,loop_return,loop_step	loop_flow_cases	loop flow	countdown and finite control paths	arbitrary loop bodies
 Register	control registers	32	register_valid,register_saved,register_fault,register_marker,register_destination,register_literal	register_cases	control register	single saved slot and mask reader	arbitrary saved environments
@@ -36,7 +36,7 @@ ExitFlow	exit flow	16	exit_slot,exit_saved,exit_hook,exit_then,exit_same,exit_re
 VarInteger	variable integer loads and stores	8	var_prefix,var_bytes,var_span,var_limit,var_read,var_write	var_cases	variable integer	selected payload lengths	compiled variable encoding and arbitrary builders
 Page	debug and code page selection	5	page_index,page_debug,page_body,page_select,page_stack,page_finish	page_cases	code page	CP0 tracing disabled	debug execution
 CatchFlow	catch flow	2	catch_inputs,catch_count,catch_setup,catch_entry,catch_saved,catch_reason,catch_exit	catch_cases	catch flow	short handlers and protected calls	nested exception histories
-ClosureFlow	closure flow	8	closure_literal,closure_operand,closure_pair,closure_bind,closure_need,closure_spill,closure_jump,closure_return	closure_cases	closure flow	fixed bindings and return depths	unbounded capture chains
+ClosureFlow	closure flow	8	closure_literal,closure_operand,closure_pair,closure_bind,closure_need,closure_spill,closure_jump,closure_return	closure_cases	closure flow	fixed bindings and repeated open captures	arbitrary prebound continuations
 DataSize	data size	4	size_type,size_entry,size_branches,size_cells,size_bits,size_links,size_refs,size_visits	data_size_cases	data size	ordinary cell graphs and slice roots	native graph traversal and representation identity
 GasFlow	gas flow	4	gas_prefix,gas_operand,gas_bound,gas_budget,gas_early_commit,gas_suffix,gas_finish,gas_fault	gas_cases	gas flow	zero credit and default registers	general credit and register states
 ParamRead	parameter read	30	param_slot,param_cost,param_outer,param_error,param_value,param_charge,param_status,param_width	param_cases	parameter read	scalar c7 examples	arbitrary transaction contexts

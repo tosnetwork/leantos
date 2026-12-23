@@ -4,6 +4,7 @@ import base64
 import json
 from itertools import product
 
+from argument_chain import call_chains
 from cells.cases import bag
 from slice_replay import replay
 
@@ -174,3 +175,5 @@ def arg_flows(d, binary, native):
         name="argument flow",
         plural="argument flow rows",
     )
+    if native:
+        call_chains(d)
