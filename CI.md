@@ -286,6 +286,40 @@ The hosted evidence controls require a matching codec entry for each
 pair of transaction and block executors. The sole codec-only entry is
 the frozen 44ef2486 tree. The controlled run checks the actual binaries.
 
+### RTOS send series after the block gas limit changes
+
+Start with the full tree of 382e8420 including 77fbc207. The executor
+and block configuration changed after c516aac4. Use locked release
+builds for the new base and the three rows with production changes.
+Merge each subsequent input into the preceding result in order.
+
+| Input | Tree prefix | Native tools |
+|---|---|---|
+| 382e8420 | 79490751 | build at main |
+| 84d0fdba | 8c8f3705 | rebuild for dispatch |
+| 967f5001 | 7de405a0 | rebuild for production sends |
+| 148d15d9 | e8931eb3 | reuse 7de405a0 |
+| 5f79d012 | 3202cd5f | reuse 7de405a0 |
+| d127bbd3 | ba8e96ac | reuse 7de405a0 |
+| 82bae422 | a38d013f | reuse 7de405a0 |
+| a953cb5e | a797a54d | reuse 7de405a0 |
+| 8db0f1bb | 7ff7af91 | rebuild for SDCUTLAST |
+| b5e5af14 | befcfcce | reuse 7ff7af91 |
+| 94b79594 | 587a2803 | reuse 7ff7af91 |
+| 4ea60e80 | 6d9617ae | reuse 7ff7af91 |
+| 47ff0aeb | bade24a5 | reuse 7ff7af91 |
+
+There is also an independent StateInit preview. Merge 362babe1
+directly into 382e8420 to get 1106d8bf. Rebuild all three tools for
+that tree. It is outside the cumulative sequence above.
+
+For reuse, compare the **full** tree to the indicated build. Only
+formal/ and .github/workflows/formal.yml may differ. Require the
+full IDs in both registries and recheck the three artifact hashes.
+Replay transfer, pool, block, recovery and codec for each tree. Compare
+192 SEND receipts with C++ for each fresh dispatch-enabled build.
+The rows include previews and do not imply the inputs have merged.
+
 ### RTOS send series after the depth and broadcast changes
 
 Use the full tree of c516aac4 as the first row. This main revision
