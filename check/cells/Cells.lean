@@ -7308,3 +7308,420 @@ end Cells.Early
 #print axioms Cells.Early.renamed
 #print axioms Cells.Early.names
 #print axioms Cells.Early.flags
+
+
+namespace Cells.Fixed
+open Visit Reindex
+variable {cs ds es : List Record} {rs ss xs : List Nat} {i j : Nat}
+  {t : Table} {f g : Nat → Nat}
+
+-- Two descriptions of the same reachable rows, with no repeated rows
+-- in either description, must induce the same identity classes.
+structure Image (cs : List Record) (rs : List Nat) (ds : List Record) (f : Nat → Nat) : Prop where
+  unique : ds.Nodup
+  table : ∀ i, Reach cs rs i → ds[f i]? = some (Import.row cs f i)
+
+theorem child (v : Depth.Valid cs) (r : starts cs rs) (a : Reach cs rs i)
+    (e : j ∈ edges cs i) : Reach cs rs j :=
+  Reach.edge a (Visit.listed (reachBound v r a)) e
+
+theorem exactRow (h : Image cs rs ds f) (a : Reach cs rs i) (b : Reach cs rs j) :
+    f i = f j ↔ Import.row cs f i = Import.row cs f j := by
+  have l := h.table i a
+  have m := h.table j b
+  constructor
+  · intro eq
+    rw [eq,m] at l
+    exact (Option.some.inj l).symm
+  intro eq
+  obtain ⟨li,le⟩ := List.getElem?_eq_some_iff.mp l
+  obtain ⟨mi,me⟩ := List.getElem?_eq_some_iff.mp m
+  exact (h.unique.idxOf_getElem _ li).symm.trans
+    ((congrArg (fun x => ds.idxOf x) (le.trans (eq.trans me.symm))).trans
+      (h.unique.idxOf_getElem _ mi))
+
+theorem classes {i j : Nat} (v : Depth.Valid cs) (r : starts cs rs)
+    (h : Image cs rs ds f) (k : Image cs rs es g)
+    (a : Reach cs rs i) (b : Reach cs rs j) : f i = f j ↔ g i = g j := by
+  have same : ∀ x ∈ edges cs i, ∀ y ∈ edges cs j, f x = f y ↔ g x = g y := by
+    intro x hx y hy
+    have lt := (Visit.forward v (reachBound v r a) hx).1
+    have bound := reachBound v r (child v r a hx)
+    exact classes v r h k (child v r a hx) (child v r b hy)
+  rw [exactRow h a b, exactRow k a b]
+  have eq := Import.childrenEq same
+  unfold edges at eq
+  simp only [Import.row,Import.changeRefs,Record.mk.injEq,eq]
+termination_by cs.length - i
+decreasing_by omega
+
+theorem normal (v : Depth.Valid cs) (p : Depth.Plain cs) (r : starts cs rs) (ne : rs ≠ []) :
+    Image cs rs (Import.load cs rs).2 (Early.code cs rs) :=
+  ⟨Import.noDuplicates v p r ne, fun _ a => Early.record v p r ne a⟩
+
+theorem lift (h : Valid cs ds rs ss t) (k : Image ds ss es g) :
+    Image cs rs es (g ∘ slot t) := by
+  refine ⟨k.unique,?_⟩
+  intro i a
+  obtain ⟨c,e,q,_⟩ := assigned h (retained h a)
+  simpa [Import.row, cell,e,q,move,Import.changeRefs,List.map_map] using
+    k.table _ (mapped h a)
+
+theorem schedule (v : Depth.Valid cs) (r : starts cs rs)
+    (w : Depth.Valid ds) (h : Image cs rs ds f) : Early.Plan cs ds rs f := by
+  refine ⟨v,r,?_,?_⟩
+  · intro i a
+    simp [edges,cell,h.table i a,Import.row,Import.changeRefs]
+  intro i a j e
+  exact (Visit.forward w (List.getElem?_eq_some_iff.mp (h.table i a)).choose e).1
+
+-- Descent commutes with a reindexing, even when the two physical row
+-- counts give different recursion budgets.
+theorem step {i : Nat} (h : Valid cs ds rs ss t) (g : Nat → Nat) (a : Reach cs rs i)
+    (n m : Nat) (x : cs.length ≤ i+n) (y : ds.length ≤ slot t i+m) (s : Early.Memo) :
+    Early.walk cs (g ∘ slot t) n s i = Early.walk ds g m s (slot t i) := by
+  have r := (Graph.rootedIff.mp (Graph.sourceRoots h)).2
+  have bi := reachBound h.src r a
+  have bj := reachBound h.dst (Graph.rootedIff.mp (Graph.targetRoots h)).2 (mapped h a)
+  cases n with
+  | zero => omega
+  | succ n =>
+    cases m with
+    | zero => omega
+    | succ m =>
+      have all : ∀ xs : List Nat, (∀ j ∈ xs, j ∈ edges cs i) → ∀ s : Early.Memo,
+          xs.foldl (Early.walk cs (g ∘ slot t) n) s =
+          (xs.map (slot t)).foldl (Early.walk ds g m) s := by
+        intro xs
+        induction xs with
+        | nil => intros; rfl
+        | cons j xs ih =>
+          intro sub u
+          have e := sub j (by simp)
+          have lt := (Visit.forward h.src bi e).1
+          have e' : slot t j ∈ edges ds (slot t i) := by
+            rw [Early.mapped h a]
+            exact List.mem_map_of_mem e
+          have gt := (Visit.forward h.dst bj e').1
+          rw [List.foldl_cons,List.map_cons,List.foldl_cons,
+            step h g (child h.src r a e) n m (by omega) (by omega),
+            ih (fun k hk => sub k (by simp [hk]))]
+      simp only [Early.walk,Function.comp_apply,Early.mapped h a, all _ (fun _ e => e)]
+termination_by n
+
+theorem transport (h : Valid cs ds rs ss t) (g : Nat → Nat) :
+    Early.run cs rs (g ∘ slot t) = Early.run ds ss g := by
+  have all : ∀ xs : List Nat, (∀ i ∈ xs, i ∈ rs) → ∀ s : Early.Memo,
+      xs.foldl (Early.walk cs (g ∘ slot t) cs.length) s =
+      (xs.map (slot t)).foldl (Early.walk ds g ds.length) s := by
+    intro xs
+    induction xs with
+    | nil => intros; rfl
+    | cons i xs ih =>
+      intro sub s
+      rw [List.foldl_cons,List.map_cons,List.foldl_cons,
+        step h g (Reach.root (sub i (by simp))) _ ds.length (by omega) (by omega),
+        ih (fun k hk => sub k (by simp [hk]))]
+  unfold Early.run
+  rw [←h.roots]
+  exact all rs (fun _ a => a) _
+
+-- Keep the physical row responsible for the first allocation of each
+-- class. The traversal list is already in reverse completion order.
+def picks (f : Nat → Nat) : List Nat → List Nat
+  | [] => []
+  | i :: is =>
+    let tail := picks f is
+    if f i ∈ is.map f then tail else i :: tail
+
+theorem subset (a : i ∈ picks f xs) : i ∈ xs := by
+  induction xs with
+  | nil => contradiction
+  | cons j xs ih =>
+    simp only [picks] at a
+    split at a
+    · exact List.mem_cons_of_mem j (ih a)
+    rcases List.mem_cons.mp a with e|e
+    · simp [e]
+    exact List.mem_cons_of_mem j (ih e)
+
+theorem project (f : Nat → Nat) (xs : List Nat) :
+    (picks f xs).map f = Early.project f xs := by
+  induction xs with
+  | nil => rfl
+  | cons i xs ih =>
+    have mem : f i ∈ Early.project f xs ↔ f i ∈ xs.map f := Early.memProject
+    change _ = Early.add (f i) (Early.project f xs)
+    simp only [picks,Early.add,mem]
+    split <;> simp [ih]
+
+theorem shared (same : ∀ i ∈ xs, ∀ j ∈ xs, f i = f j ↔ g i = g j) :
+    picks f xs = picks g xs := by
+  induction xs with
+  | nil => rfl
+  | cons i xs ih =>
+    have mem : f i ∈ xs.map f ↔ g i ∈ xs.map g := by
+      simp only [List.mem_map]
+      exact exists_congr fun j => and_congr_right fun hj =>
+        same j (by simp [hj]) i (by simp)
+    have eq := ih (fun a ha b hb => same a (by simp [ha]) b (by simp [hb]))
+    simp only [picks,mem,eq]
+
+theorem indexed (h : xs.map f = List.range n) (a : i ∈ xs) :
+    f i = xs.idxOf i := by
+  have hk := List.idxOf_lt_length_of_mem a
+  have eq := congrArg (fun ys => ys[xs.idxOf i]?) h
+  have len := congrArg List.length h
+  simp only [List.length_range,List.length_map] at len
+  simpa [hk,show xs.idxOf i < n by omega,List.getElem_idxOf] using eq
+
+theorem covers (h : (picks f xs).map f = List.range n) (a : i < n) :
+    ∃ j ∈ picks f xs, f j = i := by
+  have mem := List.mem_range.mpr a
+  rw [←h] at mem
+  exact List.mem_map.mp mem
+
+def keep (cs : List Record) (rs : List Nat) :=
+  picks (Early.code cs rs) (Import.walk cs rs).order
+
+theorem numbers (v : Depth.Valid cs) (p : Depth.Plain cs) (r : starts cs rs) (ne : rs ≠ []) :
+    (keep cs rs).map (Early.code cs rs) = List.range (Import.load cs rs).2.length := by
+  rw [keep,project,←(Early.simulated (Early.plan v p r ne)).2,Early.sameOrder v p r ne]
+
+theorem common (h : Valid cs ds rs ss t) :
+    (keep cs rs).map (Early.code ds ss ∘ slot t) =
+    List.range (Import.load ds ss).2.length := by
+  have a := Graph.rootedIff.mp (Graph.sourceRoots h)
+  have b := Graph.rootedIff.mp (Graph.targetRoots h)
+  have left := normal h.src h.srcPlain a.2 a.1
+  have right := lift h (normal h.dst h.dstPlain b.2 b.1)
+  have v := (Import.loaded (Import.postValid h.dst h.dstPlain b.2 b.1)).dst
+  have plan := schedule h.src a.2 v right
+  have same := shared (xs := (Import.walk cs rs).order) (fun _ hi _ hj =>
+    classes h.src a.2 left right ((Import.domain h.src a.2).mp hi) ((Import.domain h.src a.2).mp hj))
+  rw [keep,same,project,←(Early.simulated plan).2,transport h,Early.sameOrder h.dst h.dstPlain b.2 b.1]
+
+theorem agreement (h : Valid cs ds rs ss t) (a : Reach cs rs i) :
+    Early.code cs rs i = Early.code ds ss (slot t i) := by
+  have l := Graph.rootedIff.mp (Graph.sourceRoots h)
+  have r := Graph.rootedIff.mp (Graph.targetRoots h)
+  have left := normal h.src h.srcPlain l.2 l.1
+  have right := lift h (normal h.dst h.dstPlain r.2 r.1)
+  have num := numbers h.src h.srcPlain l.2 l.1
+  have bound := (List.getElem?_eq_some_iff.mp (left.table _ a)).choose
+  obtain ⟨j,hj,e⟩ := covers num bound
+  have live := (Import.domain h.src l.2).mp (subset hj)
+  have eq := (classes h.src l.2 left right live a).mp e
+  exact e.symm.trans (((indexed num hj).trans (indexed (common h) hj).symm).trans eq)
+
+theorem lengths (h : Valid cs ds rs ss t) :
+    (Import.load cs rs).2.length = (Import.load ds ss).2.length := by
+  have l := Graph.rootedIff.mp (Graph.sourceRoots h)
+  have a := congrArg List.length (numbers h.src h.srcPlain l.2 l.1)
+  have b := congrArg List.length (common h)
+  simp only [List.length_map,List.length_range] at a b
+  exact a.symm.trans b
+
+theorem roots (h : Valid cs ds rs ss t) :
+    (Import.load cs rs).1 = (Import.load ds ss).1 := by
+  rw [←Early.rootSlots,←Early.rootSlots ds ss]
+  calc
+    _ = rs.map (Early.code ds ss ∘ slot t) :=
+      List.map_congr_left fun _ a => agreement h (.root a)
+    _ = _ := by rw [←List.map_map,h.roots]
+
+theorem storage (h : Valid cs ds rs ss t) (a : Reach cs rs i) :
+    (Import.load cs rs).2[Early.code cs rs i]? =
+    (Import.load ds ss).2[Early.code cs rs i]? := by
+  have l := Graph.rootedIff.mp (Graph.sourceRoots h)
+  have r := Graph.rootedIff.mp (Graph.targetRoots h)
+  have left := normal h.src h.srcPlain l.2 l.1
+  have right := lift h (normal h.dst h.dstPlain r.2 r.1)
+  have eq := right.table i a
+  rw [Function.comp_apply,←agreement h a] at eq
+  rw [left.table i a,eq]
+  have children : (edges cs i).map (Early.code cs rs) =
+      (edges cs i).map (Early.code ds ss ∘ slot t) :=
+    List.map_congr_left fun _ e => agreement h (child h.src l.2 a e)
+  unfold edges at children
+  simp [Import.row,Import.changeRefs,children]
+
+theorem rows (h : Valid cs ds rs ss t) : (Import.load cs rs).2 = (Import.load ds ss).2 := by
+  apply List.ext_getElem (lengths h)
+  intro i hi hj
+  have l := Graph.rootedIff.mp (Graph.sourceRoots h)
+  obtain ⟨j,b,rfl⟩ := covers (numbers h.src h.srcPlain l.2 l.1) hi
+  have eq := storage h ((Import.domain h.src l.2).mp (subset b))
+  simpa [hi,hj] using eq
+
+theorem invariant (h : Valid cs ds rs ss t) : Import.load cs rs = Import.load ds ss :=
+  Prod.ext (roots h) (rows h)
+
+theorem identical (h : Valid cs ds rs ss t) (k : Frames.Kind) (crc : Bool) :
+    Import.encode cs rs k crc = Import.encode ds ss k crc := by
+  simp only [Import.encode,invariant h]
+
+def canonical (cs : List Record) (rs : List Nat) :=
+  let q := Import.load cs rs
+  Visit.reorder q.2 q.1 (Weight.labels q.2)
+
+theorem sameTable (h : Valid cs ds rs ss t) : canonical cs rs = canonical ds ss := by
+  simp only [canonical,invariant h]
+
+theorem compacted (v : Depth.Valid cs) (p : Depth.Plain cs) (r : starts cs rs)
+    (ne : rs ≠ []) :
+    let q := Import.load cs rs
+    Import.load q.2 q.1 = q := by
+  have h := Import.postValid v p r ne
+  exact ((invariant h).trans (invariant (Import.loaded h))).symm
+
+theorem fixedImport (v : Depth.Valid cs) (p : Depth.Plain cs) (r : starts cs rs)
+    (ne : rs ≠ []) (zero : Nat → Bool) :
+    let q := Import.load cs rs
+    let pair := Visit.reorder q.2 q.1 zero
+    Import.load pair.2 pair.1 = q := by
+  have h := Import.loaded (Import.postValid v p r ne)
+  have root := Graph.rootedIff.mp (Graph.targetRoots h)
+  have perm := Visit.certificate h.dst h.dstPlain root.2 root.1 zero
+  exact (invariant perm).symm.trans (compacted v p r ne)
+
+theorem fixedTable (v : Depth.Valid cs) (p : Depth.Plain cs) (r : starts cs rs)
+    (ne : rs ≠ []) :
+    let pair := canonical cs rs
+    canonical pair.2 pair.1 = pair := by
+  have e := fixedImport v p r ne (Weight.labels (Import.load cs rs).2)
+  dsimp only at e
+  simp only [canonical,e]
+
+theorem fixedBytes (v : Depth.Valid cs) (p : Depth.Plain cs) (r : starts cs rs)
+    (ne : rs ≠ []) (k : Frames.Kind) (crc : Bool) :
+    let pair := canonical cs rs
+    Import.encode pair.2 pair.1 k crc = Import.encode cs rs k crc := by
+  have e := fixedImport v p r ne (Weight.labels (Import.load cs rs).2)
+  dsimp only at e
+  simp only [canonical,Import.encode,e]
+
+def widths (k : Frames.Kind) (cs : List Record) (rs : List Nat) :=
+  let pair := canonical cs rs
+  Width.selected k pair.1 pair.2
+
+def transcode (k : Frames.Kind) (crc : Bool) (w z : Nat) (src : List Nat)
+    (out : Frames.Kind) (check : Bool) : Option (List Nat) :=
+  (Frames.read k crc w z src).map (fun pair => Import.encode pair.2 pair.1 out check)
+
+theorem readBack (v : Depth.Valid cs) (p : Depth.Plain cs) (r : starts cs rs)
+    (ne : rs ≠ []) (k : Frames.Kind) (crc : Bool) (w z : Nat)
+    (fit : Frames.fits k w z rs cs) :
+    let a := widths k cs rs
+    Frames.read k crc a.1 a.2 (Import.encode cs rs k crc) = some (canonical cs rs) :=
+  (Import.output v p r ne k crc w z fit).2.1
+
+theorem rewriteMode (v : Depth.Valid cs) (p : Depth.Plain cs) (r : starts cs rs)
+    (ne : rs ≠ []) (k : Frames.Kind) (crc : Bool) (w z : Nat)
+    (fit : Frames.fits k w z rs cs) (out : Frames.Kind) (check : Bool) :
+    let a := widths k cs rs
+    transcode k crc a.1 a.2 (Import.encode cs rs k crc) out check =
+      some (Import.encode cs rs out check) := by
+  have e := readBack v p r ne k crc w z fit
+  have same := fixedBytes v p r ne out check
+  dsimp only at e same
+  simp only [transcode,e,Option.map_some,same]
+
+theorem idempotent (v : Depth.Valid cs) (p : Depth.Plain cs) (r : starts cs rs)
+    (ne : rs ≠ []) (k : Frames.Kind) (crc : Bool) (w z : Nat)
+    (fit : Frames.fits k w z rs cs) :
+    let a := widths k cs rs
+    let dst := Import.encode cs rs k crc
+    transcode k crc a.1 a.2 dst k crc = some dst :=
+  rewriteMode v p r ne k crc w z fit k crc
+
+theorem source (v : Depth.Valid cs) (p : Depth.Plain cs) (r : starts cs rs)
+    (ne : rs ≠ []) (k : Frames.Kind) (crc : Bool) (w z : Nat)
+    (fit : Frames.fits k w z rs cs) :
+    let a := widths k cs rs
+    let src := Frames.write k crc w z rs cs
+    let pass := transcode k crc w z src k crc
+    pass.bind (fun dst => transcode k crc a.1 a.2 dst k crc) = pass := by
+  have eq := idempotent v p r ne k crc w z fit
+  dsimp only at eq
+  simp only [transcode,Frames.reads fit crc,Option.map_some,Option.bind_some]
+  exact eq
+
+theorem cycle (v : Depth.Valid cs) (p : Depth.Plain cs) (r : starts cs rs)
+    (ne : rs ≠ []) (k out : Frames.Kind) (crc check : Bool) (w z u b : Nat)
+    (fit : Frames.fits k w z rs cs) (other : Frames.fits out u b rs cs) :
+    let a := widths k cs rs
+    let c := widths out cs rs
+    let dst := Import.encode cs rs k crc
+    (transcode k crc a.1 a.2 dst out check).bind
+      (fun mid => transcode out check c.1 c.2 mid k crc) = some dst := by
+  have f := rewriteMode v p r ne k crc w z fit out check
+  have g := rewriteMode v p r ne out check u b other k crc
+  dsimp only at f g
+  simp only [f,Option.bind_some,g]
+
+theorem checked {src dst : List Nat} (ok : Reindex.accepts src dst = true)
+    (k : Frames.Kind) (crc : Bool) :
+    ∃ bytes, (Wide.unpack src).map (fun q => Import.encode q.2 q.1 k crc) = some bytes ∧
+      (Wide.unpack dst).map (fun q => Import.encode q.2 q.1 k crc) = some bytes := by
+  obtain ⟨cs,ds,rs,ss,t,a,b,h⟩ := Reindex.decoded ok
+  exact ⟨_,by rw [a,Option.map_some],by simp [b,identical h k crc]⟩
+
+-- Materialize the two memo tables and the final weights once per run.
+def fast (cs : List Record) (rs : List Nat) (k : Frames.Kind) (crc : Bool) :=
+  let (ps,es) := Import.post cs rs
+  let (t,ds) := Import.prepare es
+  let (_,_,weights) := Weight.stages ds
+  Visit.encode ds (ps.map (slot t)) (fun i => weights i == 0) k crc
+
+theorem fastEq (cs : List Record) (rs : List Nat) (k : Frames.Kind) (crc : Bool) :
+    fast cs rs k crc = Import.encode cs rs k crc := by
+  simp only [fast,Import.prepareEq,Weight.stagesEq,Import.encode,Import.load,Import.merge]
+  rfl
+
+def replay (k : Frames.Kind) (crc : Bool) (w z : Nat) (src : List Nat)
+    (out : Frames.Kind) (check : Bool) :=
+  (Frames.read k crc w z src).map (fun q => fast q.2 q.1 out check)
+
+theorem replayEq (k : Frames.Kind) (crc : Bool) (w z : Nat) (src : List Nat)
+    (out : Frames.Kind) (check : Bool) :
+    replay k crc w z src out check = transcode k crc w z src out check := by
+  simp only [replay,transcode,fastEq]
+
+end Cells.Fixed
+
+#print axioms Cells.Fixed.child
+#print axioms Cells.Fixed.exactRow
+#print axioms Cells.Fixed.classes
+#print axioms Cells.Fixed.normal
+#print axioms Cells.Fixed.lift
+#print axioms Cells.Fixed.schedule
+#print axioms Cells.Fixed.step
+#print axioms Cells.Fixed.transport
+#print axioms Cells.Fixed.subset
+#print axioms Cells.Fixed.project
+#print axioms Cells.Fixed.shared
+#print axioms Cells.Fixed.indexed
+#print axioms Cells.Fixed.covers
+#print axioms Cells.Fixed.numbers
+#print axioms Cells.Fixed.common
+#print axioms Cells.Fixed.agreement
+#print axioms Cells.Fixed.lengths
+#print axioms Cells.Fixed.roots
+#print axioms Cells.Fixed.storage
+#print axioms Cells.Fixed.rows
+#print axioms Cells.Fixed.invariant
+#print axioms Cells.Fixed.identical
+#print axioms Cells.Fixed.sameTable
+#print axioms Cells.Fixed.compacted
+#print axioms Cells.Fixed.fixedImport
+#print axioms Cells.Fixed.fixedTable
+#print axioms Cells.Fixed.fixedBytes
+#print axioms Cells.Fixed.readBack
+#print axioms Cells.Fixed.rewriteMode
+#print axioms Cells.Fixed.idempotent
+#print axioms Cells.Fixed.source
+#print axioms Cells.Fixed.cycle
+#print axioms Cells.Fixed.checked
+#print axioms Cells.Fixed.fastEq
+#print axioms Cells.Fixed.replayEq

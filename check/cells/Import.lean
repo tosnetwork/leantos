@@ -29,5 +29,14 @@ def main : IO Unit := do
     for i in memo.order do
       let some value := flags[Reindex.slot ranked i]? | throw (IO.userError "rank")
       unless ((value % 2 == 1) == memo.hits.contains i) do throw (IO.userError "cache")
-    let output := imported ++ [256] ++ dst ++ [256] ++ memo.hits ++ [256] ++ flags
+    let some first := Fixed.replay (.basic false) false 1 1 raw (.basic false) false
+      | throw (IO.userError "normalize")
+    let some second := Fixed.replay (.basic false) false 1 1 first (.basic false) false
+      | throw (IO.userError "repeat")
+    let some cached := Fixed.replay (.basic false) false 1 1 first .cache true
+      | throw (IO.userError "cache index")
+    let some back := Fixed.replay .cache true 1 1 cached (.basic false) false
+      | throw (IO.userError "cache return")
+    unless dst = first && first = second && second = back do throw (IO.userError "fixed point")
+    let output := imported ++ [256] ++ dst ++ [256] ++ memo.hits ++ [256] ++ flags ++ [256] ++ cached
     IO.println (String.intercalate " " (output.map toString))
