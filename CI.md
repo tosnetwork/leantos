@@ -254,6 +254,37 @@ the previous test expression. The fixture has no production callers.
 A different merge order or changed source yielding a different tree
 requires a fresh comparison before native execution.
 
+### RTOS send series after the packet reader changes
+
+The packet reader changes at d183c2ca affect cell and BOC code.
+Build the three native tools separately for that commit (tree afc4ef26)
+and its merge with 967f5001 (tree 62d1f112). The latter is a preview
+of the send adapter. Do not use artifacts from the earlier reader.
+
+The rows below are integration previews on d183c2ca, in order.
+Merging each head directly into d183c2ca must give the same tree as
+merging it after its predecessor. Compare each full tree with 62d1f112.
+Only formal/ and .github/workflows/formal.yml may differ for tool reuse.
+Check all three hashes against both registries and replay each entry.
+Short IDs here are for navigation. The registries use full tree IDs.
+
+| Proof head | Resulting tree |
+| --- | --- |
+| 148d15d9 | ad31a2ee |
+| 5f79d012 | 9cadeb47 |
+| d127bbd3 | d5dc5de3 |
+| 82bae422 | 931127f1 |
+| a953cb5e | af4e2b13 |
+| b5e5af14 | e8fa65c2 |
+| 94b79594 | 373f828b |
+| 4ea60e80 | 632db9d7 |
+| 47ff0aeb | 2282b5f5 |
+| 42aa7712 | 0315ee48 |
+| e6878f2e | 64d4675d |
+| 0a0e5638 | 33a66252 |
+| 1abfda8d | 2b3f4851 |
+| ea5c07f2 | 55735baa |
+
 ### RTOS send series on the tick-tock revision
 
 The revised control archive in 0b518fd3 (f35d31a1) changes the shell
