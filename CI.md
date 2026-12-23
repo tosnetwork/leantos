@@ -268,6 +268,8 @@ resulting source trees, regardless of eventual merge commit IDs.
 | 82bae422 | b1ef5031 | same native sources as 81824d2f |
 | a953cb5e | 8d0780ec | same native sources as 81824d2f |
 | 8db0f1bb | f74ccf47 | rebuild after the SDCUTLAST correction |
+| b5e5af14 | 12101407 | decoder proof, same native sources as f74ccf47 |
+| 5e7636ab | 2989cc44 | traversal proof, same native sources as f74ccf47 |
 
 For each row check the full tree using `git merge-tree --write-tree`
 with the preceding merge as first parent. Check every digest in both
@@ -280,6 +282,15 @@ tools under those full tree IDs. Rebuild all three examples for
 f74ccf47 and replay the transfer, pool, block, recovery and codec
 checks. The standalone 0b518fd3 tools cannot serve as the combined
 5459531e build.
+
+The last two rows assume the SDCUTLAST change has landed first. For
+both, compare the entire tree against f74ccf47. The differences must
+be limited to the formal proofs and the formal workflow. Verify the
+transaction executor, block runner and codec against the digests for
+f74ccf47 and copy them under the new full tree IDs. Run transfer,
+pool, block, recovery and codec checks on each combination. These
+rows approve specific source trees. They do not establish the outcome
+of a hosted job or the merge status of either proof.
 
 The hosted evidence controls require a matching codec entry for each
 pair of transaction and block executors. The sole codec-only entry is
