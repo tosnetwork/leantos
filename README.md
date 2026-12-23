@@ -174,7 +174,7 @@ and hardware assumptions read the pinned [Rattle threat model](https://github.co
 
 ## Reading the results
 
-During a successful `check/verify.sh` run 190 temporary mutants must fail their
+During a successful `check/verify.sh` run 198 temporary mutants must fail their
 functional postconditions. [The mutation test](check/negative.sh) changes a temporary copy to
 return `t / 3`. It requires a failed functional postcondition, then restores
 the code and builds again. [Validator mutations](check/validator-negative.sh)
@@ -194,7 +194,9 @@ observable markers, continuation selection and literal price.
 Eight exit flow mutations cover saved slots, hooks, return paths,
 dictionary dispatch, instruction price and operand errors.
 Seven variable integer edits change length, capacity and range checks.
-The total includes the standalone quorum test plus 189 cases in the
+Eight code page and debug edits change immediate and stack selection,
+string length and availability, type errors, return cost and budget equality.
+The total includes the standalone quorum test plus 197 cases in the
 other negative test scripts. The comparison harness also rejects changed,
 missing, duplicate and extra rows before replaying real inputs.
 

@@ -24,13 +24,31 @@ Sixteen cover projected loop bodies.
 Thirty-two cover selected control register operations.
 Sixteen cover continuation composition, exit hooks and dictionary dispatch.
 Eight cover variable integer loads and stores.
-The remaining 211 need body models. CLEVEL, XLOADQ,
+Five cover debug instructions and code page selection.
+The remaining 206 need body models. CLEVEL, XLOADQ,
 STBREFQ, STBREFRQ, integer stores, STZEROES, STONES and ENDXC have open
 native discrepancies.
 An interval can describe many parameterized instructions. No interval is
 excluded on an assumption that its body is unreachable.
 
 ## Evidence
+
+* [Code page cases](check/page_cases.py) cover FE00 through FFFF on CP0
+  with tracing disabled. Each native VM runs 107,414 requests per version,
+  214,828 in all. These include every immediate selector, all 65,536
+  signed 16-bit stack selectors, both range boundaries, NaN, a missing
+  operand and a null. Each debug string length has an exact fit, all
+  shorter byte lengths and a following marker instruction. The marker
+  checks the resumed cursor. We compare the full stack, exit status,
+  commitment and Gas. Both native receipts must agree.
+* [Lean](check/vm/Machine.lean) models signed page selection and charges
+  each step up to the first unpaid one. Its 18 theorems include rejection
+  of truncated strings, successful return and exception costs.
+  [Rattle](tvm/src/lib.rt) uses biased selectors and explicit Gas cutoffs.
+  The [AnTT contracts](tvm/specs/Lib.antt) cover the page index, string
+  extent and availability, page selection, stack errors, charge and exit.
+  These contracts operate on decoded operands. They exclude debug output,
+  code cell parsing and the native VM implementation.
 
 * [Variable integer cases](check/var_cases.py) cover FA00 through FA07
   on ordinary slices and builders. Each client runs 14,488 distinct

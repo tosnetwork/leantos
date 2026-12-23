@@ -1392,6 +1392,30 @@ fn main() {
     while let Some(key) = args.next() {
         let mut next = || args.next().unwrap().parse::<u32>().unwrap();
         let op = next();
+        if op == 2025 {
+            let k = next();
+            let tag = next();
+            let x = next();
+            let b = next();
+            assert!(k < 512 && tag <= 5 && x <= 65535 && b <= 1000);
+            let fault = if k < 256 {
+                assert!(tag == 0 || tag == 5);
+                tvm::page_body(k as u8,x as u16)
+            } else if k == 496 {
+                assert!(tag <= 4);
+                tvm::page_stack(tag as u8,x as u16)
+            } else {
+                assert!(tag == 0);
+                tvm::page_select((k-256) as u8)
+            };
+            let (status,gas) = tvm::page_finish(b,tag == 4,tag == 5,fault);
+            print!("{} {} {}",key,status,gas);
+            if status == 14 { print!(" {}",gas); }
+            else if status != 0 { print!(" 0"); }
+            else if tag != 5 { print!(" 7"); }
+            println!();
+            continue;
+        }
         if op == 2024 {
             let k = next();
             let budget = next();

@@ -23,6 +23,7 @@ import loop_flow_cases
 import metadata_cases
 import native_scope
 import open_cases
+import page_cases
 import push_cases
 import read_cases
 import ref_flow_cases
@@ -632,6 +633,24 @@ def check_variables():
 
 check_variables()
 
+
+def check_pages():
+    obs = page_cases.observation
+    good = (496, 1, 32768, 49)
+    fails(obs, good, 6, 49, [0])
+    fails(obs, good, 0, 49, [0, 7])
+    fails(obs, good, 14, 76, [0])
+    fails(obs, (496, 3, 0, 76), 5, 76, [0])
+    fails(obs, (257, 0, 0, 76), 0, 49, [7])
+    fails(obs, (240, 0, 1, 76), 0, 49, [7])
+    fails(obs, (255, 5, 0, 31), 0, 31, [7])
+    if obs(good, 0, 49, [7]) != (0, 49, True, ["7"]):
+        raise ValueError("code page recovery")
+    print("PASS code page comparator restored")
+
+
+check_pages()
+
 with tempfile.TemporaryDirectory() as d:
     p = Path(d) / "inputs"
     fails(count_rows, p, 1)
@@ -640,7 +659,7 @@ with tempfile.TemporaryDirectory() as d:
     p.write_text('{"key":1}\n')
     count_rows(p, 1)
 for group, markers in GROUPS.items():
-    data = "Exit status: 0\n" + "\n".join(markers) + "\n" + "Rejected edit\n" * 189
+    data = "Exit status: 0\n" + "\n".join(markers) + "\n" + "Rejected edit\n" * 197
     data += "".join("0" * 64 + f"  bazel-bin/{n}/{n}.theorem\n" for n in TARGETS)
     for bad in (
         data.replace(markers[0], "WRONG"),
@@ -667,6 +686,7 @@ for group, markers in GROUPS.items():
             ("Machine.Register", 16),
             ("Machine.ExitFlow", 20),
             ("Machine.VarInteger", 16),
+            ("Machine.Page", 18),
             ("Cells.MarkedCache", 8),
         ]:
             names = [m for m in markers if m.startswith(f"'{namespace}.")]
@@ -684,7 +704,7 @@ for group, markers in GROUPS.items():
                 for script in scripts
                 for line in script.read_text().splitlines()
             )
-            != 189
+            != 197
         ):
             raise ValueError("update mutation evidence count and documentation")
 records = (

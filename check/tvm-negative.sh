@@ -152,6 +152,14 @@ mutate '/if op < 4 { 120 }/s/120/119/' var_limit
 mutate '/if needed > n { 9 }/s/>/>=/' var_read
 mutate '/if used as u32 + field as u32 <= 1023/s/1023/1022/' var_write
 mutate '/if !valid { return 5; }/s/return 5/return 8/' var_write
+mutate '/x >= 240 { x as u16/s/+ 16/+ 15/' page_index
+mutate '/x <= 239 { 0 }/s/- 239/- 238/' page_debug
+mutate '/page_debug(x) <= available/s/<=/</' page_body
+mutate '/page_index(x) == 16/s/16/17/' page_select
+mutate '/if arg == 32768 { 0 }/s/32768/32767/' page_stack
+mutate '/if tag == 3 { return 7; }/s/return 7/return 5/' page_stack
+mutate '/else if at_end { 31 }/s/31/30/' page_cost
+mutate '/(if b < spent { 14 } else { fault },spent)/s/</<=/' page_code
 cp tvm/src/lib.rt "$sandbox/tvm/src/"
 build
 echo 'PASS: tvm mutants rejected, original restored'

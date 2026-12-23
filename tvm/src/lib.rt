@@ -976,3 +976,59 @@ pub fn var_write(valid: bool, used: u16, field: u16) -> u8
     if !valid { return 5; }
     if used as u32 + field as u32 <= 1023 { 0 } else { 8 }
 }
+
+// FE and FF on CP0. The stack selector uses a signed 16-bit value
+// biased by 32768. The immediate selector has a different bias of 16.
+#[total]
+pub fn page_index(x: u8) -> u16
+    ensures page_index { result ≡ specs.pageIndex x }
+{
+    if x >= 240 { x as u16 - 240 } else { x as u16 + 16 }
+}
+
+#[total]
+pub fn page_debug(x: u8) -> u16
+    ensures page_debug { result ≡ specs.pageDebug x }
+{
+    if x <= 239 { 0 } else { x as u16 - 239 }
+}
+
+#[total]
+pub fn page_body(x: u8, available: u16) -> u8
+    ensures page_body { result ≡ specs.pageBody x available }
+{
+    if page_debug(x) <= available { 0 } else { 6 }
+}
+
+#[total]
+pub fn page_select(x: u8) -> u8
+    ensures page_select { result ≡ specs.pageSelect x }
+{
+    if page_index(x) == 16 { 0 } else { 6 }
+}
+
+#[total]
+pub fn page_stack(tag: u8, arg: u16) -> u8
+    ensures page_stack { result ≡ specs.pageStack tag arg }
+{
+    if tag == 0 { return 2; }
+    if tag == 3 { return 7; }
+    if tag != 1 { return 5; }
+    if arg == 32768 { 0 } else { 6 }
+}
+
+// Optional PUSHNAN, opcode, then either exception handling or PUSHINT 7
+// and implicit return. Account for each step that exhausts the budget.
+#[total]
+pub fn page_finish(b: u32, nan: bool, at_end: bool, fault: u8) -> (u8,u32)
+    ensures page_cost { result.1 ≡ specs.pageCost b nan at_end fault }
+    ensures page_code { result.0 ≡ specs.pageCode b nan at_end fault }
+{
+    if b < 26 { return (14,26); }
+    let base = if nan { 52u32 } else { 26 };
+    if b < base { return (14,base); }
+    let spent = if nan || fault != 0 { base + 50 }
+                else if at_end { 31 }
+                else if b < 44 { 44 } else { 49 };
+    (if b < spent { 14 } else { fault },spent)
+}

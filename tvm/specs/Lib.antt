@@ -458,3 +458,28 @@ varRead n needed = cond (ltb n needed) 9 0
 
 abbrev pub varWrite : Bool → ℕ → ℕ → ℕ
 varWrite valid used field = cond valid (cond (ltb 1023 (used + field)) 8 0) 5
+
+-- CP0. The immediate selector is biased by 16, so 16 denotes page zero.
+abbrev pub pageIndex : ℕ → ℕ
+pageIndex x = cond (ltb x 240) (16 + x) (x - 240)
+
+abbrev pub pageDebug : ℕ → ℕ
+pageDebug x = cond (ltb x 240) 0 (x - 239)
+
+abbrev pub pageBody : ℕ → ℕ → ℕ
+pageBody x available = cond (ltb available (pageDebug x)) 6 0
+
+abbrev pub pageSelect : ℕ → ℕ
+pageSelect x = cond (eqb (pageIndex x) 16) 0 6
+
+abbrev pub pageStack : ℕ → ℕ → ℕ
+pageStack tag x = cond (eqb tag 0) 2 (cond (eqb tag 1)
+  (cond (eqb x 32768) 0 6) (cond (eqb tag 3) 7 5))
+
+abbrev pub pageCost : ℕ → Bool → Bool → ℕ → ℕ
+pageCost b nan final f = cond (ltb b 26) 26
+  (cond nan (cond (ltb b 52) 52 102)
+    (cond (eqb f 0) (cond final 31 (cond (ltb b 44) 44 49)) 76))
+
+abbrev pub pageCode : ℕ → Bool → Bool → ℕ → ℕ
+pageCode b nan final f = cond (ltb b (pageCost b nan final f)) 14 f

@@ -127,6 +127,8 @@ for i, (start, assigned, bits, version) in enumerate(rows):
         status = "exit flow (saved returns and dictionary dispatch)"
     if 0xFA00 <= prefix <= 0xFA07:
         status = "variable integer loads and stores"
+    if byte in (0xFE, 0xFF):
+        status = "debug and code page selection (CP0, tracing disabled)"
     if assigned == "0":
         status = "unassigned"
     print(start, end, version, bits, "dispatch", status, sep="\t")
