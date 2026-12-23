@@ -77,6 +77,10 @@ mutate 's/if kind < 2 { 0 } else { n }/if kind < 1 { 0 } else { n }/' stored_bit
 mutate 's/if kind < 2 { 1 } else { r }/if kind < 2 { 0 } else { r }/' stored_refs
 mutate 's/    kind == 1 && fits$/    kind == 1/' stored_cell
 mutate 's/if rev == top/if rev != top/' operand_order
+mutate 's/if !space { 8 } else if !fits/if !space { 5 } else if !fits/' write_priority
+mutate 's/if quiet { 0 } else { failure }/if quiet { failure } else { 0 }/' write_exception
+mutate 's/^    width - pos - 1$/    pos/' high_first
+mutate 's/byte as u16 \* 8 + (7 - pos) as u16/byte as u16 * 8 + pos as u16/' low_first
 cp tvm/src/lib.rt "$sandbox/tvm/src/"
 build
 echo 'PASS: tvm mutants rejected, original restored'

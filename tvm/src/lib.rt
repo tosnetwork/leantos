@@ -417,3 +417,34 @@ pub fn restore_index(rev: bool, top: bool) -> u8
 {
     if rev == top { 0 } else { 1 }
 }
+
+#[total]
+pub fn store_failure(space: bool, fits: bool) -> u8
+    ensures write_priority { result ≡ specs.storeFailure space fits }
+{
+    if !space { 8 } else if !fits { 5 } else { 0 }
+}
+
+#[total]
+pub fn write_fault(quiet: bool, failure: u8) -> u8
+    ensures write_exception { result ≡ specs.writeFault quiet failure }
+{
+    if quiet { 0 } else { failure }
+}
+
+#[total]
+pub fn write_index(width: u16, pos: u16) -> u16
+    requires { pos < width }
+    ensures high_first { result ≡ specs.writeIndex width pos }
+    ensures inside_width { result < width }
+{
+    width - pos - 1
+}
+
+#[total]
+pub fn little_index(byte: u8, pos: u8) -> u16
+    requires { pos < 8 }
+    ensures low_first { result ≡ specs.littleIndex byte pos }
+{
+    byte as u16 * 8 + (7 - pos) as u16
+}

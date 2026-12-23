@@ -12,6 +12,7 @@ import begins_cases
 import builder_cases
 import compare
 import integer_load_cases
+import integer_store_cases
 import load_cases
 import metadata_cases
 import native_scope
@@ -240,6 +241,46 @@ def check_stores():
 
 
 check_stores()
+
+
+def check_integer_stores():
+    observe = integer_store_cases.observation
+    gap = integer_store_cases.check_gap
+    for op, tag, n, x, status, other, gas in [
+        (0xCA, 2, 1023, 128, 8, 5, 112),
+        (0xCA, 5, 0, 0, 5, 4, 156),
+        (0xCA, 5, 1023, 0, 8, 4, 156),
+        (4, 2, 1023, 128, 0, 0, 85),
+        (6, 5, 1023, 0, 0, 0, 147),
+    ]:
+        row = (op, 1000, tag, n, 1, 10, x)
+        indices = [1, 0] if op == 6 else [0, 1]
+        expected = observe(row, status, gas, [0] if status else [-1, *indices])
+        cpp = {
+            "exit_code": status,
+            "gas_used": gas,
+            "committed": not status,
+            "stack": expected[3],
+        }
+        rust = {**cpp, "exit_code": other}
+        if not status:
+            rust["stack"] = cpp["stack"][:-1] + ["1"]
+            fails(observe, row, 0, gas, [-1, *indices[::-1]])
+            fails(observe, row, 0, gas, [-1])
+        fails(slice_replay.check_results, 17, [row], [cpp], [rust], [expected])
+        fails(gap, 17, row, cpp, cpp, expected)
+        fails(gap, 17, row, cpp, {**rust, "gas_used": gas + 1}, expected)
+        fails(gap, 17, row, cpp, {**rust, "stack": []}, expected)
+        fails(gap, 17, (op, gas - 1, *row[2:]), cpp, rust, expected)
+        gap(17, row, cpp, rust, expected)
+    row = (4, 1000, 2, 0, 1, 3, -1)
+    for bad in ([0, 1], [0, 2, 0], [0, 1, 1]):
+        fails(observe, row, 0, 85, bad)
+    observe(row, 0, 85, [0, 1, 0])
+    print("PASS integer store comparator restored")
+
+
+check_integer_stores()
 with tempfile.TemporaryDirectory() as d:
     p = Path(d) / "inputs"
     fails(count_rows, p, 1)
@@ -248,7 +289,7 @@ with tempfile.TemporaryDirectory() as d:
     p.write_text('{"key":1}\n')
     count_rows(p, 1)
 for group, markers in GROUPS.items():
-    data = "Exit status: 0\n" + "\n".join(markers) + "\n" + "Rejected edit\n" * 113
+    data = "Exit status: 0\n" + "\n".join(markers) + "\n" + "Rejected edit\n" * 117
     data += "".join("0" * 64 + f"  bazel-bin/{n}/{n}.theorem\n" for n in TARGETS)
     for bad in (
         data.replace(markers[0], "WRONG"),
@@ -261,11 +302,12 @@ for group, markers in GROUPS.items():
         fails(validate, group, bad)
     validate(group, data)
     if group == "proofs":
-        store = [m for m in markers if m.startswith("'Machine.Store.")]
-        if len(set(store)) != 13:
-            raise ValueError("missing store theorem names")
-        for name in store:
-            fails(validate, group, data.replace(name, name[:-1] + "Changed'"))
+        for namespace, count in [("Store", 13), ("IntegerStore", 15)]:
+            names = [m for m in markers if m.startswith(f"'Machine.{namespace}.")]
+            if len(set(names)) != count:
+                raise ValueError(f"missing {namespace} theorem names")
+            for name in names:
+                fails(validate, group, data.replace(name, name[:-1] + "Changed'"))
     if group == "controls":
         fails(validate, group, data.replace("Rejected edit\n", "", 1))
         fails(validate, group, data + "Rejected edit\n")
@@ -276,7 +318,7 @@ for group, markers in GROUPS.items():
                 for script in scripts
                 for line in script.read_text().splitlines()
             )
-            != 113
+            != 117
         ):
             raise ValueError("update mutation evidence count and documentation")
 records = (

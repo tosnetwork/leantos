@@ -14,12 +14,37 @@ prefix, six read references or runs of equal bits and three load slices.
 Six more cover integer loads and eight inspect cell metadata. Six cover
 cell loading and slice completion. Nineteen cover builder capacity,
 appends and conversion. Eighteen cover reference, slice and builder
-stores. The remaining 352 need body models. CLEVEL, XLOADQ, STBREFQ
-and STBREFRQ have open native discrepancies.
+stores and five cover integer stores. The remaining 347 need body models.
+CLEVEL, XLOADQ, STBREFQ, STBREFRQ and integer stores have open native
+discrepancies.
 An interval can describe many parameterized instructions. No interval is
 excluded on an assumption that its body is unreachable.
 
 ## Evidence
+
+* CA, CB, CF00–CF0F and CF28–CF2B write signed and unsigned integers.
+  The [integer replay](check/integer_store_cases.py) covers every legal
+  immediate and dynamic width, including zero, and both little-endian
+  sizes. It tests reversed and quiet operations, exact capacity and
+  overflow, malformed operands, truncated immediates, NaN and gas
+  boundaries. Each version has 41,302 distinct requests.
+* Lean proves bit positions are in range and recover the original bits
+  of the width-limited residue in either byte order. It checks the
+  zero-width range, fault order, quiet operand restoration and selected
+  gas boundaries. AnTT checks both index functions, the capacity-first
+  rule and the quiet exception mask. Operand decoding, SHA-256 builder
+  digests and the driver that combines these functions are tested.
+* Across v16 and v17, 73,168 results agree per client. The replay also
+  requires 9,436 differences. For 5,156 strict writes with two faults,
+  C++ reports capacity (8) and Rust reports range (5). For strict NaN,
+  C++ reports range in 60 cases and capacity in 28, while Rust reports
+  4 in both groups. For 4,192 quiet writes including 48 with NaN, only
+  the final flag differs. C++ returns -1 and Rust returns 1.
+* TOS d9fb7f3d checks space before the value in crypto/vm/cellops.cpp.
+  RTOS c696d0a3 and 8db0f1bb handle serialization errors before space
+  in vm/src/executor/serialization.rs. The reference follows C++ here.
+  The comparison checks each Rust difference and fails on any other
+  result, including an unreviewed change to agreement.
 
 * CC, CD and CF10–CF1F store a cell, builder or slice, in either
   operand order where supported. The [replay](check/store_cases.py)

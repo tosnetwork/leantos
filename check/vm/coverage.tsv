@@ -245,13 +245,13 @@ c71300	c71400	0	16	dispatch	slice comparisons
 c71400	c80000	0	0	dispatch	unassigned
 c80000	c90000	0	8	dispatch	builder capacity
 c90000	ca0000	0	8	dispatch	builder capacity
-ca0000	cb0000	0	16	dispatch	open
-cb0000	cc0000	0	16	dispatch	open
+ca0000	cb0000	0	16	dispatch	integer stores (priority and NaN native gaps)
+cb0000	cc0000	0	16	dispatch	integer stores (priority and NaN native gaps)
 cc0000	cd0000	0	8	dispatch	builder stores
 cd0000	ce0000	0	8	dispatch	builder stores
 ce0000	cf0000	0	8	dispatch	builder capacity
-cf0000	cf0800	0	16	dispatch	open
-cf0800	cf1000	0	24	dispatch	open
+cf0000	cf0800	0	16	dispatch	integer stores (priority and NaN native gaps)
+cf0800	cf1000	0	24	dispatch	integer stores (priority and NaN native gaps)
 cf1000	cf1100	0	16	dispatch	builder stores
 cf1100	cf1200	0	16	dispatch	builder stores
 cf1200	cf1300	0	16	dispatch	builder stores
@@ -272,7 +272,7 @@ cf2000	cf2200	0	16	dispatch	open
 cf2200	cf2300	0	0	dispatch	unassigned
 cf2300	cf2400	0	16	dispatch	open
 cf2400	cf2800	0	0	dispatch	unassigned
-cf2800	cf2c00	0	16	dispatch	open
+cf2800	cf2c00	0	16	dispatch	integer stores (priority and NaN native gaps)
 cf2c00	cf3000	0	0	dispatch	unassigned
 cf3000	cf3100	0	16	dispatch	builder capacity
 cf3100	cf3200	0	16	dispatch	builder capacity

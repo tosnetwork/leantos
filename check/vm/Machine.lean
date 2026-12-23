@@ -1770,3 +1770,142 @@ end Machine.Store
 #print axioms Machine.Store.underflow
 #print axioms Machine.Store.badType
 #print axioms Machine.Store.setupBound
+
+namespace Machine.IntegerStore
+
+local instance (s : Bool) (w : Nat) (x : Int) : Decidable (Bits.fits s w x) := by
+  unfold Bits.fits
+  split <;> infer_instance
+
+def width (k t : Nat) : Nat :=
+  if 40 ≤ k ∧ k ≤ 43 then (if k < 42 then 32 else 64) else t - 2
+
+def index (little : Bool) (w i : Nat) : Nat :=
+  if little then i / 8 * 8 + (7 - i % 8) else w - 1 - i
+
+def payload (little : Bool) (w : Nat) (x : Int) : List Int :=
+  let u := (x % 2^w).toNat
+  (List.range w).map fun i => if u.testBit (index little w i) then 1 else 0
+
+def reject (q rev : Bool) (code : Nat) : Nat × List Int :=
+  if q then (0,(if code = 8 then -1 else 1) :: (if rev then [1,0] else [0,1]))
+  else (code,[0])
+
+def write (q rev little signed nan : Bool) (n w : Nat) (x : Int) : Nat × List Int :=
+  if 1023 < n+w then reject q rev 8
+  else if nan ∨ ¬Bits.fits signed w x then reject q rev 5
+  else (0,0 :: (payload little w x ++ if q then [0] else []))
+
+def step (k tag n t : Nat) (x : Int) : Nat × List Int :=
+  if t = 261 then (6,[0])
+  else if tag < 2 ∨ tag = 6 then (2,[0])
+  else if k < 8 ∧ t = 0 then (7,[0])
+  else if k < 8 ∧ (t < 2 ∨ t > 259-k%2) then (5,[0])
+  else if tag = 3 ∨ tag = 4 then (7,[0])
+  else write (decide (k < 16 ∧ k%8 ≥ 4)) (decide (k < 16 ∧ k%4 ≥ 2))
+    (decide (40 ≤ k ∧ k ≤ 43)) (decide (k%2 = 0)) (tag == 5) n (width k t) x
+
+def setup (k tag t : Nat) : List Nat :=
+  if tag < 2 ∨ tag = 6 then [] else
+    (if tag = 5 then [26,18] else []) ++ (if tag = 4 then [] else [18,18]) ++
+    (if k < 16 ∧ k%4 ≥ 2 then [18] else []) ++
+    (if k < 8 then [if t = 262 then 26 else 18] else [])
+
+def run (k budget tag n t : Nat) (x : Int) : Nat × Nat × List Int :=
+  let (code,stack) := step k tag n t x
+  let base := if 8 ≤ k ∧ k < 16 then 34 else 26
+  let gas := Builder.spend budget 0 (setup k tag t ++ [base,if code = 0 then 5 else 50])
+  if budget < gas then (14,gas,[Int.ofNat gas]) else (code,gas,stack)
+
+theorem dynamicWidth (k t : Nat) (h : k < 8) (ht : 2 ≤ t) (hu : t ≤ 259-k%2) :
+    width k t + 2 = t ∧ width k t ≤ 257-k%2 := by
+  simp only [width, ite_eq_right (show ¬(40 ≤ k ∧ k ≤ 43) by omega)]
+  omega
+
+theorem fixedWidth (k t : Nat) (h : 40 ≤ k ∧ k ≤ 43) :
+    width k t = 32 ∨ width k t = 64 := by simp [width, h]; omega
+
+theorem zeroFits (s : Bool) (x : Int) : Bits.fits s 0 x ↔ x = 0 := by
+  cases s <;> simp [Bits.fits] <;> omega
+
+theorem bigBounds (w i : Nat) (h : i < w) :
+    index false w i < w ∧ index false w (index false w i) = i := by
+  simp [index]; omega
+
+theorem littleBounds (bytes i : Nat) (h : i < bytes*8) :
+    index true (bytes*8) i < bytes*8 ∧ index true (bytes*8) i / 8 = i / 8 ∧
+    index true (bytes*8) (index true (bytes*8) i) = i := by
+  simp [index]; omega
+
+theorem payloadLength (little : Bool) (w : Nat) (x : Int) :
+    (payload little w x).length = w := by simp [payload]
+
+theorem roundTrip (little : Bool) (w i : Nat) (x : Int) (hi : i < w)
+    (h : little → w = w/8*8) :
+    (payload little w x)[index little w i]? =
+      some (if (x % 2^w).toNat.testBit i then 1 else 0) := by
+  have inv : index little w i < w ∧ index little w (index little w i) = i := by
+    cases little
+    · exact bigBounds w i hi
+    · have hw := h rfl
+      have b := littleBounds (w/8) i (by omega)
+      rw [← hw] at b
+      exact ⟨b.1,b.2.2⟩
+  simp [payload, inv.1, inv.2]
+
+theorem overflowFirst (rev little s nan : Bool) (n w : Nat) (x : Int) (h : n+w > 1023) :
+    write false rev little s nan n w x = (8,[0]) := by simp [write, h, reject]
+
+theorem invalidValue (rev little s nan : Bool) (n w : Nat) (x : Int)
+    (h : n+w ≤ 1023) (bad : nan ∨ ¬Bits.fits s w x) :
+    write false rev little s nan n w x = (5,[0]) := by
+  simp only [write, ite_eq_right (Nat.not_lt.mpr h), ite_eq_left bad]; rfl
+
+theorem quietRestore (rev little s nan : Bool) (n w : Nat) (x : Int)
+    (h : n+w > 1023 ∨ nan ∨ ¬Bits.fits s w x) :
+    write true rev little s nan n w x =
+      (0,(if 1023 < n+w then -1 else 1) :: (if rev then [1,0] else [0,1])) := by
+  by_cases space : 1023 < n+w
+  · simp [write, space, reject]
+  · simp only [write, ite_eq_right space, ite_eq_left (h.resolve_left space)]; rfl
+
+theorem accepted (q rev little s : Bool) (n w : Nat) (x : Int)
+    (h : n+w ≤ 1023) (ok : Bits.fits s w x) :
+    write q rev little s false n w x =
+      (0,0 :: (payload little w x ++ if q then [0] else [])) := by
+  simp [write, Nat.not_lt.mpr h, ok]
+
+theorem truncated (k tag n : Nat) (x : Int) :
+    step k tag n 261 x = (6,[0]) := by simp [step]
+
+theorem invalidWidth (k tag n t : Nat) (x : Int) (hk : k < 8) (ht : tag ≥ 2)
+    (full : tag ≠ 6) (valid : t ≠ 261) (nz : t ≠ 0) (bad : t < 2 ∨ t > 259-k%2) :
+    step k tag n t x = (5,[0]) := by
+  simp [step, valid, Nat.not_lt.mpr ht, full, hk, nz, bad]
+
+theorem firstUnpaid (budget used charge : Nat) (rest : List Nat) (h : budget < used+charge) :
+    Builder.spend budget used (charge :: rest) = used+charge := by simp [Builder.spend, h]
+
+theorem emptyStackGas (k budget n t : Nat) (x : Int) (h : k < 8) (ht : t ≠ 261) :
+    run k budget 0 n t x =
+      if budget < 26 then (14,26,[26]) else if budget < 76 then (14,76,[76]) else (2,76,[0]) := by
+  simp [run, step, ht, setup, Nat.not_le.mpr h, Builder.spend]
+  split <;> simp_all <;> split <;> simp_all
+
+end Machine.IntegerStore
+
+#print axioms Machine.IntegerStore.dynamicWidth
+#print axioms Machine.IntegerStore.fixedWidth
+#print axioms Machine.IntegerStore.zeroFits
+#print axioms Machine.IntegerStore.bigBounds
+#print axioms Machine.IntegerStore.littleBounds
+#print axioms Machine.IntegerStore.payloadLength
+#print axioms Machine.IntegerStore.roundTrip
+#print axioms Machine.IntegerStore.overflowFirst
+#print axioms Machine.IntegerStore.invalidValue
+#print axioms Machine.IntegerStore.quietRestore
+#print axioms Machine.IntegerStore.accepted
+#print axioms Machine.IntegerStore.truncated
+#print axioms Machine.IntegerStore.invalidWidth
+#print axioms Machine.IntegerStore.firstUnpaid
+#print axioms Machine.IntegerStore.emptyStackGas

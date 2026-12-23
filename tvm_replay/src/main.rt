@@ -679,11 +679,80 @@ fn store_row(key: u64, k: u32, budget: u32, tag: u32, n: u32, r: u32, x: u32, y:
     }
 }
 
+fn integer_store(key: u64, k: u32, budget: u32, tag: u32, n: u32, t: u32, x: Vec<u8>) {
+    let rev = k < 16 && k & 2 != 0;
+    let quiet = k < 16 && k & 4 != 0;
+    let signed = k % 2 == 0;
+    let little = k >= 40 && k <= 43;
+    let mut setup = Vec::new();
+    if tag >= 2 && tag != 6 {
+        if tag == 5 { setup.push(26u32); setup.push(18); }
+        if tag != 4 { setup.push(18); setup.push(18); }
+        if rev { setup.push(18); }
+        if k < 8 { setup.push(if t == 262 { 26 } else { 18 }); }
+    }
+    let mut cost = 0u32;
+    for i in 0..setup.len() {
+        cost += setup[i];
+        if budget < cost {
+            println!("{} 14 {} {}",key,cost,cost);
+            return;
+        }
+    }
+    let base = if k >= 8 && k < 16 { 34u8 } else { 26u8 };
+    let w = if little { if k & 2 == 0 { 32u32 } else { 64 } }
+        else if t < 2 { 0 } else { t-2 };
+    let fits = tag == 2 && tvm::fits_width(signed,x[32]!=0,bit_width(&x,signed),w as u16);
+    let failure = tvm::store_failure(n+w <= 1023,fits);
+    let fault = if t == 261 { 6u8 }
+        else if tag < 2 || tag == 6 { 2 }
+        else if k < 8 && t == 0 { 7 }
+        else if k < 8 && (t == 1 || w > 257 - k%2) { 5 }
+        else if tag == 3 || tag == 4 { 7 }
+        else { tvm::write_fault(quiet,failure) };
+    let (status,used) = tvm::meter(base,budget-cost,fault);
+    let gas = cost + used as u32;
+    if status == 14 { println!("{} 14 {} {}",key,gas,gas); }
+    else if status != 0 { println!("{} {} {} 0",key,status,gas); }
+    else if failure != 0 {
+        let flag = if failure == 8 { -1i32 } else { 1 };
+        println!("{} 0 {} {} {} {}",key,gas,flag,tvm::restore_index(rev,false),tvm::restore_index(rev,true));
+    } else {
+        print!("{} 0 {} 0",key,gas);
+        for i in 0..w {
+            let j = if little { tvm::little_index((i/8) as u8,(i%8) as u8) }
+                else { tvm::write_index(w as u16,i as u16) };
+            print!(" {}",(x[(j/8) as usize] >> (j%8)) & 1);
+        }
+        if quiet { print!(" 0"); }
+        println!();
+    }
+}
+
 fn main() {
     let mut args = std::env::args().skip(1);
     while let Some(key) = args.next() {
         let mut next = || args.next().unwrap().parse::<u32>().unwrap();
         let op = next();
+        if op == 2013 {
+            let k = next();
+            let budget = next();
+            let tag = next();
+            let n = next();
+            let r = next();
+            let t = next();
+            assert!(k < 16 || (k >= 40 && k <= 43) || k == 202 || k == 203);
+            assert!(tag <= 6 && n <= 1023 && r <= 4 && t <= 262);
+            let mut x = Vec::new();
+            for _ in 0..33 {
+                let byte = next();
+                assert!(byte <= 255);
+                x.push(byte as u8);
+            }
+            assert!(x[32] == 0 || x[32] == 255);
+            integer_store(key.parse().unwrap(),k,budget,tag,n,t,x);
+            continue;
+        }
         if op == 2012 {
             store_row(key.parse::<u64>().unwrap(),next(),next(),next(),next(),next(),next(),next());
             continue;
