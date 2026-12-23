@@ -560,6 +560,63 @@ fn main() {
     while let Some(key) = args.next() {
         let mut next = || args.next().unwrap().parse::<u32>().unwrap();
         let op = next();
+        if op == 2009 {
+            let k = next();
+            let budget = next();
+            let tag = next();
+            let t = next();
+            let mask = next();
+            let refs = next();
+            assert!(0x64 <= k && k <= 0x71 && tag <= 3 && mask < 8 && refs <= 4);
+            let mut depth = 0u32;
+            for _ in 0..refs {
+                let child = next();
+                assert!(child < 1024);
+                depth = tvm::depth_step(depth as u16,child as u16);
+            }
+            let mut fault = if k >= 0x70 { slice_arg(t,3) } else { 0 };
+            if fault == 0 {
+                if tag == 0 { fault = 2; }
+                else if k == 0x64 { if tag != 2 { fault = 7; } }
+                else if tag != 3 && !(k == 0x65 && tag == 1) { fault = 7; }
+            }
+            let index = if k == 0x65 { 3 } else if k >= 0x70 && fault == 0 { t-3 } else { k%4 };
+            let mut slot = 0u16;
+            for bit in 0..3u8 {
+                slot = tvm::slot_step(slot as u8,bit,index as u8,mask & (1 << bit) != 0);
+            }
+            let count = next();
+            assert!(count > slot as u32 && count <= 4);
+            let mut result = 0u32;
+            let mut digest = Vec::new();
+            for j in 0..count {
+                let h = next();
+                assert!(h <= 1024);
+                if j == slot as u32 { result = h; }
+                for _ in 0..32 {
+                    let byte = next();
+                    assert!(byte <= 255);
+                    if j == slot as u32 { digest.push(byte); }
+                }
+            }
+            let (status,gas) = tvm::meter(26,budget,fault);
+            if status != 0 {
+                println!("{} {} {} {}",key,status,gas,if status == 14 { gas } else { 0 });
+                continue;
+            }
+            print!("{} 0 {}",key,gas);
+            if (0x68 <= k && k < 0x6c) || k == 0x70 {
+                for b in digest { print!(" {}",b); }
+            } else {
+                if k == 0x64 { result = depth; }
+                if tag == 1 { result = 0; }
+                if k == 0x66 { result = tvm::cell_level(mask as u8) as u32; }
+                if k == 0x67 { result = mask; }
+                print!(" {}",result);
+            }
+            println!();
+            continue;
+        }
         if op == 2008 {
             let k = next();
             let budget = next();

@@ -316,3 +316,25 @@ pub fn little_source(width: u16, byte: u8, bit: u8) -> u16
 {
     width - 8 * (1 + byte as u16) + bit as u16
 }
+
+#[total]
+pub fn cell_level(mask: u8) -> u8
+    requires three_bits { mask < 8 }
+    ensures level_width { result ≡ specs.cellLevel mask }
+{
+    if mask >= 4 { 3 } else if mask >= 2 { 2 } else { mask }
+}
+
+#[total]
+pub fn depth_step(depth: u16, child: u16) -> u32
+    ensures slice_depth { result ≡ specs.depthStep depth child }
+{
+    if child >= depth { child as u32 + 1 } else { depth as u32 }
+}
+
+#[total]
+pub fn slot_step(n: u8, bit: u8, level: u8, present: bool) -> u16
+    ensures compact_index { result ≡ specs.slotStep n bit level present }
+{
+    if bit < level && present { n as u16 + 1 } else { n as u16 }
+}

@@ -12,6 +12,7 @@ import begins_cases
 import compare
 import integer_load_cases
 import load_cases
+import metadata_cases
 import native_scope
 import read_cases
 import slice_replay
@@ -142,6 +143,29 @@ def check_integer_loads():
 
 
 check_integer_loads()
+
+
+def check_metadata():
+    row = (0x66, 1000, 3, 4, (), 0)
+    c = {"exit_code": 0, "gas_used": 31, "committed": True, "stack": ["3"]}
+    rust = {**c, "stack": ["1"]}
+    obs = (0, 31, True, ["3"])
+    gap = metadata_cases.check_gap
+    gap(17, row, c, rust, obs)
+    fails(slice_replay.check_results, 17, [row], [c], [rust], [obs])
+    fails(gap, 17, row, c, c, obs)
+    fails(gap, 17, row, rust, rust, obs)
+    fails(gap, 17, row, c, {**rust, "gas_used": 32}, obs)
+    fails(gap, 17, row, c, rust, (0, 31, True, ["1"]))
+    value = metadata_cases.observation
+    for bad in ([0] * 31, [0] * 33, [0] * 31 + [256]):
+        fails(value, (0x70,), 0, 31, bad)
+    if value((0x68,), 0, 31, [128] + [0] * 31)[3] != [str(1 << 255)]:
+        raise ValueError("unsigned hash")
+    print("PASS metadata comparator restored")
+
+
+check_metadata()
 with tempfile.TemporaryDirectory() as d:
     p = Path(d) / "inputs"
     fails(count_rows, p, 1)
@@ -150,7 +174,7 @@ with tempfile.TemporaryDirectory() as d:
     p.write_text('{"key":1}\n')
     count_rows(p, 1)
 for group, markers in GROUPS.items():
-    data = "Exit status: 0\n" + "\n".join(markers) + "\n" + "Rejected edit\n" * 98
+    data = "Exit status: 0\n" + "\n".join(markers) + "\n" + "Rejected edit\n" * 101
     data += "".join("0" * 64 + f"  bazel-bin/{n}/{n}.theorem\n" for n in TARGETS)
     for bad in (
         data.replace(markers[0], "WRONG"),
@@ -172,7 +196,7 @@ for group, markers in GROUPS.items():
                 for script in scripts
                 for line in script.read_text().splitlines()
             )
-            != 98
+            != 101
         ):
             raise ValueError("update mutation evidence count and documentation")
 records = (

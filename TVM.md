@@ -11,11 +11,30 @@ models, 20 have bit logic or width models, ten have shifts or powers,
 eight have extrema or absolute value models, 18 have slice comparisons,
 nine inspect slice capacity, twelve cut or split slices, three remove a
 prefix, six read references or runs of equal bits and three load slices.
-Six more cover integer loads. The remaining 403 need body models.
+Six more cover integer loads and eight inspect cell metadata. The remaining
+395 need body models. CLEVEL has an open native discrepancy.
 An interval can describe many parameterized instructions. No interval is
 excluded on an assumption that its body is unreachable.
 
 ## Evidence
+
+* D764–D771 inspect depths, levels, masks and indexed hashes. The
+  [metadata replay](check/metadata_cases.py) checks 1,430 distinct requests
+  per version. For v16 and v17, **2,852 native calls per client agree**.
+  Eight further calls reproduce a difference on pruned branches. For masks
+  2, 4, 5 and 6, CLEVEL returns 2, 3, 3 and 3 in C++ and 1, 1, 2 and 2 in
+  the pinned Rust VM. The latter counts set bits. The former uses the
+  bit width, which Lean and Rattle also implement. These four cases per
+  version are recorded separately. Any change to their pinned outcomes
+  requires rechecking the discrepancy. The equality comparator remains
+  strict for every other input.
+* Lean bounds the level and the rank below a selected level, proves depth
+  bounds for arbitrary child lists and equates immediate and stack indices.
+  Rattle checks the level, depth update and rank increment contracts.
+  The replay supplies compact depth and digest tables for ordinary shared
+  chains and pruned cells. Python uses hashlib for representation digests.
+  Table construction, argument decoding and unsigned output conversion are
+  replay evidence. These tests do not establish on-chain reachability.
 
 * D2, D3, D700–D717 and D750–D75F read signed and unsigned
   integers, including zero-padded preloads and little-endian words.
