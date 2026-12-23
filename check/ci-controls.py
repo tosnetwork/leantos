@@ -11,6 +11,7 @@ from unittest.mock import patch
 import begins_cases
 import compare
 import native_scope
+import read_cases
 import slice_replay
 import window_cases
 from full_evidence import (
@@ -70,6 +71,31 @@ def check_prefixes():
 
 check_windows()
 check_prefixes()
+
+
+def check_reads():
+    row = (0xD4, 31, ("01", 4), 0)
+    observe = read_cases.observation
+    expected = observe(row, 0, 23, [0, 0, 2, 1, 4])
+
+    def result(stack):
+        return {"exit_code": 0, "gas_used": 23, "committed": True, "stack": stack}
+
+    ok = result(expected[3])
+    fails(observe, row, 0, 23, [4, 0, 2, 1, 4])
+    fails(observe, (0x4C, *row[1:]), 0, 31, [0, 0, 2, 1, 4])
+    for wrong in (
+        observe(row, 0, 23, [1, 0, 2, 1, 4])[3],
+        observe(row, 0, 23, [0, 0, 2, 0, 4])[3],
+        expected[3][::-1],
+    ):
+        other = result(wrong)
+        fails(slice_replay.check_results, 16, [row], [other], [other], [expected])
+    slice_replay.check_results(16, [row], [ok], [ok], [expected])
+    print("PASS read comparator restored")
+
+
+check_reads()
 with tempfile.TemporaryDirectory() as d:
     p = Path(d) / "inputs"
     fails(count_rows, p, 1)
@@ -78,7 +104,7 @@ with tempfile.TemporaryDirectory() as d:
     p.write_text('{"key":1}\n')
     count_rows(p, 1)
 for group, markers in GROUPS.items():
-    data = "Exit status: 0\n" + "\n".join(markers) + "\n" + "Rejected edit\n" * 91
+    data = "Exit status: 0\n" + "\n".join(markers) + "\n" + "Rejected edit\n" * 93
     data += "".join("0" * 64 + f"  bazel-bin/{n}/{n}.theorem\n" for n in TARGETS)
     for bad in (
         data.replace(markers[0], "WRONG"),
@@ -100,7 +126,7 @@ for group, markers in GROUPS.items():
                 for script in scripts
                 for line in script.read_text().splitlines()
             )
-            != 91
+            != 93
         ):
             raise ValueError("update mutation evidence count and documentation")
 records = (
