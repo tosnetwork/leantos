@@ -142,6 +142,8 @@ for i, (start, assigned, bits, version) in enumerate(rows):
         status = "closure flow (argument binding, return depth and code slices)"
     if 0xF940 <= prefix <= 0xF943:
         status = "data size (ordinary cell graphs and slice roots)"
+    if prefix in (0xF800, 0xF801, 0xF807, 0xF80F):
+        status = "gas flow (zero credit and default registers)"
     if assigned == "0":
         status = "unassigned"
     print(start, end, version, bits, "dispatch", status, sep="\t")

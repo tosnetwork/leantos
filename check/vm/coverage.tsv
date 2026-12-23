@@ -584,12 +584,12 @@ f4b500	f4b800	0	16	dispatch	open
 f4b800	f4bc00	0	0	dispatch	unassigned
 f4bc00	f4c000	0	16	dispatch	open
 f4c000	f80000	0	0	dispatch	unassigned
-f80000	f80100	0	16	dispatch	open
-f80100	f80200	0	16	dispatch	open
+f80000	f80100	0	16	dispatch	gas flow (zero credit and default registers)
+f80100	f80200	0	16	dispatch	gas flow (zero credit and default registers)
 f80200	f80700	0	0	dispatch	unassigned
-f80700	f80800	4	16	dispatch	open
+f80700	f80800	4	16	dispatch	gas flow (zero credit and default registers)
 f80800	f80f00	0	0	dispatch	unassigned
-f80f00	f81000	0	16	dispatch	open
+f80f00	f81000	0	16	dispatch	gas flow (zero credit and default registers)
 f81000	f81100	0	16	dispatch	open
 f81100	f81200	0	16	dispatch	open
 f81200	f81400	0	0	dispatch	unassigned

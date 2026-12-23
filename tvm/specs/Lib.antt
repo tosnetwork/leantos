@@ -571,3 +571,29 @@ sizeRefs t s d = cond (eqb t 1) 0 ((sizeLinks s + sizeBranches s) + (d - 1))
 
 abbrev pub sizeVisits : ℕ → ℕ → ℕ
 sizeVisits n x = cond (eqb x 40) n (cond (ltb n x) n x)
+
+-- Gas programs have a prelude, one gas instruction and a suffix.
+-- SETGASLIMIT operands 0..3 encode missing, null, -1 and 2^200.
+abbrev pub gasPrefix : ℕ → ℕ
+gasPrefix p = cond (eqb p 0) 0 (cond (eqb p 1) 44 26)
+
+abbrev pub gasOperand : ℕ → ℕ → ℕ
+gasOperand p x = cond (eqb p 3) 4 (cond (eqb x 0) 2 (cond (eqb x 1) 7 0))
+
+abbrev pub gasBound : ℕ → ℕ → ℕ
+gasBound x m = cond (eqb x 3) m (cond (ltb m (x - 4)) m (x - 4))
+
+abbrev pub gasBudget : ℕ → ℕ → ℕ → ℕ → ℕ
+gasBudget op x g m = cond (eqb op 0) m (cond (eqb op 1) (gasBound x m) g)
+
+abbrev pub gasEarlyCommit : ℕ → ℕ → ℕ
+gasEarlyCommit p op = cond (eqb p 2) 1 (cond (eqb op 3) 1 0)
+
+abbrev pub gasSuffix : ℕ → ℕ
+gasSuffix t = cond (eqb t 0) 0 (cond (eqb t 2) 0 26)
+
+abbrev pub gasFinish : ℕ → ℕ
+gasFinish t = cond (ltb t 2) 5 76
+
+abbrev pub gasFault : ℕ → ℕ → ℕ
+gasFault n b = cond (ltb b (n + 26)) (n + 26) (n + 76)

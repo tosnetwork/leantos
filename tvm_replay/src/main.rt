@@ -1559,11 +1559,77 @@ fn data_size(key: u64, op: u8, t: u8, s: u8, w: u16, d: u8, x: u8, budget: u32) 
     println!();
 }
 
+// The first output field after the charge records an explicit or implicit
+// commit. It survives a later exception, including an exhausted budget.
+fn gas_flow(key: u64, op: u8, x: u16, p: u8, t: u8, initial: u32, maximum: u32) {
+    let mut n = tvm::gas_prefix(p);
+    if n > initial {
+        let cost = if initial < 26 { 26 } else { n };
+        println!("{} 14 {} 0 {}",key,cost,cost);
+        return;
+    }
+    n += 26;
+    let mut committed = if p == 2 { 1u8 } else { 0u8 };
+    if n > initial {
+        println!("{} 14 {} {} {}",key,n,committed,n);
+        return;
+    }
+    if op == 1 {
+        let error = tvm::gas_operand(p,x);
+        if error != 0 {
+            n += 50;
+            if n > initial {
+                println!("{} 14 {} {} {}",key,n,committed,n);
+            } else {
+                println!("{} {} {} {} 0",key,error,n,committed);
+            }
+            return;
+        }
+    }
+    let budget = tvm::gas_budget(op,x,initial,maximum);
+    committed = tvm::gas_early_commit(p,op);
+    if n > budget {
+        println!("{} 14 {} {} {}",key,n,committed,n);
+        return;
+    }
+    let snapshot = n;
+    n += tvm::gas_suffix(t);
+    if n > budget {
+        println!("{} 14 {} {} {}",key,n,committed,n);
+        return;
+    }
+    if t == 4 { committed = 1; }
+    let total = n + tvm::gas_finish(t);
+    if total > budget {
+        assert!(n <= 96);
+        let cost = if t >= 2 { tvm::gas_fault(n as u16,budget) } else { total };
+        println!("{} 14 {} {} {}",key,cost,committed,cost);
+    } else if t >= 2 {
+        println!("{} 16 {} {} 0",key,total,committed);
+    } else {
+        print!("{} 0 {} 1",key,total);
+        if op == 2 { print!(" {}",snapshot); }
+        if t == 1 { print!(" {}",n); }
+        println!();
+    }
+}
+
 fn main() {
     let mut args = std::env::args().skip(1);
     while let Some(key) = args.next() {
         let mut next = || args.next().unwrap().parse::<u32>().unwrap();
         let op = next();
+        if op == 2029 {
+            let k = next();
+            let x = next();
+            let p = next();
+            let t = next();
+            let g = next();
+            let m = next();
+            assert!(k <= 3 && x <= 304 && p <= 3 && t <= 4 && g <= m && m <= 300);
+            gas_flow(key.parse().unwrap(),k as u8,x as u16,p as u8,t as u8,g,m);
+            continue;
+        }
         if op == 2028 {
             let k = next();
             let t = next();

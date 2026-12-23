@@ -22,6 +22,7 @@ from compare import ROOT, compare, controls, parse, run, source
 from data_size_cases import data_sizes
 from exit_cases import exits
 from flow_cases import flows
+from gas_cases import gas_flows
 from integer_load_cases import integers
 from integer_store_cases import integer_stores
 from literal_cases import literals
@@ -402,7 +403,7 @@ def main(d):
     os.environ["LEAN_PATH"] = str(d)
     (d / "Machine.lean").write_bytes((HERE / "Machine.lean").read_bytes())
     log = run(d, "lean", "-DwarningAsError=true", "-o", "Machine.olean", "Machine.lean")
-    if b"sorryAx" in log or log.count(b"'Machine.") != 462:
+    if b"sorryAx" in log or log.count(b"'Machine.") != 482:
         raise ValueError(log)
     print(log.decode())
     inputs = list(rows())
@@ -477,6 +478,7 @@ def main(d):
     catches(d, binary, "ELECTOR_VM" in os.environ)
     closures(d, binary, "ELECTOR_VM" in os.environ)
     data_sizes(d, binary, "ELECTOR_VM" in os.environ)
+    gas_flows(d, binary, "ELECTOR_VM" in os.environ)
 
 
 if __name__ == "__main__":

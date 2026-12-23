@@ -365,6 +365,27 @@ GROUPS = {
         "'Machine.DataSize.unpaid'",
         "'Machine.DataSize.boundary'",
         "'Machine.DataSize.shortGas'",
+        "'Machine.GasFlow.accept'",
+        "'Machine.GasFlow.wide'",
+        "'Machine.GasFlow.negative'",
+        "'Machine.GasFlow.bounded'",
+        "'Machine.GasFlow.exact'",
+        "'Machine.GasFlow.unchanged'",
+        "'Machine.GasFlow.nonfinite'",
+        "'Machine.GasFlow.missing'",
+        "'Machine.GasFlow.wrongType'",
+        "'Machine.GasFlow.dropCost'",
+        "'Machine.GasFlow.commitSurvives'",
+        "'Machine.GasFlow.failedThrow'",
+        "'Machine.GasFlow.failedHandler'",
+        "'Machine.GasFlow.committedThrow'",
+        "'Machine.GasFlow.returnCost'",
+        "'Machine.GasFlow.unpaidCommit'",
+        "'Machine.GasFlow.paidCommit'",
+        "'Machine.GasFlow.restoredBudget'",
+        "'Machine.GasFlow.tooSmall'",
+        "'Machine.GasFlow.measurements'",
+        "PASS slice gas flow rows 19888",
         "PASS slice data size rows 32960",
         "PASS slice closure flow rows 79022",
         "PASS slice catch flow rows 55746",
@@ -517,6 +538,11 @@ GROUPS = {
         ),
         (
             "PASS slice data size calls per client 65920 "
+            "ebf3863464e4dc1a63bab9ef06ea2c3bae2c5df9 "
+            "2a8bc571a73739d7c1d5fb78eaa70f5faf1d2cb161847721b645464a828f6991"
+        ),
+        (
+            "PASS slice gas flow calls per client 39776 "
             "ebf3863464e4dc1a63bab9ef06ea2c3bae2c5df9 "
             "2a8bc571a73739d7c1d5fb78eaa70f5faf1d2cb161847721b645464a828f6991"
         ),
@@ -682,7 +708,7 @@ def validate(group, text):
     for marker in GROUPS[group]:
         if marker not in text:
             raise ValueError(marker)
-    if group == "controls" and len(re.findall("^Rejected ", text, re.MULTILINE)) != 221:
+    if group == "controls" and len(re.findall("^Rejected ", text, re.MULTILINE)) != 229:
         raise ValueError("mutation count")
     if group == "proofs":
         for name in TARGETS:
