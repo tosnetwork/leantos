@@ -269,8 +269,6 @@ resulting source trees, regardless of eventual merge commit IDs.
 | 82bae422 | b1ef5031 | same native sources as 81824d2f |
 | a953cb5e | 8d0780ec | same native sources as 81824d2f |
 | 8db0f1bb | f74ccf47 | rebuild after the SDCUTLAST correction |
-| b5e5af14 | 12101407 | decoder proof, same native sources as f74ccf47 |
-| 9abfe128 | 133a7c67 | traversal proof, same native sources as f74ccf47 |
 
 For each row check the full tree using `git merge-tree --write-tree`
 with the preceding merge as first parent. Check every digest in both
@@ -284,18 +282,40 @@ f74ccf47 and replay the transfer, pool, block, recovery and codec
 checks. The standalone 0b518fd3 tools cannot serve as the combined
 5459531e build.
 
-The last two rows assume the SDCUTLAST change has landed first. For
-both, compare the entire tree against f74ccf47. The differences must
-be limited to the formal proofs and the formal workflow. Verify the
-transaction executor, block runner and codec against the digests for
-f74ccf47 and copy them under the new full tree IDs. Run transfer,
-pool, block, recovery and codec checks on each combination. These
-rows approve specific source trees. They do not establish the outcome
-of a hosted job or the merge status of either proof.
-
 The hosted evidence controls require a matching codec entry for each
 pair of transaction and block executors. The sole codec-only entry is
 the frozen 44ef2486 tree. The controlled run checks the actual binaries.
+
+### RTOS send series after the depth and broadcast changes
+
+Use the full tree of c516aac4 as the first row. This main revision
+includes the Merkle depth, startup recovery, custody test and broadcast
+changes after f1d3fafa. For each following row merge the input into the
+previous result. Check the full tree ID in both manifests before using
+any local binaries. A different merge order can change the tree ID.
+
+| Input | Tree prefix | Native tools |
+|---|---|---|
+| c516aac4 | b3c52c65 | build at main |
+| 84d0fdba | 94088786 | rebuild for dispatch |
+| 967f5001 | 41c0954f | rebuild for production sends |
+| 148d15d9 | ba8fee90 | reuse 41c0954f |
+| 5f79d012 | 87d4b83e | reuse 41c0954f |
+| d127bbd3 | 49eca457 | reuse 41c0954f |
+| 82bae422 | 3d7e34ec | reuse 41c0954f |
+| a953cb5e | 8b18d6ab | reuse 41c0954f |
+| 8db0f1bb | adce8056 | rebuild for SDCUTLAST |
+| b5e5af14 | 249d5413 | reuse adce8056 |
+| 94b79594 | cee5922e | reuse adce8056 |
+
+Build the three locked release examples in separate target directories
+for each fresh build. For each reuse row, compare the entire tree
+against the named build. Only files under formal/ and the formal
+workflow may differ. Verify all three digests again after copying.
+Replay transfers, pool, block, recovery and codec for every row.
+Compare the 192 SEND receipts with the C++ receipts at each fresh
+dispatch, production send and SDCUTLAST build. The table records
+approved combinations, including previews of changes awaiting merge.
 
 ### Combined RTOS previews from c696d0a3
 
