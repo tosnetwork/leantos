@@ -6,8 +6,8 @@ const CHECK_ABORT_EACH: usize = 0;
 fn check_abort(_: ()) -> Result<()> { Ok(()) }
 macro_rules! fail { ($($args:tt)*) => { return Err(()) } }
 @BOUND@
-struct CellInfoFlags;
-impl CellInfoFlags { const SHOULD_CACHE: u8 = 1; }
+use std::ops::BitOrAssign;
+@FLAGS@
 #[derive(Clone)]
 struct Cell { token: usize, children: Vec<std::rc::Rc<Cell>> }
 impl Cell {
@@ -17,10 +17,10 @@ impl Cell {
         Ok(self.children.iter().map(|c| c.as_ref().clone()).collect())
     }
 }
-struct CellInfo<T> { cell: T, flags: u8, weight: u8, refs: [u32; 4] }
+struct CellInfo<T> { cell: T, flags: CellInfoFlags, weight: u8, refs: [u32; 4] }
 impl<T> CellInfo<T> {
     fn with_cell(cell: T, weight: u8, refs: [u32; 4]) -> Self {
-        Self { cell, flags: 0, weight, refs }
+        Self { cell, flags: CellInfoFlags(0), weight, refs }
     }
 }
 #[derive(Default)]
@@ -45,7 +45,7 @@ fn main() {
         for i in roots { print!("{} ", w.arrange_cells(rows[9-i].as_ref().clone()).unwrap()); }
         for c in w.cells {
             let n = c.cell.children.len();
-            print!("{} {n} ",c.cell.token);
+            print!("{} {} {n} ",c.cell.token,u8::from(c.flags.contains(CellInfoFlags::SHOULD_CACHE)));
             for j in &c.refs[..n] { print!("{j} "); }
         }
         println!();

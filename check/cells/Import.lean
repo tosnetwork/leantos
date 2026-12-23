@@ -19,4 +19,15 @@ def main : IO Unit := do
     let (_,_,weights) := Weight.stages ds
     let dst := Visit.encode ds ss (fun i => weights i == 0) (.basic false) false
     let imported := Frames.write (.basic false) false 1 1 ss ds
-    IO.println (String.intercalate " " ((imported ++ 256 :: dst).map toString))
+    let source := (Import.walk cs rs).order.zipIdx
+    let memo := Early.run cs rs (Reindex.slot t ∘ Reindex.slot source)
+    unless memo.order = List.range ds.length do throw (IO.userError "early order")
+    let zero := fun i => weights i == 0
+    let ranked := (Visit.run ds ss zero).order.zipIdx
+    let pair := Visit.reorder ds ss zero
+    let flags := Cache.table 1 pair.1 pair.2
+    for i in memo.order do
+      let some value := flags[Reindex.slot ranked i]? | throw (IO.userError "rank")
+      unless ((value % 2 == 1) == memo.hits.contains i) do throw (IO.userError "cache")
+    let output := imported ++ [256] ++ dst ++ [256] ++ memo.hits ++ [256] ++ flags
+    IO.println (String.intercalate " " (output.map toString))

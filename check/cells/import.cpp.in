@@ -73,7 +73,7 @@ int main() {
       std::cout << w.import_cell(&rows[i], 0).pos << ' ';
     }
     for (auto &c : w.cell_list_) {
-      std::cout << c.row->token << ' ' << c.count << ' ';
+      std::cout << c.row->token << ' ' << int(c.should_cache) << ' ' << c.count << ' ';
       for (unsigned j = 0; j < c.count; ++j) {
         std::cout << c.refs[j] << ' ';
       }

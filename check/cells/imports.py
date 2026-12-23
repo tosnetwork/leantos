@@ -56,9 +56,11 @@ def intern(roots, rows):
         ids[i] = keys.setdefault(key, len(keys))
     order = []
     slots = {}
+    hits = []
 
     def visit(i):
         if ids[i] in slots:
+            hits.append(ids[i])
             return
         for j in rows[i][2]:
             visit(j)
@@ -77,8 +79,16 @@ def intern(roots, rows):
     trace = [slots[ids[i]] for i in roots]
     for i in order:
         refs = rows[i][2]
-        trace.extend([ids[i], len(refs), *(slots[ids[j]] for j in refs)])
-    return wire([move(i) for i in roots], result), ids, trace
+        trace.extend(
+            [ids[i], int(ids[i] in hits), len(refs), *(slots[ids[j]] for j in refs)]
+        )
+    return (
+        wire([move(i) for i in roots], result),
+        ids,
+        trace,
+        [ids[i] for i in reversed(order)],
+        hits[::-1],
+    )
 
 
 def replay(d, oracle):
@@ -90,9 +100,10 @@ def replay(d, oracle):
     pairs = []
     inputs = []
     expected = []
+    hit_count = marked = 0
     matching = shrunk = dead = 0
     for case, original, line in zip(cases, raw, out, strict=True):
-        middle, ids, trace = intern(*case)
+        middle, ids, trace, tokens, expected_hits = intern(*case)
         roots, rows = case
         inputs.append(
             [
@@ -106,11 +117,20 @@ def replay(d, oracle):
             ]
         )
         expected.append(trace)
-        values = list(map(int, line.split()))
-        sep = values.index(256)
-        if bytes(values[:sep]) != middle:
-            raise ValueError(case)
-        dst = bytes(values[sep + 1 :])
+        parts = [[]]
+        for x in map(int, line.split()):
+            if x == 256:
+                parts.append([])
+            else:
+                parts[-1].append(x)
+        actual, dst, hits, flags = map(bytes, parts)
+        if actual != middle or [tokens[i] for i in hits] != expected_hits:
+            raise ValueError(("early order", case))
+        start = 10 + dst[7]
+        if flags != encode(dst, 1, 1, 17)[start : start + dst[6]]:
+            raise ValueError(("early cache", case))
+        hit_count += len(hits)
+        marked += len(set(hits))
         matching += original == dst
         shrunk += dst[6] < original[6]
         dead += len(set(ids)) > dst[6]
@@ -129,6 +149,11 @@ def replay(d, oracle):
     if inventory != (384, 384, 0, 240, 144, 1152):
         raise ValueError(("import inventory", inventory))
     compare(d, pack(inputs), expected)
+    if (hit_count, marked) != (5406, 2118):
+        raise ValueError(("cache inventory", hit_count, marked))
+    print(
+        "PASS early 5406 hits 2118 cache flags 2 additional edits rejected and restored"
+    )
     return pairs
 
 
@@ -157,6 +182,7 @@ def compare(d, data, expected):
         (HERE / "import.rs.in")
         .read_text()
         .replace("@BOUND@", boc(33, 33))
+        .replace("@FLAGS@", boc(310, 312) + boc(314, 314) + boc(322, 331))
         .replace("@WALK@", boc(993, 1028))
     )
     for kind, src, command, edits in (
@@ -165,6 +191,10 @@ def compare(d, data, expected):
             cxx,
             ["g++", "-std=c++20", "-O2", "import.cpp", "-o", "import-cpp"],
             (
+                (
+                    "cell_list_[pos].should_cache = true;",
+                    "cell_list_[pos].should_cache = false;",
+                ),
                 ("    return pos;", "    return 0;"),
                 ("cs.prefetch_ref(i)", "cs.prefetch_ref(cs.size_refs()-1-i)"),
             ),
@@ -182,6 +212,10 @@ def compare(d, data, expected):
                 "import-rs",
             ],
             (
+                (
+                    "self.cells[i as usize].flags |= CellInfoFlags::SHOULD_CACHE;",
+                    "self.cells[i as usize].flags |= CellInfoFlags(0);",
+                ),
                 ("return Ok(i);", "return Ok(0);"),
                 ("refs[i] = child_rev_index;", "refs[i] = 0;"),
             ),
