@@ -161,13 +161,20 @@ remaining proof, build and tool provenance records.
   roots, and exhaustion. Ordinary dictionaries use the read profile
   with a one-bit cut and all three key forms, retaining or removing
   that bit. Constant forms reference a nonempty dictionary at width
-  eight. Twenty Lean results cover lookup, eligibility, allocation,
-  gas and selected result paths. Eight AnTT contracts cover lookup,
+  eight. Lean checks lookup, eligibility, allocation,
+  gas and selected result paths. For an abstract binary trie, dropping
+  a prefix agrees with looking up the concatenated key. Keeping the
+  prefix preserves exactly the matching subtree. Edits outside that
+  prefix have no effect on the subtree. The two three-bit keys agree
+  with this traversal for every binary witness and leave the expected
+  suffix. Lean also identifies the successful budget threshold for
+  every projected read, write and prefix operation. An exhausted list
+  of charges stops at its first unpaid item. Eight AnTT contracts cover lookup,
   edits, node count, base cost, fault, route, cut cost and consumption.
   [VMDicts](check/bridge/VMDicts.lean) checks these relations.
-  Byte encoding, native hashes,
-  general continuations, deeper trees and driver composition are
-  outside these proofs.
+  These proofs exclude byte encoding, native hashes, general
+  continuations, native trees beyond these fixtures and driver
+  composition.
 
 * [Dictionary writes](check/dict_write_cases.py) exercise thirteen
   intervals starting at F412, F41A, F422, F42A, F432, F43A, F441,
@@ -179,13 +186,34 @@ remaining proof, build and tool provenance records.
   STSLICE and an exchange before dispatch. Comparisons include root
   hashes, exact old slices or references, flags, cold loads, cell
   allocation, stack errors and exhaustion during setup and updates.
-  Twenty Lean properties cover conditional mutation, key preservation,
-  masks, result layout and selected charges. Eight AnTT contracts
+  Lean checks conditional mutation, key preservation,
+  masks, result layout and selected charges. An abstract trie stores
+  values at finite bit paths and prunes empty branches. On trees with
+  no redundant empty branches, equality of all lookups gives tree
+  equality. Writes to different keys commute, even if one path is a
+  prefix of the other. Restoring the previous binding recovers the
+  original tree. The projection uses eight-bit keys. Its two mask bits
+  agree with membership of 42 and 170 after each update. Eight AnTT contracts
   cover membership, permission, mask, fresh nodes, old value, status,
   builder setup and input error. [VMDicts](check/bridge/VMDicts.lean)
   checks these relations.
   The projection assumes ordinary cells and eight-bit keys. It does
   not prove arbitrary dictionary encoding, rendering or hashing.
+
+* A second Lean representation combines each chain of unary nodes
+  without values into a single edge labeled with its bit path.
+  Expansion and compression invert each other on the two canonical
+  domains. Equality of all lookups determines the compressed tree.
+  Traversal strips an entire edge label before the next branch.
+  Modifying the binding on the expanded tree and compressing again
+  preserves other lookups. Undo restores the original canonical tree.
+* On the three root shapes and the two update keys, the modeled cold
+  loads equal the number of edges visited. The allocation count is
+  the number of changed edges in the new tree, with identical subtrees
+  reused. The cost adds the selected setup, opcode, a further load on
+  deleting from a fork, and return. This comparison concerns labeled
+  bit paths. It leaves native edge headers, allocation algorithms,
+  arbitrary key sets and aliasing outside the metering proof.
 
 * [Dictionary reads](check/dict_read_cases.py) cover the eleven intervals
   starting at F40A, F459, F462, F469, F474, F482, F48A, F492, F49A,
@@ -197,12 +225,15 @@ remaining proof, build and tool provenance records.
   loads, reloads, key materialization and handler or continuation gas.
   A body pushes 7 or 8. An instruction after the dispatch pushes 6,
   making a jump distinguishable from a call or miss.
-  The 20 Lean properties cover key eligibility, order, removal and
-  selected cost and continuation paths. Eight AnTT contracts cover
+  Lean checks key eligibility, order, removal and selected cost and
+  continuation paths. Direct hit and miss decisions agree with trie
+  lookup. Every returned key names an existing leaf, even for ordered
+  searches. Removing that key gives the projected mask. Reinsertion
+  of the original binding recovers the tree. Eight AnTT contracts cover
   mode, signed rank, eligibility, order, selection, root mask, neighbor
   charge and routing. [VMDicts](check/bridge/VMDicts.lean) checks these relations.
   The projection assumes eight-bit keys and ordinary cells. Driver
-  composition, stack rendering and hashes, arbitrary tries and
+  composition, stack rendering and hashes, compressed native tries and
   general continuation execution are outside these proofs.
 
 * [Configuration queries](check/config_cases.py) cover F832–F833,

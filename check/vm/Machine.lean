@@ -11377,3 +11377,864 @@ end Machine.GlobalReg
 #print axioms Machine.GlobalReg.unpaidChain
 #print axioms Machine.GlobalReg.accepted
 #print axioms Machine.GlobalReg.lastRead
+
+namespace Machine.DictWrite
+
+-- Abstract uncompressed trie. A key is a finite root-to-node path.
+-- No edge encoding, cell allocation or path compression is assumed.
+inductive Trie (α : Type) where
+  | empty
+  | node (value : Option α) (zero one : Trie α)
+
+variable {α : Type}
+
+def payload : Trie α → Option α
+  | .empty => none
+  | .node v _ _ => v
+
+def child (bit : Bool) : Trie α → Trie α
+  | .empty => .empty
+  | .node _ l r => if bit then r else l
+
+def join : Option α → Trie α → Trie α → Trie α
+  | none, .empty, .empty => .empty
+  | v, l, r => .node v l r
+
+def good : Trie α → Prop
+  | .empty => True
+  | .node v l r => good l ∧ good r ∧ (v ≠ none ∨ l ≠ .empty ∨ r ≠ .empty)
+
+def lookup : List Bool → Trie α → Option α
+  | [], t => payload t
+  | b::bs, t => lookup bs (child b t)
+
+def write (v : Option α) : List Bool → Trie α → Trie α
+  | [], t => join v (child false t) (child true t)
+  | false::bs, t => join (payload t) (write v bs (child false t)) (child true t)
+  | true::bs, t => join (payload t) (child false t) (write v bs (child true t))
+
+theorem payloadJoin (v : Option α) (l r : Trie α) : payload (join v l r) = v := by
+  unfold join;split <;> rfl
+
+theorem childJoin (b : Bool) (v : Option α) (l r : Trie α) :
+    child b (join v l r) = if b then r else l := by
+  unfold join;split <;> cases b <;> rfl
+
+theorem childGood (b : Bool) {t : Trie α} (h : good t) : good (child b t) := by
+  cases t with
+  | empty => trivial
+  | node v l r => cases b; exact h.1; exact h.2.1
+
+theorem joinGood (v : Option α) {l r : Trie α} (a : good l) (b : good r) :
+    good (join v l r) := by
+  unfold join
+  split
+  · trivial
+  · rw [good]
+    grind
+
+theorem rebuild {t : Trie α} (ok : good t) :
+    join (payload t) (child false t) (child true t) = t := by
+  cases t with
+  | empty => rfl
+  | node v l r =>
+    simp only [payload,child,Bool.false_eq_true,↓reduceIte]
+    rw [good] at ok
+    unfold join; split <;> grind
+
+theorem preserved (v : Option α) (key : List Bool) {t : Trie α} (ok : good t) :
+    good (write v key t) := by
+  induction key generalizing t with
+  | nil => exact joinGood _ (childGood _ ok) (childGood _ ok)
+  | cons b bs ih =>
+    cases b
+    · exact joinGood _ (ih (childGood _ ok)) (childGood _ ok)
+    · exact joinGood _ (childGood _ ok) (ih (childGood _ ok))
+
+theorem emptyRead (k : List Bool) : lookup k (.empty : Trie α) = none := by
+  induction k with
+  | nil => rfl
+  | cons b bs ih => exact ih
+
+theorem same (v : Option α) (k : List Bool) (t : Trie α) :
+    lookup k (write v k t) = v := by
+  induction k generalizing t with
+  | nil => simp [lookup,write,payloadJoin]
+  | cons b bs ih => cases b <;> simp [lookup,write,childJoin,ih]
+
+theorem different (v : Option α) (k j : List Bool) (t : Trie α) (h : j ≠ k) :
+    lookup j (write v k t) = lookup j t := by
+  induction k generalizing j t with
+  | nil =>
+    cases j with
+    | nil => contradiction
+    | cons b bs => cases b <;> simp [write,lookup,childJoin]
+  | cons b bs ih =>
+    cases j with
+    | nil => cases b <;> simp [write,lookup,payloadJoin]
+    | cons c cs =>
+      cases b <;> cases c <;> simp_all [write,lookup,childJoin]
+
+theorem readWrite (v : Option α) (k j : List Bool) (t : Trie α) :
+    lookup j (write v k t) = if j = k then v else lookup j t := by
+  by_cases h : j = k
+  · subst j;simp [same]
+  · simp [different _ _ _ _ h,h]
+
+theorem nullTrie (t : Trie α) (ok : good t) (noneFound : ∀ k, lookup k t = none) :
+    t = .empty := by
+  induction t with
+  | empty => rfl
+  | node v l r ihl ihr =>
+    have a : v = none := noneFound []
+    have b := ihl ok.1 (fun k => noneFound (false::k))
+    have c := ihr ok.2.1 (fun k => noneFound (true::k))
+    rw [good] at ok
+    grind
+
+theorem equal (t u : Trie α) (a : good t) (b : good u)
+    (h : ∀ k, lookup k t = lookup k u) : t = u := by
+  induction t generalizing u with
+  | empty => exact (nullTrie _ b (fun k => (h k).symm.trans (emptyRead k))).symm
+  | node v l r ihl ihr =>
+    have p : v = payload u := h []
+    have q := ihl (child false u) a.1 (childGood _ b) (fun k => h (false::k))
+    have z := ihr (child true u) a.2.1 (childGood _ b) (fun k => h (true::k))
+    calc
+      _ = join v l r := (rebuild a).symm
+      _ = u := by rw [p,q,z,rebuild b]
+
+theorem restore (t : Trie α) (ok : good t) (k : List Bool) :
+    write (lookup k t) k t = t := by
+  apply equal _ _ (preserved _ _ ok) ok
+  intro j;rw [readWrite];split <;> simp_all
+
+theorem overwrite (t : Trie α) (ok : good t) (k : List Bool) (a b : Option α) :
+    write b k (write a k t) = write b k t := by
+  apply equal _ _ (preserved _ _ (preserved _ _ ok)) (preserved _ _ ok)
+  intro j;by_cases hj : j = k <;> simp [readWrite,hj]
+
+theorem commute (t : Trie α) (ok : good t) (k j : List Bool) (a b : Option α) (h : k ≠ j) :
+    write b j (write a k t) = write a k (write b j t) := by
+  apply equal _ _ (preserved _ _ (preserved _ _ ok)) (preserved _ _ (preserved _ _ ok))
+  intro z; simp only [readWrite]; split <;> split <;> grind
+
+def path (w n : Nat) := (List.range w).map (fun i => n.testBit (w-1-i))
+
+theorem pathLength (w n : Nat) : (path w n).length = w := by simp [path]
+
+theorem pathRead (w n : Nat) : Numbers.big ((path w n).map Bool.toNat) = n % 2^w := by
+  rw [← IntegerStore.msbRead w n]
+  simp [path,IntegerStore.msb,Function.comp_def,Bool.toNat]
+
+theorem pathUnique (w n m : Nat) (hn : n < 2^w) (hm : m < 2^w) :
+    path w n = path w m ↔ n = m := by
+  constructor
+  · intro eq
+    have a := pathRead w n
+    rw [eq,pathRead,Nat.mod_eq_of_lt hm,Nat.mod_eq_of_lt hn] at a
+    exact a.symm
+  · rintro rfl;rfl
+
+def change (a : Nat) (k : List Bool) (del : Bool) (v : α) (t : Trie α) :=
+  if del then write none k t
+  else if allow a (lookup k t).isSome then write (some v) k t else t
+
+theorem putGood (a : Nat) (k : List Bool) (del : Bool) (v : α) (t : Trie α) (h : good t) :
+    good (change a k del v t) := by
+  unfold change;split
+  · exact preserved _ _ h
+  · split
+    · exact preserved _ _ h
+    · exact h
+
+theorem putRead (a : Nat) (k j : List Bool) (del : Bool) (v : α) (t : Trie α) :
+    lookup j (change a k del v t) =
+      if j ≠ k then lookup j t
+      else if del then none
+      else if allow a (lookup k t).isSome then some v else lookup k t := by
+  by_cases eq : j = k <;> unfold change <;> split <;> try simp [eq,readWrite]
+  all_goals split <;> simp_all [readWrite]
+
+theorem putUndo (a : Nat) (k : List Bool) (del : Bool) (v : α) (t : Trie α) (h : good t) :
+    write (lookup k t) k (change a k del v t) = t := by
+  unfold change
+  split
+  · rw [overwrite _ h,restore _ h]
+  · split
+    · rw [overwrite _ h,restore _ h]
+    · exact restore _ h _
+
+def first (n : Nat) : Trie Nat :=
+  if n > 0 then write (some 1) (path 8 42) .empty else .empty
+
+def initial (n : Nat) : Trie Nat :=
+  if n > 1 then write (some 2) (path 8 170) (first n) else first n
+
+theorem initialGood (n : Nat) : good (initial n) := by
+  have h : good (first n) := by
+    unfold first;split
+    · exact preserved _ _ (by trivial)
+    · trivial
+  unfold initial;split
+  · exact preserved _ _ h
+  · exact h
+
+theorem initialRead (n x : Nat) (h : x < 256) :
+    lookup (path 8 x) (initial n) =
+      if x = 170 ∧ n > 1 then some 2 else if x = 42 ∧ n > 0 then some 1 else none := by
+  have a := pathUnique 8 x 170 h (by decide)
+  have b := pathUnique 8 x 42 h (by decide)
+  unfold initial first
+  split <;> split <;> simp [readWrite,emptyRead,a,b] <;> grind
+
+theorem initialHas (n x : Nat) (h : x < 256) :
+    (lookup (path 8 x) (initial n)).isSome = has n x := by
+  rw [initialRead n x h]
+  simp [has]
+  split <;> grind
+
+def updated (n x a : Nat) (del : Bool) :=
+  change a (path 8 x) del 3 (initial n)
+
+theorem membership (n x y a : Nat) (del : Bool) (hx : x < 256) (hy : y < 256) :
+    (lookup (path 8 y) (updated n x a del)).isSome =
+    contains n x y (!del && allow a (has n x)) del := by
+  rw [updated,putRead,initialHas _ _ hx]
+  have eq := pathUnique 8 y x hy hx
+  by_cases key : y = x
+  · subst y
+    cases del <;> cases h : allow a (has n x) <;> simp [contains,initialHas _ _ hx]
+  · simp [eq,key,contains,initialHas _ _ hy]
+
+def bitmap (t : Trie Nat) :=
+  (lookup (path 8 42) t).isSome.toNat + 2 * (lookup (path 8 170) t).isSome.toNat
+
+theorem rootMask (n x a : Nat) (del : Bool) (hx : x < 256) :
+    bitmap (updated n x a del) = mask n x (!del && allow a (has n x)) del := by
+  rw [bitmap,membership _ _ _ _ _ hx (by decide),membership _ _ _ _ _ hx (by decide)]
+  rfl
+
+theorem outputRoot (k i n x : Nat) (del : Bool) (h : x < 256) :
+    (layout k i n x del).head? = some (bitmap (updated n x (k%6) del)) := by
+  rw [rootMask _ _ _ _ h]
+  rfl
+
+end Machine.DictWrite
+
+namespace Machine.DictRead
+open Machine.DictWrite
+
+theorem leaf (n v : Nat) (h : present n v) :
+    lookup (path 8 (key v)) (initial n) = some v := by
+  simp [present] at h
+  have alt : v = 1 ∨ v = 2 := by omega
+  rcases alt with rfl | rfl
+  · rw [initialRead _ _ (by decide)]
+    simp [key,show n > 0 by omega]
+  · rw [initialRead _ _ (by decide)]
+    simp [key,show n > 1 by omega]
+
+theorem chosen (k i n x : Nat) (hit : pick k i n x ≠ 0) :
+    lookup (path 8 (key (pick k i n x))) (initial n) = some (pick k i n x) :=
+  leaf n _ (found _ _ _ _ hit).1
+
+theorem options (k i n x v : Nat) :
+    v ∈ candidates k i n x ↔ present n v ∧ eligible k i x v := by
+  simp only [candidates,List.mem_filter,Bool.and_eq_true]
+  constructor
+  · exact And.right
+  · intro h
+    have a := h.1
+    simp [present] at a
+    refine ⟨?_,h⟩
+    repeat' first | split | (simp; omega)
+
+theorem noResult (k i n x : Nat) :
+    pick k i n x = 0 ↔ ∀ v, present n v → eligible k i x v = false := by
+  constructor
+  · intro miss v hv
+    apply Classical.byContradiction;intro he
+    have mem := (options k i n x v).mpr ⟨hv,by simpa using he⟩
+    unfold pick at miss
+    cases h : candidates k i n x with
+    | nil => simp [h] at mem
+    | cons a as =>
+      have z := ((options k i n x a).mp (by simp [h])).1
+      simp [h] at miss
+      simp [present,miss] at z
+  · intro h
+    apply Classical.byContradiction;intro nonzero
+    obtain ⟨hp,he⟩ := found _ _ _ _ nonzero
+    have := h _ hp
+    simp_all
+
+theorem direct (k i n x : Nat) (kind : k < 4 ∨ k ≥ 9) (hx : x < 256) :
+    lookup (path 8 x) (initial n) =
+      if pick k i n x = 0 then none else some (pick k i n x) := by
+  split
+  next miss =>
+    have noneMatch := (noResult ..).mp miss
+    have a := noneMatch 1
+    have b := noneMatch 2
+    simp [eligible,show ¬(5 ≤ k ∧ k ≤ 8) by omega,show k ≠ 4 by omega,key,present] at a b
+    rw [initialRead _ _ hx]
+    split <;> first | omega | split <;> first | rfl | omega
+  next hit =>
+    simpa only [Machine.DictRead.exact _ _ _ _ kind hit] using chosen _ _ _ _ hit
+
+theorem initialMask (n : Nat) (h : n ≤ 2) :
+    bitmap (initial n) = 2^n-1 := by
+  rw [bitmap,initialHas _ _ (by decide),initialHas _ _ (by decide)]
+  have : n = 0 ∨ n = 1 ∨ n = 2 := by omega
+  rcases this with rfl|rfl|rfl <;> decide
+
+theorem erasedMask (n v : Nat) (h : n ≤ 2) (hit : present n v) :
+    bitmap (write none (path 8 (key v)) (initial n)) = (2^n-1)-v := by
+  simp [present] at hit
+  have : (n = 1 ∧ v = 1) ∨ (n = 2 ∧ v = 1) ∨ (n = 2 ∧ v = 2) := by omega
+  rcases this with ⟨rfl,rfl⟩|⟨rfl,rfl⟩|⟨rfl,rfl⟩ <;> decide
+
+def surviving (k i n x : Nat) :=
+  let v := pick k i n x
+  if removes k ∧ v ≠ 0 then write none (path 8 (key v)) (initial n) else initial n
+
+theorem deleteMask (k i n x : Nat) (del : removes k) (h : n ≤ 2) :
+    bitmap (surviving k i n x) = root k n (pick k i n x) := by
+  by_cases miss : pick k i n x = 0
+  · simp [surviving,root,miss,del,initialMask n h]
+  · simp [surviving,root,miss,del,erasedMask _ _ h (found _ _ _ _ miss).1]
+
+theorem deleteRead (k i n x : Nat) (del : removes k) (hit : pick k i n x ≠ 0) :
+    lookup (path 8 (key (pick k i n x))) (surviving k i n x) = none := by
+  simp [surviving,del,hit,same]
+
+theorem survivors (k i n x y : Nat) (hy : y < 256) (other : y ≠ key (pick k i n x)) :
+    lookup (path 8 y) (surviving k i n x) = lookup (path 8 y) (initial n) := by
+  have keyOk : key (pick k i n x) < 256 := by unfold key;split <;> decide
+  simp only [surviving]
+  split <;> simp [readWrite,pathUnique 8 _ _ hy keyOk,other]
+
+theorem undoDelete (k i n x : Nat) (del : removes k) (hit : pick k i n x ≠ 0) :
+    write (some (pick k i n x)) (path 8 (key (pick k i n x))) (surviving k i n x) =
+      initial n := by
+  simp [surviving,del,hit,overwrite _ (initialGood n)]
+  simpa only [chosen k i n x hit] using DictWrite.restore _ (initialGood n) (path 8 (key (pick k i n x)))
+
+end Machine.DictRead
+
+namespace Machine.DictPrefix
+
+open DictWrite
+variable {α : Type}
+
+def descend : List Bool → Trie α → Trie α
+  | [], t => t
+  | b::bs, t => descend bs (child b t)
+
+theorem descendGood (p : List Bool) {t : Trie α} (ok : good t) : good (descend p t) := by
+  induction p generalizing t with
+  | nil => exact ok
+  | cons b bs ih => exact ih (childGood b ok)
+
+theorem concat (p q : List Bool) (t : Trie α) :
+    descend (p++q) t = descend q (descend p t) := by
+  induction p generalizing t with
+  | nil => rfl
+  | cons b bs ih => exact ih _
+
+theorem cut (p q : List Bool) (t : Trie α) :
+    DictWrite.lookup q (descend p t) = DictWrite.lookup (p++q) t := by
+  induction p generalizing t with
+  | nil => rfl
+  | cons b bs ih => exact ih _
+
+theorem editBelow (p q : List Bool) (t : Trie α) (v : Option α) :
+    descend p (write v (p++q) t) = write v q (descend p t) := by
+  induction p generalizing t with
+  | nil => rfl
+  | cons b bs ih => cases b <;> simp [descend,write,childJoin,ih]
+
+theorem unrelated (p q : List Bool) (t : Trie α) (ok : good t) (v : Option α)
+    (h : ∀ s, p++s ≠ q) : descend p (write v q t) = descend p t := by
+  apply equal _ _ (descendGood _ (preserved _ _ ok)) (descendGood _ ok)
+  intro s; rw [cut,cut,different _ _ _ _ (h s)]
+
+def retain : List Bool → Trie α → Trie α
+  | [], t => t
+  | false::ps, t => join none (retain ps t) .empty
+  | true::ps, t => join none .empty (retain ps t)
+
+theorem retainGood (p : List Bool) {t : Trie α} (ok : good t) :
+    good (retain p t) := by
+  induction p with
+  | nil => exact ok
+  | cons b bs ih =>
+    cases b
+    · exact joinGood _ ih (by trivial)
+    · exact joinGood _ (by trivial) ih
+
+theorem retainCut (p : List Bool) (t : Trie α) : descend p (retain p t) = t := by
+  induction p with
+  | nil => rfl
+  | cons b bs ih => cases b <;> simp [descend,retain,childJoin,ih]
+
+theorem retainRead (p q : List Bool) (t : Trie α) :
+    DictWrite.lookup (p++q) (retain p (descend p t)) = DictWrite.lookup (p++q) t := by
+  rw [← cut,retainCut,cut]
+
+theorem outside (p q : List Bool) (t : Trie α) (h : ∀ s, p++s ≠ q) :
+    DictWrite.lookup q (retain p t) = none := by
+  induction p generalizing q with
+  | nil => exact False.elim (h q (by simp))
+  | cons b ps ih =>
+    cases q with
+    | nil => cases b <;> simp [retain,DictWrite.lookup,payloadJoin]
+    | cons c qs =>
+      cases b <;> cases c <;> simp_all [retain,DictWrite.lookup,childJoin,emptyRead]
+
+def bin (xs : List Nat) := xs.map (· == 1)
+
+theorem inverse (xs : List Nat) (ok : Numbers.binary xs) :
+    (bin xs).map Bool.toNat = xs := by
+  unfold bin
+  rw [List.map_map]
+  refine Eq.trans (List.map_congr_left ?_) (List.map_id xs)
+  intro i hi
+  have h := ok i hi
+  have alt : i = 0 ∨ i = 1 := by omega
+  rcases alt with rfl|rfl <;> rfl
+
+theorem binInjective (xs ys : List Nat) (a : Numbers.binary xs) (b : Numbers.binary ys) :
+    bin xs = bin ys ↔ xs = ys := by
+  constructor
+  · intro eq;rw [← inverse _ a,← inverse _ b,eq]
+  · rintro rfl;rfl
+
+def short (n : Nat) : Trie Nat :=
+  let t := if n ≥ 1 then write (some 1) (bin [0,1,0]) .empty else .empty
+  if n ≥ 2 then write (some 2) (bin [1,1,0]) t else t
+
+theorem prefixRead (n : Nat) (s : List Nat) (ok : Numbers.binary s) :
+    (DictWrite.lookup (bin (s.take 3)) (short n)).getD 0 = lookup n s := by
+  have h : Numbers.binary (s.take 3) := fun a ha => ok a (List.mem_of_mem_take ha)
+  have one := binInjective _ [0,1,0] h (by simp [Numbers.binary])
+  have two := binInjective _ [1,1,0] h (by simp [Numbers.binary])
+  simp only [short,lookup]
+  split <;> split <;> simp [readWrite,emptyRead,one,two] <;> grind
+
+theorem splitMatch (n : Nat) (s : List Nat) (ok : Numbers.binary s) (hit : lookup n s ≠ 0) :
+    ∃ p q, s = p++q ∧ p.length = 3 ∧ q = s.drop 3 ∧
+      payload (descend (bin p) (short n)) = some (lookup n s) := by
+  obtain ⟨size,splitEq⟩ := consumed n s hit
+  refine ⟨s.take 3,s.drop 3,splitEq.symm,by simp [size],rfl,?_⟩
+  have a := prefixRead n s ok
+  have b := cut (bin (s.take 3)) [] (short n)
+  simp [DictWrite.lookup] at b
+  rw [b]
+  cases h : DictWrite.lookup (bin (s.take 3)) (short n) <;> simp [h] at a ⊢ <;> omega
+
+end Machine.DictPrefix
+
+namespace Machine.DictPrefix
+
+open DictWrite
+variable {α : Type}
+
+-- Collapse maximal chains of unary nodes with no value. Labels are
+-- bit lists, independent of any cell header or edge-length encoding.
+inductive Packed (α : Type) where
+  | empty
+  | edge (label : List Bool) (value : Option α) (zero one : Packed α)
+  deriving DecidableEq
+
+def prepend (b : Bool) : Packed α → Packed α
+  | .empty => .empty
+  | .edge p v l r => .edge (b::p) v l r
+
+def branch : Option α → Packed α → Packed α → Packed α
+  | none, .empty, r => prepend true r
+  | none, l, .empty => prepend false l
+  | v, l, r => .edge [] v l r
+
+def compact : Trie α → Packed α
+  | .empty => .empty
+  | .node v l r => branch v (compact l) (compact r)
+
+def expand : Packed α → Trie α
+  | .empty => .empty
+  | .edge p v l r => retain p (join v (expand l) (expand r))
+
+def minimal : Packed α → Prop
+  | .empty => True
+  | .edge _ v l r => minimal l ∧ minimal r ∧ (v ≠ none ∨ l ≠ .empty ∧ r ≠ .empty)
+
+theorem prependExpands (b : Bool) (t : Packed α) :
+    expand (prepend b t) = retain [b] (expand t) := by
+  cases t <;> cases b <;> rfl
+
+theorem branchExpands (v : Option α) (l r : Packed α) :
+    expand (branch v l r) = join v (expand l) (expand r) := by
+  unfold branch
+  split
+  · rw [prependExpands];rfl
+  · rw [prependExpands];rfl
+  · rfl
+
+theorem expandGood (t : Packed α) : good (expand t) := by
+  induction t with
+  | empty => trivial
+  | edge p v l r hl hr => exact retainGood _ (joinGood _ hl hr)
+
+theorem compactExpand (t : Trie α) (ok : good t) : expand (compact t) = t := by
+  induction t with
+  | empty => rfl
+  | node v l r hl hr =>
+    rw [compact,branchExpands,hl ok.1,hr ok.2.1]
+    exact rebuild ok
+
+theorem prependMinimal (b : Bool) {t : Packed α} (h : minimal t) :
+    minimal (prepend b t) := by cases t <;> exact h
+
+theorem compactMinimal (t : Trie α) : minimal (compact t) := by
+  induction t with
+  | empty => trivial
+  | node v l r hl hr =>
+    rw [compact]
+    unfold branch
+    split
+    · exact prependMinimal _ hr
+    · exact prependMinimal _ hl
+    · rw [minimal];grind
+
+theorem compactJoin (v : Option α) (l r : Trie α) :
+    compact (join v l r) = branch v (compact l) (compact r) := by
+  unfold join;split <;> rfl
+
+theorem prependTree (b : Bool) (t : Trie α) :
+    compact (retain [b] t) = prepend b (compact t) := by
+  cases b
+  · rw [retain,compactJoin]
+    simp only [retain,compact]
+    cases compact t <;> rfl
+  · rw [retain,compactJoin];rfl
+
+theorem chain (p : List Bool) (t : Trie α) :
+    compact (retain p t) = p.foldr prepend (compact t) := by
+  induction p with
+  | nil => rfl
+  | cons b p ih =>
+    rw [List.foldr_cons,← ih,← prependTree]
+    cases b <;> rfl
+
+theorem prefixLabel (p q : List Bool) (v : Option α) (l r : Packed α) :
+    p.foldr prepend (.edge q v l r) = .edge (p++q) v l r := by
+  induction p with
+  | nil => rfl
+  | cons b p ih => simp [ih,prepend]
+
+theorem expandCompact (t : Packed α) (h : minimal t) : compact (expand t) = t := by
+  induction t with
+  | empty => rfl
+  | edge p v l r hl hr =>
+    rw [minimal] at h
+    rw [expand,chain,compactJoin,hl h.1,hr h.2.1]
+    have b : branch v l r = .edge [] v l r := by unfold branch;split <;> grind
+    simp [b,prefixLabel]
+
+theorem canonical (t u : Packed α) (a : minimal t) (b : minimal u)
+    (h : ∀ k, DictWrite.lookup k (expand t) = DictWrite.lookup k (expand u)) : t = u := by
+  rw [← expandCompact t a,← expandCompact u b,equal _ _ (expandGood _) (expandGood _) h]
+
+def strip : List Bool → List Bool → Option (List Bool)
+  | [], k => some k
+  | _::_, [] => none
+  | b::ps, c::ks => if b = c then strip ps ks else none
+
+theorem stripped (p k s : List Bool) : strip p k = some s ↔ k = p ++ s := by
+  induction p generalizing k with
+  | nil => simp [strip]
+  | cons b ps ih =>
+    cases k with
+    | nil => simp [strip]
+    | cons c ks => by_cases h : b = c <;> simp [strip,h,ih,Ne.symm]
+
+theorem skip (p k : List Bool) (t : Trie α) :
+    DictWrite.lookup k (retain p t) = (strip p k).bind (fun q => DictWrite.lookup q t) := by
+  cases h : strip p k with
+  | none =>
+    apply outside
+    intro s eq
+    have := (stripped p k s).mpr eq.symm
+    simp [h] at this
+  | some s => rw [(stripped p k s).mp h,← cut,retainCut];rfl
+
+def seek : Packed α → List Bool → Option α
+  | .empty, _ => none
+  | .edge p v l r, k =>
+    match strip p k with
+    | none => none
+    | some [] => v
+    | some (false::ks) => seek l ks
+    | some (true::ks) => seek r ks
+
+theorem traversal (t : Packed α) (k : List Bool) :
+    seek t k = DictWrite.lookup k (expand t) := by
+  induction t generalizing k with
+  | empty => simp [seek,expand,emptyRead]
+  | edge p v l r hl hr =>
+    rw [expand,skip,seek]
+    cases h : strip p k with
+    | none => rfl
+    | some xs =>
+      cases xs with
+      | nil => exact (payloadJoin _ _ _).symm
+      | cons b ks => cases b <;> simp [DictWrite.lookup,childJoin,hl,hr]
+
+theorem compactRead (t : Trie α) (h : good t) (k : List Bool) :
+    seek (compact t) k = DictWrite.lookup k t := by rw [traversal,compactExpand _ h]
+
+def adjust (v : Option α) (k : List Bool) (t : Packed α) := compact (write v k (expand t))
+
+theorem compressedWrite (v : Option α) (k j : List Bool) (t : Packed α) :
+    seek (adjust v k t) j = if j = k then v else seek t j := by
+  rw [adjust,compactRead _ (preserved _ _ (expandGood _)),readWrite,traversal]
+
+theorem compressedUndo (v : Option α) (k : List Bool) (t : Packed α) (ok : minimal t) :
+    adjust (seek t k) k (adjust v k t) = t := by
+  apply canonical (adjust (seek t k) k (adjust v k t)) t (compactMinimal _) ok
+  intro j
+  simp only [← traversal,compressedWrite]
+  by_cases h : j = k <;> simp [h]
+
+end Machine.DictPrefix
+
+namespace Machine.DictWrite
+open DictPrefix
+
+-- Compare the labeled trees at corresponding paths. An unchanged
+-- subtree is shared, a surviving changed edge is allocated once.
+def fresh (prior : Packed Nat) : Packed Nat → Nat
+  | .empty => 0
+  | .edge p v l r =>
+    if prior = .edge p v l r then 0
+    else match prior with
+    | .empty => 1 + fresh .empty l + fresh .empty r
+    | .edge _ _ a b => 1 + fresh a l + fresh b r
+
+def visits : Packed Nat → List Bool → Nat
+  | .empty, _ => 0
+  | .edge p _ l r, k =>
+    match strip p k with
+    | some (false::ks) => 1 + visits l ks
+    | some (true::ks) => 1 + visits r ks
+    | _ => 1
+
+theorem shared (t : Packed Nat) : fresh t t = 0 := by
+  cases t <;> simp [fresh]
+
+theorem singleton :
+    compact (initial 1) = Packed.edge (path 8 42) (some 1) .empty .empty := by decide
+
+theorem fork :
+    compact (initial 2) = Packed.edge [] none
+      (.edge (path 7 42) (some 1) .empty .empty)
+      (.edge (path 7 42) (some 2) .empty .empty) := by decide
+
+theorem cold (n x : Nat) (small : n ≤ 2) (key : x = 42 ∨ x = 170) :
+    visits (compact (initial n)) (path 8 x) = n := by
+  have cases : n = 0 ∨ n = 1 ∨ n = 2 := by omega
+  rcases cases with rfl|rfl|rfl <;> rcases key with rfl|rfl <;> decide
+
+def candidate (n x : Nat) (put del : Bool) :=
+  if del then write none (path 8 x) (initial n)
+  else if put then write (some 3) (path 8 x) (initial n) else initial n
+
+theorem nodeCount (n x : Nat) (put del : Bool) (small : n ≤ 2)
+    (key : x = 42 ∨ x = 170) :
+    fresh (compact (initial n)) (compact (candidate n x put del)) = nodes n (has n x) put del := by
+  have alt : n = 0 ∨ n = 1 ∨ n = 2 := by omega
+  rcases alt with rfl|rfl|rfl <;> rcases key with rfl|rfl <;>
+    cases put <;> cases del <;> decide
+
+theorem conditional (n x a : Nat) (del : Bool) (hx : x < 256) :
+    updated n x a del = candidate n x (!del && allow a (has n x)) del := by
+  unfold updated change candidate
+  rw [initialHas _ _ hx]
+  cases del <;> simp
+
+theorem writeCharges (k n x : Nat) (del : Bool) (small : n ≤ 2)
+    (key : x = 42 ∨ x = 170) :
+    let prior := compact (initial n)
+    let post := compact (updated n x (k%6) del)
+    charges k n x del = List.replicate (visits prior (path 8 x)) 100 ++
+      (if del ∧ n = 2 then [100] else []) ++ List.replicate (fresh prior post) 500 ++ [5] := by
+  simp only [conditional _ _ _ _ (show x < 256 by omega),cold _ _ small key,
+    nodeCount _ _ _ _ small key,charges]
+
+theorem writeAmount (k n x : Nat) (del : Bool) (small : n ≤ 2)
+    (key : x = 42 ∨ x = 170) :
+    let prior := compact (initial n)
+    let post := compact (updated n x (k%6) del)
+    (charges k n x del).sum = visits prior (path 8 x) * 100 +
+      (if del ∧ n = 2 then 100 else 0) + fresh prior post * 500 + 5 := by
+  rw [writeCharges _ _ _ _ small key]
+  split <;> simp [List.sum_replicate_nat,Nat.add_assoc]
+
+end Machine.DictWrite
+
+namespace Machine.Page
+
+theorem builderSpend (g n : Nat) (cs : List Nat) :
+    charge g n cs = Builder.spend g n cs := by
+  induction cs generalizing n with
+  | nil => rfl
+  | cons c cs ih => simp [charge,Builder.spend,ih,gt_iff_lt]
+
+theorem threshold (g : Nat) (cs : List Nat) :
+    g < charge g 0 cs ↔ g < cs.sum := by
+  rw [builderSpend,← Nat.not_le,Builder.reached]
+  simp
+
+theorem firstUnpaid (g : Nat) (cs : List Nat) (h : g < cs.sum) :
+    ∃ a c b, cs = a++c::b ∧ a.sum ≤ g ∧ g < a.sum+c ∧ charge g 0 cs = a.sum+c := by
+  have over := (threshold g cs).mpr h
+  rw [builderSpend] at over ⊢
+  simpa using Builder.firstWitness _ _ _ (Nat.zero_le _) over
+
+theorem status (g e : Nat) (cs out : List Nat) :
+    let used := charge g 0 cs
+    (if g < used then (14,used,[used]) else if e ≠ 0 then (e,used,[0]) else (0,used,out)).1 = 0
+      ↔ e = 0 ∧ cs.sum ≤ g := by
+  simp only [threshold]
+  split <;> first | omega | split <;> simp_all
+  all_goals simp_all
+
+end Machine.Page
+
+namespace Machine.DictRead
+
+theorem success (k i n x t g : Nat) :
+    let v := pick k i n x
+    (run k i n x t g).1 = 0 ↔
+      t = 0 ∧ 26 + (reads k i n x v).sum + (continuation k i v).sum ≤ g := by
+  simp only [run,Page.status]
+  by_cases h : t = 0
+  · simp [h,Nat.add_assoc]
+  · by_cases a : t = 1 <;> by_cases b : t = 4 <;> simp [h,a,b]
+
+end Machine.DictRead
+
+namespace Machine.DictWrite
+
+theorem success (k i n x t g : Nat) :
+    (run k i n x t g).1 = 0 ↔
+      fault t = 0 ∧ (setup k t).sum + 26 + (charges k n x (t == 5)).sum ≤ g := by
+  simp only [run,Page.status]
+  by_cases h : fault t = 0 <;> simp [h,Nat.add_assoc]
+
+theorem structuralCost (k i n x t g : Nat) (small : n ≤ 2) (key : x = 42 ∨ x = 170) :
+    let prior := DictPrefix.compact (initial n)
+    let post := DictPrefix.compact (updated n x (k%6) (t == 5))
+    (run k i n x t g).1 = 0 ↔ fault t = 0 ∧
+      (setup k t).sum + 26 + visits prior (path 8 x)*100 +
+        (if t = 5 ∧ n = 2 then 100 else 0) + fresh prior post * 500 + 5 ≤ g := by
+  simp only [success,writeAmount _ _ _ _ small key,beq_iff_eq,Nat.add_assoc]
+
+end Machine.DictWrite
+
+namespace Machine.DictPrefix
+
+theorem success (k n x t g : Nat) :
+    let e := error k t (lookup n (bits x))
+    (run k n x t g).1 = 0 ↔ e = 0 ∧ base k + (cost k n x t e).sum + 5 ≤ g := by
+  simp only [run,Page.status]
+  by_cases h : error k t (lookup n (bits x)) = 0 <;> simp [h,Nat.add_assoc]
+
+end Machine.DictPrefix
+
+#print axioms Machine.DictWrite.payloadJoin
+#print axioms Machine.DictWrite.childJoin
+#print axioms Machine.DictWrite.childGood
+#print axioms Machine.DictWrite.joinGood
+#print axioms Machine.DictWrite.rebuild
+#print axioms Machine.DictWrite.preserved
+#print axioms Machine.DictWrite.emptyRead
+#print axioms Machine.DictWrite.same
+#print axioms Machine.DictWrite.different
+#print axioms Machine.DictWrite.readWrite
+#print axioms Machine.DictWrite.nullTrie
+#print axioms Machine.DictWrite.equal
+#print axioms Machine.DictWrite.restore
+#print axioms Machine.DictWrite.overwrite
+#print axioms Machine.DictWrite.commute
+#print axioms Machine.DictWrite.pathLength
+#print axioms Machine.DictWrite.pathRead
+#print axioms Machine.DictWrite.pathUnique
+#print axioms Machine.DictWrite.putGood
+#print axioms Machine.DictWrite.putRead
+#print axioms Machine.DictWrite.putUndo
+#print axioms Machine.DictWrite.initialGood
+#print axioms Machine.DictWrite.initialRead
+#print axioms Machine.DictWrite.initialHas
+#print axioms Machine.DictWrite.membership
+#print axioms Machine.DictWrite.rootMask
+#print axioms Machine.DictWrite.outputRoot
+#print axioms Machine.DictWrite.shared
+#print axioms Machine.DictWrite.singleton
+#print axioms Machine.DictWrite.fork
+#print axioms Machine.DictWrite.cold
+#print axioms Machine.DictWrite.nodeCount
+#print axioms Machine.DictWrite.conditional
+#print axioms Machine.DictWrite.writeCharges
+#print axioms Machine.DictWrite.writeAmount
+#print axioms Machine.DictWrite.success
+#print axioms Machine.DictWrite.structuralCost
+#print axioms Machine.DictRead.leaf
+#print axioms Machine.DictRead.chosen
+#print axioms Machine.DictRead.options
+#print axioms Machine.DictRead.noResult
+#print axioms Machine.DictRead.direct
+#print axioms Machine.DictRead.initialMask
+#print axioms Machine.DictRead.erasedMask
+#print axioms Machine.DictRead.deleteMask
+#print axioms Machine.DictRead.deleteRead
+#print axioms Machine.DictRead.survivors
+#print axioms Machine.DictRead.undoDelete
+#print axioms Machine.DictRead.success
+#print axioms Machine.DictPrefix.descendGood
+#print axioms Machine.DictPrefix.concat
+#print axioms Machine.DictPrefix.cut
+#print axioms Machine.DictPrefix.editBelow
+#print axioms Machine.DictPrefix.unrelated
+#print axioms Machine.DictPrefix.retainGood
+#print axioms Machine.DictPrefix.retainCut
+#print axioms Machine.DictPrefix.retainRead
+#print axioms Machine.DictPrefix.outside
+#print axioms Machine.DictPrefix.inverse
+#print axioms Machine.DictPrefix.binInjective
+#print axioms Machine.DictPrefix.prefixRead
+#print axioms Machine.DictPrefix.splitMatch
+#print axioms Machine.DictPrefix.prependExpands
+#print axioms Machine.DictPrefix.branchExpands
+#print axioms Machine.DictPrefix.expandGood
+#print axioms Machine.DictPrefix.compactExpand
+#print axioms Machine.DictPrefix.prependMinimal
+#print axioms Machine.DictPrefix.compactMinimal
+#print axioms Machine.DictPrefix.compactJoin
+#print axioms Machine.DictPrefix.prependTree
+#print axioms Machine.DictPrefix.chain
+#print axioms Machine.DictPrefix.prefixLabel
+#print axioms Machine.DictPrefix.expandCompact
+#print axioms Machine.DictPrefix.canonical
+#print axioms Machine.DictPrefix.stripped
+#print axioms Machine.DictPrefix.skip
+#print axioms Machine.DictPrefix.traversal
+#print axioms Machine.DictPrefix.compactRead
+#print axioms Machine.DictPrefix.compressedWrite
+#print axioms Machine.DictPrefix.compressedUndo
+#print axioms Machine.DictPrefix.success
+#print axioms Machine.Page.builderSpend
+#print axioms Machine.Page.threshold
+#print axioms Machine.Page.firstUnpaid
+#print axioms Machine.Page.status
