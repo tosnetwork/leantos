@@ -878,6 +878,45 @@ cache frame with CRC32C and back. Python independently reconstructs
 the intermediate frame and compares every byte. The existing full
 client comparisons include the plain and checksummed cache modes.
 
+## Equality across different sharing patterns
+
+[Cells.Forest](check/cells/Cells.lean) compares two ordinary graphs
+without a supplied correspondence. It expands each ordered list of
+roots into a list of labeled trees. Nodes retain the descriptor flags,
+payload bytes and ordered children, including repeated occurrences.
+Physical row numbers and sharing are discarded.
+
+For forward ordinary graphs with nonempty, in-range root lists, equal
+trees are equivalent to identical imported tables and ordered root
+slots. Each reachable source row can be found by its tree in the other
+graph's compact table. Two rows in that table cannot expand to the same
+tree, because equality of child trees implies equality of child slots
+by induction and the compact records are distinct. Looking up each
+reachable source row therefore constructs a valid reindexing certificate
+to that compact table. Equal ordered trees preserve root observations
+for any deterministic digest function.
+
+Fix a frame mode and checksum choice. If each source fits its own widths,
+the trees are equal if and only if the canonical bytes are equal. The
+converse recovers both selected widths from the header, reads the common
+frame and recovers the tree list. This also applies to byte inputs read
+successfully at their declared legal widths with the same graph conditions.
+The argument uses exact payload and child equality throughout. It makes
+no inference from digest equality.
+
+[The replay](check/cells/forest.py) compares 96 pairs of five-row graphs.
+A root points to rows 1, 1, 2 on one side and 1, 2, 2 on the other.
+The two children have equal contents and refer to separate equal leaves.
+Neither direction permits a direct assignment of source rows to target
+rows, since a repeated source row would need two distinct targets.
+Lean checks both refusals and the common three-row result. Changing
+a leaf payload, its descriptor parity, the root arity or the first root
+gives 384 unequal pairs. For each equal pair the full codecs check both
+sides in six modes, 1,152 calls per engine, against independent expected
+root lists and canonical serialization digests. Explicit tree expansion
+can grow exponentially with shared depth. It is used here only for
+small examples and proofs and is not a client algorithm.
+
 ## Storage and compressed reads
 
 The normal Rust codec uses the stream reader. A separate [native

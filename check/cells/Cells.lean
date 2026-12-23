@@ -7725,3 +7725,369 @@ end Cells.Fixed
 #print axioms Cells.Fixed.checked
 #print axioms Cells.Fixed.fastEq
 #print axioms Cells.Fixed.replayEq
+
+
+namespace Cells.Forest
+open Visit Reindex
+variable {cs ds : List Record} {rs ss xs ys : List Nat} {i j : Nat} {t : Table}
+
+-- An exact ordered term. Physical slots and the sharing pattern are erased.
+inductive Tree where
+  | nil
+  | node (special odd : Bool) (payload : List Nat) (children : Tree)
+  | pair (left right : Tree)
+  deriving DecidableEq
+
+def pack (xs : List Tree) := xs.foldr Tree.pair Tree.nil
+
+def grow (cs : List Record) : Nat → Nat → Tree
+  | 0, _ => .nil
+  | n+1, i =>
+    let c := cell cs i
+    .node c.special c.odd c.payload (pack (c.refs.map (grow cs n)))
+
+def term (cs : List Record) := grow cs cs.length
+def roots (cs : List Record) (rs : List Nat) := rs.map (term cs)
+
+theorem unpack {a b : List Tree} (eq : pack a = pack b) : a = b := by
+  induction a generalizing b with
+  | nil => cases b <;> simp_all [pack]
+  | cons x xs ih =>
+    cases b with
+    | nil => contradiction
+    | cons y ys =>
+      change Tree.pair x (pack xs) = Tree.pair y (pack ys) at eq
+      obtain ⟨rfl,e⟩ := Tree.pair.inj eq
+      rw [ih e]
+
+theorem stable (v : Depth.Valid cs) (hi : i < cs.length) (n : Nat)
+    (ok : cs.length ≤ i+n) : grow cs n i = grow cs (n+1) i := by
+  induction n generalizing i with
+  | zero => omega
+  | succ n ih =>
+    have h : (edges cs i).map (grow cs n) = (edges cs i).map (grow cs (n+1)) := by
+      refine List.map_congr_left ?_
+      intro j hj
+      obtain ⟨lt,b⟩ := Visit.forward v hi hj
+      exact ih b (by omega)
+    unfold edges at h
+    conv => lhs; rw [grow]
+    conv => rhs; rw [grow]
+    simp only [h]
+
+theorem expand (v : Depth.Valid cs) (hi : i < cs.length) :
+    term cs i = Tree.node (cell cs i).special (cell cs i).odd (cell cs i).payload
+      (pack ((edges cs i).map (term cs))) := by
+  unfold term
+  exact stable v hi cs.length (by omega)
+
+theorem parts (v : Depth.Valid cs) (w : Depth.Valid ds)
+    (a : i < cs.length) (b : j < ds.length) (eq : term cs i = term ds j) :
+    (cell cs i).special = (cell ds j).special ∧ (cell cs i).odd = (cell ds j).odd ∧
+    (cell cs i).payload = (cell ds j).payload ∧ roots cs (edges cs i) = roots ds (edges ds j) := by
+  rw [expand v a,expand w b,Tree.node.injEq] at eq
+  exact ⟨eq.1,eq.2.1,eq.2.2.1,unpack eq.2.2.2⟩
+
+theorem preserve (h : Valid cs ds rs ss t) (n : Nat)
+    (a : Reach cs rs i) : grow cs n i = grow ds n (slot t i) := by
+  induction n generalizing i with
+  | zero => rfl
+  | succ n ih =>
+    have same : (edges cs i).map (grow cs n) = (edges ds (slot t i)).map (grow ds n) := by
+      rw [Early.mapped h a,List.map_map]
+      exact List.map_congr_left fun j hj =>
+        ih (Fixed.child h.src (Graph.rootedIff.mp (Graph.sourceRoots h)).2 a hj)
+    obtain ⟨c,hc,e,_⟩ := assigned h (retained h a)
+    simp [edges,cell,hc,e,move,List.map_map] at same
+    simp [grow,cell,hc,e,move,List.map_map]
+    exact congrArg pack (List.map_congr_left same)
+
+theorem enough (v : Depth.Valid cs) (hi : i < cs.length) (n : Nat) :
+    grow cs (cs.length+n) i = term cs i := by
+  induction n with
+  | zero => rfl
+  | succ n ih => rw [←Nat.add_assoc,←stable v hi _ (by omega),ih]
+
+theorem mapped (h : Valid cs ds rs ss t) (a : Reach cs rs i) :
+    term cs i = term ds (slot t i) := by
+  have b := reachBound h.dst (Graph.rootedIff.mp (Graph.targetRoots h)).2 (Reindex.mapped h a)
+  rw [←enough h.src (retained h a).1 ds.length,←enough h.dst b cs.length,
+    Nat.add_comm, preserve h _ a]
+
+theorem ordered (h : Valid cs ds rs ss t) : roots cs rs = roots ds ss := by
+  rw [roots,roots,←h.roots,List.map_map]
+  exact List.map_congr_left fun i hi => mapped h (.root hi)
+
+theorem align {f : Nat → Nat} (same : roots cs xs = roots ds ys)
+    (matchRow : ∀ x ∈ xs, ∀ y ∈ ys, term cs x = term ds y → f x = y) :
+    xs.map f = ys := by
+  induction xs generalizing ys with
+  | nil => simpa [roots] using same
+  | cons i xs ih =>
+    cases ys with
+    | nil => simp [roots] at same
+    | cons j ys =>
+      simp only [roots,List.map_cons,List.cons.injEq] at same
+      exact (List.cons.injEq _ _ _ _).mpr (And.intro (matchRow i (by simp) j (by simp) same.1)
+        (ih same.2 (fun x hx y hy => matchRow x (by simp [hx]) y (by simp [hy]))))
+
+theorem unique {i j : Nat} (v : Depth.Valid cs) (nd : cs.Nodup)
+    (a : i < cs.length) (b : j < cs.length) (eq : term cs i = term cs j) : i = j := by
+  obtain ⟨s,o,p,k⟩ := parts v v a b eq
+  have children := align (f := id) k (by
+    intro x hx y hy e
+    obtain ⟨lt,bx⟩ := Visit.forward v a hx
+    have by' := (Visit.forward v b hy).2
+    exact unique v nd bx by' e)
+  simp only [List.map_id,edges] at children
+  have row : cell cs i = cell cs j := by
+    generalize cell cs i = x at s o p children ⊢; generalize cell cs j = y at s o p children ⊢
+    cases x; cases y; exact Record.mk.injEq .. |>.mpr ⟨s,o,p,children⟩
+  have image : cs[i] = cs[j] := by simpa [cell,a,b] using row
+  exact (nd.idxOf_getElem _ a).symm.trans
+    ((congrArg (fun x => cs.idxOf x) image).trans (nd.idxOf_getElem _ b))
+termination_by cs.length - i
+decreasing_by simp only [id]; omega
+
+def directory (ds : List Record) := roots ds (List.range ds.length)
+def find (cs ds : List Record) (i : Nat) := (directory ds).idxOf (term cs i)
+
+theorem found (w : Depth.Valid ds) (nd : ds.Nodup)
+    (b : j < ds.length) (e : term cs i = term ds j) : find cs ds i = j := by
+  have mem : term ds j ∈ directory ds := List.mem_map_of_mem (List.mem_range.mpr b)
+  have bound := List.idxOf_lt_length_of_mem mem
+  have eq := List.getElem_idxOf bound
+  have lt := bound
+  simp only [directory,roots,List.length_map,List.length_range] at lt
+  simp only [directory,roots,List.getElem_map,List.getElem_range] at eq
+  rw [find,e]
+  exact unique w nd lt b eq
+
+theorem existsAt (same : roots cs xs = roots ds ys) (a : i ∈ xs) :
+    ∃ j ∈ ys, term cs i = term ds j := by
+  have mem : term cs i ∈ roots cs xs := List.mem_map_of_mem a
+  rw [same] at mem
+  obtain ⟨j,b,e⟩ := List.mem_map.mp mem
+  exact ⟨j,b,e.symm⟩
+
+theorem partner (v : Depth.Valid cs) (w : Depth.Valid ds) (r : starts cs rs)
+    (s : starts ds ss) (same : roots cs rs = roots ds ss) (a : Reach cs rs i) :
+    ∃ j, Reach ds ss j ∧ term cs i = term ds j := by
+  induction a with
+  | root x =>
+    obtain ⟨j,b,e⟩ := existsAt same x
+    exact ⟨j,.root b,e⟩
+  | @edge i x c live hc hx ih =>
+    obtain ⟨j,b,e⟩ := ih
+    have k := (parts v w (reachBound v r live) (reachBound w s b) e).2.2.2
+    have z : x ∈ edges cs i := by simpa [edges,cell,hc] using hx
+    obtain ⟨y,hy,t⟩ := existsAt k z
+    exact ⟨y,Fixed.child w s b hy,t⟩
+
+def bind (xs : List Nat) (f : Nat → Nat) := xs.map fun i => (i,f i)
+def table (cs ds : List Record) (rs : List Nat) :=
+  bind (Import.walk cs rs).order (find cs ds)
+
+theorem lookup (xs : List Nat) (f : Nat → Nat) (i : Nat) :
+    (bind xs f).lookup i = if i ∈ xs then some (f i) else none := by
+  induction xs with
+  | nil => simp [bind]
+  | cons x xs ih =>
+    by_cases eq : i = x
+    · simp [bind,eq]
+    simp [bind] at ih
+    simp [bind,List.lookup,eq,ih,show (i == x) = false by simp [eq]]
+
+theorem seenAt (v : Depth.Valid cs) (r : starts cs rs) :
+    seen (table cs ds rs) i = true ↔ Reach cs rs i := by
+  simp [seen,table,lookup,←Import.domain v r]
+
+theorem slotAt (v : Depth.Valid cs) (w : Depth.Valid ds) (r : starts cs rs)
+    (nd : ds.Nodup) (a : Reach cs rs i) (b : j < ds.length)
+    (e : term cs i = term ds j) : slot (table cs ds rs) i = j := by
+  simp [slot,table,lookup,(Import.domain v r).mpr a,found w nd b e]
+
+theorem copyRow (v : Depth.Valid cs) (w : Depth.Valid ds) (r : starts cs rs)
+    (s : starts ds ss) (nd : ds.Nodup) (same : roots cs rs = roots ds ss)
+    (a : Reach cs rs i) :
+    ds[slot (table cs ds rs) i]? = some (move (table cs ds rs) (cell cs i)) := by
+  obtain ⟨j,b,e⟩ := partner v w r s same a
+  have bi := reachBound v r a
+  have bj := reachBound w s b
+  obtain ⟨special,odd,payload,children⟩ := parts v w bi bj e
+  have refs := align (f := slot (table cs ds rs)) children (fun _ hx _ hy eq =>
+    slotAt v w r nd (Fixed.child v r a hx) (Visit.forward w bj hy).2 eq)
+  rw [slotAt v w r nd a bj e,Visit.listed bj]
+  unfold edges at refs
+  simp [move,refs,special,odd,payload]
+
+theorem certificate (v : Depth.Valid cs) (p : Depth.Plain cs) (w : Depth.Valid ds)
+    (q : Depth.Plain ds) (r : starts cs rs) (s : starts ds ss) (ne : rs ≠ [])
+    (nd : ds.Nodup) (all : ∀ j < ds.length, Reach ds ss j) (same : roots cs rs = roots ds ss) :
+    Valid cs ds rs ss (table cs ds rs) := by
+  have live : ∀ i, Reach cs rs i → seen (table cs ds rs) i = true :=
+    fun _ a => (seenAt v r).mpr a
+  refine ⟨ne,v,p,w,q,fun i hi => ⟨r i hi,live _ (.root hi)⟩,?_,?_,?_,?_⟩
+  · exact align same (fun _ hi _ hj eq => slotAt v w r nd (.root hi) (s _ hj) eq)
+  · rintro ⟨c,i⟩ h yes
+    have hc := Reindex.listed h
+    have a : Reach cs rs i := (seenAt v r).mp yes
+    refine ⟨fun j hj => live j (.edge a hc hj),?_⟩
+    simpa [cell,hc] using copyRow v w r s nd same a
+  · rintro ⟨c,i⟩ h
+    exact Import.incomingOf v r live ((seenAt v r).mp (activeIff.mp h).2.2)
+  rintro ⟨d,j⟩ h
+  have bj := (List.getElem?_eq_some_iff.mp (Reindex.listed h)).choose
+  obtain ⟨i,a,e⟩ := partner w v s r same.symm (all j bj)
+  have bi := reachBound v r a
+  exact List.mem_map.mpr ⟨_, activeIff.mpr ⟨Visit.listed bi,bi,live _ a⟩,slotAt v w r nd a bj e.symm⟩
+
+structure Good (cs : List Record) (rs : List Nat) : Prop where
+  valid : Depth.Valid cs
+  plain : Depth.Plain cs
+  starts : Visit.starts cs rs
+  nonempty : rs ≠ []
+
+variable (a : Good cs rs) (b : Good ds ss)
+include a
+
+theorem initial : Valid cs (Import.post cs rs).2 rs (Import.post cs rs).1
+    (Import.walk cs rs).order.zipIdx := Import.postValid a.valid a.plain a.starts a.nonempty
+
+theorem loaded :
+    roots cs rs = roots (Import.load cs rs).2 (Import.load cs rs).1 :=
+  (ordered (initial a)).trans (ordered (Import.loaded (initial a)))
+
+theorem canonical :
+    roots cs rs = roots (Fixed.canonical cs rs).2 (Fixed.canonical cs rs).1 := by
+  have h := Import.loaded (initial a)
+  have s := Graph.rootedIff.mp (Graph.targetRoots h)
+  exact (loaded a).trans (ordered (Visit.certificate h.dst h.dstPlain s.2 s.1 _))
+
+include b
+
+theorem derived (e : roots cs rs = roots ds ss) :
+    let q := Import.load ds ss
+    Valid cs q.2 rs q.1 (table cs q.2 rs) := by
+  have h := Import.loaded (initial b)
+  have s := Graph.rootedIff.mp (Graph.targetRoots h)
+  exact certificate a.valid a.plain h.dst h.dstPlain a.starts s.2 a.nonempty
+    (Import.noDuplicates b.valid b.plain b.starts b.nonempty) (fun _ bound => noDead h bound)
+    (e.trans (loaded b))
+
+theorem sameLoad : roots cs rs = roots ds ss ↔ Import.load cs rs = Import.load ds ss := by
+  constructor
+  · intro e
+    exact (Fixed.invariant (derived a b e)).trans (Fixed.compacted b.valid b.plain b.starts b.nonempty)
+  intro e
+  rw [loaded a,loaded b,e]
+
+theorem sameTable :
+    roots cs rs = roots ds ss ↔ Fixed.canonical cs rs = Fixed.canonical ds ss := by
+  constructor
+  · intro e
+    simp only [Fixed.canonical,(sameLoad a b).mp e]
+  intro e
+  rw [canonical a,canonical b,e]
+
+theorem sameBytes (e : roots cs rs = roots ds ss) (k : Frames.Kind) (crc : Bool) :
+    Import.encode cs rs k crc = Import.encode ds ss k crc := by
+  simp only [Import.encode,(sameLoad a b).mp e]
+
+omit a b in
+theorem header (k : Frames.Kind) (crc : Bool) (w z : Nat) (rs : List Nat) (cs : List Record) :
+    let raw := Frames.write k crc w z rs cs
+    (raw[4]?,raw[5]?) =
+      (some (match k with
+        | .basic idx => Frame.flag idx crc w
+        | .cache => Frame.flag true crc w + 32), some z) := by
+  cases k <;> cases crc <;> rfl
+
+omit a b in
+theorem widthEq {w z u l : Nat} {k : Frames.Kind} {crc : Bool}
+    (h : Frames.write k crc w z rs cs = Frames.write k crc u l ss ds) :
+    (w,z) = (u,l) := by
+  have eq := congrArg (fun raw => (raw[4]?,raw[5]?)) h
+  rw [header,header] at eq
+  cases k <;> simp [Frame.flag] at eq ⊢ <;> omega
+
+theorem exactBytes (k : Frames.Kind) (crc : Bool) (w z u l : Nat)
+    (f : Frames.fits k w z rs cs) (g : Frames.fits k u l ss ds) :
+    roots cs rs = roots ds ss ↔ Import.encode cs rs k crc = Import.encode ds ss k crc := by
+  refine ⟨fun e => sameBytes a b e k crc,?_⟩
+  intro eq
+  have qa := Fixed.readBack a.valid a.plain a.starts a.nonempty k crc w z f
+  have qb := Fixed.readBack b.valid b.plain b.starts b.nonempty k crc u l g
+  have widths : Fixed.widths k cs rs = Fixed.widths k ds ss := widthEq (k:=k) (crc:=crc)
+    (cs := (Fixed.canonical cs rs).2) (rs := (Fixed.canonical cs rs).1)
+    (ds := (Fixed.canonical ds ss).2) (ss := (Fixed.canonical ds ss).1) eq
+  dsimp only at qa qb
+  rw [widths,eq,qb] at qa
+  exact (sameTable a b).mpr (Option.some.inj qa.symm)
+
+theorem sourceFrames {k : Frames.Kind} {crc : Bool} {w z u l : Nat} {left right : List Nat}
+    (x : Frames.read k crc w z left = some (rs,cs))
+    (y : Frames.read k crc u l right = some (ss,ds))
+    (p : Inverse.Bytes left) (q : Inverse.Bytes right)
+    (m : Inverse.Widths w z) (n : Inverse.Widths u l) :
+    roots cs rs = roots ds ss ↔
+      Fixed.replay k crc w z left k crc = Fixed.replay k crc u l right k crc := by
+  have f := ((Frames.readIff p m).mp x).1
+  have g := ((Frames.readIff q n).mp y).1
+  simp only [Fixed.replayEq,Fixed.transcode,x,y,Option.map_some,Option.some.injEq]
+  exact exactBytes a b k crc w z u l f g
+
+theorem observations (e : roots cs rs = roots ds ss) (hash : Roots.Hash) :
+    rs.map (Depth.value cs hash) = ss.map (Depth.value ds hash) := by
+  rw [Import.rootsEq a.valid a.plain a.starts a.nonempty,
+      Import.rootsEq b.valid b.plain b.starts b.nonempty,(sameLoad a b).mp e]
+
+omit a b in
+theorem goodIff : (plain cs && Graph.rooted rs cs) = true ↔ Good cs rs := by
+  rw [Bool.and_eq_true,plainIff,Graph.rootedIff]
+  exact ⟨fun ⟨⟨v,p⟩,ne,r⟩ => ⟨v,p,r,ne⟩,
+    fun h => ⟨⟨h.valid,h.plain⟩,h.nonempty,h.starts⟩⟩
+
+omit a b in
+theorem plainInput {raw : List Nat} {w z : Nat}
+    (read : Frames.read (.basic false) false w z raw = some (rs,cs))
+    (ok : (plain cs && Graph.rooted rs cs) = true) :
+    Fixed.replay (.basic false) false w z raw (.basic false) false =
+      some (Import.encode cs rs (.basic false) false) ∧
+    roots cs rs = roots (Fixed.canonical cs rs).2 (Fixed.canonical cs rs).1 :=
+  ⟨by simp only [Fixed.replayEq,Fixed.transcode,read,Option.map_some],canonical (goodIff.mp ok)⟩
+
+end Cells.Forest
+
+#print axioms Cells.Forest.unpack
+#print axioms Cells.Forest.stable
+#print axioms Cells.Forest.expand
+#print axioms Cells.Forest.parts
+#print axioms Cells.Forest.preserve
+#print axioms Cells.Forest.enough
+#print axioms Cells.Forest.mapped
+#print axioms Cells.Forest.ordered
+#print axioms Cells.Forest.align
+#print axioms Cells.Forest.unique
+#print axioms Cells.Forest.found
+#print axioms Cells.Forest.existsAt
+#print axioms Cells.Forest.partner
+#print axioms Cells.Forest.lookup
+#print axioms Cells.Forest.seenAt
+#print axioms Cells.Forest.slotAt
+#print axioms Cells.Forest.copyRow
+#print axioms Cells.Forest.certificate
+#print axioms Cells.Forest.initial
+#print axioms Cells.Forest.loaded
+#print axioms Cells.Forest.canonical
+#print axioms Cells.Forest.derived
+#print axioms Cells.Forest.sameLoad
+#print axioms Cells.Forest.sameTable
+#print axioms Cells.Forest.sameBytes
+#print axioms Cells.Forest.header
+#print axioms Cells.Forest.widthEq
+#print axioms Cells.Forest.exactBytes
+#print axioms Cells.Forest.sourceFrames
+#print axioms Cells.Forest.observations
+#print axioms Cells.Forest.goodIff
+#print axioms Cells.Forest.plainInput
