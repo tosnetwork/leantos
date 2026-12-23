@@ -9162,3 +9162,320 @@ end Cells.Derived
 #print axioms Cells.Derived.wireIff
 #print axioms Cells.Derived.found
 #print axioms Cells.Derived.missing
+
+
+namespace Cells.Mixed
+open Roots (Hash Observation)
+open Visit Forest Admit
+
+variable {cs ds : List Record} {rs ss : List Nat} {i j : Nat} {hash : Hash}
+  {xs ys : List Observation} {c d : Record}
+
+def obs (hash : Hash) (cs : List Record) := Derived.build hash 0 cs
+def atRow (hash : Hash) (cs : List Record) := view (obs hash cs)
+
+theorem lift {α : Type} {f g : Nat → α} (eq : roots cs rs = roots ds ss)
+    (h : ∀ x ∈ rs, ∀ y ∈ ss, term cs x = term ds y → f x = g y) :
+    rs.map f = ss.map g := by
+  induction rs generalizing ss with
+  | nil => simpa [roots] using eq
+  | cons x rs ih =>
+    cases ss with
+    | nil => simp [roots] at eq
+    | cons y ss =>
+      simp only [roots,List.map_cons,List.cons.injEq] at eq
+      rw [List.map_cons,List.map_cons,h x (by simp) y (by simp) eq.1]
+      exact congrArg (List.cons _) (ih eq.2
+        (fun i a j b => h i (by simp [a]) j (by simp [b])))
+
+theorem arity (eq : roots cs rs = roots ds ss) : rs.length = ss.length := by
+  simpa [roots] using congrArg List.length eq
+
+theorem sameRow {i j : Nat} (hash : Hash) (v : Depth.Valid cs) (w : Depth.Valid ds)
+    (a : i < cs.length) (b : j < ds.length) (eq : term cs i = term ds j) :
+    atRow hash cs i = atRow hash ds j := by
+  obtain ⟨s,o,p,r⟩ := parts v w a b eq
+  have m := arity r
+  have k : kids (obs hash cs) (cell cs i) = kids (obs hash ds) (cell ds j) := by
+    apply lift r
+    intro x ax y by' e
+    obtain ⟨lt,hx⟩ := Visit.forward v a ax
+    have hy := (Visit.forward w b by').2
+    exact sameRow hash v w hx hy e
+  unfold atRow obs
+  rw [Derived.row hash v (Visit.listed a),Derived.row hash w (Visit.listed b)]
+  unfold obs at k
+  unfold edges at m
+  simp only [calculate,k,reprBytes,s,o,p,m]
+termination_by cs.length - i
+decreasing_by omega
+
+theorem sameRoots (hash : Hash) (v : Depth.Valid cs) (w : Depth.Valid ds)
+    (r : starts cs rs) (s : starts ds ss) (eq : roots cs rs = roots ds ss) :
+    rs.map (atRow hash cs) = ss.map (atRow hash ds) := by
+  exact lift eq (fun i a j b => sameRow hash v w (r i a) (s j b))
+
+theorem sameKids (hash : Hash) (v : Depth.Valid cs) (w : Depth.Valid ds)
+    (a : i < cs.length) (b : j < ds.length) (eq : term cs i = term ds j) :
+    kids (obs hash cs) (cell cs i) = kids (obs hash ds) (cell ds j) := by
+  apply sameRoots hash v w _ _ (parts v w a b eq).2.2.2
+  · exact fun _ h => (Visit.forward v a h).2
+  exact fun _ h => (Visit.forward w b h).2
+
+theorem inputs (hash : Hash) (v : Depth.Valid cs) (w : Depth.Valid ds)
+    (a : i < cs.length) (b : j < ds.length) (eq : term cs i = term ds j) :
+    (trace cs (obs hash cs))[i]? = (trace ds (obs hash ds))[j]? := by
+  obtain ⟨s,o,p,r⟩ := parts v w a b eq
+  have m := arity r
+  unfold edges at m
+  rw [traceRow _ (Visit.listed a),traceRow _ (Visit.listed b),sameKids hash v w a b eq]
+  simp only [reprBytes,s,o,p,m]
+
+def field (c : Record) (j : Nat) (x : Observation) :=
+  (c.payload.drop (1+32*j)).take 32 = x.2 ∧
+  (c.payload.drop (1+32*c.refs.length+2*j)).take 2 = Special.depthBytes x
+
+theorem fields (h : Special.valid xs) (b : ∀ i ∈ c.refs, i < xs.length) :
+    childrenMatch (Special.table xs) c = true ↔
+      c.special = false ∨ ∀ j x, (kids xs c)[j]? = some x → field c j x := by
+  simp only [childrenMatch,Bool.or_eq_true,Bool.not_eq_true',List.all_eq_true]
+  apply or_congr_right
+  constructor
+  · intro ok j x a
+    rw [kids,List.getElem?_map] at a
+    obtain ⟨i,hi,rfl⟩ := Option.map_eq_some_iff.mp a
+    have got : xs[i]? = some (view xs i) := by simp [view,b i (List.mem_of_getElem? hi)]
+    exact (Special.child h got c j).mp (ok (i,j) (List.mem_zipIdx_iff_getElem?.mpr hi))
+  intro ok
+  rintro ⟨i,j⟩ hi
+  have a : c.refs[j]? = some i := List.mem_zipIdx_iff_getElem?.mp hi
+  have got : xs[i]? = some (view xs i) := by simp [view,b i (List.mem_of_getElem? a)]
+  exact (Special.child h got c j).mpr (ok j _ (by simp [kids,a]))
+
+theorem judge (h : Special.valid xs) (k : Special.valid ys)
+    (a : ∀ i ∈ c.refs, i < xs.length) (b : ∀ j ∈ d.refs, j < ys.length)
+    (s : c.special = d.special) (o : c.odd = d.odd) (p : c.payload = d.payload)
+    (eq : kids xs c = kids ys d) :
+    Special.judge xs c = Special.judge ys d := by
+  have m : c.refs.length = d.refs.length := by simpa [kids] using congrArg List.length eq
+  apply Bool.eq_iff_iff.mpr
+  rw [Special.judge,Special.judge,Bool.and_eq_true,Bool.and_eq_true,fields h a,fields k b]
+  simp only [Record.layout,s,o,p,m,field,eq]
+
+-- Directional coverage permits dropping unreachable rows, not silently
+-- adding arbitrary rows that might fail the whole-table checks.
+def Covers (cs ds : List Record) :=
+  ∀ j, j < ds.length → ∃ i, i < cs.length ∧ term cs i = term ds j
+
+def Live (cs : List Record) (rs : List Nat) := ∀ i, i < cs.length → Reindex.Reach cs rs i
+
+theorem coverage (v : Depth.Valid cs) (w : Depth.Valid ds) (r : starts cs rs)
+    (s : starts ds ss) (eq : roots cs rs = roots ds ss) (live : Live ds ss) :
+    Covers cs ds := by
+  intro j b
+  obtain ⟨i,h,e⟩ := partner w v s r eq.symm (live j b)
+  exact ⟨i,reachBound v r h,e.symm⟩
+
+theorem trans {es : List Record} (a : Covers cs ds) (b : Covers ds es) : Covers cs es := by
+  intro k hk
+  obtain ⟨j,hj,y⟩ := b k hk
+  obtain ⟨i,hi,x⟩ := a j hj
+  exact ⟨i,hi,x.trans y⟩
+
+theorem sizes (v : Depth.Valid cs) (w : Depth.Valid ds) (cov : Covers cs ds)
+    (h : Consistent hash cs (obs hash cs)) : Consistent hash ds (obs hash ds) := by
+  refine ⟨Derived.size hash 0 ds,?_,fun _ _ e => Derived.row hash w e⟩
+  intro x hx
+  obtain ⟨j,a,b⟩ := List.mem_iff_getElem.mp hx
+  have lt : j < ds.length := by simpa [obs,Derived.size] using a
+  obtain ⟨i,hi,e⟩ := cov j lt
+  have t := h.valid _ (List.mem_of_getElem? (Admit.lookup h hi))
+  have y : atRow hash ds j = x := by simp [atRow,view,a,b]
+  rwa [←y,←sameRow hash v w hi lt e]
+
+theorem judgments (v : Depth.Valid cs) (w : Depth.Valid ds)
+    (h : Consistent hash cs (obs hash cs)) (k : Consistent hash ds (obs hash ds))
+    (a : i < cs.length) (b : j < ds.length) (eq : term cs i = term ds j) :
+    Special.judge (obs hash cs) (cell cs i) = Special.judge (obs hash ds) (cell ds j) ∧
+    Graph.complete (cell cs i) = Graph.complete (cell ds j) := by
+  obtain ⟨s,o,p,_⟩ := parts v w a b eq
+  refine ⟨judge h.valid k.valid ?_ ?_ s o p (sameKids hash v w a b eq),?_⟩
+  · rw [h.size];exact fun _ x => (Visit.forward v a x).2
+  · rw [k.size];exact fun _ x => (Visit.forward w b x).2
+  simp [Graph.complete,o,p]
+
+theorem rows (v : Depth.Valid cs) (w : Depth.Valid ds) (cov : Covers cs ds)
+    (h : Consistent hash cs (obs hash cs)) (k : Consistent hash ds (obs hash ds))
+    (ok : ∀ c ∈ cs, Special.judge (obs hash cs) c = true ∧ Graph.complete c = true) :
+    ∀ d ∈ ds, Special.judge (obs hash ds) d = true ∧ Graph.complete d = true := by
+  intro d hd
+  obtain ⟨j,b,rfl⟩ := List.mem_iff_getElem.mp hd
+  obtain ⟨i,a,eq⟩ := cov _ b
+  obtain ⟨x,y⟩ := judgments v w h k a b eq
+  have z := ok _ (List.mem_of_getElem? (Visit.listed a))
+  rw [x,y] at z
+  simpa [cell,b] using z
+
+variable {m n : Frames.Kind} {a b : Bool} {u l p q limit : Nat} {left right : List Nat}
+
+theorem depths (hash : Hash) (v : Depth.Valid cs) (w : Depth.Valid ds) (cov : Covers cs ds)
+    (bound : ∀ i, i < cs.length → (atRow hash cs i).1 ≤ limit) :
+    ∀ j, j < ds.length → (atRow hash ds j).1 ≤ limit := by
+  intro j hj
+  obtain ⟨i,hi,e⟩ := cov _ hj
+  rw [←sameRow hash v w hi hj e]
+  exact bound i hi
+
+theorem transfer (src : Frames.read m a u l left = some (rs,cs))
+    (dst : Frames.read n b p q right = some (ss,ds))
+    (w : Depth.Valid ds) (s : starts ds ss) (eq : roots cs rs = roots ds ss)
+    (cov : Covers cs ds) (ok : Derived.decode hash m a u l limit left = some ys) :
+    Derived.decode hash n b p q limit right = some ys := by
+  obtain ⟨h,⟨ne,r⟩,v,checks,bound,out⟩ := (Derived.result hash src).mp ok
+  apply (Derived.result hash dst).mpr
+  have k := sizes v w cov h
+  have count := arity eq
+  have positive : ss ≠ [] := by
+    apply List.ne_nil_of_length_pos
+    rw [←count]
+    exact List.length_pos_iff.mpr ne
+  exact ⟨k,⟨positive,s⟩,w,rows v w cov h k checks,depths hash v w cov bound,
+    (sameRoots hash v w r s eq).symm.trans out⟩
+
+theorem compact (src : Frames.read m a u l left = some (rs,cs))
+    (dst : Frames.read n b p q right = some (ss,ds))
+    (w : Depth.Valid ds) (s : starts ds ss) (eq : roots cs rs = roots ds ss)
+    (live : Live ds ss) (ok : Derived.decode hash m a u l limit left = some ys) :
+    Derived.decode hash n b p q limit right = some ys := by
+  obtain ⟨_,⟨_,r⟩,v,_⟩ := (Derived.result hash src).mp ok
+  exact transfer src dst w s eq (coverage v w r s eq live) ok
+
+theorem identical (hash : Hash) (limit : Nat) (src : Frames.read m a u l left = some (rs,cs))
+    (dst : Frames.read n b p q right = some (ss,ds))
+    (v : Depth.Valid cs) (w : Depth.Valid ds) (r : starts cs rs) (s : starts ds ss)
+    (eq : roots cs rs = roots ds ss) (x : Covers cs ds) (y : Covers ds cs) :
+    Derived.decode hash m a u l limit left = Derived.decode hash n b p q limit right := by
+  cases e : Derived.decode hash m a u l limit left with
+  | some ys => exact (transfer src dst w s eq x e).symm
+  | none =>
+    cases f : Derived.decode hash n b p q limit right with
+    | none => rfl
+    | some ys => rw [transfer dst src v r eq.symm y f] at e;contradiction
+
+theorem sharing (hash : Hash) (limit : Nat)
+    (src : Frames.read m a u l left = some (rs,cs))
+    (dst : Frames.read n b p q right = some (ss,ds))
+    (v : Depth.Valid cs) (w : Depth.Valid ds) (r : starts cs rs) (s : starts ds ss)
+    (eq : roots cs rs = roots ds ss) (x : Live cs rs) (y : Live ds ss) :
+    Derived.decode hash m a u l limit left = Derived.decode hash n b p q limit right :=
+  identical hash limit src dst v w r s eq (coverage v w r s eq y) (coverage w v s r eq.symm x)
+
+theorem emitted (hash : Hash) (limit : Nat) (a b : Bool)
+    (src : Frames.fits m u l rs cs) (dst : Frames.fits n p q ss ds)
+    (v : Depth.Valid cs) (w : Depth.Valid ds) (r : starts cs rs) (s : starts ds ss)
+    (eq : roots cs rs = roots ds ss) (x : Live cs rs) (y : Live ds ss) :
+    Derived.decode hash m a u l limit (Frames.write m a u l rs cs) =
+      Derived.decode hash n b p q limit (Frames.write n b p q ss ds) :=
+  sharing hash limit (Frames.reads src a) (Frames.reads dst b) v w r s eq x y
+
+
+-- The decision procedure expands trees. It is used only for small replay
+-- inputs. The transfer theorems above have no size or sharing bound.
+def links (cs : List Record) := cs.zipIdx.all fun (c,i) =>
+  c.refs.all (fun j => decide (i < j ∧ j < cs.length))
+
+def included (cs ds : List Record) :=
+  (directory ds).all (fun t => (directory cs).contains t)
+
+def compatible (cs ds : List Record) (rs ss : List Nat) :=
+  links cs && links ds && Graph.rooted rs cs && Graph.rooted ss ds &&
+    roots cs rs == roots ds ss && included cs ds && included ds cs
+
+theorem valid : links cs = true ↔ Depth.Valid cs := by
+  simp [links,Depth.Valid,List.all_eq_true]
+
+theorem present {t : Tree} : t ∈ directory cs ↔ ∃ i, i < cs.length ∧ term cs i = t := by
+  simp [directory,roots]
+
+theorem covered : included cs ds = true ↔ Covers cs ds := by
+  simp only [included,List.all_eq_true,List.contains_iff_mem,present]
+  constructor
+  · exact fun h j b => h _ ⟨j,b,rfl⟩
+  intro h t m
+  obtain ⟨j,b,rfl⟩ := m
+  exact h j b
+
+theorem compatibleIff :
+    compatible cs ds rs ss = true ↔ Depth.Valid cs ∧ Depth.Valid ds ∧
+      (rs ≠ [] ∧ starts cs rs) ∧ (ss ≠ [] ∧ starts ds ss) ∧
+      roots cs rs = roots ds ss ∧ Covers cs ds ∧ Covers ds cs := by
+  simp only [compatible,Bool.and_eq_true,valid,Graph.rootedIff,starts,covered,beq_iff_eq,and_assoc]
+
+theorem automatic (hash : Hash) (limit : Nat)
+    (src : Frames.read m a u l left = some (rs,cs))
+    (dst : Frames.read n b p q right = some (ss,ds))
+    (ok : compatible cs ds rs ss = true) :
+    Derived.decode hash m a u l limit left = Derived.decode hash n b p q limit right := by
+  obtain ⟨v,w,⟨_,r⟩,⟨_,s⟩,eq,x,y⟩ := compatibleIff.mp ok
+  exact identical hash limit src dst v w r s eq x y
+
+theorem complete (v : Depth.Valid cs) (w : Depth.Valid ds)
+    (r : starts cs rs) (s : starts ds ss) (x : Live cs rs) (y : Live ds ss)
+    (ne : rs ≠ []) (ns : ss ≠ []) :
+    compatible cs ds rs ss = true ↔ roots cs rs = roots ds ss := by
+  rw [compatibleIff]
+  exact ⟨fun h => h.2.2.2.2.1,fun h => ⟨v,w,⟨ne,r⟩,⟨ns,s⟩,h,
+    coverage v w r s h y,coverage w v s r h.symm x⟩⟩
+
+theorem reverse (ok : compatible cs ds rs ss = true) : compatible ds cs ss rs = true := by
+  obtain ⟨v,w,r,s,eq,x,y⟩ := compatibleIff.mp ok
+  exact compatibleIff.mpr ⟨w,v,s,r,eq.symm,y,x⟩
+
+theorem compose {es : List Record} {ts : List Nat} (x : compatible cs ds rs ss = true)
+    (y : compatible ds es ss ts = true) : compatible cs es rs ts = true := by
+  obtain ⟨v,_,r,_,e,h,h'⟩ := compatibleIff.mp x
+  obtain ⟨_,w,_,s,f,k,k'⟩ := compatibleIff.mp y
+  exact compatibleIff.mpr ⟨v,w,r,s,e.trans f,trans h k,trans k' h'⟩
+
+-- Equality of ordered roots alone cannot transfer a refusal when
+-- unreferenced rows are admitted into the input domain.
+private def leaf : Record := ⟨false,false,[],[]⟩
+private def invalid : Record := ⟨true,false,[0],[]⟩
+private def fixture : Hash := fun _ => List.replicate 32 0
+
+theorem extraRow :
+    roots [leaf] [0] = roots [leaf,invalid] [0] ∧
+    Derived.admit fixture [0] [leaf] 1024 = some [(0,List.replicate 32 0)] ∧
+    Derived.admit fixture [0] [leaf,invalid] 1024 = none := by
+  decide
+
+end Cells.Mixed
+
+#print axioms Cells.Mixed.lift
+#print axioms Cells.Mixed.arity
+#print axioms Cells.Mixed.sameRow
+#print axioms Cells.Mixed.sameRoots
+#print axioms Cells.Mixed.sameKids
+#print axioms Cells.Mixed.inputs
+#print axioms Cells.Mixed.fields
+#print axioms Cells.Mixed.judge
+#print axioms Cells.Mixed.coverage
+#print axioms Cells.Mixed.trans
+#print axioms Cells.Mixed.sizes
+#print axioms Cells.Mixed.judgments
+#print axioms Cells.Mixed.rows
+#print axioms Cells.Mixed.depths
+#print axioms Cells.Mixed.transfer
+#print axioms Cells.Mixed.compact
+#print axioms Cells.Mixed.identical
+#print axioms Cells.Mixed.sharing
+#print axioms Cells.Mixed.emitted
+#print axioms Cells.Mixed.valid
+#print axioms Cells.Mixed.present
+#print axioms Cells.Mixed.covered
+#print axioms Cells.Mixed.compatibleIff
+#print axioms Cells.Mixed.automatic
+#print axioms Cells.Mixed.complete
+#print axioms Cells.Mixed.reverse
+#print axioms Cells.Mixed.compose
+#print axioms Cells.Mixed.extraRow
