@@ -28,7 +28,8 @@ Five cover debug instructions and code page selection.
 Two cover exception handlers.
 Eight cover argument binding, slice conversion and return stack splitting.
 Four count storage for ordinary cells and slices.
-The remaining 192 need body models. CLEVEL, XLOADQ,
+Four cover gas limits, consumption and explicit commit.
+The remaining 188 need body models. CLEVEL, XLOADQ,
 STBREFQ, STBREFRQ, integer stores, STZEROES, STONES and ENDXC have open
 native discrepancies.
 An interval can describe many parameterized instructions. No interval is
@@ -36,6 +37,14 @@ excluded on an assumption that its body is unreachable.
 
 ## Evidence
 
+* [Gas programs](check/gas_cases.py) exercise ACCEPT, SETGASLIMIT,
+  GASCONSUMED and COMMIT with no credit, default registers and normal
+  execution after acceptance. They vary the initial and maximum budgets,
+  force an exception after a commit and observe exhausted instructions,
+  handlers and implicit returns. Each version adds 19,888 requests, or
+  39,776 calls per client. The 20 [Lean](check/vm/Machine.lean) properties
+  and eight AnTT contracts concern the projected programs. They exclude
+  nonzero credit, early exit on acceptance and invalid committed cells.
 * [Storage statistics](check/data_size_cases.py) compare CDATASIZE,
   SDATASIZE and their quiet forms on ordinary graphs with a chain of
   up to 30 cells. They cover repeated references, overlapping tails

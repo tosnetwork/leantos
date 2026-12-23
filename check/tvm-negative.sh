@@ -184,6 +184,14 @@ mutate '/size_branches(s) as u32 + w/s/+ w/+ 1 + w/' size_bits
 mutate '/if s == 5 || s == 7/s/7/8/' size_links
 mutate '/let chain = if d != 0/s/d - 1/d - 0/' size_refs
 mutate '/if x == 40 || x as u16/s/40/41/' size_visits
+mutate '/if p == 1 { return 44; }/s/44/43/' gas_prefix
+mutate '/if p == 3 { return 4; }/s/return 4/return 5/' gas_operand
+mutate '/let requested = x as u32 - 4/s/- 4/- 3/' gas_bound
+mutate '/if op == 0 { maximum } else { initial }/s/== 0/== 2/' gas_budget
+mutate '/if op == 3 || p == 2/s/p == 2/p == 1/' gas_early_commit
+mutate '/if t == 2 || t == 0 { 0 } else { 26 }/s/26/27/' gas_suffix
+mutate '/if t >= 2 { 76 } else { 5 }/s/76/75/' gas_finish
+mutate '/if instruction <= budget/s/<=/</' gas_fault
 cp tvm/src/lib.rt "$sandbox/tvm/src/"
 build
 echo 'PASS: tvm mutants rejected, original restored'

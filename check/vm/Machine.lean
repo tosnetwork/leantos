@@ -3773,3 +3773,122 @@ end Machine.DataSize
 #print axioms Machine.DataSize.unpaid
 #print axioms Machine.DataSize.boundary
 #print axioms Machine.DataSize.shortGas
+
+namespace Machine.GasFlow
+
+-- Program fragments are executed with zero gas credit. The first field
+-- after the charge in each receipt is the committed bit.
+abbrev Receipt := Nat × Nat × List Nat
+
+def outOfGas (cost c : Nat) : Receipt := (14,cost,[c,cost])
+
+def operand (p x : Nat) :=
+  if p = 3 then 4 else if x = 0 then 2 else if x = 1 then 7 else 0
+
+def budget (op x g m : Nat) :=
+  if op = 0 then m else if op = 1 then if x = 3 then m else min (x-4) m else g
+
+def prelude (p : Nat) : List Nat :=
+  if p = 0 then [] else if p = 1 then [26,18] else [26]
+
+def raise (n b c code : Nat) : Receipt :=
+  if n+50 > b then outOfGas (n+50) c else (code,n+50,[c,0])
+
+def finish (t n b c : Nat) (stack : List Nat) : Receipt :=
+  if t < 2 then
+    if n+5 > b then outOfGas (n+5) c else (0,n+5,1::stack)
+  else if n+26 > b then outOfGas (n+26) c else raise (n+26) b c 16
+
+def suffix (t n b c : Nat) (stack : List Nat) : Receipt :=
+  if t = 0 ∨ t = 2 then finish t n b c stack
+  else if n+26 > b then outOfGas (n+26) c
+  else if t = 4 then finish t (n+26) b 1 stack
+  else finish t (n+26) b c (stack ++ [n+26])
+
+def run (op x p t g m : Nat) : Receipt :=
+  let start := Page.charge g 0 (prelude p)
+  if start > g then outOfGas start 0
+  else
+    let before := if p = 2 then 1 else 0
+    let n := start + 26
+    let b := budget op x g m
+    if n > g then outOfGas n before
+    else if op = 1 ∧ operand p x ≠ 0 then raise n g before (operand p x)
+    else if n > b then outOfGas n before
+    else suffix t n b (if op = 3 then 1 else before) (if op = 2 then [n] else [])
+
+theorem accept (x g m : Nat) : budget 0 x g m = m := by simp [budget]
+
+theorem wide (g m : Nat) : budget 1 3 g m = m := by simp [budget]
+
+theorem negative (g m : Nat) : budget 1 2 g m = 0 := by simp [budget]
+
+theorem bounded (x g m : Nat) : budget 1 x g m ≤ m := by
+  simp [budget]
+  split <;> omega
+
+theorem exact (x g m : Nat) (h : x ≤ m) : budget 1 (x+4) g m = x := by
+  simp [budget,show x+4 ≠ 3 by omega,Nat.min_eq_left h]
+
+theorem unchanged (op x g m : Nat) (h : op ≥ 2) : budget op x g m = g := by
+  simp [budget,show op ≠ 0 by omega,show op ≠ 1 by omega]
+
+theorem nonfinite (x : Nat) : operand 3 x = 4 := by simp [operand]
+
+theorem missing (p : Nat) (h : p ≠ 3) : operand p 0 = 2 := by simp [operand,h]
+
+theorem wrongType (p : Nat) (h : p ≠ 3) : operand p 1 = 7 := by simp [operand,h]
+
+theorem dropCost (g : Nat) (h : g ≥ 26) : Page.charge g 0 (prelude 1) = 44 := by
+  simp [prelude,Page.charge,Nat.not_lt.mpr h]
+
+theorem commitSurvives (n b code : Nat) : (raise n b 1 code).2.2.head? = some 1 := by
+  unfold raise
+  split <;> rfl
+
+theorem failedThrow (n b c : Nat) (xs : List Nat) (h : n+26 > b) :
+    finish 2 n b c xs = outOfGas (n+26) c := by simp [finish,h]
+
+theorem failedHandler (n b c : Nat) (xs : List Nat) (h : n+26 ≤ b) (l : b < n+76) :
+    finish 2 n b c xs = outOfGas (n+76) c := by
+  simp [finish,raise,Nat.not_lt.mpr h,Nat.add_assoc,l]
+
+theorem committedThrow (n b c : Nat) (xs : List Nat) (h : n+102 ≤ b) :
+    suffix 4 n b c xs = (16,n+102,[1,0]) := by
+  simp [suffix,finish,raise,Nat.add_assoc,show ¬ b < n+26 by omega,
+    show ¬ b < n+52 by omega,Nat.not_lt.mpr h]
+
+theorem returnCost (n b c : Nat) (xs : List Nat) (h : n+5 ≤ b) :
+    finish 0 n b c xs = (0,n+5,1::xs) := by simp [finish,Nat.not_lt.mpr h]
+
+theorem unpaidCommit : run 3 0 0 0 25 300 = outOfGas 26 0 := by decide
+
+theorem paidCommit : run 3 0 0 0 26 300 = outOfGas 31 1 := by decide
+
+theorem restoredBudget : run 0 0 0 1 26 300 = (0,57,[1,52]) := by decide
+
+theorem tooSmall : run 1 5 2 0 250 300 = outOfGas 52 1 := by decide
+
+theorem measurements : run 2 0 1 1 101 101 = (0,101,[1,70,96]) := by decide
+
+end Machine.GasFlow
+#print axioms Machine.GasFlow.accept
+#print axioms Machine.GasFlow.wide
+#print axioms Machine.GasFlow.negative
+#print axioms Machine.GasFlow.bounded
+#print axioms Machine.GasFlow.exact
+#print axioms Machine.GasFlow.unchanged
+#print axioms Machine.GasFlow.nonfinite
+#print axioms Machine.GasFlow.missing
+#print axioms Machine.GasFlow.wrongType
+#print axioms Machine.GasFlow.dropCost
+#print axioms Machine.GasFlow.commitSurvives
+#print axioms Machine.GasFlow.failedThrow
+#print axioms Machine.GasFlow.failedHandler
+#print axioms Machine.GasFlow.committedThrow
+#print axioms Machine.GasFlow.returnCost
+#print axioms Machine.GasFlow.unpaidCommit
+#print axioms Machine.GasFlow.paidCommit
+#print axioms Machine.GasFlow.restoredBudget
+#print axioms Machine.GasFlow.tooSmall
+#print axioms Machine.GasFlow.measurements

@@ -19,6 +19,7 @@ import data_size_cases
 import decision_map
 import exit_cases
 import flow_cases
+import gas_cases
 import integer_load_cases
 import integer_store_cases
 import load_cases
@@ -718,6 +719,27 @@ def check_data_size():
 
 check_data_size()
 
+
+def check_gas_flow():
+    obs = gas_cases.observation
+    committed = (3, 0, 0, 0, 26, 300)
+    fails(obs, committed, 14, 31, [0, 31])
+    fails(obs, committed, 14, 31, [1, 26])
+    fails(obs, committed, 0, 31, [1])
+    fails(obs, committed, 14, 31, [])
+    fails(obs, (3, 0, 0, 0, 25, 300), 14, 26, [1, 26])
+    fails(obs, (0, 0, 0, 1, 26, 300), 14, 52, [0, 52])
+    fails(obs, (1, 5, 2, 0, 250, 300), 14, 52, [0, 52])
+    fails(obs, (1, 0, 3, 0, 250, 300), 7, 102, [0, 0])
+    fails(obs, (2, 0, 1, 1, 101, 101), 0, 101, [1, 96, 70])
+    fails(obs, (0, 0, 0, 4, 250, 300), 16, 128, [0, 0])
+    if obs(committed, 14, 31, [1, 31]) != (-14, 31, True, ["31"]):
+        raise ValueError("gas flow recovery")
+    print("PASS gas flow comparator restored")
+
+
+check_gas_flow()
+
 with tempfile.TemporaryDirectory() as d:
     p = Path(d) / "inputs"
     fails(count_rows, p, 1)
@@ -726,7 +748,7 @@ with tempfile.TemporaryDirectory() as d:
     p.write_text('{"key":1}\n')
     count_rows(p, 1)
 for group, markers in GROUPS.items():
-    data = "Exit status: 0\n" + "\n".join(markers) + "\n" + "Rejected edit\n" * 221
+    data = "Exit status: 0\n" + "\n".join(markers) + "\n" + "Rejected edit\n" * 229
     data += "".join("0" * 64 + f"  bazel-bin/{n}/{n}.theorem\n" for n in TARGETS)
     for bad in (
         data.replace(markers[0], "WRONG"),
@@ -757,6 +779,7 @@ for group, markers in GROUPS.items():
             ("Machine.CatchFlow", 18),
             ("Machine.ClosureFlow", 20),
             ("Machine.DataSize", 20),
+            ("Machine.GasFlow", 20),
             ("Cells.MarkedCache", 8),
         ]:
             names = [m for m in markers if m.startswith(f"'{namespace}.")]
@@ -774,7 +797,7 @@ for group, markers in GROUPS.items():
                 for script in scripts
                 for line in script.read_text().splitlines()
             )
-            != 221
+            != 229
         ):
             raise ValueError("update mutation evidence count and documentation")
 records = (
