@@ -307,6 +307,7 @@ any local binaries. A different merge order can change the tree ID.
 | 8db0f1bb | adce8056 | rebuild for SDCUTLAST |
 | b5e5af14 | 249d5413 | reuse adce8056 |
 | 94b79594 | cee5922e | reuse adce8056 |
+| 4ea60e80 | 53581324 | reuse adce8056 |
 
 Build the three locked release examples in separate target directories
 for each fresh build. For each reuse row, compare the entire tree
