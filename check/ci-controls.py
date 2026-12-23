@@ -1034,7 +1034,8 @@ for group, markers in GROUPS.items():
             ("Machine.DictWrite", 20),
             ("Cells.MarkedCache", 8),
             ("Cells.MarkedLegacy", 8),
-            ("Cells.Order", 9),
+            ("Cells.Order", 16),
+            ("Cells.Roots", 5),
             ("Cells.Sharing", 15),
             ("Cells.Chains", 26),
         ]:

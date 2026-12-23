@@ -2291,3 +2291,311 @@ end Cells.Chains
 #print axioms Cells.Chains.fixed
 #print axioms Cells.Chains.idempotent
 #print axioms Cells.Chains.wireRoot
+
+namespace Cells.Roots
+
+abbrev Observation := Nat × List Nat
+abbrev Hash := List Nat → List Nat
+
+-- The level-zero representation orders all child depths before all child digests.
+def preimage (c : Record) (xs : List Observation) : List Nat :=
+  [c.refs.length,2*c.payload.length-c.odd.toNat] ++ c.payload ++
+    xs.flatMap (fun x => [x.1/256,x.1%256]) ++ xs.flatMap Prod.snd
+
+def combine (hash : Hash) (c : Record) (xs : List Observation) : Observation :=
+  ((xs.map (fun x => x.1 + 1)).foldl max 0,hash (preimage c xs))
+
+-- Fuel bounds the number of visited records on each root-to-leaf path.
+def observe (hash : Hash) (cs : List Record) : Nat → Nat → Option Observation
+  | 0, _ => none
+  | fuel+1, i => do
+    let r ← cs[i]?
+    guard (!r.special)
+    let xs ← r.refs.mapM (observe hash cs fuel)
+    return combine hash r xs
+
+theorem mapSame {α β : Type} (xs : List α) (f g : α → Option β)
+    (h : ∀ x ∈ xs, f x = g x) : xs.mapM f = xs.mapM g := by
+  induction xs with
+  | nil => rfl
+  | cons x xs ih =>
+    rw [List.mapM_cons,List.mapM_cons,h x (by simp),ih (by simp_all)]
+
+theorem mapOk {α β : Type} (xs : List α) (f : α → Option β)
+    (h : ∀ x ∈ xs, ∃ y, f x = some y) : ∃ ys, xs.mapM f = some ys := by
+  induction xs with
+  | nil => exact ⟨[],rfl⟩
+  | cons x xs ih =>
+    obtain ⟨y,hy⟩ := h x (by simp)
+    obtain ⟨ys,hys⟩ := ih (by simp_all)
+    exact ⟨y::ys,by simp [hy,hys]⟩
+
+-- Dead inputs can disappear and multiple equal records can share a slot.
+structure Layout (cs ds : List Record) (live : Nat → Prop) (f rank : Nat → Nat) : Prop where
+  step : ∀ i, live i → ∃ c, cs[i]? = some c ∧ c.special = false ∧
+    ds[f i]? = some {c with refs := c.refs.map f} ∧
+    ∀ j ∈ c.refs, live j ∧ rank j < rank i
+
+variable {cs ds : List Record} {live : Nat → Prop} {f rank : Nat → Nat}
+
+theorem equal (h : Layout cs ds live f rank) (hash : Hash) (fuel i : Nat) (u : live i) :
+    observe hash cs fuel i = observe hash ds fuel (f i) := by
+  induction fuel generalizing i with
+  | zero => rfl
+  | succ fuel ih =>
+    obtain ⟨c,hc,ordinary,target,desc⟩ := h.step i u
+    have same := mapSame c.refs (observe hash cs fuel) (observe hash ds fuel ∘ f)
+      (fun j hj => ih j (desc j hj).1)
+    simp [observe,hc,target,ordinary,guard,same,combine,preimage]
+
+theorem success (h : Layout cs ds live f rank) (hash : Hash) (fuel i : Nat)
+    (u : live i) (lt : rank i < fuel) : ∃ x, observe hash cs fuel i = some x := by
+  induction fuel generalizing i with
+  | zero => omega
+  | succ fuel ih =>
+    obtain ⟨c,hc,ordinary,_,desc⟩ := h.step i u
+    have ok : ∀ j ∈ c.refs, ∃ x, observe hash cs fuel j = some x := by
+      intro j hj
+      obtain ⟨l,r⟩ := desc j hj
+      exact ih j l (by omega)
+    obtain ⟨ys,hys⟩ := mapOk _ _ ok
+    exact ⟨combine hash c ys,by simp [observe,hc,ordinary,hys,guard]⟩
+
+theorem roots (h : Layout cs ds live f rank) (hash : Hash) (fuel : Nat) (rs : List Nat)
+    (u : ∀ i ∈ rs, live i ∧ rank i < fuel) :
+    ∃ ys, rs.mapM (observe hash cs fuel) = some ys ∧
+      (rs.map f).mapM (observe hash ds fuel) = some ys := by
+  have eq := mapSame rs (observe hash cs fuel) (observe hash ds fuel ∘ f)
+    (fun i hi => equal h hash fuel i (u i hi).1)
+  obtain ⟨ys,hys⟩ := mapOk rs (observe hash cs fuel)
+    (fun i hi => success h hash fuel i (u i hi).1 (u i hi).2)
+  exact ⟨ys,hys,by rw [List.mapM_map,←eq,hys]⟩
+
+end Cells.Roots
+#print axioms Cells.Roots.mapSame
+#print axioms Cells.Roots.mapOk
+#print axioms Cells.Roots.equal
+#print axioms Cells.Roots.success
+#print axioms Cells.Roots.roots
+
+namespace Cells.Order
+def atIndex (cs : List Record) (i : Nat) : Record := cs[i]?.getD ⟨false,false,[],[]⟩
+def live (edges : List Nat) (i : Nat) := i ≤ 1 ∨ i ∈ edges
+def move (p leaf : Nat) (both : Bool) (i : Nat) :=
+  if i ≤ 1 then reverseSlot p 1 i else link leaf both i
+def rank (i : Nat) := if i ≤ 1 then 1 else 0
+
+theorem layout (p leaf : Nat) (edges : List Nat) (cs : List Record)
+    (hp : p ≤ 1) (hl : 2 ≤ leaf ∧ leaf ≤ 3)
+    (valid : ∀ j ∈ edges, 2 ≤ j ∧ j ≤ 3)
+    (mem : ∀ i, i ≤ 1 → ∀ j ∈ (atIndex cs i).refs, j ∈ edges)
+    (good : ∀ i, live edges i → cs[i]? = some (atIndex cs i) ∧
+      (atIndex cs i).special = false ∧ (2 ≤ i → (atIndex cs i).refs = [])) :
+    let both := different leaf edges
+    Roots.Layout cs (cells p leaf both (atIndex cs)) (live edges) (move p leaf both) rank := by
+  intro both
+  constructor
+  intro i hi
+  obtain ⟨hc,ok,empty⟩ := good i hi
+  refine ⟨_,hc,ok,?_⟩
+  by_cases u : i ≤ 1
+  · have m : (atIndex cs i).refs.map (move p leaf both) =
+        (atIndex cs i).refs.map (link leaf both) := by
+      apply List.map_congr_left
+      intro j hj
+      have := valid j (mem i u j hj)
+      simp [move,show ¬ j ≤ 1 by omega]
+    constructor
+    · rw [m,show move p leaf both i = reverseSlot p 1 i by simp [move,u]]
+      exact parentLookup p leaf i both _ hp u
+    · intro j hj
+      have e := mem i u j hj
+      have := valid j e
+      exact ⟨Or.inr e,by simp [rank,u,show ¬ j ≤ 1 by omega]⟩
+  · have e : i ∈ edges := hi.resolve_left u
+    have l := leafLookup p leaf i both (atIndex cs) (discovered leaf i edges e hl valid)
+    simp [move,u,empty (by omega),l]
+    cases ht : atIndex cs i with
+    | mk s o p rs =>
+      simp [ht] at empty
+      simp [empty (by omega)]
+
+theorem checked {α : Type} {f : α → PUnit → Option (ForInStep PUnit)}
+    {xs : List α} {u : PUnit} (ok : forIn xs PUnit.unit f = some u)
+    (P : α → Prop) (step : ∀ x s, f x PUnit.unit = some s → s = .yield PUnit.unit ∧ P x) :
+    ∀ x ∈ xs, P x := by
+  induction xs with
+  | nil => simp
+  | cons x xs ih =>
+    rw [List.forIn_cons] at ok
+    simp only [bind,Option.bind_eq_some_iff] at ok
+    obtain ⟨s,hs,h⟩ := ok
+    obtain ⟨rfl,hx⟩ := step x s hs
+    simp [hx]; exact ih h
+
+def short (c : Record) : Prop :=
+  c.odd = false ∧ c.payload.length = 1 ∧ c.payload[0]! ≤ 68 ∧ c.refs.length ≤ 4
+
+theorem validSlot (c : Record) (h : short c) (u : ∀ j ∈ c.refs, j < 256) :
+    Wide.valid 1 c ∧ (Wide.wire 1 c).length ≤ 7 := by
+  obtain ⟨odd,len,byte,refs⟩ := h
+  obtain ⟨x,hx⟩ : ∃ x, c.payload = [x] := by
+    cases e : c.payload with
+    | nil => simp [e] at len
+    | cons x xs => simp [e] at len; exact ⟨x,by simp [len]⟩
+  simp [hx] at byte
+  simp [Wide.valid,Record.valid,Wide.wire,odd,hx,refs,Wide.many,Wide.emit]
+  have one : ∀ js : List Nat, (js.map (fun _ => 1)).sum = js.length := by
+    intro js
+    induction js <;> simp_all [Nat.add_comm]
+  exact ⟨⟨by omega,u⟩,by rw [one]; exact refs⟩
+
+theorem body (cs : List Record) (h : ∀ c ∈ cs, (Wide.wire 1 c).length ≤ 7) :
+    (cs.flatMap (Wide.wire 1)).length ≤ 7 * cs.length := by
+  induction cs with
+  | nil => simp
+  | cons x xs ih =>
+    simp at h
+    rw [List.length_cons,List.flatMap_cons,List.length_append]
+    have := ih h.2
+    omega
+
+theorem fitsOrder (p leaf : Nat) (both : Bool) (rs : List Nat) (f : Nat → Record)
+    (hp : p ≤ 1) (hr : rs.length ≤ 3)
+    (parents : ∀ i, i ≤ 1 → short (f i))
+    (leaves : ∀ i, i = leaf ∨ (both = true ∧ i = 5-leaf) → short (f i) ∧ (f i).refs = []) :
+    Wide.fits 1 1 (rs.map (reverseSlot p 1)) (cells p leaf both f) := by
+  have good : ∀ c ∈ cells p leaf both f, Wide.valid 1 c ∧ (Wide.wire 1 c).length ≤ 7 := by
+    intro c hc
+    rw [cells] at hc
+    rcases List.mem_append.mp hc with h|h
+    · have : ∃ i, i ≤ 1 ∧ c = parent leaf both (f i) := by
+        simp [layer] at h
+        rcases h with rfl|rfl
+        · exact ⟨1-p,by omega,rfl⟩
+        · exact ⟨p,hp,rfl⟩
+      obtain ⟨i,u,rfl⟩ := this
+      apply validSlot
+      · simpa [short,parent] using parents i u
+      · intro j hj
+        obtain ⟨x,_,rfl⟩ := List.mem_map.mp hj
+        cases both <;> simp [link,reverseSlot] <;> split <;> decide
+    · have : short c ∧ c.refs = [] := by
+        cases both <;> simp [layer] at * <;> grind
+      apply validSlot c this.1
+      simp [this.2]
+  have bound := body _ (fun c hc => (good c hc).2)
+  have count : (cells p leaf both f).length ≤ 4 := by cases both <;> simp [cells,layer]
+  refine ⟨by decide,by decide,by decide,by decide,by simp; omega,by simp; omega,
+    by simp only [Nat.pow_one]; omega,?_,fun c hc => (good c hc).1⟩
+  simp [reverseSlot]
+  intro i _
+  split <;> decide
+
+theorem orderRoots (hash : Roots.Hash) (rs out : List Nat) (cs ds : List Record)
+    (h : reorder rs cs = some (out,ds)) :
+    Wide.fits 1 1 out ds ∧ ∃ ys, rs.mapM (Roots.observe hash cs 2) = some ys ∧
+      out.mapM (Roots.observe hash ds 2) = some ys := by
+  unfold reorder at h
+  split at h
+  · rename_i p q tail
+    simp only [bind,Option.bind_eq_some_iff] at h
+    obtain ⟨_,hp,_,hlen,_,hloop,hres⟩ := h
+    simp [guard] at hp hlen
+    have ok := checked hloop (fun (c,i) => short c ∧ c.special = false ∧
+      (i < 2 → ∀ j ∈ c.refs, 2 ≤ j ∧ j < cs.length) ∧ (2 ≤ i → c.refs = [])) (by
+        intro x s e
+        simp only [Option.bind_eq_some_iff] at e
+        obtain ⟨_,h1,_,lab,h2⟩ := e
+        simp [guard] at h1 lab
+        unfold short
+        split at h2
+        · obtain ⟨_,_,h2⟩ := Option.bind_eq_some_iff.mp h2
+          split at h2 <;> simp [Option.bind_eq_some_iff,guard] at h2 <;> grind
+        · split at h2 <;> simp [Option.bind_eq_some_iff,guard] at h2 <;> grind)
+    let edges := (atIndex cs p).refs ++ (atIndex cs q).refs
+    have mem : ∀ i, i ≤ 1 → ∀ j ∈ (atIndex cs i).refs, j ∈ edges := by
+      intro i hi j hj
+      have : i = p ∨ i = q := by omega
+      rcases this with rfl|rfl <;> simp [edges,hj]
+    have get : ∀ i, i < cs.length → cs[i]? = some (atIndex cs i) := by
+      intro i bound
+      simp [atIndex,List.getElem?_eq_getElem bound]
+    have targets : ∀ i, i ≤ 1 → ∀ j ∈ (atIndex cs i).refs, 2 ≤ j ∧ j < cs.length := by
+      intro i hi
+      exact (ok (_,i) (List.mem_zipIdx_iff_getElem?.mpr (get i (by omega)))).2.2.1 (by omega)
+    have valid : ∀ j ∈ edges, 2 ≤ j ∧ j < cs.length := by
+      intro j hj
+      rcases List.mem_append.mp hj with hj|hj
+      · exact targets p hp.1 j hj
+      · exact targets q (by omega) j hj
+    have good : ∀ i, live edges i → cs[i]? = some (atIndex cs i) ∧
+        (atIndex cs i).special = false ∧ (2 ≤ i → (atIndex cs i).refs = []) := by
+      intro i hi
+      have bound : i < cs.length := by
+        rcases hi with hi|hi
+        · omega
+        · exact (valid i hi).2
+      have hi := ok (_,i) (List.mem_zipIdx_iff_getElem?.mpr (get i bound))
+      exact ⟨get i bound,hi.2.1,hi.2.2.2⟩
+    have rsok : ∀ i ∈ p::q::tail, i ≤ 1 := by
+      by_cases e : tail = []
+      · simp [e]; omega
+      · simp [hp.2.2 e]; omega
+    split at hres
+    · rename_i leaf el
+      have hl := valid leaf (mem p hp.1 leaf (List.mem_of_getLast? el))
+      let both := different leaf edges
+      change some ((p::q::tail).map (reverseSlot p 1),cells p leaf both (atIndex cs)) = some (out,ds) at hres
+      obtain ⟨rfl,rfl⟩ := Prod.mk.inj (Option.some.inj hres)
+      have l := layout p leaf edges cs hp.1 (by omega)
+        (fun j hj => by have := valid j hj; omega) mem good
+      have eq : (p::q::tail).map (reverseSlot p 1) = (p::q::tail).map (move p leaf both) := by
+        apply List.map_congr_left
+        intro i hi
+        simp [move,rsok i hi]
+      constructor
+      · apply fitsOrder p leaf both _ _ hp.1
+        · by_cases he : tail = []
+          · simp [he]
+          · simp [hp.2.2 he]
+        · intro i hi
+          exact (ok (_,i) (get i (by omega) |> List.mem_zipIdx_iff_getElem?.mpr)).1
+        · intro i hi
+          have memi : i ∈ edges := by
+            rcases hi with rfl | ⟨hd,rfl⟩
+            · exact mem p hp.1 _ (List.mem_of_getLast? el)
+            obtain ⟨j,hj,other⟩ := List.any_eq_true.mp hd
+            have := valid j hj
+            simp at other
+            rwa [show 5-leaf = j by omega]
+          have hv := valid i memi
+          exact ⟨(ok (_,i) (List.mem_zipIdx_iff_getElem?.mpr (get i hv.2))).1,
+            (good i (Or.inr memi)).2.2 hv.1⟩
+      rw [eq]
+      exact Roots.roots l hash 2 _ (fun i hi => ⟨Or.inl (rsok i hi),by simp [rank,rsok i hi]⟩)
+    · contradiction
+  · contradiction
+
+def observations (hash : Roots.Hash) (raw : List Nat) : Option (List Roots.Observation) := do
+  let (rs,cs) ← Wide.unpack raw
+  rs.mapM (Roots.observe hash cs 2)
+
+theorem wireRoots (hash : Roots.Hash) (raw out : List Nat) (h : canonical raw = some out) :
+    ∃ ys, observations hash raw = some ys ∧ observations hash out = some ys := by
+  unfold canonical at h
+  simp only [bind,Option.bind_eq_some_iff] at h
+  obtain ⟨_,_,⟨rs,cs⟩,hu,⟨r,d⟩,hr,e⟩ := h
+  change some (Wide.pack 1 1 r d) = some out at e
+  obtain ⟨fit,ys,h1,h2⟩ := orderRoots hash rs r cs d hr
+  rw [← Option.some.inj e]
+  exact ⟨ys,by simp [observations,hu,h1],by simp [observations,Wide.roundtrip 1 1 _ _ fit,h2]⟩
+
+end Cells.Order
+#print axioms Cells.Order.layout
+#print axioms Cells.Order.checked
+#print axioms Cells.Order.validSlot
+#print axioms Cells.Order.body
+#print axioms Cells.Order.fitsOrder
+#print axioms Cells.Order.orderRoots
+#print axioms Cells.Order.wireRoots
