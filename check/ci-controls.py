@@ -1864,6 +1864,7 @@ for group, markers in GROUPS.items():
         for mark in (
             *readers.MARKERS,
             *payload.MARKERS,
+            "PASS input boundaries 156 frames 90 memory 108 stream 18 strict 1118 size checks 4 edits restored",
             "PASS mixed order 560 frames 140 canonical outputs 1680 ordered roots 4480 compressed decodes",
             "PASS layered graphs 518 frames 336 accepted 182 damaged fields 2688 compressed decodes",
             "PASS reference chains per client 49840 18859 programs 6061 budget rows per version",
@@ -2009,6 +2010,7 @@ for group, markers in GROUPS.items():
             ("Cells.Union", 24),
             ("Cells.Layered", 23),
             ("Cells.Normal", 44),
+            ("Cells.Boundary", 27),
             ("DecisionMap.cellPayload", 6),
             ("Recovery.Archive", 15),
             ("Recovery.Joint", 17),

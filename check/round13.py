@@ -40,6 +40,7 @@ from round5 import BINARIES
 
 from cells import (
     admission,
+    boundaries,
     compressed,
     direct,
     forest,
@@ -181,7 +182,7 @@ def model(d, rows):
     os.environ["LEAN_PATH"] = str(d)
     (d / "Cells.lean").write_bytes((HERE / "Cells.lean").read_bytes())
     audit = run(d, "lean", "-DwarningAsError=true", "-o", "Cells.olean", "Cells.lean")
-    if b"sorryAx" in audit or audit.count(b"'Cells.") != 940:
+    if b"sorryAx" in audit or audit.count(b"'Cells.") != 967:
         raise ValueError(audit)
     print(audit.decode())
     total = len(rows)
@@ -295,6 +296,8 @@ def native(d, rows, refs, weighted, imported, crossed, extra_graphs, shared_spec
         raise ValueError("cache mode coverage")
     complete = layered_graph.replay(d, HERE / "Combined.lean")
     sorted_rows = normalize.replay(d, HERE / "Sorted.lean")
+    buffers = boundaries.replay(d, HERE / "BoundaryRead.lean")
+    boundaries.preflight(d, HERE / "Limits.lean")
     joined = unions.replay(d, HERE / "Masks.lean")
     layered = levels.replay(d, HERE / "Layers.lean")
     snapshots = None
@@ -425,6 +428,7 @@ def native(d, rows, refs, weighted, imported, crossed, extra_graphs, shared_spec
             admission.check_native(d, binary, snapshots, False)
         layered_graph.native(d, binary, pin, complete)
         normalize.native(d, binary, pin, sorted_rows)
+        boundaries.native(d, binary, pin, buffers)
         admission.native(d, binary, joined, False)
         admission.native(d, binary, layered, False)
         print("PASS codec", binary, pin)
@@ -443,6 +447,10 @@ def native(d, rows, refs, weighted, imported, crossed, extra_graphs, shared_spec
     normalize.storage(d, sorted_rows)
     print(
         "PASS mixed order 560 frames 140 canonical outputs 1680 ordered roots 4480 compressed decodes"
+    )
+    boundaries.check_readers(d, buffers)
+    print(
+        "PASS input boundaries 156 frames 90 memory 108 stream 18 strict 1118 size checks 4 edits restored"
     )
     admission.storage(d, joined)
     print(

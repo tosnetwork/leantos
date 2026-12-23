@@ -1,0 +1,31 @@
+#![allow(dead_code)]
+use std::io::{self, BufRead};
+type Result<T> = std::result::Result<T, ()>;
+macro_rules! error { ($($arg:tt)*) => { () } }
+macro_rules! fail { ($($arg:tt)*) => { return Err(()) } }
+
+struct BocHeader {
+    index_included: bool,
+    cells_count: usize,
+    offset_size: usize,
+    has_crc: bool,
+    tot_cells_size: usize,
+}
+
+@CHECK@
+
+fn main() {
+    assert_eq!(usize::BITS, 64);
+    for line in io::stdin().lock().lines() {
+        let values = line.unwrap().split_whitespace().map(|s| s.parse::<u64>().unwrap()).collect::<Vec<_>>();
+        let &[idx, crc, strict, cells, z, start, body, size] = values.as_slice() else { panic!() };
+        let h = BocHeader {
+            index_included: idx == 1,
+            cells_count: cells as usize,
+            offset_size: z as usize,
+            has_crc: crc == 1,
+            tot_cells_size: body as usize,
+        };
+        println!("{}", u8::from(precheck_cells_tree_len(&h, start, size, strict == 0).is_ok()));
+    }
+}

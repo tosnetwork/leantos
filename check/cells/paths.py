@@ -24,5 +24,5 @@ def check(groups):
             or sum(m.startswith(receipt) for m in groups[group]) != 1
         ):
             raise ValueError(receipt)
-    if len(goals) != 23:
+    if len(goals) != 24:
         raise ValueError("cell target inventory")

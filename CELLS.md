@@ -670,9 +670,50 @@ content interning and the structural proof use different identities,
 so their agreement for arbitrary byte inputs remains conditional on
 equal identity decisions.
 
+## Boundaries of the first bag in a buffer
+
+[Boundary](check/cells/Cells.lean) derives the end position from the
+generic frame header and checks every addition against a 64-bit bound.
+The declared index size fits for four-byte counts and offsets up to
+eight bytes wide. The exact parser still checks the extracted frame.
+The model distinguishes three callers.
+
+* A stream consumes one declared frame, checks its own CRC and leaves
+  the suffix available to the next read.
+* A whole-buffer decoder accepts extra bytes when the first frame is
+  complete. With CRC enabled it checks all bytes before the final four
+  against those final four. The model reconstructs a local checksum
+  after validation so the exact parser can reuse the unchanged cells.
+* Strict storage requires exact length before checking the cells.
+
+The proof for any accepted input and suffix gives the stream cursor,
+the memory decision and the strict length decision. It also treats a
+damaged first CRC followed by a new trailer. A checksum of the complete
+buffer can agree while the stream rejects that first frame.
+
+[Replay](check/cells/boundaries.py) compares 156 buffers in six modes.
+They cover short headers and bodies, appended bytes, a second frame
+and changed and renewed trailers. There are 90 memory acceptances,
+108 stream acceptances and 18 strict acceptances. Of the 36 differences
+between stream and memory, 27 accept only on the stream and nine only
+in memory. The listed historical Rust adapters call the stream reader.
+The C++ adapter and new codec pins must follow the memory decision.
+The Rust reader probe runs the readers in sequence. It checks the
+first failure, including strict length rejection after both earlier
+readers succeed. It cannot attribute later reader decisions on rows
+where an earlier reader already failed.
+
+A separate replay binds the Rust preflight body at bb4349ba to 1,118
+length combinations, including checked-add overflow. The test harness
+supplies the five header fields the function reads and maps errors to
+unit. Four changes to comparisons, CRC width and index selection must
+change the expected number of decisions before restoration.
+The boundary result assumes parsed widths and a stable source. It
+excludes callback interruption, I/O errors and custom metadata budgets.
+
 ## R13 evidence inventory
 
-The [target list](check/cells/paths.tsv) binds 23 review areas to
+The [target list](check/cells/paths.tsv) binds 24 review areas to
 named Lean results and mandatory replay receipts. The CI controls
 check each name, declaration audit and receipt against the live gates.
 This inventory records evidence and its limits. It does not infer
