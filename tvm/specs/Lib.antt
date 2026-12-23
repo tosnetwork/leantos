@@ -125,3 +125,9 @@ windowEnd mode n x y =
 
 abbrev pub windowFits : ℕ → ℕ → ℕ → Bool
 windowFits n x y = cond (ltb n (x + y)) false true
+
+abbrev pub prefixWidth : ℕ → ℕ
+prefixWidth n = 8 * n + 3
+
+abbrev pub prefixCut : Bool → ℕ → ℕ
+prefixCut hit n = cond hit n 0

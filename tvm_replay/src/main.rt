@@ -560,6 +560,54 @@ fn main() {
     while let Some(key) = args.next() {
         let mut next = || args.next().unwrap().parse::<u32>().unwrap();
         let op = next();
+        if op == 2005 {
+            let k = next();
+            let budget = next();
+            let len = next();
+            let tag = next();
+            let top = next();
+            let refs = next();
+            assert!(k <= 3 && len <= 127 && tag <= 2 && top <= 2 && refs <= 4);
+            let mut read = || {
+                let n = next();
+                assert!(n <= 1023);
+                let mut bits = Vec::new();
+                for _ in 0..n {
+                    let bit = next();
+                    assert!(bit <= 1);
+                    bits.push(bit as u8);
+                }
+                bits
+            };
+            let x = read();
+            let mut field = read();
+            let imm = k >= 2;
+            let quiet = k%2 == 1;
+            let mut fault = 0u8;
+            let mut hit = false;
+            if imm && field.len() < tvm::prefix_width(len as u8) as usize { fault = 6; }
+            else if tag == 0 || (!imm && top == 0) { fault = 2; }
+            else if tag == 1 || (!imm && top == 1) { fault = 7; }
+            else {
+                if imm {
+                    while !field.is_empty() {
+                        if field.pop().unwrap() == 1 { break; }
+                    }
+                }
+                hit = slice_result(8,&field,&x,0) == -1;
+                fault = tvm::slice_fault(quiet,hit);
+            }
+            let (status,gas) = tvm::meter(if imm { 31 } else { 26 },budget,fault);
+            if status != 0 {
+                println!("{} {} {} {}",key,status,gas,if status == 14 { gas } else { 0 });
+            } else {
+                let cut = tvm::prefix_cut(hit,field.len() as u16);
+                print!("{} 0 {} {} {} 0 {}",key,gas,cut,x.len(),refs);
+                if quiet { print!(" {}",if hit { -1 } else { 0 }); }
+                println!();
+            }
+            continue;
+        }
         if op == 2004 {
             window_row(key.parse().unwrap(),next(),next(),next(),next(),next(),
                        next(),next(),next(),next());

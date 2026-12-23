@@ -53,6 +53,8 @@ mutate '/if op == 2 { refs/s/refs == 0/refs != 0/' empty
 mutate '/if mode == 2 /s/size - a/0/' start_bound
 mutate '/if mode == 4 /s/a + y as u32/y as u32/' end_bound
 mutate 's/x as u32 + y as u32 <= n/(x as u32 + y as u32) < n/' span
+mutate 's/bytes as u16 + 3/bytes as u16 + 2/' inline_bits
+mutate 's/if hit { n } else { 0 }/if hit { 0 } else { n }/' consumed
 cp tvm/src/lib.rt "$sandbox/tvm/src/"
 build
 echo 'PASS: tvm mutants rejected, original restored'

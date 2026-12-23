@@ -11,7 +11,8 @@ verification is incomplete, even when the hosted job passed.
 
 The controlled suite also requires the [slice window VM](TVM.md#reproduce)
 under RATOS_MAIN_TOOLS. It checks the executable digest and compares
-22,520 results per client. These rows use the D722 fix from RTOS #344.
+22,520 window and 18,232 prefix results per client. Both use the
+same VM build with the D722 fix from RTOS #344.
 
 ## Settlement expressions
 
@@ -47,7 +48,7 @@ Three additional controls in the Lean job compile changed printers in
 a temporary directory. Reversing C++ branches, negating the Rust
 condition and changing addition to subtraction must break the matching
 proof. The original module is rebuilt before the final axiom audit.
-These checks run separately from the 90 verification script mutations.
+These checks run separately from the 92 verification script mutations.
 
 ### Attempt and finish
 
@@ -151,7 +152,7 @@ write permission. No logs, local paths or native material are posted.
 
 The runner requires the eighteen Lean modules, all fourteen theorem artifacts,
 the shared-expression and symbolic checks, native executions, comparator
-failures, the 90 mutation failures and restoration. It checks
+failures, the 92 mutation failures and restoration. It checks
 the receipt counts and records their digests. See `manifest`, `revision`,
 `suite.log`, `controls.log` and `lean.log` in the output directory. Keep
 them on controlled storage. A changed pin or input requires a new run.

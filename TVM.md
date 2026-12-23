@@ -9,12 +9,31 @@ have signed arithmetic models, 50 have stack models, 34 have null or tuple
 models, eight have integer literal models, 26 have comparison or NaN
 models, 20 have bit logic or width models, ten have shifts or powers,
 eight have extrema or absolute value models, 18 have slice comparisons,
-nine inspect slice capacity, twelve cut or split slices and 421 still
-need body models.
+nine inspect slice capacity, twelve cut or split slices, three remove a
+prefix and 418 still need body models.
 An interval can describe many parameterized instructions. No interval is
 excluded on an assumption that its body is unreachable.
 
 ## Evidence
+
+* D726 and D727 take a prefix from the stack. D728–D72F encode
+  it in the instruction. The [prefix replay](check/begins_cases.py)
+  checks 9,116 distinct requests per version. It covers zero-length
+  prefixes, references on either operand, truncated instructions,
+  missing or null operands, gas boundaries and inline padding.
+  A match consumes only bits. A quiet mismatch returns the original
+  slice and zero. A strict mismatch raises code 9. A truncated inline
+  field raises code 6 before operand checks.
+* [Lean](check/vm/Machine.lean) proves that a successful strict check
+  splits the data into the requested prefix and the remaining bits,
+  that removing a marker and zero padding recovers the original prefix,
+  and that both forms agree for such encodings. AnTT verifies the inline
+  width and bit advance, reusing the comparison and fault contracts.
+  Native replay checks the opcode mapping, complete stack with ordinary
+  cell hashes, gas and commit flag. Header decoding and the Rattle scan
+  for the last marker rely on replay. Input slices start at zero, with
+  repeated references to one empty child. Nonzero initial offsets,
+  heterogeneous children and exotic input cells remain open.
 
 * D720–D724, D730–D734 and D736–D737 select half-open bit and
   reference intervals, including empty intervals. A bit-only suffix
@@ -268,7 +287,7 @@ excluded on an assumption that its body is unreachable.
 
 In the [elector environment](ELECTOR.md) also build
 `ninja -C "$BUILD" test-vm-opcode-table`. Use the same build as
-TRANSFER_CLI. For native windows build the conformance example in an
+TRANSFER_CLI. For native windows and prefixes build the conformance example in an
 RTOS checkout at 8db0f1bb66b7f867266a2f994a56fef40ca97a48 with
 `CC=clang CXX=clang++ cargo build --release --locked -p rtos_vm --example conformance`.
 Place the reviewed executable at

@@ -248,3 +248,17 @@ pub fn window_fits(n: u16, x: u16, y: u16) -> bool
 {
     x as u32 + y as u32 <= n as u32
 }
+
+#[total]
+pub fn prefix_width(bytes: u8) -> u16
+    ensures inline_bits { result ≡ specs.prefixWidth bytes }
+{
+    8 * bytes as u16 + 3
+}
+
+#[total]
+pub fn prefix_cut(hit: bool, n: u16) -> u16
+    ensures consumed { result ≡ specs.prefixCut hit n }
+{
+    if hit { n } else { 0 }
+}

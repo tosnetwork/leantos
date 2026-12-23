@@ -8,6 +8,7 @@ import tempfile
 from pathlib import Path
 from unittest.mock import patch
 
+import begins_cases
 import compare
 import native_scope
 import window_cases
@@ -47,7 +48,27 @@ def check_windows():
     print("PASS window comparator restored")
 
 
+def check_prefixes():
+    row = (0, bytes.fromhex("D727"), [("10", 3), ("1", 1)], 1000)
+    observe = begins_cases.observation
+    expected = observe(row, 0, 31, [1, 2, 0, 3, -1])
+    ok = dict(
+        zip(("exit_code", "gas_used", "committed", "stack"), expected, strict=True)
+    )
+    for bad in ([1, 2, 1, 3, -1], [1, 2, 0, 3], [1, 2, 0, 3, 1]):
+        fails(observe, row, 0, 31, bad)
+    original = ok["stack"][0].replace(":1-2:", ":0-2:")
+    wrong = dict(ok, stack=[original, "-1"])
+    check = begins_cases.check_results
+    for other in ([], [ok, ok], [wrong]):
+        fails(check, 17, [row], [ok], other, [expected])
+    fails(check, 17, [row], [wrong], [wrong], [expected])
+    check(17, [row], [ok], [ok], [expected])
+    print("PASS prefix comparator restored")
+
+
 check_windows()
+check_prefixes()
 with tempfile.TemporaryDirectory() as d:
     p = Path(d) / "inputs"
     fails(count_rows, p, 1)
@@ -56,7 +77,7 @@ with tempfile.TemporaryDirectory() as d:
     p.write_text('{"key":1}\n')
     count_rows(p, 1)
 for group, markers in GROUPS.items():
-    data = "Exit status: 0\n" + "\n".join(markers) + "\n" + "Rejected edit\n" * 89
+    data = "Exit status: 0\n" + "\n".join(markers) + "\n" + "Rejected edit\n" * 91
     data += "".join("0" * 64 + f"  bazel-bin/{n}/{n}.theorem\n" for n in TARGETS)
     for bad in (
         data.replace(markers[0], "WRONG"),
@@ -78,7 +99,7 @@ for group, markers in GROUPS.items():
                 for script in scripts
                 for line in script.read_text().splitlines()
             )
-            != 89
+            != 91
         ):
             raise ValueError("update mutation evidence count and documentation")
 records = (
