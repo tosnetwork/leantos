@@ -38,6 +38,8 @@ from native_scope import reviewed, tree
 from round2 import RTOS, TOS
 from round5 import BINARIES
 
+from cells import readers
+
 HERE = ROOT / "check/cells"
 ORDER = ordered_graphs()
 SHARED = shared_graphs()
@@ -48,7 +50,7 @@ def sha(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def roots(raw, *, observations=False):
+def roots(raw, *, observations=False, with_depth=False):
     # Independent projection for these level-zero DAGs.
     if raw[:4] in (bytes.fromhex("68ff65f3"), bytes.fromhex("acc3a728")):
         w, z = raw[4] & 7, raw[5]
@@ -96,6 +98,10 @@ def roots(raw, *, observations=False):
         return b"".join(
             cells[i][1] + cells[i][0].to_bytes(2, "big") for i in range(len(rows))
         )
+    if with_depth:
+        return "".join(
+            f"{cells[t][0]}/{cells[t][1].hex().upper()}," for t in targets
+        ).encode()
     return [cells[t][1].hex().upper() for t in targets]
 
 
@@ -423,5 +429,12 @@ if __name__ == "__main__":
         model(Path(tmp), rows)
         if "CODEC_TOOLS" in os.environ:
             native(Path(tmp), rows, refs)
+            readers.replay(
+                Path(tmp),
+                Path(os.environ["CODEC_TOOLS"]) / "readers",
+                rows,
+                canonical,
+                roots,
+            )
         else:
             print("SKIPPED native codec")

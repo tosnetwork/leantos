@@ -66,6 +66,8 @@ from full_evidence import (
     validate,
 )
 
+from cells import readers
+
 
 def fails(fn, *args):
     try:
@@ -1069,6 +1071,34 @@ def check_public_api():
 
 check_public_api()
 
+
+def check_readers():
+    readers.verify(readers.HERE, readers.SOURCES)
+    fails(readers.verify, readers.HERE, {"reader.rs": "0" * 64})
+    left, right = b"1/" + b"A" * 64 + b",", b"0/" + b"B" * 64 + b","
+    want = [left + right]
+    row = want[0] + b" AAAAAAE7 AQAAAAE7"
+    base, improved = readers.packets(want, [row])
+    for lines in (
+        [],
+        [row, row],
+        [row.replace(b"1/", b"2/")],
+        [row.replace(b"A", b"C", 1)],
+        [row.replace(want[0], right + left)],
+        [row.replace(base, improved)],
+        [row.replace(improved, b"AQAAAAA7")],
+    ):
+        fails(readers.packets, want, lines)
+    fails(readers.same_structure, [base, improved], [base, improved + b"x"])
+    readers.same_structure([base, improved], [base, improved])
+    fails(readers.decoded, want, want)
+    fails(readers.decoded, want, [left + right, right + left])
+    readers.decoded(want, want * 2)
+    print("PASS storage and compression comparators restored")
+
+
+check_readers()
+
 with tempfile.TemporaryDirectory() as d:
     p = Path(d) / "inputs"
     fails(count_rows, p, 1)
@@ -1091,6 +1121,7 @@ for group, markers in GROUPS.items():
     validate(group, data)
     if group == "native":
         for mark in (
+            *readers.MARKERS,
             *recovery_boot.tool_marks(),
             *recovery_boot.MARKERS,
             *recovery_history.MARKERS,

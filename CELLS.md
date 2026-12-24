@@ -456,13 +456,50 @@ General canonical graph ordering, higher-level
 masks, full exotic payload checks, resource proofs for the traversals
 and native root computation remain open.
 
+## Storage and compressed reads
+
+The normal Rust codec uses the stream reader. A separate [native
+check](check/cells/readers.py) sends 1,170 distinct valid inputs to
+two pinned adapters. These cases include ordinary bit strings, shared
+references, different root orders, a repeated root, index and cache
+tables, optional CRC, stored metadata, libraries, proofs and updates.
+Each result must match the ordered root depths and hashes derived from
+the plain records. Explicit observations are removed for that calculation.
+
+The [Rust adapter](check/cells/reader.rs) uses bb4349ba. It calls
+`stream_read`, `read`, `read_to_storage` and
+`read_to_storage_from_reader` on the same input. The two storage calls
+use separate temporary in-memory maps. Each must finish without an
+interrupt, insert the declared number of distinct indices and call cleanup. The
+seekable cursor must reach the end. The test checks root observations,
+not a persistent database or later dereferences through a cell loader.
+
+The [C++ adapter](check/cells/reader.cpp) uses f076bc6d. Each client
+reads every input and produces BaselineLZ4 and ImprovedStructureLZ4
+packets. Both clients decode all four packets for each input, for
+9,360 decompressions. The two improved packets must also have identical
+bytes. Baseline packets use different serialization flags. C++ selects
+mode 2 and Rust selects all flags, so the check compares decoded roots
+and permits different baseline bytes. These cases use the stateless
+formats. They establish no general acceptance or rejection rule for
+other compressed inputs, predecessor states or higher-level masks.
+The two adapters are offline tools for this fixed valid corpus, outside
+the Lean and Rattle codec proofs.
+
 ## Reproduction
 
 In each reviewed Rust checkout build
 `cargo build --locked --release -p rtos_executor --example codec_conformance`
 with a separate CARGO_TARGET_DIR. Under CODEC_TOOLS create one directory
 per Git tree containing the corresponding codec_conformance. Digests are
-pinned in check/cells/tools.json. Export CODEC_TOOLS and the normal
+pinned in check/cells/tools.json. Build the two [reader
+adapters](check/cells/build-readers.sh) with the frozen C++ and Rust
+repositories available as FEE_TOS and FEE_RTOS. FEE_RTOS must contain
+bb4349ba. Supply a fresh output directory outside the checkouts and
+the offline Cargo dependencies. Review the emitted digests against
+check/cells/readers.py before installing the output `readers` directory
+under CODEC_TOOLS. Compiler options, paths and library versions can
+affect binary hashes. Export CODEC_TOOLS and the normal
 [controlled variables](CI.md), then run
 
 ```sh
