@@ -52,6 +52,7 @@ DECISIONS = {
     "cells.reverse_slot": "cellReverseSlot",
     "cells.branch_key": "cellBranchKey",
     "cells.chain_cut": "cellChainCut",
+    "cells.payload_bits": "cellPayload cellPayloadGuard cellPayloadHeader cellPayloadWire cellPayloadMove cellPayloadGraph",
     "cells.depth_step": "cellDepthStep",
     "cells.stored_tag": "cellTag",
     "transfer.fund": "txLeast txFund",
@@ -242,7 +243,7 @@ def catalog():
         missing = sorted(public ^ entries.keys())
         if missing:
             raise ValueError(f"review {len(missing)} {kind} including {missing[0]}")
-    if len(public) != 339 or len(sources) != 419:
+    if len(public) != 340 or len(sources) != 420:
         raise ValueError("review decision and driver counts")
     for k, row in sources.items():
         if k not in public:
@@ -285,7 +286,7 @@ def main():
         out.writerows(rows)
     else:
         print(
-            "PASS mapping inventory 339 public decisions 80 driver functions and methods"
+            "PASS mapping inventory 340 public decisions 80 driver functions and methods"
         )
 
 

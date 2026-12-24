@@ -1211,6 +1211,22 @@ def check_public_api():
 check_public_api()
 
 
+def check_payload():
+    rows = [payload.length(d, x) for d in range(256) for x in range(256)]
+    correct = [1024 if value is None else value for value in rows]
+    for i in (0, 256, 384, 65535):
+        changed = correct.copy()
+        changed[i] ^= 1
+        fails(payload.compare_lengths, changed)
+    fails(payload.compare_lengths, correct[:-1])
+    fails(payload.compare_lengths, correct + [0])
+    payload.compare_lengths(correct)
+    print("PASS payload comparisons restored")
+
+
+check_payload()
+
+
 def check_readers():
     readers.verify(readers.HERE, readers.SOURCES)
     fails(readers.verify, readers.HERE, {"reader.rs": "0" * 64})
@@ -1274,7 +1290,7 @@ with tempfile.TemporaryDirectory() as d:
     p.write_text('{"key":1}\n')
     count_rows(p, 1)
 for group, markers in GROUPS.items():
-    data = "Exit status: 0\n" + "\n".join(markers) + "\n" + "Rejected edit\n" * 375
+    data = "Exit status: 0\n" + "\n".join(markers) + "\n" + "Rejected edit\n" * 379
     data += "".join("0" * 64 + f"  bazel-bin/{n}/{n}.theorem\n" for n in TARGETS)
     for bad in (
         data.replace(markers[0], "WRONG"),
@@ -1299,6 +1315,11 @@ for group, markers in GROUPS.items():
         for tool in recovery_store.TOOLS:
             fails(validate, group, data.replace(recovery_store.marker(tool), ""))
     if group == "proofs":
+        for marker in (
+            "Refuted shared payload edit in AnTT and Lean",
+            "PASS Rattle payload decisions 65536 inputs and 768 ordinary frames",
+        ):
+            fails(validate, group, data.replace(marker, ""))
         for namespace, count in [
             ("Machine.Store", 13),
             ("Machine.IntegerStore", 15),
@@ -1345,9 +1366,15 @@ for group, markers in GROUPS.items():
             ("Cells.Inverse", 15),
             ("Cells.Graph", 24),
             ("Cells.Payload", 20),
+            ("DecisionMap.cellPayload", 6),
             ("Recovery.Archive", 15),
         ]:
-            names = [m for m in markers if m.startswith(f"'{namespace}.")]
+            prefix = (
+                f"'{namespace}"
+                if namespace == "DecisionMap.cellPayload"
+                else f"'{namespace}."
+            )
+            names = [m for m in markers if m.startswith(prefix)]
             if len(set(names)) != count:
                 raise ValueError(f"missing {namespace} theorem names")
             for name in names:
@@ -1362,7 +1389,7 @@ for group, markers in GROUPS.items():
                 for script in scripts
                 for line in script.read_text().splitlines()
             )
-            != 375
+            != 379
         ):
             raise ValueError("update mutation evidence count and documentation")
 records = (

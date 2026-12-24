@@ -20,9 +20,9 @@ GROUPS = {
     "proofs": [
         "RATOS 94 PASS",
         "RATOS 5714 PASS",
-        "PASS mapping inventory 339 public decisions 80 driver functions and methods",
+        "PASS mapping inventory 340 public decisions 80 driver functions and methods",
         "PASS seven fee terms, both rounding mutants rejected and restored",
-        "PASS fifty-two decision maps, advance, reserve, link and cache mutants rejected and restored",
+        "PASS fifty-three decision maps, advance, reserve, link, cache and payload mutants rejected and restored",
         "PASS 279 VM decision maps, twenty-eight shared mutants rejected and restored",
         "Refuted shared VM decode edit in AnTT and Lean",
         "Refuted shared VM operand edit in AnTT and Lean",
@@ -1066,6 +1066,14 @@ GROUPS = {
         "'Recovery.fifo'",
         "'Recovery.ackStep'",
         "'Recovery.preserved'",
+        "'DecisionMap.cellPayload'",
+        "'DecisionMap.cellPayloadGuard'",
+        "'DecisionMap.cellPayloadHeader'",
+        "'DecisionMap.cellPayloadWire'",
+        "'DecisionMap.cellPayloadMove'",
+        "'DecisionMap.cellPayloadGraph'",
+        "Refuted shared payload edit in AnTT and Lean",
+        "PASS Rattle payload decisions 65536 inputs and 768 ordinary frames",
         "'DecisionMap.cellDepthStep'",
         "'DecisionMap.ack'",
         "'DecisionMap.durablePrefix'",
@@ -1446,7 +1454,7 @@ def validate(group, text):
     for marker in GROUPS[group]:
         if marker not in text:
             raise ValueError(marker)
-    if group == "controls" and len(re.findall("^Rejected ", text, re.MULTILINE)) != 375:
+    if group == "controls" and len(re.findall("^Rejected ", text, re.MULTILINE)) != 379:
         raise ValueError("mutation count")
     if group == "proofs":
         for name in TARGETS:

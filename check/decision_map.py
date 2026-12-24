@@ -15,7 +15,7 @@ from round2 import TOS
 # Pin the reviewed widths, preconditions and result clauses, including order.
 PINS = {
     "transfer": "dad3076edfdea69aa6236a540c7a1d92045c4ceeea35303715a9ff89699e8136",
-    "cells": "7183e43ad7166ed58c8b282a4723c3922dc7ab95e3fca0a783b0ab416109039d",
+    "cells": "62bcf2d64cad8a436fa3b22ca006817d9bf737e01deb2c2a676307e175252539",
     "pool": "34d6101c2e7fbf6a55126e5f20eb8041af7a7846bef357f2f9bf888af73ac8c2",
     "certificates": "7c71f489a7bfb6e8901d1c1eb72a9d156c73bee67e92905c43ed6f2ebf6baf43",
     "finality": "efcc6bce058e4175391e6fdaab1664e44670ab5943417169540eb160b830c63e",
@@ -55,6 +55,7 @@ FUNCTIONS = {
         "reverseSlot",
         "chainCut",
         "depthStep",
+        "payloadBits",
         "lengthByte",
         "appendByte",
         "metadataSlot",
@@ -162,7 +163,7 @@ def programs(module, mutant=None):
         ("fees", "fees", "result.0", "cost paid gas charge"),
         ("collected", "collected", "result.1", "pool arrived subtotal"),
     ]
-    if module in direct and module != "transfer":
+    if module in direct and module not in ("transfer", "cells"):
         specs = specs.replace(
             "from Prim.Native.Nat use ℕ", "from Prim.Native.Nat use ℕ, ◌*◌, ◌/◌"
         )
@@ -222,6 +223,8 @@ def render_maps(module, specs, clean, expected, mutant=None):
             previous,
         )
         previous[name] = len(args)
+        if mutant == "payload" and name == "payloadBits":
+            tree = term(rhs.replace("1024", "1023"), args, previous)
         if mutant == "cache" and name == "cacheMatches":
             tree = term(rhs.replace("eqb (cached", "ltb (cached"), args, previous)
         if mutant == "cells" and name == "link":
@@ -294,7 +297,7 @@ def check(d, mutant):
                 }
             )
         )
-        if mutant and module != ("cells" if mutant == "cache" else mutant):
+        if mutant and module != ("cells" if mutant in ("cache", "payload") else mutant):
             continue
         proc = subprocess.run(
             [ANTT, "check", "--no-cache", "src"],
@@ -308,6 +311,7 @@ def check(d, mutant):
         if mutant:
             target = {
                 "cache": "cacheMatches",
+                "payload": "payloadBits",
                 "cells": "link",
                 "pool": "reserve",
                 "recovery": "next",
@@ -335,6 +339,7 @@ def check(d, mutant):
     )
     if mutant:
         expected = {
+            "payload": "'DecisionMap.cellPayload' depends on axioms: [propext, sorryAx, Classical.choice, Quot.sound]",
             "cache": "'DecisionMap.cellCacheMatches' depends on axioms: [propext, sorryAx]",
             "cells": "'DecisionMap.cellLink' depends on axioms: [propext, sorryAx]",
             "pool": "'DecisionMap.poolApply' depends on axioms: [propext, sorryAx, Classical.choice, Quot.sound]",
@@ -382,6 +387,12 @@ def check(d, mutant):
             "cellBranchKey",
             "cellChainCut",
             "cellDepthStep",
+            "cellPayload",
+            "cellPayloadGuard",
+            "cellPayloadHeader",
+            "cellPayloadWire",
+            "cellPayloadMove",
+            "cellPayloadGraph",
             "cellReverseSlot",
             "cellRoots",
             "cellShape",
@@ -476,10 +487,10 @@ def main(d):
         )
         if b"sorryAx" in log:
             raise ValueError(mod)
-    for mutant in [None, "recovery", "pool", "cells", "cache", None]:
+    for mutant in [None, "recovery", "pool", "cells", "cache", "payload", None]:
         check(d, mutant)
     print(
-        "PASS fifty-two decision maps, advance, reserve, link and cache mutants rejected and restored"
+        "PASS fifty-three decision maps, advance, reserve, link, cache and payload mutants rejected and restored"
     )
 
 

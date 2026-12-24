@@ -86,10 +86,10 @@ The [fee table](FEES.md) and the decision tables below supply the descriptions.
 | --- | ---: | --- |
 | Quorum | 1 | `python3 check/bridge.py --main` |
 | Fees | 7 | `python3 check/round3.py --main` |
-| Other protocol decisions | 52 | `python3 check/decision_map.py` |
+| Other protocol decisions | 53 | `python3 check/decision_map.py` |
 | TVM | 279 | `python3 check/vm_map.py` |
 
-All 339 functions from 14 public libraries have a decision entry.
+All 340 functions from 14 public libraries have a decision entry.
 The 15 executable sources contain 76 free functions and four Stack
 methods. These 80 rows have no cross-language proof. Their command runs
 the replay suite, which exercises selected paths. The inventory keeps
@@ -109,7 +109,7 @@ and conversion of native observations to those arguments remain reviewed
 assumptions. A listed decision provides no general proof of parsing,
 driver composition, client equivalence or compiled binary behavior.
 
-## Fifty-two protocol decisions
+## Fifty-three protocol decisions
 
 Run `python3 check/decision_map.py` with the controlled toolchain. This
 additional check runs in check/verify.sh. It needs the Rattle checkout
@@ -157,6 +157,7 @@ to argument order, widths, preconditions or clauses requires review.
 | cells.reverse_slot | reverseSlot | Cells.Order.layer for one or two distinct indices in discovery order | indexing the reversed layer retrieves the original record |
 | cells.branch_key | branchKey | Cells.Sharing.keyEq and content for a binary label and one or two binary leaf labels | equal keys identify the same label and ordered children |
 | cells.chain_cut | chainCut | Cells.Chains.cutWeight for chain lengths 2–95 and 2–32 | number of A descendants emitted before B descendants from unary weight and top budget |
+| cells.payload_bits | payloadBits | Cells.Payload.decode on the second descriptor and final payload byte, with zero for the empty payload | length in bits or 1024 on refusal, preserved on retained records under Cells.Reindex.Valid |
 | cells.depth_step | depthStep | Cells.Depth.nextHeight, sentinel and update | zero for refusal or the longest incoming path after the edge |
 | cells.stored_tag | rootTag | Cells.Stored.insertRoot | tag and surrounding compact record |
 | transfer.fund | rent, least, protected | Transfer.fund using the inbound kind, actual external fee and credit | funded balance, paid rent and outstanding debt |
@@ -186,8 +187,9 @@ both renderings from one tree. AnTT checks definitional equality of each
 rendering to the original in that module. [Lean](check/bridge/Decisions.lean)
 checks the other rendering against the actual imported definitions.
 Changing the shared recovery increment to two, turning the pool
-reservation decrement into an increment, reversing the cell link, or
-comparing a cache entry with strict inequality must fail both checks independently
+reservation decrement into an increment, reversing the cell link,
+comparing a cache entry with strict inequality or using 1023 for a failed
+payload decode must fail both checks independently
 before the original passes again. The parser, renderers and interpretation of the
 primitive operations are trusted. The separate Rattle proofs establish
 the implementation contracts. Storage, network delivery and production
@@ -227,7 +229,8 @@ in the active payout projection. The keyed payment history retains its
 terminal state. These checks assume the validity flag and payment identity.
 
 The cell proofs use the descriptor payload length rounded up to whole
-bytes. They use the partial-byte flag without checking the payload contents. The
+bytes. The payload mapping also checks the completion bit on odd
+descriptors and recovers the bit length from the final byte. The
 bounds predicate separates the payload and reference space. The root
 count predicate belongs to the replay admission policy. The underlying
 generic wire decoder alone permits empty root lists. The child comparison

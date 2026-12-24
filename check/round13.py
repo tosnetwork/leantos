@@ -175,6 +175,14 @@ def model(d, rows):
         raise ValueError("cell observation controls")
     inputs.extend(controls)
     rows = rows + [("observation-control", b"", False)] * len(controls)
+    partial = list(payload.frames())
+    if (
+        len({raw for _, raw, _ in partial}) != 768
+        or sum(not ok for _, _, ok in partial) != 4
+    ):
+        raise ValueError("payload frames")
+    inputs.extend(list(raw) for _, raw, _ in partial)
+    rows.extend(partial)
     inputs.extend([258, *raw] for raw in ORDER)
     rows.extend(("project", raw, True) for raw in ORDER)
     excluded = list(outside_order())
@@ -218,6 +226,7 @@ def model(d, rows):
             map(int, actual.split())
         ):
             raise ValueError((key, line, actual))
+    payload.rattle(d, binary)
     reindex.admission(d, HERE / "Graph.lean")
     reindex.replay(d, HERE / "Reindex.lean", (ORDER, SHARED, CHAINS))
     print("PASS cell observation controls", len(controls))
