@@ -456,6 +456,50 @@ General canonical graph ordering, higher-level
 masks, full exotic payload checks, resource proofs for the traversals
 and native root computation remain open.
 
+## Checking an ordinary graph reindexing
+
+[Cells.Reindex](check/cells/Cells.lean) checks a pair of unindexed
+generic bags. It needs no fixed graph shape or shared digest table.
+It compares the records returned by Cells.Wide.unpack. A separate
+structural check is still needed for native BOC validity, including
+completion bits, resource limits and canonical header rules.
+
+The checker pairs the root occurrences in order. It visits the source
+table once in index order and adds pairs of child indices from the
+candidate destination. These assignments are tentative. A second
+pass checks every retained record against its destination, including
+payload, partial-byte flag and the full list of translated references.
+The final assignment must explain all root occurrences. Both tables
+must be ordinary and have strictly forward, in-range edges.
+
+Each retained source must be a root or have a retained parent. Since
+indices increase along edges, tracing parents always reaches a root.
+Conversely, every child of a retained record must be retained. Every
+destination must occur in the image. Lean proves that the retained
+sources are exactly the reachable records, that there are no dead
+destinations and that the destination table cannot grow. Repeating
+a source index always gives the same destination. Distinct sources
+may coalesce if their translated records agree.
+
+For every deterministic digest function the ordered root observations
+are equal, with each side evaluated using its own table length as fuel.
+Each mapped record preserves depth and digest. After dropping unreachable
+rows a depth bound holds exactly when it holds on the reachable source
+records. Two successful reindexings compose on all reachable observations.
+The checker proves preservation for accepted pairs. It neither chooses
+a canonical order nor requires every possible merge of equal content.
+
+The inferred list contains at most the root count plus four entries
+per source record of valid arity. Lookup and membership use lists, so
+this bound on the number of entries does not imply linear runtime.
+The [replay](check/cells/reindex.py) limits each bag to 1,024 bytes.
+It checks the 12,035 normalization pairs already compared to the two
+native clients, plus 32 model-only width combinations. Seventeen
+model-only controls cover missing, repeated or conflicting root slots,
+edge order and length, invalid references, dead destinations, changed
+payloads, truncation, splitting a shared record, partial-byte flags and
+an exotic record.
+
 ## Storage and compressed reads
 
 The normal Rust codec uses the stream reader. A separate [native
