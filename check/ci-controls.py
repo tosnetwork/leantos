@@ -1343,6 +1343,7 @@ for group, markers in GROUPS.items():
         for mark in (
             *readers.MARKERS,
             *payload.MARKERS,
+            "PASS reindexed frames 2304 native calls per engine",
             *recovery_boot.tool_marks(),
             *recovery_boot.MARKERS,
             *recovery_history.MARKERS,
@@ -1353,6 +1354,7 @@ for group, markers in GROUPS.items():
             fails(validate, group, data.replace(recovery_store.marker(tool), ""))
     if group == "proofs":
         for marker in (
+            "PASS whole frames 1152 reindexings 25 refusals 4 cache boundaries",
             "Refuted shared payload edit in AnTT and Lean",
             "PASS Rattle payload decisions 65536 inputs and 768 ordinary frames",
             "PASS recovery padded selectors 2 archive 2 queue",
@@ -1406,6 +1408,7 @@ for group, markers in GROUPS.items():
             ("Cells.Inverse", 15),
             ("Cells.Graph", 24),
             ("Cells.Payload", 20),
+            ("Cells.Frames", 31),
             ("DecisionMap.cellPayload", 6),
             ("Recovery.Archive", 15),
         ]:

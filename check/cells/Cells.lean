@@ -4880,3 +4880,392 @@ end Cells.Payload
 #print axioms Cells.Payload.boundedDescriptor
 #print axioms Cells.Payload.aligned
 #print axioms Cells.Payload.tagged
+
+namespace Cells.Frames
+
+variable {cs ds : List Record} {rs ss : List Nat} {t : Reindex.Table}
+  {w z i j b : Nat} {c : Record} {idx crc : Bool}
+
+-- Use one distinct preimage per destination. A source index cannot
+-- account for two different destinations because slot is a function.
+theorem erase (f : Nat → Nat) (xs : List Nat) (mem : i ∈ xs) :
+    (xs.map f).sum = f i + ((xs.erase i).map f).sum := by
+  induction xs with
+  | nil => contradiction
+  | cons x xs ih =>
+    by_cases eq : x = i
+    · simp [eq]
+    rw [List.erase_cons_tail (by simpa using eq)]
+    have := ih ((List.mem_cons.mp mem).resolve_left (Ne.symm eq))
+    simp only [List.map_cons,List.sum_cons]
+    omega
+
+theorem cover (f g slot : Nat → Nat) (xs ys : List Nat) (unique : ys.Nodup)
+    (h : ∀ j ∈ ys, ∃ i ∈ xs, slot i = j ∧ f i = g j) :
+    (ys.map g).sum ≤ (xs.map f).sum ∧
+      (ys.length = xs.length → (ys.map g).sum = (xs.map f).sum) := by
+  induction ys generalizing xs with
+  | nil => cases xs <;> simp
+  | cons y ys ih =>
+    obtain ⟨absent,rest⟩ := List.nodup_cons.mp unique
+    obtain ⟨i,mem,image,eq⟩ := h y (by simp)
+    have sub : ∀ j ∈ ys, ∃ k ∈ xs.erase i, slot k = j ∧ f k = g j := by
+      intro j hj
+      obtain ⟨k,hk,e,cost⟩ := h j (by simp [hj])
+      have ne : k ≠ i := by
+        rintro rfl
+        rw [← e,image] at hj
+        contradiction
+      exact ⟨k,(List.mem_erase_of_ne ne).mpr hk,e,cost⟩
+    obtain ⟨le,same⟩ := ih _ rest sub
+    have len := List.length_erase_of_mem mem
+    rw [List.map_cons,List.sum_cons,erase f xs mem,List.length_cons]
+    exact ⟨by omega,fun hlen => by rw [same (by omega),eq]⟩
+
+def extra (w : Nat) (c : Record) := c.payload.length + c.refs.length*w
+def cost (w : Nat) (cs : List Record) (i : Nat) :=
+  ((cs[i]?).map (extra w)).getD 0
+def body (w : Nat) (cs : List Record) := (cs.flatMap (Wide.wire w)).length
+
+theorem byIndex (w : Nat) (cs : List Record) :
+    (List.range cs.length).map (cost w cs) = cs.map (extra w) := by
+  apply List.ext_getElem
+  · simp
+  intro i hi _
+  have bound : i < cs.length := by simpa using hi
+  simp [cost,bound]
+
+theorem mapped (h : Reindex.Valid cs ds rs ss t) (w : Nat) (hj : j < ds.length) :
+    ∃ i, i < cs.length ∧ Reindex.slot t i = j ∧ cost w cs i = cost w ds j := by
+  obtain ⟨i,reach,rfl⟩ := Reindex.preimage h hj
+  have live := Reindex.retained h reach
+  obtain ⟨c,a,d,_⟩ := Reindex.assigned h live
+  exact ⟨i,live.1,rfl,by simp [cost,a,d,extra,Reindex.move]⟩
+
+theorem nonincreasing (h : Reindex.Valid cs ds rs ss t) (w : Nat) :
+    (ds.map (extra w)).sum ≤ (cs.map (extra w)).sum ∧
+    (ds.length = cs.length → (ds.map (extra w)).sum = (cs.map (extra w)).sum) := by
+  have r := cover (cost w cs) (cost w ds) (Reindex.slot t)
+    (List.range cs.length) (List.range ds.length) List.nodup_range (by
+      simpa only [List.mem_range] using fun j hj => mapped h w (j := j) hj)
+  simpa only [byIndex,List.length_range] using r
+
+theorem manyLength (w : Nat) (xs : List Nat) : (Wide.many w xs).length = xs.length*w := by
+  induction xs with
+  | nil => simp [Wide.many]
+  | cons a xs ih =>
+    simp only [Wide.many,List.flatMap_cons,List.length_append,Frame.emitLength] at *
+    rw [ih,List.length_cons,Nat.add_mul]
+    omega
+
+theorem bodyLength (w : Nat) (cs : List Record) :
+    body w cs = cs.length*2 + (cs.map (extra w)).sum := by
+  induction cs with
+  | nil => simp [body]
+  | cons c cs ih =>
+    simp only [body,List.flatMap_cons,List.length_append,List.length_cons,List.map_cons,
+      List.sum_cons] at *
+    rw [ih,Wide.wire]
+    simp only [List.length_cons,List.length_append,manyLength,extra]
+    omega
+
+theorem saved (h : Reindex.Valid cs ds rs ss t) (w : Nat) :
+    body w ds + (cs.length-ds.length)*2 ≤ body w cs := by
+  have := (nonincreasing h w).1
+  have := Reindex.bounded h
+  rw [bodyLength,bodyLength]
+  omega
+
+theorem bodyLe (h : Reindex.Valid cs ds rs ss t) (w : Nat) :
+    body w ds ≤ body w cs := by
+  have := saved h w
+  omega
+
+theorem bodyEq (h : Reindex.Valid cs ds rs ss t) (same : ds.length = cs.length) (w : Nat) :
+    body w ds = body w cs := by
+  rw [bodyLength,bodyLength,same,(nonincreasing h w).2 same]
+
+theorem targetRow (h : Reindex.Valid cs ds rs ss t) (hc : c ∈ ds) :
+    ∃ a ∈ cs, c = Reindex.move t a := by
+  obtain ⟨j,hj,rfl⟩ := List.mem_iff_getElem.mp hc
+  obtain ⟨i,r,e⟩ := Reindex.preimage h hj
+  obtain ⟨a,ha,d,_⟩ := Reindex.assigned h (Reindex.retained h r)
+  rw [e,List.getElem?_eq_getElem hj] at d
+  exact ⟨a,List.mem_of_getElem? ha,Option.some.inj d⟩
+
+theorem targetFit (h : Reindex.Valid cs ds rs ss t) (fit : Wide.fits w z rs cs) :
+    Wide.fits w z ss ds := by
+  obtain ⟨a,b,c,d,n,r,size,_,rows⟩ := fit
+  have cells := Nat.lt_of_le_of_lt (Reindex.bounded h) n
+  have roots := (Graph.rootedIff.mp (Graph.targetRoots h)).2
+  refine ⟨a,b,c,d,cells,by rw [Reindex.count h]; exact r,
+    Nat.lt_of_le_of_lt (bodyLe h w) size,fun i hi => Nat.lt_trans (roots i hi) cells,?_⟩
+  intro x hx
+  refine ⟨?_,?_⟩
+  · obtain ⟨p,hp,rfl⟩ := targetRow h hx
+    simpa [Reindex.move,Record.valid] using (rows p hp).1
+  obtain ⟨i,hi,rfl⟩ := List.mem_iff_getElem.mp hx
+  intro j hj
+  exact Nat.lt_trans (h.dst _ (Depth.listed (i := i) (c := ds[i]) (by simp)) j hj).2 cells
+
+-- The largest encoded cache entry has the final body offset as its
+-- quotient by two. Even capacity leaves room for either occurrence bit.
+theorem entryBound (w : Nat) (refs : List Nat) (i base : Nat) (cs : List Record)
+    {x : Nat} (mem : x ∈ Cache.entries w refs i base cs) :
+    x ≤ 2*(base + body w cs)+1 := by
+  induction cs generalizing i base with
+  | nil => simp [Cache.entries] at mem
+  | cons c cs ih =>
+    rw [Cache.entries,List.mem_cons] at mem
+    have eq : body w (c::cs) = (Wide.wire w c).length + body w cs := by
+      simp only [body,List.flatMap_cons,List.length_append]
+    rw [eq]
+    rcases mem with rfl|next
+    · unfold Cache.entry
+      split <;> omega
+    have := ih _ _ next
+    omega
+
+theorem finalEntry (w : Nat) (refs : List Nat) (i base : Nat) (cs : List Record)
+    (ne : cs ≠ []) :
+    ∃ x ∈ Cache.entries w refs i base cs, 2*(base + body w cs) ≤ x := by
+  induction cs generalizing i base with
+  | nil => contradiction
+  | cons c cs ih =>
+    have eq : body w (c::cs) = (Wide.wire w c).length + body w cs := by
+      simp only [body,List.flatMap_cons,List.length_append]
+    rw [eq,Cache.entries]
+    by_cases empty : cs = []
+    · subst cs
+      refine ⟨_,List.mem_cons_self,?_⟩
+      have : body w [] = 0 := rfl
+      unfold Cache.entry
+      omega
+    obtain ⟨x,hx,le⟩ := ih (i+1) (base + (Wide.wire w c).length) empty
+    exact ⟨x,List.mem_cons_of_mem _ hx,by omega⟩
+
+theorem cacheIff (w : Nat) (rs : List Nat) (cs : List Record) (hz : 0 < z) :
+    (∀ x ∈ Cache.table w rs cs, x < 256^z) ↔ 2*body w cs < 256^z := by
+  constructor
+  · intro all
+    by_cases empty : cs = []
+    · subst cs
+      simp [body,Nat.pow_pos]
+    obtain ⟨x,hx,le⟩ := finalEntry w (rs ++ cs.flatMap Record.refs) 0 0 cs empty
+    have := all x hx
+    omega
+  intro bound x hx
+  have le := entryBound w (rs ++ cs.flatMap Record.refs) 0 0 cs hx
+  cases z with
+  | zero => contradiction
+  | succ k => rw [Nat.pow_succ] at *; omega
+
+inductive Kind where
+  | basic (index : Bool)
+  | cache
+
+def slotBytes (k : Kind) (z : Nat) := match k with
+  | .basic false => 0
+  | _ => z
+
+def write (k : Kind) (crc : Bool) := match k with
+  | .basic index => Frame.frame index crc
+  | .cache => Cache.frame crc
+
+def read (k : Kind) (crc : Bool) := match k with
+  | .basic index => Frame.parse index crc
+  | .cache => Cache.parse crc
+
+def fits (k : Kind) (w z : Nat) (rs : List Nat) (cs : List Record) :=
+  Wide.fits w z rs cs ∧ (k = .cache → 2*body w cs < 256^z)
+
+variable {k : Kind} {src dst target : List Nat}
+
+theorem readIff (bytes : Inverse.Bytes src) (widths : Inverse.Widths w z) :
+    read k crc w z src = some (rs,cs) ↔ fits k w z rs cs ∧ write k crc w z rs cs = src := by
+  cases k with
+  | basic idx => simp [read,write,fits,Inverse.frameIff bytes widths]
+  | cache =>
+    simp only [read,write,fits,Inverse.cacheIff bytes widths,cacheIff _ _ _ widths.2.2.1]
+    simp [and_assoc,and_comm]
+
+theorem transfers (h : Reindex.Valid cs ds rs ss t) (f : fits k w z rs cs) :
+    fits k w z ss ds := by
+  refine ⟨targetFit h f.1,fun cache => ?_⟩
+  exact Nat.lt_of_le_of_lt (Nat.mul_le_mul_left 2 (bodyLe h w)) (f.2 cache)
+
+theorem output (f : fits k w z rs cs) (crc : Bool) :
+    Inverse.Bytes (write k crc w z rs cs) := by
+  cases k with
+  | basic idx => exact Frame.byteRange idx crc w z rs cs f.1
+  | cache => exact Cache.byteRange crc w z rs cs f.1
+
+theorem reads (f : fits k w z rs cs) (crc : Bool) :
+    read k crc w z (write k crc w z rs cs) = some (rs,cs) := by
+  obtain ⟨a,b,c,d,_⟩ := f.1
+  exact (readIff (output f crc) ⟨a,b,c,d⟩).mpr ⟨f,rfl⟩
+
+theorem checksumLength (xs : List Nat) : (Frame.checksum xs).length = 4 := by
+  simp [Frame.checksum,Frame.emitLength]
+
+theorem length (k : Kind) (crc : Bool) (w z : Nat) (rs : List Nat) (cs : List Record) :
+    (write k crc w z rs cs).length =
+      6 + 3*w + z + rs.length*w + cs.length * slotBytes k z + body w cs + crc.toNat*4 := by
+  cases k with
+  | basic idx =>
+    cases crc <;> cases idx <;>
+      simp [write,Frame.frame,slotBytes,Frame.emitLength,manyLength,Frame.indexLength,
+        checksumLength,body] <;> omega
+  | cache =>
+    cases crc <;>
+      simp [write,Cache.frame,slotBytes,Frame.emitLength,manyLength,Cache.table,Cache.entriesLength,
+        checksumLength,body] <;> omega
+
+theorem frameBound (h : Reindex.Valid cs ds rs ss t) (k : Kind) (crc : Bool) (w z : Nat) :
+    (write k crc w z ss ds).length + (cs.length - ds.length)*(2 + slotBytes k z) ≤
+      (write k crc w z rs cs).length := by
+  have same := Nat.sub_add_cancel (Reindex.bounded h)
+  have diff := congrArg (· * slotBytes k z) same
+  simp only [Nat.add_mul] at diff
+  have bound := saved h w
+  rw [length,length,Reindex.count h,Nat.mul_add]
+  omega
+
+theorem equalLength (h : Reindex.Valid cs ds rs ss t) (k : Kind) (crc : Bool) (w z : Nat) :
+    (write k crc w z ss ds).length = (write k crc w z rs cs).length ↔
+      ds.length = cs.length := by
+  constructor
+  · intro eq
+    have bound := frameBound h k crc w z
+    have := Reindex.bounded h
+    rw [Nat.mul_add] at bound
+    omega
+  intro same
+  rw [length,length,Reindex.count h,same,bodyEq h same]
+
+-- A plain proposal supplies the new order. Keep the input envelope
+-- settings and recompute the body, index, use bits and checksum.
+def convert (k : Kind) (crc : Bool) (w z : Nat) (src target : List Nat) := do
+  let (rs,cs) ← read k crc w z src
+  let (ss,ds) ← Wide.unpack target
+  if Reindex.verify cs ds rs ss (Reindex.infer cs ds rs ss) then
+    some (write k crc w z ss ds)
+  else none
+
+theorem translated (ok : convert k crc w z src target = some dst) :
+    ∃ rs cs ss ds t, read k crc w z src = some (rs,cs) ∧
+      Wide.unpack target = some (ss,ds) ∧ Reindex.Valid cs ds rs ss t ∧
+      write k crc w z ss ds = dst := by
+  unfold convert at ok
+  obtain ⟨⟨roots,cells⟩,a,ok⟩ := Option.bind_eq_some_iff.mp ok
+  obtain ⟨⟨roots',cells'⟩,b,ok⟩ := Option.bind_eq_some_iff.mp ok
+  simp at ok
+  exact ⟨_,_,_,_,_,a,b,Reindex.validIff.mp ok.1,ok.2⟩
+
+theorem certified (bytes : Inverse.Bytes src) (widths : Inverse.Widths w z)
+    (ok : convert k crc w z src target = some dst) :
+    ∃ rs cs ss ds t, read k crc w z src = some (rs,cs) ∧
+      Wide.unpack target = some (ss,ds) ∧ Reindex.Valid cs ds rs ss t ∧
+      Inverse.Bytes dst ∧ read k crc w z dst = some (ss,ds) ∧
+      dst.length + (cs.length-ds.length)*(2+slotBytes k z) ≤ src.length ∧
+      (dst.length = src.length ↔ ds.length = cs.length) := by
+  obtain ⟨rs,cs,ss,ds,t,a,b,h,rfl⟩ := translated ok
+  obtain ⟨f,eq⟩ := (readIff bytes widths).mp a
+  have good := transfers h f
+  exact ⟨_,_,_,_,_,a,b,h,output good crc,reads good crc,
+    by rw [←eq]; exact frameBound h _ _ _ _,
+    by rw [←eq]; exact equalLength h _ _ _ _⟩
+
+theorem noGrowth (bytes : Inverse.Bytes src) (widths : Inverse.Widths w z)
+    (ok : convert k crc w z src target = some dst) : dst.length ≤ src.length := by
+  obtain ⟨_,_,_,_,_,_,_,_,_,_,le,_⟩ := certified bytes widths ok
+  exact Nat.le_trans (Nat.le_add_right _ _) le
+
+def approved (k : Kind) (crc : Bool) (w z b : Nat) (hash : Roots.Hash) (raw : List Nat) := do
+  let (rs,cs) ← read k crc w z raw
+  if Graph.judge rs cs b = some true then some (rs.map (Depth.value cs hash)) else none
+
+theorem ordered (bytes : Inverse.Bytes src) (widths : Inverse.Widths w z)
+    (ok : convert k crc w z src target = some dst) (hash : Roots.Hash)
+    {values : List (Nat × List Nat)} (yes : approved k crc w z b hash src = some values) :
+    approved k crc w z b hash dst = some values := by
+  obtain ⟨rs,cs,ss,ds,t,a,_,h,_,d,_⟩ := certified bytes widths ok
+  simp [approved,a] at yes
+  simp [approved,d,Graph.preserves h yes.1,←Reindex.ordered h hash,yes.2]
+
+theorem reuse (f : fits k w z rs cs) (a : Wide.unpack target = some (ss,ds))
+    (ok : Reindex.verify cs ds rs ss (Reindex.infer cs ds rs ss) = true) (crc : Bool) :
+    convert k crc w z (write k crc w z rs cs) target = some (write k crc w z ss ds) := by
+  simp [convert,reads f crc,a,ok]
+
+
+theorem bodyMono (cs : List Record) (le : i ≤ w) : body i cs ≤ body w cs := by
+  rw [bodyLength,bodyLength]
+  apply Nat.add_le_add_left
+  induction cs with
+  | nil => exact Nat.le_refl _
+  | cons c cs ih =>
+    simp only [List.map_cons,List.sum_cons,extra]
+    exact Nat.add_le_add (Nat.add_le_add_left (Nat.mul_le_mul_left _ le) _) ih
+
+theorem lengthMono (rs : List Nat) (cs : List Record) (k : Kind) (crc : Bool)
+    (wi : i ≤ w) (zj : j ≤ z) :
+    (write k crc i j rs cs).length ≤ (write k crc w z rs cs).length := by
+  rw [length,length]
+  have slots : slotBytes k j ≤ slotBytes k z := by
+    cases k with
+    | basic idx => cases idx <;> simp [slotBytes,zj]
+    | cache => exact zj
+  have a := Nat.mul_le_mul_left rs.length wi
+  have b := Nat.mul_le_mul_left cs.length slots
+  have d := bodyMono cs wi
+  omega
+
+theorem narrowed (h : Reindex.Valid cs ds rs ss t) (fit : fits k w z rs cs)
+    (wi : 0 < i ∧ i ≤ w) (zj : 0 < j ∧ j ≤ z)
+    (cells : ds.length < 256^i) (roots : ss.length < 256^i)
+    (size : body i ds < 256^j) (cache : k = .cache → 2*body i ds < 256^j) :
+    fits k i j ss ds := by
+  obtain ⟨_,b,_,d,_,_,_,_,rows⟩ := targetFit h fit.1
+  have bounded := (Graph.rootedIff.mp (Graph.targetRoots h)).2
+  refine ⟨⟨wi.1,by omega,zj.1,by omega,cells,roots,size,
+    fun x hx => Nat.lt_trans (bounded x hx) cells,?_⟩,cache⟩
+  intro x hx
+  refine ⟨(rows x hx).1,?_⟩
+  obtain ⟨l,hl,rfl⟩ := List.mem_iff_getElem.mp hx
+  intro r hr
+  exact Nat.lt_trans (h.dst _ (Depth.listed (i := l) (c := ds[l]) (by simp)) r hr).2 cells
+
+end Cells.Frames
+
+#print axioms Cells.Frames.erase
+#print axioms Cells.Frames.cover
+#print axioms Cells.Frames.byIndex
+#print axioms Cells.Frames.mapped
+#print axioms Cells.Frames.nonincreasing
+#print axioms Cells.Frames.manyLength
+#print axioms Cells.Frames.bodyLength
+#print axioms Cells.Frames.saved
+#print axioms Cells.Frames.bodyLe
+#print axioms Cells.Frames.bodyEq
+#print axioms Cells.Frames.targetRow
+#print axioms Cells.Frames.targetFit
+#print axioms Cells.Frames.entryBound
+#print axioms Cells.Frames.finalEntry
+#print axioms Cells.Frames.cacheIff
+#print axioms Cells.Frames.readIff
+#print axioms Cells.Frames.transfers
+#print axioms Cells.Frames.output
+#print axioms Cells.Frames.reads
+#print axioms Cells.Frames.checksumLength
+#print axioms Cells.Frames.length
+#print axioms Cells.Frames.frameBound
+#print axioms Cells.Frames.equalLength
+#print axioms Cells.Frames.translated
+#print axioms Cells.Frames.certified
+#print axioms Cells.Frames.noGrowth
+#print axioms Cells.Frames.ordered
+#print axioms Cells.Frames.reuse
+#print axioms Cells.Frames.bodyMono
+#print axioms Cells.Frames.lengthMono
+#print axioms Cells.Frames.narrowed

@@ -38,12 +38,14 @@ from native_scope import reviewed, tree
 from round2 import RTOS, TOS
 from round5 import BINARIES
 
+from cells import frames as frame_check
 from cells import payload, readers, reindex
 
 HERE = ROOT / "check/cells"
 ORDER = ordered_graphs()
 SHARED = shared_graphs()
 CHAINS = chain_graphs()
+REINDEXED = list(frame_check.pairs(ORDER, SHARED, CHAINS))
 
 
 def sha(data):
@@ -157,7 +159,7 @@ def model(d, rows):
     os.environ["LEAN_PATH"] = str(d)
     (d / "Cells.lean").write_bytes((HERE / "Cells.lean").read_bytes())
     audit = run(d, "lean", "-DwarningAsError=true", "-o", "Cells.olean", "Cells.lean")
-    if b"sorryAx" in audit or audit.count(b"'Cells.") != 296:
+    if b"sorryAx" in audit or audit.count(b"'Cells.") != 327:
         raise ValueError(audit)
     print(audit.decode())
     total = len(rows)
@@ -183,6 +185,10 @@ def model(d, rows):
         raise ValueError("payload frames")
     inputs.extend(list(raw) for _, raw, _ in partial)
     rows.extend(partial)
+    for _, left, _, right, _ in REINDEXED:
+        for raw in (left, right):
+            inputs.append(list(raw))
+            rows.append(("reindexed", raw, True))
     inputs.extend([258, *raw] for raw in ORDER)
     rows.extend(("project", raw, True) for raw in ORDER)
     excluded = list(outside_order())
@@ -226,6 +232,7 @@ def model(d, rows):
             map(int, actual.split())
         ):
             raise ValueError((key, line, actual))
+    frame_check.replay(d, HERE / "Frames.lean", REINDEXED)
     payload.rattle(d, binary)
     reindex.admission(d, HERE / "Graph.lean")
     reindex.replay(d, HERE / "Reindex.lean", (ORDER, SHARED, CHAINS))
@@ -373,7 +380,9 @@ def native(d, rows, refs):
             != "compared 5040, equal 5040, mismatched 0, refused 0, skipped 0"
         ):
             raise ValueError(result[:160])
+        frame_check.native(d, binary, REINDEXED, roots, sha)
         print("PASS codec", binary, pin)
+    print("PASS reindexed frames 2304 native calls per engine")
     print(f"PASS cache reserialization {len(extra)} per engine")
     print(
         f"PASS cells native {len(rows)} cases and 5040 fixtures per engine",
