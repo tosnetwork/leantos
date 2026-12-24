@@ -42,6 +42,7 @@ import param_cases
 import push_cases
 import read_cases
 import recovery_boot
+import recovery_history
 import recovery_store
 import ref_flow_cases
 import register_cases
@@ -1076,7 +1077,7 @@ with tempfile.TemporaryDirectory() as d:
     p.write_text('{"key":1}\n')
     count_rows(p, 1)
 for group, markers in GROUPS.items():
-    data = "Exit status: 0\n" + "\n".join(markers) + "\n" + "Rejected edit\n" * 351
+    data = "Exit status: 0\n" + "\n".join(markers) + "\n" + "Rejected edit\n" * 355
     data += "".join("0" * 64 + f"  bazel-bin/{n}/{n}.theorem\n" for n in TARGETS)
     for bad in (
         data.replace(markers[0], "WRONG"),
@@ -1089,7 +1090,11 @@ for group, markers in GROUPS.items():
         fails(validate, group, bad)
     validate(group, data)
     if group == "native":
-        for mark in (*recovery_boot.tool_marks(), *recovery_boot.MARKERS):
+        for mark in (
+            *recovery_boot.tool_marks(),
+            *recovery_boot.MARKERS,
+            *recovery_history.MARKERS,
+        ):
             fails(validate, group, data.replace(mark, ""))
         for tool in recovery_store.TOOLS:
             fails(validate, group, data.replace(recovery_store.marker(tool), ""))
@@ -1149,7 +1154,7 @@ for group, markers in GROUPS.items():
                 for script in scripts
                 for line in script.read_text().splitlines()
             )
-            != 351
+            != 355
         ):
             raise ValueError("update mutation evidence count and documentation")
 records = (

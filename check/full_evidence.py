@@ -7,6 +7,7 @@ import re
 from pathlib import Path
 
 import recovery_boot
+import recovery_history
 from compare import ROOT, SEND_TREES, tos_tree
 from native_scope import cpp_receipt
 from recovery_store import marker as storage_marker
@@ -16,7 +17,7 @@ GROUPS = {
         "RATOS 94 PASS",
         "RATOS 5714 PASS",
         "PASS seven fee terms, both rounding mutants rejected and restored",
-        "PASS fifty decision maps, advance, reserve, link and cache mutants rejected and restored",
+        "PASS fifty-two decision maps, advance, reserve, link and cache mutants rejected and restored",
         "PASS 155 VM decision maps, thirteen shared mutants rejected and restored",
         "Refuted shared VM decode edit in AnTT and Lean",
         "Refuted shared VM operand edit in AnTT and Lean",
@@ -886,6 +887,18 @@ GROUPS = {
         "'Recovery.cut'",
         "'Recovery.publication'",
         "'Recovery.replayOnce'",
+        "'DecisionMap.sourceStage'",
+        "'DecisionMap.sourceRelease'",
+        "'Recovery.retainedSource'",
+        "'Recovery.releasedSource'",
+        "'Recovery.failedSourceAck'",
+        "'Recovery.sameSource'",
+        "'Recovery.deliverBound'",
+        "'Recovery.terminalDelivery'",
+        "'Recovery.deliveries'",
+        "'Recovery.singleCrossing'",
+        "'Recovery.sourceOrder'",
+        "'Recovery.retryAfterCut'",
         "PASS CP0 756 ranges 9072 dispatches 96 arithmetic 8928 shuffle 19086 compound 2694 dynamic 3884 tuple rows",
         "Elector.conservation",
         "PASS elector 110 model rows",
@@ -1160,6 +1173,7 @@ GROUPS = {
         "PASS cells native 24153 cases and 5040 fixtures per engine",
         *recovery_boot.tool_marks(),
         *recovery_boot.MARKERS,
+        *recovery_history.MARKERS,
         "PASS native recovery 9 log edits rejected and restored",
         storage_marker("TRANSFER_CLI"),
         storage_marker("BLOCK_RUST"),
@@ -1223,7 +1237,7 @@ def validate(group, text):
     for marker in GROUPS[group]:
         if marker not in text:
             raise ValueError(marker)
-    if group == "controls" and len(re.findall("^Rejected ", text, re.MULTILINE)) != 351:
+    if group == "controls" and len(re.findall("^Rejected ", text, re.MULTILINE)) != 355:
         raise ValueError("mutation count")
     if group == "proofs":
         for name in TARGETS:

@@ -2,6 +2,22 @@ import Recovery
 open Recovery
 
 def main (args : List String) : IO Unit := do
+  if args.head! == "delivery" then
+    let mut rest := args.tail!
+    while !rest.isEmpty do
+      match rest with
+      | initial :: events :: tail =>
+        let mut a := initial.toNat!
+        let flags := events.toNat!
+        if 2 < a || 512 ≤ flags then throw <| IO.userError "delivery flags"
+        for i in [0:3] do
+          let same := flags.testBit (3*i)
+          let mid := sourceStage a same (flags.testBit (3*i+1))
+          a := sourceRelease mid same (flags.testBit (3*i+2))
+          IO.println s!"{mid} {a}"
+        rest := tail
+      | _ => throw <| IO.userError "delivery event"
+    return
   if args.head! == "startup" then
     let mut rest := args.tail!
     while !rest.isEmpty do
