@@ -30,7 +30,8 @@ def main : IO Unit := do
         fields.length ≤ 1024 && (left ++ target).all (· < 256) do throw (IO.userError "domain")
     let some out := Frames.convert k crc w z left target | IO.println "256"; continue
     let some (ss,ds) := Wide.unpack target | throw (IO.userError "proposal")
-    let normal := Frames.write k crc 1 1 ss ds
+    let normal := Width.encode k crc ss ds
+    unless Width.selected k ss ds = (1,1) do throw (IO.userError "chosen widths")
     let some values := Frames.approved k crc w z 1024 id left | throw (IO.userError "input")
     unless Frames.read k crc w z out = some (ss,ds) && out.length ≤ left.length &&
         Frames.read k crc 1 1 normal = some (ss,ds) && normal.length ≤ out.length &&

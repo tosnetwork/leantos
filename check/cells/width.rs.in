@@ -1,0 +1,37 @@
+use std::io::{self, BufRead};
+const SHA256_SIZE: usize = 32;
+const DEPTH_SIZE: usize = 2;
+struct BocFlags(usize);
+#[allow(non_upper_case_globals)]
+impl BocFlags {
+    const TopHash: usize = 4;
+    const IntHashes: usize = 8;
+    const CacheBits: usize = 16;
+    fn contains(&self, mask: usize) -> bool { self.0 & mask == mask }
+}
+
+struct Writer {
+    cells: usize,
+    roots: usize,
+    data_size: usize,
+    references: usize,
+    stored_hashes: usize,
+    flags: BocFlags,
+}
+impl Writer {
+    fn cells_count(&self) -> usize { self.cells }
+    fn roots_count(&self) -> usize { self.roots }
+@PARAMS@
+@DIGITS@
+}
+
+fn main() {
+    assert_eq!(usize::BITS, 64);
+    for line in io::stdin().lock().lines() {
+        let args = line.unwrap().split_whitespace().map(|s| s.parse::<usize>().unwrap()).collect::<Vec<_>>();
+        let [mode, cells, roots, data_size, references]: [usize; 5] = args.try_into().unwrap();
+        let writer = Writer { cells, roots, data_size, references, stored_hashes: 0, flags: BocFlags(mode) };
+        let (w, size, z) = writer.compute_serialization_params();
+        println!("{w} {size} {z}");
+    }
+}

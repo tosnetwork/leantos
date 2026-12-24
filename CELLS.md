@@ -667,6 +667,44 @@ order or widths a native writer will choose for arbitrary graphs.
 The native comparisons are finite and the transfer theorem excludes
 legacy formats, stored metadata and exotic records.
 
+## Choosing widths for an ordinary table
+
+[Cells.Width](check/cells/Cells.lean) counts bytes by shifting right
+eight bits per step. The result is the least number of bytes that
+holds a nonnegative integer, including zero bytes for zero. For a
+nonempty destination table, choose the width of the larger of the cell
+and root counts. Add that many bytes per reference to the descriptor
+and payload sum. Choose the width of that body length, doubled for
+cache mode. These choices minimize both widths among all fitting frames
+for the same records, roots and flags. Equality of frame lengths at the
+minimum forces equality of both widths. After a successful certified
+conversion, the nonempty destination at these widths still decodes,
+cannot grow and preserves admitted ordered observations. The paired
+frame replay now calls this selector on its actual destination tables.
+
+The ascending power-of-256 scan agrees with shift counting for each
+tested magnitude. At f076bc6d, crypto/vm/boc.cpp lines 388–412 use the
+cell count alone. At bb4349ba, block/src/boc.rs lines 622–632 and
+937–947 take the maximum. The width pairs agree exactly when the root
+count fits the cell count's width. One cell and 256 repeated root
+occurrences need two bytes for the root count even though one byte
+holds the cell count. Revision 63fd32788 changes the scan to use the
+maximum as well. The patched arithmetic is proved separately in Lean.
+
+[Width replay](check/cells/width.py) compiles the pinned sizing functions
+with counter and flag adapters. It compares reference width, adjusted
+body size and offset width against Lean and independent bit lengths.
+The 1,188 synthetic rows include 432 intentional differences between
+the two pinned formulas. Four edits must fail at specific positions.
+The probes include the boundaries of one to four count bytes and one
+to seven offset bytes. They exercise arithmetic, including combinations
+that need not arise from actual graphs. No bag of the indicated size
+is allocated. The C++ comparison assumes positive counts and raw size,
+no stored hashes, exact arithmetic, and a scaled body below 2^56 to
+avoid a machine-word shift. The model's ordinary framing proofs still
+cover eight-byte offsets. This check does not address native ordering,
+root-count admission limits or handling of oversized inputs.
+
 ## Storage and compressed reads
 
 The normal Rust codec uses the stream reader. A separate [native

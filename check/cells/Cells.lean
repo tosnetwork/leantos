@@ -5269,3 +5269,234 @@ end Cells.Frames
 #print axioms Cells.Frames.bodyMono
 #print axioms Cells.Frames.lengthMono
 #print axioms Cells.Frames.narrowed
+
+
+namespace Cells.Width
+
+-- Shifting away one low byte per iteration mirrors the Rust byte counter.
+def digits (n : Nat) : Nat :=
+  if h : n = 0 then 0 else digits (n >>> 8) + 1
+termination_by n
+decreasing_by
+  rw [Nat.shiftRight_eq_div_pow]
+  exact Nat.div_lt_self (by omega) (by decide)
+
+variable {n r w z i j : Nat}
+
+theorem capacity (n w : Nat) : digits n ≤ w ↔ n < 256^w := by
+  induction w generalizing n with
+  | zero =>
+    rw [digits]
+    split <;> simp_all
+  | succ w ih =>
+    rw [digits,Nat.pow_succ]
+    split
+    · subst n
+      exact iff_of_true (by omega) (Nat.mul_pos (Nat.pow_pos (by decide)) (by decide))
+    rw [Nat.succ_le_succ_iff,ih,Nat.shiftRight_eq_div_pow]
+    exact Nat.div_lt_iff_lt_mul (by decide)
+
+theorem fit (n : Nat) : n < 256^(digits n) := (capacity n _).mp (Nat.le_refl _)
+
+theorem monotone (le : i ≤ n) : digits i ≤ digits n :=
+  (capacity i _).mpr (Nat.lt_of_le_of_lt le (fit _))
+
+theorem positive (hn : 0 < n) : 0 < digits n := by
+  rw [digits]
+  split <;> omega
+
+-- The bounded ascending scan returns none if no tested width fits.
+def scan (n i : Nat) : Nat → Option Nat
+  | 0 => none
+  | fuel+1 => if n ≥ 1 <<< (8*i) then scan n (i+1) fuel else some i
+
+theorem threshold (i : Nat) : 1 <<< (8*i) = 256^i := by
+  rw [Nat.shiftLeft_eq,Nat.one_mul,Nat.pow_mul]
+
+theorem scanEq (n i fuel : Nat) (start : i ≤ digits n) (limit : digits n < i + fuel) :
+    scan n i fuel = some (digits n) := by
+  induction fuel generalizing i with
+  | zero => omega
+  | succ fuel ih =>
+    rw [scan,threshold]
+    split
+    · have : ¬digits n ≤ i := by rw [capacity]; omega
+      exact ih (i+1) (by omega) (by omega)
+    have : digits n ≤ i := (capacity _ _).mpr (by omega)
+    rw [Nat.le_antisymm start this]
+
+theorem scanStart (bound : n < 256^w) : scan n 0 (w+1) = some (digits n) := by
+  apply scanEq n 0 _ (Nat.zero_le _)
+  have := (capacity n w).mpr bound
+  omega
+
+theorem agreement (n r : Nat) : digits (max n r) = digits n ↔ r < 256^(digits n) := by
+  have low : digits n ≤ digits (max n r) := monotone (Nat.le_max_left _ _)
+  rw [Nat.le_antisymm_iff,Nat.max_def]
+  split
+  · rename_i h
+    rw [capacity]
+    exact and_iff_left (monotone h)
+  · exact iff_of_true ⟨Nat.le_refl _,Nat.le_refl _⟩ (Nat.lt_of_le_of_lt (by omega) (fit n))
+
+theorem repeated : digits 1 = 1 ∧ digits (max 1 256) = 2 := by
+  have h := (capacity 1 1).mpr (by decide)
+  have t := positive (n := 1) (by decide)
+  have x := (capacity (max 1 256) 2).mpr (by decide)
+  have y : ¬digits (max 1 256) ≤ 1 := by rw [capacity]; decide
+  omega
+
+open Frames
+
+def offset (k : Kind) (b : Nat) := match k with
+  | .cache => 2*b
+  | .basic _ => b
+
+def raw (cs : List Record) := (cs.map (fun c => 2 + c.payload.length)).sum
+def refs (cs : List Record) := (cs.map (fun c => c.refs.length)).sum
+
+theorem counted (cs : List Record) (w : Nat) : body w cs = raw cs + refs cs*w := by
+  rw [bodyLength]
+  unfold raw refs
+  induction cs with
+  | nil => simp
+  | cons c cs ih =>
+    simp only [List.length_cons,List.map_cons,List.sum_cons,Nat.add_mul,extra]
+    omega
+
+theorem offsetFit (k : Kind) (n z : Nat) : offset k n < 256^z ↔
+    n < 256^z ∧ (k = .cache → 2*n < 256^z) := by
+  cases k <;> simp [offset] <;> omega
+
+theorem offsetMono (k : Kind) (le : i ≤ n) : offset k i ≤ offset k n := by
+  cases k <;> simp [offset] <;> omega
+
+def selected (k : Kind) (rs : List Nat) (cs : List Record) :=
+  let w := digits (max cs.length rs.length)
+  (w, digits (offset k (body w cs)))
+
+def native (k : Kind) (cells bytes links : Nat) := do
+  let w ← scan cells 0 5
+  let z ← scan (offset k (bytes + links*w)) 0 8
+  return (w,z)
+
+variable {k : Kind} {rs ss : List Nat} {cs ds : List Record} {t : Reindex.Table}
+
+-- The C++ scan is compared only where no shift by the word size is needed.
+theorem formula (cells : cs.length < 256^4)
+    (size : offset k (body (digits cs.length) cs) < 256^7) :
+    native k cs.length (raw cs) (refs cs) =
+      some (digits cs.length, digits (offset k (body (digits cs.length) cs))) := by
+  unfold native
+  rw [scanStart cells]
+  simp only [bind,Option.bind]
+  rw [←counted,scanStart size]
+  rfl
+
+theorem sameIff (cells : cs.length < 256^4)
+    (size : offset k (body (digits cs.length) cs) < 256^7) :
+    native k cs.length (raw cs) (refs cs) = some (selected k rs cs) ↔
+      rs.length < 256^(digits cs.length) := by
+  rw [formula cells size,←agreement]
+  simp only [selected,Option.some.injEq,Prod.mk.injEq]
+  exact ⟨fun h => h.1.symm,fun h => by rw [h];simp⟩
+
+theorem patched (cells : max cs.length rs.length < 256^4)
+    (size : offset k (body (digits (max cs.length rs.length)) cs) < 256^7) :
+    native k (max cs.length rs.length) (raw cs) (refs cs) = some (selected k rs cs) := by
+  unfold native
+  rw [scanStart cells]
+  simp only [bind,Option.bind]
+  rw [←counted,scanStart size]
+  rfl
+
+theorem minimum (f : fits k w z rs cs) :
+    (selected k rs cs).1 ≤ w ∧ (selected k rs cs).2 ≤ z := by
+  obtain ⟨⟨_,_,_,_,cnt,roots,size,_⟩,cache⟩ := f
+  have wi := (capacity (max cs.length rs.length) w).mpr (by omega)
+  exact ⟨wi,(capacity _ _).mpr (Nat.lt_of_le_of_lt (offsetMono k (bodyMono cs wi))
+    ((offsetFit k _ _).mpr ⟨size,cache⟩))⟩
+
+theorem usable (h : Reindex.Valid cs ds rs ss t) (f : fits k w z rs cs)
+    (alive : 0 < ds.length) :
+    fits k (selected k ss ds).1 (selected k ss ds).2 ss ds := by
+  obtain ⟨wi,zj⟩ := minimum (transfers h f)
+  have p := Nat.lt_of_lt_of_le alive (Nat.le_max_left ds.length ss.length)
+  have q := Wide.minSize (selected k ss ds).1 ds
+  have pos : 0 < body (selected k ss ds).1 ds := Nat.lt_of_lt_of_le (by omega) q
+  have cap := (offsetFit k (body (selected k ss ds).1 ds) _).mp (fit _)
+  have bound := Nat.max_lt.mp (fit (max ds.length ss.length))
+  have scale : 0 < offset k (body (selected k ss ds).1 ds) := by
+    cases k <;> simp only [offset] at * <;> omega
+  exact narrowed h f ⟨positive p,wi⟩ ⟨positive scale,zj⟩ bound.1 bound.2 cap.1 cap.2
+
+def encode (k : Kind) (crc : Bool) (ss : List Nat) (ds : List Record) :=
+  let widths := selected k ss ds
+  write k crc widths.1 widths.2 ss ds
+
+theorem shortest (f : fits k i j ss ds) (crc : Bool) :
+    (encode k crc ss ds).length ≤ (write k crc i j ss ds).length :=
+  lengthMono _ _ _ _ (minimum f).1 (minimum f).2
+
+theorem unique (f : fits k i j ss ds) (crc : Bool)
+    (eq : (encode k crc ss ds).length = (write k crc i j ss ds).length) :
+    selected k ss ds = (i,j) := by
+  obtain ⟨a,b⟩ := minimum f
+  have mono := bodyMono ds a
+  have slots : slotBytes k (selected k ss ds).2 ≤ slotBytes k j := by
+    cases k with
+    | basic idx => cases idx <;> simp [slotBytes,b]
+    | cache => exact b
+  have mul := Nat.mul_le_mul_left ss.length a
+  have idx := Nat.mul_le_mul_left ds.length slots
+  simp only [encode,Frames.length] at eq
+  exact Prod.ext (by simp only;omega) (by simp only;omega)
+
+variable {src target dst : List Nat} {crc : Bool}
+
+theorem canonical (bytes : Inverse.Bytes src) (widths : Inverse.Widths w z)
+    (ok : convert k crc w z src target = some dst) (a : Wide.unpack target = some (ss,ds))
+    (alive : 0 < ds.length) :
+    let choice := selected k ss ds
+    let out := encode k crc ss ds
+    Inverse.Bytes out ∧ Frames.read k crc choice.1 choice.2 out = some (ss,ds) ∧
+      out.length ≤ dst.length ∧ dst.length ≤ src.length := by
+  obtain ⟨rs,cs,ss',ds',t,b,c,h,eq⟩ := translated ok
+  rw [a] at c
+  obtain ⟨rfl,rfl⟩ := Prod.mk.inj (Option.some.inj c)
+  have f := ((readIff bytes widths).mp b).1
+  have g := usable h f alive
+  exact ⟨output g _,reads g _,by rw [←eq]; exact shortest (transfers h f) _,
+    noGrowth bytes widths ok⟩
+
+theorem preserved (h : Reindex.Valid cs ds rs ss t) (f : fits k w z rs cs)
+    (alive : 0 < ds.length) (hash : Roots.Hash) (b : Nat)
+    (yes : Graph.judge rs cs b = some true) (crc : Bool) :
+    approved k crc (selected k ss ds).1 (selected k ss ds).2 b hash (encode k crc ss ds) =
+      some (rs.map (Depth.value cs hash)) := by
+  have g := usable h f alive
+  simp [approved,encode,reads g crc,Graph.preserves h yes,Reindex.ordered h hash]
+
+end Cells.Width
+
+#print axioms Cells.Width.capacity
+#print axioms Cells.Width.fit
+#print axioms Cells.Width.monotone
+#print axioms Cells.Width.positive
+#print axioms Cells.Width.threshold
+#print axioms Cells.Width.scanEq
+#print axioms Cells.Width.scanStart
+#print axioms Cells.Width.agreement
+#print axioms Cells.Width.repeated
+#print axioms Cells.Width.counted
+#print axioms Cells.Width.offsetFit
+#print axioms Cells.Width.offsetMono
+#print axioms Cells.Width.formula
+#print axioms Cells.Width.sameIff
+#print axioms Cells.Width.patched
+#print axioms Cells.Width.minimum
+#print axioms Cells.Width.usable
+#print axioms Cells.Width.shortest
+#print axioms Cells.Width.unique
+#print axioms Cells.Width.canonical
+#print axioms Cells.Width.preserved
