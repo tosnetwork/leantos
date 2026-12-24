@@ -13,7 +13,7 @@ from bridge import ANTT, LIB
 from compare import ROOT, run
 from decision_map import render_maps
 
-PIN = "63290a8fdb26b0758c10ce9e5a7f51b1db446ed91ba9d823157e11a5529943e6"
+PIN = "7f031e2484722ac22400cfe60bd553a10d889c0e081acadb2c9e050d7c148f80"
 SPEC = [
     "charge",
     "gate",
@@ -303,6 +303,10 @@ SPEC = [
     "extOutput",
     "extBudget",
     "extTerminal",
+    "checkpointSave",
+    "checkpointPublish",
+    "checkpointResume",
+    "checkpointStatus",
 ]
 PROOFS = {
     "decode": "decode",
@@ -580,6 +584,10 @@ PROOFS = {
     "ext_output": "extOutput",
     "ext_budget": "extBudget",
     "ext_terminal": "extTerminal",
+    "checkpoint_save": "checkpointSave",
+    "checkpoint_publish": "checkpointPublish",
+    "checkpoint_resume": "checkpointResume",
+    "checkpoint_status": "checkpointStatus",
 }
 AUXILIARY = ["magnitude", "widthRange", "shifted", "wireResult"]
 EDITS = {
@@ -632,6 +640,11 @@ EDITS = {
         "blsEarly",
         "eqb k 17) true (eqb k 22)",
         "eqb k 17) false (eqb k 22)",
+    ),
+    "checkpoint_save": (
+        "checkpointSave",
+        "eqb tag 5) live saved",
+        "eqb tag 6) live saved",
     ),
     "ext_output": ("extOutput", "eqb k 5) (cond alt 5 4)", "eqb k 5) (cond alt 4 5)"),
 }
@@ -703,6 +716,7 @@ def verify(d):
             "VMState.lean",
             "VMDicts.lean",
             "VMEffects.lean",
+            "VMCheckpoint.lean",
         )
     )
     for edit in [None, *EDITS, None]:
@@ -746,7 +760,7 @@ def verify(d):
             raise ValueError(b.stdout)
         print(b.stdout)
     print(
-        "PASS 275 VM decision maps, twenty-seven shared mutants rejected and restored"
+        "PASS 279 VM decision maps, twenty-eight shared mutants rejected and restored"
     )
 
 

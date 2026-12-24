@@ -1,6 +1,6 @@
 # Round 12 · Codepage zero and selected instruction bodies
 
-[TVM decision maps](BRIDGE.md#tvm-decisions) connect all 275 public Rattle functions in tvm/src/lib.rt to Lean. Run `python3 check/vm_map.py --inventory` for the complete list of checked correspondences.
+[TVM decision maps](BRIDGE.md#tvm-decisions) connect all 279 public Rattle functions in tvm/src/lib.rt to Lean. Run `python3 check/vm_map.py --inventory` for the complete list of checked correspondences.
 
 **Partial.** The [interval inventory](check/vm/coverage.tsv) covers codepage
 zero as initialized without debugging. Columns give hexadecimal start,
@@ -1047,6 +1047,36 @@ remaining proof, build and tool provenance records.
   unchanged across the reviewed transaction revisions. Fixed binary tests
   are distinct from the source-level main lookup check.
 
+## Snapshots across calls and jumps
+
+The checkpoint replay executes 64 programs at version 16 and again at
+17. Each program loads distinct one-byte cells into c4 and c5, optionally
+executes COMMIT, then calls or jumps to a short continuation. The target
+replaces c4, optionally commits again, replaces c5 and exits by implicit
+return, RET, RETALT or THROW 16. A resumed caller pushes 7 or throws.
+Gas limits include zero, 400 and one below, exactly at and one above
+each cumulative charge, including the exception charge. This gives
+2,576 distinct requests per version and 5,152 calls per client.
+
+For example, with both commits, CALLX, implicit return and the push
+suffix, a limit of 237 fails on the second COMMIT at 238 gas. Cells
+1 and 2 survive. At 238 the next write runs out of gas and the saved
+roots are 3 and 2. A limit of 291 still preserves this pair. At 292 the
+implicit return succeeds and publishes cells 3 and 4. The comparator
+checks both native root hashes, commitment, exit, stack and charged gas.
+
+`Machine.Checkpoint` proves composition for any funded event prefix,
+retention of the latest paid snapshot, publication on normal and
+alternate returns, rollback on failure and the effect of the first
+unpaid event regardless of the remaining suffix. The projected charge
+formula bounds all 64 complete paths by 366 gas. Four Rattle contracts
+cover saving and selecting each slot, resumption and funded status.
+The program translation, charge schedule and cell-marker correspondence
+are checked on these fixtures. They assume zero credit, an empty initial
+stack, default return and exception continuations and ordinary leaves.
+Nested calls, handlers, arbitrary graphs and transaction action validation
+remain outside this projection.
+
 ## Reproduce
 
 In the [elector environment](ELECTOR.md) also build
@@ -1072,6 +1102,7 @@ python3 check/round12.py --main
 Version equality, truncation, exact gas and selected instruction bodies mutants must fail.
 The table does not certify instruction bodies, signed 257-bit bounds,
 arbitrary continuations, nested exception handlers, cell operations,
-variable gas or multi-instruction rollback. These remain R12 obligations.
+variable gas or general multi-instruction rollback. The checkpoint model
+above covers one call or jump. General execution remains open.
 The decision maps cover the current public TVM contracts. They leave
 composition of the replay driver and native equivalence open.

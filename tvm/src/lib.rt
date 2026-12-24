@@ -2334,3 +2334,33 @@ pub fn ext_terminal(empty: bool) -> u32
 {
     if empty { 50 } else { 5 }
 }
+
+// c4 and c5 use the same event tag. An unpaid event never reaches this step.
+#[total]
+pub fn checkpoint_save(tag: u8, live: u8, saved: u8) -> u8
+    ensures checkpoint_save { result ≡ specs.checkpointSave tag live saved }
+{
+    if tag == 5 { live } else { saved }
+}
+
+#[total]
+pub fn checkpoint_publish(code: u8, live: u8, saved: u8) -> u8
+    ensures checkpoint_publish { result ≡ specs.checkpointPublish code live saved }
+{
+    if code <= 1 { live } else { saved }
+}
+
+#[total]
+pub fn checkpoint_resume(jump: bool, kind: u8) -> bool
+    ensures checkpoint_resume { result ≡ specs.checkpointResume jump kind }
+{
+    !jump && kind < 2
+}
+
+#[total]
+pub fn checkpoint_status(kind: u8, resumed: bool, fault: bool) -> u8
+    ensures checkpoint_status { result ≡ specs.checkpointStatus kind resumed fault }
+{
+    if kind == 3 || (resumed && fault) { return 16; }
+    if kind == 2 { 1 } else { 0 }
+}

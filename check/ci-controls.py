@@ -17,6 +17,7 @@ import bls_cases
 import builder_cases
 import catch_cases
 import closure_cases
+import commit_cases
 import compare
 import config_cases
 import custom_cases
@@ -169,6 +170,28 @@ def check_vm_catalog():
 
 
 check_vm_catalog()
+
+
+def check_checkpoints():
+    obs = commit_cases.observation
+    before = (3, 0, 0, 0, 237)
+    after = (3, 0, 0, 0, 238)
+    obs(before, 14, 238, [1, 2, 238])
+    obs(after, 14, 264, [3, 2, 264])
+    fails(obs, before, 14, 238, [3, 2, 238])
+    fails(obs, after, 14, 264, [1, 2, 264])
+    fails(obs, after, 14, 263, [3, 2, 263])
+    fails(obs, (3, 0, 1, 1, 400), 16, 366, [3, 4, 0])
+    fails(obs, (3, 1, 1, 1, 400), 16, 366, [3, 2, 0])
+    fails(obs, (3, 0, 0, 0, 292), 0, 292, [3, 4])
+    roots = {"c4_hash": commit_cases.digest(3), "c5_hash": commit_cases.digest(2)}
+    commit_cases.roots(after, None, roots)
+    for key in roots:
+        fails(commit_cases.roots, after, None, {**roots, key: None})
+    print("PASS checkpoint comparison controls restored")
+
+
+check_checkpoints()
 
 
 def check_decisions():
@@ -1251,7 +1274,7 @@ with tempfile.TemporaryDirectory() as d:
     p.write_text('{"key":1}\n')
     count_rows(p, 1)
 for group, markers in GROUPS.items():
-    data = "Exit status: 0\n" + "\n".join(markers) + "\n" + "Rejected edit\n" * 371
+    data = "Exit status: 0\n" + "\n".join(markers) + "\n" + "Rejected edit\n" * 375
     data += "".join("0" * 64 + f"  bazel-bin/{n}/{n}.theorem\n" for n in TARGETS)
     for bad in (
         data.replace(markers[0], "WRONG"),
@@ -1310,6 +1333,7 @@ for group, markers in GROUPS.items():
             ("Machine.PublicOps", 20),
             ("Machine.PairingOps", 20),
             ("Machine.VMExtensions", 20),
+            ("Machine.Checkpoint", 20),
             ("Cells.MarkedCache", 8),
             ("Cells.MarkedLegacy", 8),
             ("Cells.Order", 24),
@@ -1338,7 +1362,7 @@ for group, markers in GROUPS.items():
                 for script in scripts
                 for line in script.read_text().splitlines()
             )
-            != 371
+            != 375
         ):
             raise ValueError("update mutation evidence count and documentation")
 records = (
