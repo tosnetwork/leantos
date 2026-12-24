@@ -13,7 +13,7 @@ from bridge import ANTT, LIB
 from compare import ROOT, run
 from decision_map import render_maps
 
-PIN = "b9085eefe22b813a88c4fb14d0ea489470e111d36a4b2e4bfa779a9aa9874f92"
+PIN = "d534fa009909448fd5df8404e105216a5ea6a4a931bf8481bc41b632b1f663ff"
 SPEC = [
     "charge",
     "gate",
@@ -183,6 +183,46 @@ SPEC = [
     "gasSuffix",
     "gasFinish",
     "gasFault",
+    "paramSlot",
+    "paramCost",
+    "paramOuter",
+    "paramError",
+    "paramValue",
+    "paramCharge",
+    "paramStatus",
+    "paramWidth",
+    "globalFault",
+    "globalFee",
+    "globalSize",
+    "globalRead",
+    "globalValue",
+    "globalSuffix",
+    "globalCost",
+    "globalStatus",
+    "addressSpan",
+    "addressKind",
+    "addressShape",
+    "addressEntry",
+    "addressSpace",
+    "addressFault",
+    "addressFlag",
+    "addressWorkchain",
+    "wireEntry",
+    "wireValid",
+    "wireFault",
+    "wireForm",
+    "wireFlag",
+    "wireBits",
+    "wireRefs",
+    "wireCost",
+    "divisionEntry",
+    "divisionWidth",
+    "divisionProduct",
+    "divisionPower",
+    "divisionSelect",
+    "divisionDiff",
+    "divisionRound",
+    "divisionStatus",
 ]
 PROOFS = {
     "decode": "decode",
@@ -340,8 +380,48 @@ PROOFS = {
     "gas_suffix": "gasSuffix",
     "gas_finish": "gasFinish",
     "gas_fault": "gasFault",
+    "param_slot": "paramSlot",
+    "param_cost": "paramCost",
+    "param_outer": "paramOuter",
+    "param_error": "paramError",
+    "param_value": "paramValue",
+    "param_charge": "paramCharge",
+    "param_status": "paramStatus",
+    "param_width": "paramWidth",
+    "global_fault": "globalFault",
+    "global_fee": "globalFee",
+    "global_size": "globalSize",
+    "global_read": "globalRead",
+    "global_value": "globalValue",
+    "global_suffix": "globalSuffix",
+    "global_cost": "globalCost",
+    "global_status": "globalStatus",
+    "address_span": "addressSpan",
+    "address_kind": "addressKind",
+    "address_shape": "addressShape",
+    "address_entry": "addressEntry",
+    "address_space": "addressSpace",
+    "address_fault": "addressFault",
+    "address_flag": "addressFlag",
+    "address_workchain": "addressWorkchain",
+    "wire_entry": "wireEntry",
+    "wire_valid": "wireValid",
+    "wire_fault": "wireFault",
+    "wire_form": "wireForm",
+    "wire_flag": "wireFlag",
+    "wire_bits": "wireBits",
+    "wire_refs": "wireRefs",
+    "wire_cost": "wireCost",
+    "div_entry": "divisionEntry",
+    "div_width": "divisionWidth",
+    "div_product": "divisionProduct",
+    "div_power": "divisionPower",
+    "div_select": "divisionSelect",
+    "div_diff": "divisionDiff",
+    "div_round": "divisionRound",
+    "div_status": "divisionStatus",
 }
-AUXILIARY = ["magnitude", "widthRange", "shifted"]
+AUXILIARY = ["magnitude", "widthRange", "shifted", "wireResult"]
 EDITS = {
     "decode": ("charge", "10 + n", "11 + n"),
     "operand": ("operand", "1073741824", "1073741823"),
@@ -360,13 +440,21 @@ EDITS = {
         "gasFault n b = cond (ltb b (n + 26)) (n + 26) (n + 76)",
         "gasFault n b = cond (ltb b (n + 26)) (n + 26) (n + 75)",
     ),
+    "param_cost": ("paramCost", "ltb k 18) 26", "ltb k 19) 26"),
+    "address_entry": ("addressEntry", "ltb 1024 b) 2", "ltb 1023 b) 2"),
+    "wire_valid": ("wireValid", "ltb (r + a) 5", "ltb (r + a) 4"),
+    "div_round": (
+        "divisionRound",
+        "eqb cmp 1) (cond neg false true)",
+        "eqb cmp 1) (cond neg true true)",
+    ),
 }
 
 
 def contracts():
     source = (ROOT / "tvm/src/lib.rt").read_text()
     # Other VM families can grow without enrolling unreviewed contracts here.
-    prefix, sep, _ = source.partition("pub fn param_slot(")
+    prefix, sep, _ = source.partition("pub fn query_error(")
     checked = prefix.rsplit("#[total]", 1)[0]
     if not sep or hashlib.sha256(checked.encode()).hexdigest() != PIN:
         raise ValueError("review TVM widths, preconditions and result clauses")
@@ -389,7 +477,7 @@ def inventory():
 def programs(edit=None):
     contracts()
     specs, sep, _ = (
-        (ROOT / "tvm/specs/Lib.antt").read_text().partition("abbrev pub paramSlot :")
+        (ROOT / "tvm/specs/Lib.antt").read_text().partition("abbrev pub queryError :")
     )
     if not sep:
         raise ValueError("missing TVM specification boundary")
@@ -433,6 +521,7 @@ def verify(d):
             "VMCells.lean",
             "VMFlow.lean",
             "VMRuntime.lean",
+            "VMState.lean",
         )
     )
     for edit in [None, *EDITS, None]:
@@ -475,7 +564,7 @@ def verify(d):
         ):
             raise ValueError(b.stdout)
         print(b.stdout)
-    print("PASS 155 VM decision maps, thirteen shared mutants rejected and restored")
+    print("PASS 195 VM decision maps, seventeen shared mutants rejected and restored")
 
 
 if __name__ == "__main__":
