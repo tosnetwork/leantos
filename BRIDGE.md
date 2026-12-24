@@ -220,8 +220,8 @@ Entries marked `pending` still lack this dual-kernel check. The
 contracts.
 
 [VMMap](check/bridge/VMDecisions.lean) imports the actual [Lean
-machine](check/vm/Machine.lean). The runner pins 195 Rattle
-declarations and parses 208 corresponding [AnTT definitions](tvm/specs/Lib.antt).
+machine](check/vm/Machine.lean). The runner pins 227 Rattle
+declarations and parses 240 corresponding [AnTT definitions](tvm/specs/Lib.antt).
 Each expression tree supplies both renderings. The Lean proofs use
 unbounded naturals for the values of the unsigned inputs. The
 Rattle contract still requires its declared input widths and any
@@ -476,6 +476,51 @@ validity of the emitted words, or the conversion between the input and
 an unbounded integer. The dictionary observations describe the one-bit
 HashmapE wrapper, leaving trie traversal and serialization separate.
 
+### Configuration and dictionary queries, updates and prefixes
+
+[VMDicts](check/bridge/VMDicts.lean) uses the same transaction context
+and dictionary fixtures as Machine. Configuration roots have the single
+key 19. Dictionary reads and writes use zero, one or two eight-bit keys
+in insertion order 42 and 170. Prefix lookups compare the first three
+bits with 010 and 110. The caller supplies the length and top bits of
+the same input. Decoding a general serialized dictionary is outside
+these relations.
+
+| Rattle function | AnTT | Lean target and input relation | Result or refusal |
+| --- | --- | --- | --- |
+| tvm.query_error | queryError | ConfigQuery.error with the argument category | missing, type, range or successful result |
+| tvm.query_load | queryLoad | ConfigQuery.run load list for the entry status | cold charge or zero |
+| tvm.query_width | queryWidth | ConfigQuery.run with queryError and queryLoad | base width and total charged gas even under exhaustion |
+| tvm.query_form | queryForm | ConfigQuery.output with hit for a normal lookup of 19 | first result tag |
+| tvm.query_gas | queryGas | ConfigQuery.gasPrice | simple or full gas fee |
+| tvm.query_storage | queryStorage | ConfigQuery.storage | rounded fee for cells, bits and time |
+| tvm.query_forward | queryForward | ConfigQuery.forward | simple or full forwarding fee |
+| tvm.query_original | queryOriginal | ConfigQuery.original | original forwarding fee from the selected schedule |
+| tvm.read_mode | readMode | DictRead.mode | slice, signed or unsigned mode |
+| tvm.read_rank | readRank | DictRead.number with a byte key | natural rank with signed bias 128 |
+| tvm.read_allowed | readAllowed | DictRead.eligible after ranking the byte key and candidate | match or inclusive or strict neighbor in the chosen direction |
+| tvm.read_order | readOrder | DictRead.candidates | ascending flag |
+| tvm.read_choose | readChoose | DictRead.pick on eligible present leaves, reversing order for signed keys | selected leaf or zero |
+| tvm.read_mask | readMask | DictRead.root with up to two keys and removal bit | remaining mask or sentinel 4 |
+| tvm.read_neighbor | readNeighbor | DictRead.reads on a successful neighbor search | extra load and full read sequence |
+| tvm.read_route | readRoute | DictRead.route | continuation tag |
+| tvm.update_hit | updateHit | DictWrite.has | membership before update |
+| tvm.update_apply | updateApply | DictWrite.allow | permission to insert or replace |
+| tvm.update_mask | updateMask | DictWrite.mask | resulting key bits |
+| tvm.update_nodes | updateNodes | DictWrite.nodes | number of newly built cells |
+| tvm.update_old | updateOld | DictWrite.old | previous value tag |
+| tvm.update_flag | updateFlag | DictWrite.flag | omitted or encoded outcome |
+| tvm.update_builder | updateBuilder | DictWrite.setup | builder initialization charges |
+| tvm.update_error | updateError | DictWrite.fault | operand status before metering |
+| tvm.trie_match | trieMatch | DictPrefix.lookup on a bit list with length and projected top-three pattern | leaf tag or no match |
+| tvm.trie_edit | trieEdit | DictPrefix.change | whether the update applies |
+| tvm.trie_cells | trieCells | DictPrefix.modify with up to two keys and the computed change flag | number of 500-gas allocations |
+| tvm.trie_base | trieBase | DictPrefix.base | base gas |
+| tvm.trie_fault | trieFault | DictPrefix.error | operand status or required match failure |
+| tvm.trie_route | trieRoute | DictPrefix.route | chosen continuation |
+| tvm.trie_cut | trieCut | DictPrefix.cost on valid subtree operations at or above 10, with trim for 11 | rebuild flag determining the complete cost list |
+| tvm.trie_used | trieUsed | DictPrefix.layout on operations 4 through 9 except 8 | consumed prefix length with hit and route |
+
 Three auxiliary proofs relate natural logarithms to magnitude width,
 signed and unsigned widths to mathematical bounds, and multiplication
 by a positive power of two to widening the destination. A fourth proves
@@ -491,7 +536,10 @@ number 65535 and permit register 6. Three edits shorten a
 variable length prefix, waive the first closure spill and reduce the
 throw cost by one. Four more change the price at selector 18, treat
 a mistyped builder as missing, reject a fourth dictionary reference
-and round negative ties away from zero. Each must fail its named AnTT equality
+and round negative ties away from zero. The last four move the
+oversized-input exception to the wrong query, halve the divisor
+for the neighbor selector, omit a cell during a split and ignore a
+required prefix match. Each must fail its named AnTT equality
 and Lean theorem before the original succeeds again. The unsigned
 interpretation, extraction and rendering code, input projections and
 manual choice of corresponding contract clauses are trusted. The

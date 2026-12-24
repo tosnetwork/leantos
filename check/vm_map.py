@@ -13,7 +13,7 @@ from bridge import ANTT, LIB
 from compare import ROOT, run
 from decision_map import render_maps
 
-PIN = "d534fa009909448fd5df8404e105216a5ea6a4a931bf8481bc41b632b1f663ff"
+PIN = "eadfc1dfa4b380a78f34763d9683b93eff51899c67553ef97ac04b7d3144c209"
 SPEC = [
     "charge",
     "gate",
@@ -223,6 +223,38 @@ SPEC = [
     "divisionDiff",
     "divisionRound",
     "divisionStatus",
+    "queryError",
+    "queryLoad",
+    "queryWidth",
+    "queryForm",
+    "queryGas",
+    "queryStorage",
+    "queryForward",
+    "queryOriginal",
+    "readMode",
+    "readRank",
+    "readAllowed",
+    "readOrder",
+    "readChoose",
+    "readMask",
+    "readNeighbor",
+    "readRoute",
+    "updateHit",
+    "updateApply",
+    "updateMask",
+    "updateNodes",
+    "updateOld",
+    "updateFlag",
+    "updateBuilder",
+    "updateError",
+    "trieMatch",
+    "trieEdit",
+    "trieCells",
+    "trieBase",
+    "trieFault",
+    "trieRoute",
+    "trieCut",
+    "trieUsed",
 ]
 PROOFS = {
     "decode": "decode",
@@ -420,6 +452,38 @@ PROOFS = {
     "div_diff": "divisionDiff",
     "div_round": "divisionRound",
     "div_status": "divisionStatus",
+    "query_error": "queryError",
+    "query_load": "queryLoad",
+    "query_width": "queryWidth",
+    "query_form": "queryForm",
+    "query_gas": "queryGas",
+    "query_storage": "queryStorage",
+    "query_forward": "queryForward",
+    "query_original": "queryOriginal",
+    "read_mode": "readMode",
+    "read_rank": "readRank",
+    "read_allowed": "readAllowed",
+    "read_order": "readOrder",
+    "read_choose": "readChoose",
+    "read_mask": "readMask",
+    "read_neighbor": "readNeighbor",
+    "read_route": "readRoute",
+    "update_hit": "updateHit",
+    "update_apply": "updateApply",
+    "update_mask": "updateMask",
+    "update_nodes": "updateNodes",
+    "update_old": "updateOld",
+    "update_flag": "updateFlag",
+    "update_builder": "updateBuilder",
+    "update_error": "updateError",
+    "trie_match": "trieMatch",
+    "trie_edit": "trieEdit",
+    "trie_cells": "trieCells",
+    "trie_base": "trieBase",
+    "trie_fault": "trieFault",
+    "trie_route": "trieRoute",
+    "trie_cut": "trieCut",
+    "trie_used": "trieUsed",
 }
 AUXILIARY = ["magnitude", "widthRange", "shifted", "wireResult"]
 EDITS = {
@@ -448,13 +512,25 @@ EDITS = {
         "eqb cmp 1) (cond neg false true)",
         "eqb cmp 1) (cond neg true true)",
     ),
+    "query_error": ("queryError", "eqb k 9) 0 5", "eqb k 8) 0 5"),
+    "read_mode": ("readMode", "eqb k 4) (i / 4)", "eqb k 4) (i / 2)"),
+    "update_nodes": (
+        "updateNodes",
+        "eqb n 1) (cond hit 1 3)",
+        "eqb n 1) (cond hit 1 2)",
+    ),
+    "trie_fault": (
+        "trieFault",
+        "eqb k 5) 9 (cond (eqb k 7) 9 0)",
+        "eqb k 5) 9 (cond (eqb k 7) 0 0)",
+    ),
 }
 
 
 def contracts():
     source = (ROOT / "tvm/src/lib.rt").read_text()
     # Other VM families can grow without enrolling unreviewed contracts here.
-    prefix, sep, _ = source.partition("pub fn query_error(")
+    prefix, sep, _ = source.partition("pub fn action_legal(")
     checked = prefix.rsplit("#[total]", 1)[0]
     if not sep or hashlib.sha256(checked.encode()).hexdigest() != PIN:
         raise ValueError("review TVM widths, preconditions and result clauses")
@@ -477,7 +553,7 @@ def inventory():
 def programs(edit=None):
     contracts()
     specs, sep, _ = (
-        (ROOT / "tvm/specs/Lib.antt").read_text().partition("abbrev pub queryError :")
+        (ROOT / "tvm/specs/Lib.antt").read_text().partition("abbrev pub actionLegal :")
     )
     if not sep:
         raise ValueError("missing TVM specification boundary")
@@ -522,6 +598,7 @@ def verify(d):
             "VMFlow.lean",
             "VMRuntime.lean",
             "VMState.lean",
+            "VMDicts.lean",
         )
     )
     for edit in [None, *EDITS, None]:
@@ -564,7 +641,7 @@ def verify(d):
         ):
             raise ValueError(b.stdout)
         print(b.stdout)
-    print("PASS 195 VM decision maps, seventeen shared mutants rejected and restored")
+    print("PASS 227 VM decision maps, twenty-one shared mutants rejected and restored")
 
 
 if __name__ == "__main__":
