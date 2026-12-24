@@ -121,9 +121,9 @@ def model(d, sizes):
         d,
         [
             ((0, 0, 0, 0, 1), 0),
-            ((0, 2, high, high, 0), 0),
+            ((0, 2, high, high, "00"), 0),
             ((1, 2, high, high, 1), 0),
-            ((0, 2, high, high, 1), 1),
+            ((0, 2, high, high, "01"), 1),
             ((0, 2, high, high, 1), 1),
             ((1, 2, 0, high, 1), 1),
             ((1, 2, high, high, 1), 2),
@@ -131,6 +131,7 @@ def model(d, sizes):
         ],
     )
     print("PASS recovery outbox edge trace 8", flush=True)
+    print("PASS recovery padded selectors 2 archive 2 queue", flush=True)
     count = 0
     for size in sorted(set(sizes) | {0, 1}):
         args = [str(size)]

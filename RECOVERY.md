@@ -173,11 +173,27 @@ post-state root. Four cuts exercise these persistence boundaries.
 Each interrupted run must recover the uninterrupted state and the same
 candidate. Certificate and proof bytes are checked within a run because
 fresh fixtures can have different signature bytes. One more test
-reconstructs evidence using only database and archive roots. The final
+reconstructs evidence using only database and archive roots. A separate
 test accepts the successor from a restored session, checks both records
 in a third process and verifies the advanced Pool anchor. The C++ cuts
 are controlled write boundaries with fresh readers, not power failures
 or full validator-engine launches.
+
+Two further C++ runs check the cold reader and the startup consumer.
+Standalone acceptance must recover the same block ID and state root.
+The fixture also requires a wrong proof hash and a missing handle to
+produce distinct errors. The consumer reopens the writer's store,
+checks that the retained proof carries the journal certificate's three
+signatures and verifies it in a fresh store. The fixture's altered
+signature case must leave the proof absent in a separate store.
+
+The startup probe checks the same two inputs and a moved frontier.
+All three must preserve the genesis tip. A verified proof is present
+without receipt or application of the block. Rejection leaves an
+unproved handle. The moved frontier must leave the handle absent.
+These are observations of the pinned C++ entry points. They add no
+assumption about cryptographic security or native write atomicity
+to the publication model.
 
 The Rust tests use a separate synthetic genesis. They cover dynamic
 cells after a WAL interruption, archive and import consumers, pending
@@ -206,7 +222,7 @@ Rattle checks both AnTT functions. The bridge checks the common terms
 in both kernels. All sixteen masks cross eight sequences of three
 write outcomes. Only the endpoints at each C++ cut and recovery are
 observed. Intermediate model steps carry no claim about the number
-of native writes. Four Rattle edits and nine native log edits must
+of native writes. Four Rattle edits and nineteen native log edits must
 be detected before restoration.
 
 The model assumes an immutable candidate and trusted storage observations.
@@ -295,7 +311,11 @@ and an authenticated link decision.
 between Lean, the checked Rattle executable and a Python oracle. These
 include all cursor pairs through size four, stale and future positions,
 missing linkage, interrupted persistence and eight u32 boundary cases.
-Six comparator edits must be rejected before restoration.
+Six comparator edits must be rejected before restoration. Two further
+archive runs and two events in the outbox edge trace exercise decimal
+selectors with leading zeros. Both drivers must select the master or
+shard branch and the durability flag by numeric value for both `00`
+and `01`.
 
 The pinned Rust test binary then exercises nine isolated cases.
 

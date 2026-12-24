@@ -9,10 +9,11 @@ def main (args : List String) : IO Unit := do
       | size :: master :: shard :: target :: pos :: flags :: tail =>
         let n := size.toNat!
         let s : Archive.State := ⟨master.toNat!, shard.toNat!⟩
+        let side := target.toNat!
         let f := flags.toNat!
-        if s.master > n || s.shard > s.master || target.toNat! > 1 || f > 3 then
+        if s.master > n || s.shard > s.master || side > 1 || f > 3 then
           throw <| IO.userError "archive bounds"
-        let a : Archive.Attempt := ⟨target == "1",⟨pos.toNat!,f.testBit 0,f.testBit 1⟩⟩
+        let a : Archive.Attempt := ⟨side == 1,⟨pos.toNat!,f.testBit 0,f.testBit 1⟩⟩
         let t := Archive.step n s a
         IO.println s!"{t.master} {t.shard} {Archive.receipt n s a}"
         rest := tail
@@ -55,7 +56,10 @@ def main (args : List String) : IO Unit := do
     while !rest.isEmpty do
       match rest with
       | p :: ready :: m :: front :: b :: tail =>
-        sent := acknowledge sent p.toNat! ready.toNat! m.toNat! front.toNat! (b == "1")
+        let limit := ready.toNat!
+        let durable := b.toNat!
+        if durable > 1 || sent > limit then throw <| IO.userError "queue bounds"
+        sent := acknowledge sent p.toNat! limit m.toNat! front.toNat! (durable == 1)
         IO.println sent
         rest := tail
       | _ => throw <| IO.userError "queue event"
