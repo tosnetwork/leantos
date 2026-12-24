@@ -87,11 +87,11 @@ The [fee table](FEES.md) and the decision tables below supply the descriptions.
 | Quorum | 1 | `python3 check/bridge.py --main` |
 | Fees | 7 | `python3 check/round3.py --main` |
 | Other protocol decisions | 53 | `python3 check/decision_map.py` |
-| TVM | 279 | `python3 check/vm_map.py` |
+| TVM | 283 | `python3 check/vm_map.py` |
 
-All 340 functions from 14 public libraries have a decision entry.
-The 15 executable sources contain 76 free functions and four Stack
-methods. These 80 rows have no cross-language proof. Their command runs
+All 344 functions from 14 public libraries have a decision entry.
+The 15 executable sources contain 77 free functions and four Stack
+methods. These 81 rows have no cross-language proof. Their command runs
 the replay suite, which exercises selected paths. The inventory keeps
 equal local names in separate modules and qualifies methods by receiver.
 Duplicate names or overloads in one scope require explicit review.
@@ -264,8 +264,8 @@ preserve these names as identifiers. The
 contracts.
 
 [VMMap](check/bridge/VMDecisions.lean) imports the actual [Lean
-machine](check/vm/Machine.lean). The runner pins 279 Rattle
-declarations and parses 292 corresponding [AnTT definitions](tvm/specs/Lib.antt).
+machine](check/vm/Machine.lean). The runner pins 283 Rattle
+declarations and parses 296 corresponding [AnTT definitions](tvm/specs/Lib.antt).
 Each expression tree supplies both renderings. The Lean proofs use
 unbounded naturals for the values of the unsigned inputs. The
 Rattle contract still requires its declared input widths and any
@@ -637,6 +637,10 @@ profile excludes exhaustion partway through a body.
 | tvm.checkpoint_publish | checkpointPublish | Checkpoint.publish with final status and two slot markers | publish live on 0 or 1, otherwise use the checkpoint |
 | tvm.checkpoint_resume | checkpointResume | Checkpoint.resume with jump flag and target exit kind | whether to execute the caller suffix |
 | tvm.checkpoint_status | checkpointStatus | Checkpoint.status with target exit kind, resume flag and caller fault flag | fully funded exit code |
+| tvm.nested_width | nestedWidth | Nested.width on the one-based frame level | short or long PUSHCONT charge |
+| tvm.nested_dispatch | nestedDispatch | Nested.dispatch on protected and handler exit codes | skip, catch or propagate |
+| tvm.nested_exit | nestedExit | Nested.result with protected, handler and suffix codes | enclosing exit code |
+| tvm.nested_finish | nestedFinish | Nested.finish on a segment exit code | implicit return or exception charge |
 
 Three auxiliary proofs relate natural logarithms to magnitude width,
 signed and unsigned widths to mathematical bounds, and multiplication

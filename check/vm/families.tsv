@@ -55,3 +55,4 @@ PublicOps	public operations	18	public_op,public_base,public_operand,public_gas,p
 PairingOps	BLS API	24	bls_error,bls_early,bls_batch,bls_verify,bls_group,bls_flag,bls_point,bls_map	bls_cases	BLS API	public BLS examples with one or two terms	general batches and primitive internals
 VMExtensions	extension API	7	ext_ml,ext_falcon,ext_lms,ext_poseidon,ext_width,ext_output,ext_budget,ext_terminal	custom_cases	extension API	public PQ and Poseidon2 examples	partial body budgets and primitive internals
 Checkpoint	700000,880000,900000,d80000,d90000,db3000,db3100,ed5400,f20000,f80f00	10	checkpoint_save,checkpoint_publish,checkpoint_resume,checkpoint_status	commit_cases	checkpoint	paired roots across one call or jump	nested calls and arbitrary root graphs
+Nested	700000,8e0000,900000,f20000,f2ff00	5	nested_width,nested_dispatch,nested_exit,nested_finish	nested_cases	nested try	two to four nested TRY scopes	captured continuations and TRYARGS

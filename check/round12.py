@@ -43,6 +43,7 @@ from load_cases import loads
 from loop_flow_cases import loop_flows
 from metadata_cases import metadata
 from native_scope import reviewed
+from nested_cases import nested
 from open_cases import opens
 from page_cases import pages
 from param_cases import param_reads
@@ -420,7 +421,7 @@ def main(d):
     os.environ["LEAN_PATH"] = str(d)
     (d / "Machine.lean").write_bytes((HERE / "Machine.lean").read_bytes())
     log = run(d, "lean", "-DwarningAsError=true", "-o", "Machine.olean", "Machine.lean")
-    if b"sorryAx" in log or log.count(b"'Machine.") != 802:
+    if b"sorryAx" in log or log.count(b"'Machine.") != 824:
         raise ValueError(log)
     print(log.decode())
     verify_maps(d)
@@ -511,6 +512,7 @@ def main(d):
     bls_calls(d, binary, "ELECTOR_VM" in os.environ)
     extension_calls(d, binary, "ELECTOR_VM" in os.environ)
     checkpoints(d, binary, "ELECTOR_VM" in os.environ)
+    nested(d, binary, "ELECTOR_VM" in os.environ)
     digests(d, binary, "ELECTOR_VM" in os.environ)
     public_ops(d, binary, "ELECTOR_VM" in os.environ)
 

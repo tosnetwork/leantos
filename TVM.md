@@ -1,6 +1,6 @@
 # Round 12 · Codepage zero and selected instruction bodies
 
-[TVM decision maps](BRIDGE.md#tvm-decisions) connect all 279 public Rattle functions in tvm/src/lib.rt to Lean. Run `python3 check/vm_map.py --inventory` for the complete list of checked correspondences.
+[TVM decision maps](BRIDGE.md#tvm-decisions) connect all 283 public Rattle functions in tvm/src/lib.rt to Lean. Run `python3 check/vm_map.py --inventory` for the complete list of checked correspondences.
 
 **Partial.** The [interval inventory](check/vm/coverage.tsv) covers codepage
 zero as initialized without debugging. Columns give hexadecimal start,
@@ -1077,6 +1077,33 @@ stack, default return and exception continuations and ordinary leaves.
 Nested calls, handlers, arbitrary graphs and transaction action validation
 remain outside this projection.
 
+## Nested exception scopes
+
+[Nested TRY](check/nested_cases.py) uses a protected fragment followed
+by two, three or four handler frames. The two innermost bodies use short
+PUSHCONT and further layers use the long encoding. Every fragment either
+pushes its own marker and returns or throws its own code. Across 672
+programs this covers a successful body, a local catch, a handler throwing
+to the next scope and a fault in the resumed suffix. The initial two
+integers expose stack replacement. The checks cover zero, 1,000 and one
+below, at and above each cumulative charge. Each client runs 47,364
+distinct cases per version, or 94,728 total.
+
+At depth two, mask 11, the original throw and two rethrows reach
+THROW 14. With 352 gas the native code is +14 with stack [0]. With
+351 the VM exhausts gas and returns -14 with stack [352]. The compact
+trace uses 14 for both and the comparator uses the charged gas to
+distinguish them. The two native exits are checked separately.
+
+`Machine.Nested` proves composition, stack reset, bypass, rethrow
+through an arbitrary handler chain, the first unpaid charge and an
+upper bound of 76 plus 222 gas per frame in this fragment language.
+The four mapped decisions cover the continuation charge, dispatch,
+exit and final return or exception fee. The bounded native checks
+exercise byte encoding, projection and control transfer. They assume
+ordinary TRY with no captured arguments or register changes. General
+continuations, nested TRYARGS and arbitrary handler bodies remain open.
+
 ## Reproduce
 
 In the [elector environment](ELECTOR.md) also build
@@ -1101,7 +1128,7 @@ python3 check/round12.py --main
 
 Version equality, truncation, exact gas and selected instruction bodies mutants must fail.
 The table does not certify instruction bodies, signed 257-bit bounds,
-arbitrary continuations, nested exception handlers, cell operations,
+arbitrary continuations, general exception handlers, cell operations,
 variable gas or general multi-instruction rollback. The checkpoint model
 above covers one call or jump. General execution remains open.
 The decision maps cover the current public TVM contracts. They leave

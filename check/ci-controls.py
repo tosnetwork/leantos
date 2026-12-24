@@ -40,6 +40,7 @@ import loop_flow_cases
 import map_catalog
 import metadata_cases
 import native_scope
+import nested_cases
 import open_cases
 import page_cases
 import param_cases
@@ -192,6 +193,25 @@ def check_checkpoints():
 
 
 check_checkpoints()
+
+
+def check_nested():
+    obs = nested_cases.observation
+    if (
+        obs((2, 11, 352), 14, 352, [0])[0] != 14
+        or obs((2, 11, 351), 14, 352, [352])[0] != -14
+    ):
+        raise ValueError("nested TRY exit classification")
+    fails(obs, (2, 11, 352), 14, 352, [352])
+    fails(obs, (2, 11, 351), 14, 352, [0])
+    fails(obs, (2, 3, 1000), 0, 322, [0, 11, 4, 5])
+    fails(obs, (2, 3, 1000), 0, 322, [100, 101, 0, 12, 4, 5])
+    fails(obs, (4, 255, 1000), 18, 636, [0])
+    fails(obs, (4, 255, 1000), 17, 644, [0])
+    print("PASS nested comparison controls restored")
+
+
+check_nested()
 
 
 def check_decisions():
@@ -1290,7 +1310,7 @@ with tempfile.TemporaryDirectory() as d:
     p.write_text('{"key":1}\n')
     count_rows(p, 1)
 for group, markers in GROUPS.items():
-    data = "Exit status: 0\n" + "\n".join(markers) + "\n" + "Rejected edit\n" * 379
+    data = "Exit status: 0\n" + "\n".join(markers) + "\n" + "Rejected edit\n" * 383
     data += "".join("0" * 64 + f"  bazel-bin/{n}/{n}.theorem\n" for n in TARGETS)
     for bad in (
         data.replace(markers[0], "WRONG"),
@@ -1355,6 +1375,7 @@ for group, markers in GROUPS.items():
             ("Machine.PairingOps", 20),
             ("Machine.VMExtensions", 20),
             ("Machine.Checkpoint", 20),
+            ("Machine.Nested", 22),
             ("Cells.MarkedCache", 8),
             ("Cells.MarkedLegacy", 8),
             ("Cells.Order", 24),
@@ -1389,7 +1410,7 @@ for group, markers in GROUPS.items():
                 for script in scripts
                 for line in script.read_text().splitlines()
             )
-            != 379
+            != 383
         ):
             raise ValueError("update mutation evidence count and documentation")
 records = (

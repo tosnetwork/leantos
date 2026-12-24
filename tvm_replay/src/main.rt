@@ -2181,11 +2181,67 @@ fn checkpoint_call(key: u64, mask: u8, jump: bool, kind: u8, tail: bool, budget:
     else { println!("{} {} {} {} {}",key,code,used,left,right); }
 }
 
+fn nested_try(key: u64, depth: u8, mask: u16, budget: u32) {
+    let mut costs = Vec::new();
+    for i in 0..depth {
+        costs.push(tvm::nested_width(depth-i) as u32);
+        costs.push(18);
+        costs.push(26);
+    }
+    let mut stack = vec![100u8,101u8];
+    let mut code = if mask%2 == 0 { 0u8 } else { 11u8 };
+    if code == 0 { stack.push(1); }
+    costs.push(if code == 0 { 18 } else { 26 });
+    costs.push(tvm::nested_finish(code) as u32);
+    let mut bits = mask/2;
+    for i in 0..depth {
+        let handler = if bits%2 == 0 { 0u8 } else { 12+2*i };
+        let tail = if bits%4 < 2 { 0u8 } else { 13+2*i };
+        bits /= 4;
+        let route = tvm::nested_dispatch(code,handler);
+        if route != 0 {
+            stack.clear();
+            stack.push(0);
+            stack.push(code);
+            if handler == 0 { stack.push(2+2*i); }
+            costs.push(if handler == 0 { 18 } else { 26 });
+            costs.push(tvm::nested_finish(handler) as u32);
+        }
+        if route != 2 {
+            if tail == 0 { stack.push(3+2*i); }
+            costs.push(if tail == 0 { 18 } else { 26 });
+            costs.push(tvm::nested_finish(tail) as u32);
+        }
+        code = tvm::nested_exit(code,handler,tail);
+    }
+    let mut gas = 0u32;
+    for charge in costs {
+        gas += charge;
+        if gas > budget {
+            println!("{} 14 {} {}",key,gas,gas);
+            return;
+        }
+    }
+    print!("{} {} {}",key,code,gas);
+    if code != 0 { print!(" 0"); }
+    else { for value in stack { print!(" {}",value); } }
+    println!();
+}
+
 fn main() {
     let mut args = std::env::args().skip(1);
     while let Some(key) = args.next() {
         let mut next = || args.next().unwrap().parse::<u32>().unwrap();
         let op = next();
+        if op == 2046 {
+            let depth = next();
+            let mask = next();
+            let budget = next();
+            assert!(depth >= 2 && depth <= 4 && budget <= 1000);
+            assert!(mask < if depth == 2 { 32 } else if depth == 3 { 128 } else { 512 });
+            nested_try(key.parse().unwrap(),depth as u8,mask as u16,budget as u32);
+            continue;
+        }
         if op == 2045 {
             let mask = next();
             let jump = next();

@@ -5901,3 +5901,190 @@ end Machine.Checkpoint
 #print axioms Machine.Checkpoint.tailExact
 #print axioms Machine.Checkpoint.uncommitted
 #print axioms Machine.Checkpoint.mixed
+
+namespace Machine.Nested
+
+-- Each frame is entered before its protected body. On the way out, both
+-- the local handler and its successor execute with the previous c2 restored.
+abbrev Trace := Nat × List Nat × List Nat
+structure Frame where
+  level : Nat
+  handler : Nat
+  tail : Nat
+
+def width (level : Nat) := if level < 3 then 18 else 26
+def dispatch (code handler : Nat) :=
+  if code = 0 then 0 else if handler = 0 then 1 else 2
+def result (code handler tail : Nat) :=
+  if code ≠ 0 ∧ handler ≠ 0 then handler else tail
+def finish (code : Nat) := if code = 0 then 5 else 50
+def fees (code : Nat) := [if code = 0 then 18 else 26, finish code]
+def setup (f : Frame) := [width f.level,18,26]
+
+def wrap (t : Trace) (f : Frame) : Trace :=
+  let route := dispatch t.1 f.handler
+  let stk := if route = 0 then t.2.2 else [0,t.1,2*f.level]
+  let code := result t.1 f.handler f.tail
+  (code,setup f ++ t.2.1 ++ (if route = 0 then [] else fees f.handler) ++
+    (if route = 2 then [] else fees f.tail),if code = 0 then stk ++ [2*f.level+1] else [0])
+
+def chain (t : Trace) (frames : List Frame) := frames.foldl wrap t
+def unwind (c : Nat) (frames : List Frame) :=
+  frames.foldl (fun n f => result n f.handler f.tail) c
+
+def observe (g : Nat) (t : Trace) : Nat × Nat × List Nat :=
+  let gas := Page.charge g 0 t.2.1
+  if gas > g then (14,gas,[gas]) else (t.1,gas,t.2.2)
+
+theorem compose (t : Trace) (xs ys : List Frame) :
+    chain t (xs ++ ys) = chain (chain t xs) ys := List.foldl_append
+
+theorem exitCode (t : Trace) (xs : List Frame) :
+    (chain t xs).1 = unwind t.1 xs := by
+  induction xs generalizing t with
+  | nil => rfl
+  | cons f fs ih => exact ih (wrap t f)
+
+theorem bypass (level h k : Nat) (p xs : List Nat) :
+    wrap (0,p,xs) ⟨level,h,k⟩ =
+      (k,[width level,18,26] ++ p ++ fees k,if k = 0 then xs ++ [2*level+1] else [0]) := by
+  simp [wrap,dispatch,setup,result]
+
+theorem caught (level c k : Nat) (p xs : List Nat) (hc : c ≠ 0) :
+    wrap (c,p,xs) ⟨level,0,k⟩ =
+      (k,[width level,18,26] ++ p ++ fees 0 ++ fees k,if k = 0 then [0,c,2*level,2*level+1] else [0]) := by
+  simp [wrap,dispatch,setup,result,hc]
+
+theorem propagate (level c h k : Nat) (p xs : List Nat) (hc : c ≠ 0) (hh : h ≠ 0) :
+    wrap (c,p,xs) ⟨level,h,k⟩ = (h,[width level,18,26] ++ p ++ fees h,[0]) := by
+  simp [wrap,dispatch,setup,result,hc,hh]
+
+theorem reset (c : Nat) (p xs ys : List Nat) (f : Frame) (fs : List Frame) (hc : c ≠ 0) :
+    chain (c,p,xs) (f::fs) = chain (c,p,ys) (f::fs) := by
+  by_cases hz : f.handler = 0 <;> simp [chain,wrap,dispatch,hc,hz]
+
+theorem skipTail (level c h a b : Nat) (p xs : List Nat) (fs : List Frame)
+    (hc : c ≠ 0) (hh : h ≠ 0) :
+    chain (c,p,xs) (⟨level,h,a⟩::fs) = chain (c,p,xs) (⟨level,h,b⟩::fs) := by
+  simp only [chain,List.foldl_cons,propagate _ _ _ _ _ _ hc hh]
+
+theorem rethrow (c : Nat) (xs : List Frame) (f : Frame) (hc : c ≠ 0)
+    (all : ∀ q ∈ xs, q.handler ≠ 0) (hf : f.handler ≠ 0) :
+    unwind c (xs ++ [f]) = f.handler := by
+  induction xs generalizing c with
+  | nil => simp [unwind,result,hc,hf]
+  | cons q qs ih =>
+    simp only [List.forall_mem_cons] at all
+    change unwind (result c q.handler q.tail) (qs ++ [f]) = _
+    rw [show result c q.handler q.tail = q.handler by simp [result,hc,all.1]]
+    exact ih _ all.1 all.2
+
+theorem transparent (c : Nat) (fs : List Frame) (hc : c = 0)
+    (all : ∀ q ∈ fs, q.tail = 0) : unwind c fs = 0 := by
+  induction fs generalizing c with
+  | nil => exact hc
+  | cons q qs ih =>
+    simp only [List.forall_mem_cons] at all
+    exact ih (result c q.handler q.tail) (by simp [result,hc,all.1]) all.2
+
+theorem feeBound (c : Nat) : (fees c).sum ≤ 76 := by
+  by_cases h : c = 0 <;> simp [fees,finish,h]
+
+theorem oneFrame (t : Trace) (f : Frame) :
+    (wrap t f).2.1.sum ≤ t.2.1.sum + 222 := by
+  have a := feeBound f.handler
+  have b := feeBound f.tail
+  have h : (setup f).sum ≤ 70 := by simp [setup,width]; split <;> omega
+  simp only [wrap,List.sum_append]
+  split <;> split <;> grind
+
+theorem totalBound (t : Trace) (fs : List Frame) :
+    (chain t fs).2.1.sum ≤ t.2.1.sum + 222 * fs.length := by
+  induction fs generalizing t with
+  | nil => simp [chain]
+  | cons f fs ih =>
+    have h := oneFrame t f
+    have a := ih (wrap t f)
+    rw [List.length_cons]
+    change (chain (wrap t f) fs).2.1.sum ≤ _
+    omega
+
+theorem funded (g n : Nat) (xs ys : List Nat) (ok : n + xs.sum ≤ g) :
+    Page.charge g n (xs ++ ys) = Page.charge g (n + xs.sum) ys := by
+  induction xs generalizing n with
+  | nil => simp
+  | cons a xs ih =>
+    rw [List.sum_cons] at ok
+    rw [List.cons_append,Page.charge,ite_eq_right (by omega),List.sum_cons,← Nat.add_assoc]
+    exact ih _ (by omega)
+
+theorem stop (g c e : Nat) (p q s : List Nat) (ok : p.sum ≤ g) (low : g < p.sum + e) :
+    observe g (c,p ++ e::q,s) = (14,p.sum + e,[p.sum + e]) := by
+  simp only [observe,funded g 0 p _ (by omega),Nat.zero_add,Page.charge,ite_eq_left low]
+
+theorem full (g : Nat) (t : Trace) (ok : t.2.1.sum ≤ g) :
+    observe g t = (t.1,t.2.1.sum,t.2.2) := by
+  have h := funded g 0 t.2.1 [] (by omega)
+  simp [Page.charge] at h
+  simp [observe,h,Nat.not_lt.mpr ok]
+
+def marker (mask i : Nat) := if mask.testBit i then 11+i else 0
+def frames (depth mask : Nat) :=
+  (List.range depth).map fun i => Frame.mk (i+1) (marker mask (2*i+1)) (marker mask (2*i+2))
+
+def trace (depth mask : Nat) :=
+  let c := marker mask 0
+  chain (c,fees c,if c = 0 then [100,101,1] else [0]) (frames depth mask)
+
+def run (depth mask g : Nat) : Nat × Nat × List Nat :=
+  observe g (trace depth mask)
+
+theorem bounded (depth mask : Nat) :
+    (trace depth mask).2.1.sum ≤ 76 + 222*depth := by
+  apply Nat.le_trans (totalBound _ _)
+  simpa [frames] using Nat.add_le_add_left (feeBound (marker mask 0)) (222*depth)
+
+theorem sufficient (depth mask : Nat) (h : depth ≤ 4) :
+    run depth mask 1000 = ((trace depth mask).1,(trace depth mask).2.1.sum,(trace depth mask).2.2) := by
+  have b := bounded depth mask
+  unfold run
+  rw [full _ _ (by omega)]
+
+-- The compact driver prints 14 for both raw THROW 14 and out of gas.
+-- The exhausted observation always has a strictly excessive charge.
+def nativeCode (g code used : Nat) : Int :=
+  if code = 14 ∧ g < used then -14 else Int.ofNat code
+
+theorem distinguish (g : Nat) (t : Trace) :
+    nativeCode g (observe g t).1 (observe g t).2.1 =
+      if Page.charge g 0 t.2.1 > g then -14 else Int.ofNat t.1 := by
+  by_cases h : g < Page.charge g 0 t.2.1 <;> simp [observe,nativeCode,h]
+
+theorem recovered : run 2 3 1000 = (0, 322, [0, 12, 4, 5]) := by decide
+theorem explicit : run 2 11 352 = (14, 352, [0]) := by decide
+theorem short : run 2 11 351 = (14, 352, [352]) := by decide
+theorem restored : run 4 255 1000 = (18, 644, [0]) := by decide
+
+end Machine.Nested
+#print axioms Machine.Nested.compose
+#print axioms Machine.Nested.exitCode
+#print axioms Machine.Nested.bypass
+#print axioms Machine.Nested.caught
+#print axioms Machine.Nested.propagate
+#print axioms Machine.Nested.reset
+#print axioms Machine.Nested.skipTail
+#print axioms Machine.Nested.rethrow
+#print axioms Machine.Nested.transparent
+#print axioms Machine.Nested.feeBound
+#print axioms Machine.Nested.oneFrame
+#print axioms Machine.Nested.totalBound
+#print axioms Machine.Nested.funded
+#print axioms Machine.Nested.stop
+#print axioms Machine.Nested.full
+#print axioms Machine.Nested.bounded
+#print axioms Machine.Nested.sufficient
+#print axioms Machine.Nested.distinguish
+#print axioms Machine.Nested.recovered
+#print axioms Machine.Nested.explicit
+#print axioms Machine.Nested.short
+#print axioms Machine.Nested.restored

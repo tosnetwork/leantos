@@ -1078,3 +1078,16 @@ checkpointResume jump k = cond jump false (ltb k 2)
 abbrev pub checkpointStatus : ℕ → Bool → Bool → ℕ
 checkpointStatus k resumed fault = cond (eqb k 3) 16
   (cond (cond resumed fault false) 16 (cond (eqb k 2) 1 0))
+
+-- Nested TRY. Dispatch 0 bypasses the handler, 1 catches, 2 propagates.
+abbrev pub nestedWidth : ℕ → ℕ
+nestedWidth level = cond (ltb level 3) 18 26
+
+abbrev pub nestedDispatch : ℕ → ℕ → ℕ
+nestedDispatch code handler = cond (eqb code 0) 0 (cond (eqb handler 0) 1 2)
+
+abbrev pub nestedExit : ℕ → ℕ → ℕ → ℕ
+nestedExit code handler tail = cond (eqb code 0) tail (cond (eqb handler 0) tail handler)
+
+abbrev pub nestedFinish : ℕ → ℕ
+nestedFinish code = cond (eqb code 0) 5 50

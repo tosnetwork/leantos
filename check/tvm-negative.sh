@@ -316,6 +316,10 @@ mutate '/pub fn checkpoint_save/,/^}/s/tag == 5/tag == 4/' checkpoint_save
 mutate '/pub fn checkpoint_publish/,/^}/s/code <= 1/code <= 0/' checkpoint_publish
 mutate '/pub fn checkpoint_resume/,/^}/s/kind < 2/kind < 3/' checkpoint_resume
 mutate '/pub fn checkpoint_status/,/^}/s/resumed && fault/resumed || fault/' checkpoint_status
+mutate '/pub fn nested_width/,/^}/s/level < 3/level < 2/' nested_width
+mutate '/pub fn nested_dispatch/,/^}/s/1 } else { 2/2 } else { 1/' nested_dispatch
+mutate '/pub fn nested_exit/,/^}/s/code != 0/code == 0/' nested_exit
+mutate '/pub fn nested_finish/,/^}/s/50 }/49 }/' nested_finish
 cp tvm/src/lib.rt "$sandbox/tvm/src/"
 build
 echo 'PASS: tvm mutants rejected, original restored'
