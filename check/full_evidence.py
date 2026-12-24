@@ -664,6 +664,48 @@ GROUPS = {
         "'Machine.PublicOps.validation'",
         "'Machine.PublicOps.zeroScalar'",
         "'Machine.PublicOps.orderValue'",
+        "'Machine.PairingOps.aggregate'",
+        "'Machine.PairingOps.gOne'",
+        "'Machine.PairingOps.gTwo'",
+        "'Machine.PairingOps.higher'",
+        "'Machine.PairingOps.verify'",
+        "'Machine.PairingOps.priceSame'",
+        "'Machine.PairingOps.simple'",
+        "'Machine.PairingOps.mismatch'",
+        "'Machine.PairingOps.stackFirst'",
+        "'Machine.PairingOps.feeFirst'",
+        "'Machine.PairingOps.unary'",
+        "'Machine.PairingOps.clipped'",
+        "'Machine.PairingOps.countFirst'",
+        "'Machine.PairingOps.single'",
+        "'Machine.PairingOps.double'",
+        "'Machine.PairingOps.gOneOutput'",
+        "'Machine.PairingOps.gTwoOutput'",
+        "'Machine.PairingOps.compressed'",
+        "'Machine.PairingOps.pairing'",
+        "'Machine.PairingOps.orderValue'",
+        "'Machine.VMExtensions.domain'",
+        "'Machine.VMExtensions.partialGas'",
+        "'Machine.VMExtensions.fetched'",
+        "'Machine.VMExtensions.missing'",
+        "'Machine.VMExtensions.unpaid'",
+        "'Machine.VMExtensions.exact'",
+        "'Machine.VMExtensions.tooShort'",
+        "'Machine.VMExtensions.trueTag'",
+        "'Machine.VMExtensions.falseTag'",
+        "'Machine.VMExtensions.distinct'",
+        "'Machine.VMExtensions.ml'",
+        "'Machine.VMExtensions.acvp'",
+        "'Machine.VMExtensions.padded'",
+        "'Machine.VMExtensions.auth'",
+        "'Machine.VMExtensions.suite'",
+        "'Machine.VMExtensions.lms'",
+        "'Machine.VMExtensions.leaf'",
+        "'Machine.VMExtensions.permutation'",
+        "'Machine.VMExtensions.hash'",
+        "'Machine.VMExtensions.path'",
+        "PASS slice extension API rows 126",
+        "PASS slice BLS API rows 770",
         "PASS slice public operations rows 5248",
         "PASS slice digest API rows 3298",
         "PASS slice child VM rows 1894",
@@ -1057,6 +1099,16 @@ GROUPS = {
             "2a8bc571a73739d7c1d5fb78eaa70f5faf1d2cb161847721b645464a828f6991"
         ),
         (
+            "PASS slice BLS API calls per client 1540 "
+            "ebf3863464e4dc1a63bab9ef06ea2c3bae2c5df9 "
+            "2a8bc571a73739d7c1d5fb78eaa70f5faf1d2cb161847721b645464a828f6991"
+        ),
+        (
+            "PASS slice extension API calls per client 252 "
+            "ebf3863464e4dc1a63bab9ef06ea2c3bae2c5df9 "
+            "2a8bc571a73739d7c1d5fb78eaa70f5faf1d2cb161847721b645464a828f6991"
+        ),
+        (
             "OPEN FA52-55 address tail discrepancies 648 v16 v17 "
             "ebf3863464e4dc1a63bab9ef06ea2c3bae2c5df9 "
             "2a8bc571a73739d7c1d5fb78eaa70f5faf1d2cb161847721b645464a828f6991"
@@ -1240,7 +1292,7 @@ def validate(group, text):
     for marker in GROUPS[group]:
         if marker not in text:
             raise ValueError(marker)
-    if group == "controls" and len(re.findall("^Rejected ", text, re.MULTILINE)) != 355:
+    if group == "controls" and len(re.findall("^Rejected ", text, re.MULTILINE)) != 371:
         raise ValueError("mutation count")
     if group == "proofs":
         for name in TARGETS:

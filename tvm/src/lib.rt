@@ -2205,3 +2205,132 @@ pub fn public_flag(k: u8, ok: bool) -> u8
     if k >= 6 && k < 13 { return 0; }
     if ok { 2 } else { 1 }
 }
+
+// Public BLS fixtures. Batch tariff formulas apply to one or two terms.
+#[total]
+pub fn bls_error(t: u8) -> u8
+    ensures bls_error { result ≡ specs.blsError t }
+{
+    if t == 2 { 2 } else if t == 3 { 7 } else { 0 }
+}
+
+#[total]
+pub fn bls_early(k: u8, t: u8) -> bool
+    ensures bls_early { result ≡ specs.blsEarly k t }
+{
+    if t == 2 { return k != 6 && k != 10 && k != 11 && k != 15 && k != 19 && k != 20; }
+    t == 3 && (k == 1 || k == 2 || k == 3 || k == 8 || k == 17 || k == 22)
+}
+
+#[total]
+pub fn bls_batch(k: u8, n: u8) -> u32
+    ensures bls_batch { result ≡ specs.blsBatch k n }
+{
+    let count = n as u32;
+    if k == 1 { return if n == 0 { 0 } else { count*4350-2650 }; }
+    if k == 8 { 11375+count*2835 } else { 30388+count*6990 }
+}
+
+#[total]
+pub fn bls_verify(k: u8) -> u32
+    ensures bls_verify { result ≡ specs.blsVerify k }
+{
+    if k == 0 { return 61000; }
+    if k == 2 { return 64000; }
+    if k == 3 { return 83500; }
+    if k == 22 { 31800 } else { 0 }
+}
+
+#[total]
+pub fn bls_group(j: u8, second: bool) -> u32
+    ensures bls_group { result ≡ specs.blsGroup j second }
+{
+    if j <= 1 { return if second { 6100 } else { 3900 }; }
+    if j == 2 { return if second { 1550 } else { 750 }; }
+    if j == 3 { return if second { 10550 } else { 5200 }; }
+    if j == 6 { return if second { 7950 } else { 2350 }; }
+    if j == 7 { if second { 4250 } else { 2950 } } else { 0 }
+}
+
+#[total]
+pub fn bls_flag(k: u8, t: u8) -> u8
+    ensures bls_flag { result ≡ specs.blsFlag k t }
+{
+    if (k == 22) == (t == 1) { 1 } else { 0 }
+}
+
+#[total]
+pub fn bls_point(j: u8, t: u8) -> u8
+    ensures bls_point { result ≡ specs.blsPoint j t }
+{
+    if j == 2 || j == 5 { return 2; }
+    if j == 1 { return if t == 1 { 0 } else { 2 }; }
+    if j == 3 { return if t == 1 { 2 } else { 0 }; }
+    if t == 1 { 0 } else { 1 }
+}
+
+#[total]
+pub fn bls_map(second: bool) -> u8
+    ensures bls_map { result ≡ specs.blsMap second }
+{
+    if second { 10 } else { 9 }
+}
+
+// Known public vectors only. Aggregate charges require complete body gas.
+#[total]
+pub fn ext_ml(acvp: bool) -> u32
+    ensures ext_ml { result ≡ specs.extML acvp }
+{
+    if acvp { 9100 } else { 3300 }
+}
+
+#[total]
+pub fn ext_falcon(auth: bool) -> u32
+    ensures ext_falcon { result ≡ specs.extFalcon auth }
+{
+    if auth { 23160 } else { 23063 }
+}
+
+#[total]
+pub fn ext_lms(cells: u8, worst: u16) -> u32
+    ensures ext_lms { result ≡ specs.extLMS cells worst }
+{
+    500 + (worst as u32)*3 + (cells as u32)*100
+}
+
+#[total]
+pub fn ext_poseidon(path: bool) -> u32
+    ensures ext_poseidon { result ≡ specs.extPoseidon path }
+{
+    if path { 3700 } else { 2800 }
+}
+
+#[total]
+pub fn ext_width(k: u8) -> u8
+    ensures ext_width { result ≡ specs.extWidth k }
+{
+    if k == 4 { 8 } else { 1 }
+}
+
+#[total]
+pub fn ext_output(k: u8, alt: bool) -> u8
+    ensures ext_output { result ≡ specs.extOutput k alt }
+{
+    if k < 4 { return if alt { 0 } else { 1 }; }
+    let first = if k == 4 { 2 } else if k == 5 { 4 } else { 6 };
+    if alt { first+1 } else { first }
+}
+
+#[total]
+pub fn ext_budget(empty: bool, body: u32, gas: u32) -> bool
+    ensures ext_budget { result ≡ specs.extBudget empty body gas }
+{
+    empty || gas < 34 || body <= gas-34
+}
+
+#[total]
+pub fn ext_terminal(empty: bool) -> u32
+    ensures ext_terminal { result ≡ specs.extTerminal empty }
+{
+    if empty { 50 } else { 5 }
+}

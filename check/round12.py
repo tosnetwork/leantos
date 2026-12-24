@@ -17,11 +17,13 @@ from arg_flow_cases import arg_flows
 from arithmetic_cases import arithmetic
 from begins_cases import begins
 from bit_store_cases import bit_stores
+from bls_cases import bls_calls
 from builder_cases import builders
 from catch_cases import catches
 from closure_cases import closures
 from compare import ROOT, compare, controls, parse, run, source
 from config_cases import config_queries
+from custom_cases import extension_calls
 from data_size_cases import data_sizes
 from dict_prefix_cases import dict_prefixes
 from dict_read_cases import dict_reads
@@ -417,7 +419,7 @@ def main(d):
     os.environ["LEAN_PATH"] = str(d)
     (d / "Machine.lean").write_bytes((HERE / "Machine.lean").read_bytes())
     log = run(d, "lean", "-DwarningAsError=true", "-o", "Machine.olean", "Machine.lean")
-    if b"sorryAx" in log or log.count(b"'Machine.") != 742:
+    if b"sorryAx" in log or log.count(b"'Machine.") != 782:
         raise ValueError(log)
     print(log.decode())
     verify_maps(d)
@@ -505,6 +507,8 @@ def main(d):
     dict_prefixes(d, binary, "ELECTOR_VM" in os.environ)
     actions(d, binary, "ELECTOR_VM" in os.environ)
     child_calls(d, binary, "ELECTOR_VM" in os.environ)
+    bls_calls(d, binary, "ELECTOR_VM" in os.environ)
+    extension_calls(d, binary, "ELECTOR_VM" in os.environ)
     digests(d, binary, "ELECTOR_VM" in os.environ)
     public_ops(d, binary, "ELECTOR_VM" in os.environ)
 

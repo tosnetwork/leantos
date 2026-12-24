@@ -42,13 +42,38 @@ Thirteen cover small dictionary writes.
 Twelve cover prefix dictionaries, constants and one-bit subdictionary cuts.
 Seven cover VM output actions and two cover child invocations.
 Ten cover public seed and digest fixtures. Eighteen cover signature and
-point interfaces. The remaining 31 need body models. CLEVEL, XLOADQ,
+point interfaces. Twenty-four cover BLS public fixtures. Seven cover
+PQ verification and Poseidon2 examples. Each assigned interval now has
+some body evidence. Many projections are deliberately finite. This count
+does not imply complete input coverage, client agreement or proof of all
+instruction semantics. CLEVEL, XLOADQ,
 STBREFQ, STBREFRQ, integer stores, STZEROES, STONES, ENDXC and
 FA52–FA55 have open native discrepancies.
 An interval can describe many parameterized instructions. No interval is
 excluded on an assumption that its body is unreachable.
 
 ## Evidence
+
+* [BLS interfaces](check/bls_cases.py) cover F93000–03, F93010–18,
+  F93020–28 and F93030–31. Each version runs 770 examples including
+  one or two terms, public signatures and aggregates, a changed message,
+  group identities, scalar zero and one, empty stacks and null operands
+  where applicable. The models check charges, fault order and result
+  tags. Group-operation fixtures use public blst 0.3.16 outputs and the
+  map examples use the ce2b5d61 client test vectors. Mixed identity
+  multiexponentiation and general batch sizes are outside this profile.
+* [Extension interfaces](check/custom_cases.py) cover F93100–03 and
+  F93200–02 in 126 examples per version. Each operation uses two fixed
+  public examples from the f076bc6d conformance fixtures, plus empty
+  stacks. The comparator pins the input stacks and checks exact outputs.
+  Examples use suite 1, a fixed LMS H20/W4 tariff profile, and depth-one
+  paths. The models check fetch, underflow, aggregate tariff, return and
+  result shape. For complete stacks the admitted budgets either fail
+  the 34-gas fetch or pay the entire body. Partial cell-read exhaustion
+  is excluded. Neither group implements the cryptographic primitives.
+  The primitive outcomes are fixture assumptions. Each group adds twenty
+  Lean properties and eight AnTT contracts. The new dual-kernel mappings
+  are pending.
 
 * [Seeds and digests](check/digest_cases.py) cover F810, F811, F814,
   F815, F900–F904 and F916 with 3,298 cases per version. RANDSEED

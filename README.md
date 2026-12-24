@@ -174,7 +174,7 @@ and hardware assumptions read the pinned [Rattle threat model](https://github.co
 
 ## Reading the results
 
-During a successful `check/verify.sh` run 356 temporary mutants must fail their
+During a successful `check/verify.sh` run 372 temporary mutants must fail their
 functional postconditions. [The mutation test](check/negative.sh) changes a temporary copy to
 return `t / 3`. It requires a failed functional postcondition, then restores
 the code and builds again. [Validator mutations](check/validator-negative.sh)
@@ -234,7 +234,9 @@ initial values and optional outputs.
 Eight digest edits change fees, operand errors, setup and output
 selection. Eight public operation edits change quiet handling, costs,
 operand checks and fixture result selection.
-The total includes the standalone quorum test plus 355 cases in the
+Eight BLS and eight extension edits change tariff calculations, fault
+selection, budget admission or public output tags and widths.
+The total includes the standalone quorum test plus 371 cases in the
 other negative test scripts. The comparison harness also rejects changed,
 missing, duplicate and extra rows before replaying real inputs.
 

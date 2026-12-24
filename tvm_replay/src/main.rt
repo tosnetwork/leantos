@@ -2097,11 +2097,74 @@ fn public_call(key: u64, k: u8, t: u8, g: u16) {
     println!("{} 0 {} {} {}",key,used,kind,flag);
 }
 
+fn pairing_call(key: u64, k: u8, t: u8, g: u32) {
+    let second = k >= 13;
+    let j = if k < 4 { 0 } else { (k-4)%9 };
+    let err = tvm::bls_error(t);
+    let price = if tvm::bls_early(k,t) { 0 }
+        else if k == 1 || k == 8 || k == 17 { tvm::bls_batch(k,if t == 1 { 1 } else { 2 }) }
+        else if k < 4 || k >= 22 { tvm::bls_verify(k) }
+        else { tvm::bls_group(j,second) };
+    let costs = [34u32,price,if err == 0 { 5 } else { 50 }];
+    let mut used = 0u32;
+    for c in costs {
+        used += c;
+        if used > g {
+            println!("{} 14 {} {}",key,used,used);
+            return;
+        }
+    }
+    if err != 0 {
+        println!("{} {} {} 0",key,err,used);
+        return;
+    }
+    let kind = if k == 1 { if t == 1 { 6 } else { 7 } }
+        else if k == 23 { 2 }
+        else if k < 4 || k == 22 { tvm::bls_flag(k,t) }
+        else if j == 7 { 1 } else if j == 8 { t }
+        else if j == 6 { tvm::bls_map(second) }
+        else { (if second { 6 } else { 3 }) + tvm::bls_point(j,t) };
+    println!("{} 0 {} {} {}",key,used,kind,price);
+}
+
+fn extension_call(key: u64, k: u8, t: u8, g: u32) {
+    let alt = t == 1;
+    let empty = t == 2;
+    let body = if empty { 0u32 }
+        else if k == 0 || k == 2 { tvm::ext_ml(k == 0 && alt) }
+        else if k == 1 { tvm::ext_falcon(alt) }
+        else if k == 3 { tvm::ext_lms(24,1067) }
+        else { tvm::ext_poseidon(k == 6) };
+    assert!(tvm::ext_budget(empty,body,g));
+    let used = if g < 34 { 34 } else { 34 + body + tvm::ext_terminal(empty) };
+    if g < used { println!("{} 14 {} {}",key,used,used); }
+    else if empty { println!("{} 2 84 0",key); }
+    else { println!("{} 0 {} {} {}",key,used,tvm::ext_output(k,alt),tvm::ext_width(k)); }
+}
+
 fn main() {
     let mut args = std::env::args().skip(1);
     while let Some(key) = args.next() {
         let mut next = || args.next().unwrap().parse::<u32>().unwrap();
         let op = next();
+        if op == 2044 {
+            let k = next();
+            let t = next();
+            let g = next();
+            assert!(k < 7 && t < 3 && g <= 100000);
+            extension_call(key.parse().unwrap(),k as u8,t as u8,g as u32);
+            continue;
+        }
+        if op == 2043 {
+            let k = next();
+            let t = next();
+            let g = next();
+            assert!(k < 24 && t < 4 && g <= 100000);
+            if k == 9 || k == 18 || k == 23 { assert!(t == 0); }
+            if k == 6 || k == 10 || k == 15 || k == 19 { assert!(t != 1); }
+            pairing_call(key.parse().unwrap(),k as u8,t as u8,g as u32);
+            continue;
+        }
         if op == 2042 {
             let k = next();
             let t = next();

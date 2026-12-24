@@ -670,42 +670,42 @@ f92400	f92500	4	16	dispatch	public operations (signature and point fixtures)
 f92500	f92600	4	16	dispatch	public operations (signature and point fixtures)
 f92600	f92700	4	16	dispatch	public operations (signature and point fixtures)
 f92700	f93000	0	0	dispatch	unassigned
-f93000	f93001	4	24	dispatch	open
-f93001	f93002	4	24	dispatch	open
-f93002	f93003	4	24	dispatch	open
-f93003	f93004	4	24	dispatch	open
+f93000	f93001	4	24	dispatch	BLS API (public point and aggregate fixtures)
+f93001	f93002	4	24	dispatch	BLS API (public point and aggregate fixtures)
+f93002	f93003	4	24	dispatch	BLS API (public point and aggregate fixtures)
+f93003	f93004	4	24	dispatch	BLS API (public point and aggregate fixtures)
 f93004	f93010	0	0	dispatch	unassigned
-f93010	f93011	4	24	dispatch	open
-f93011	f93012	4	24	dispatch	open
-f93012	f93013	4	24	dispatch	open
-f93013	f93014	4	24	dispatch	open
-f93014	f93015	4	24	dispatch	open
-f93015	f93016	4	24	dispatch	open
-f93016	f93017	4	24	dispatch	open
-f93017	f93018	4	24	dispatch	open
-f93018	f93019	4	24	dispatch	open
+f93010	f93011	4	24	dispatch	BLS API (public point and aggregate fixtures)
+f93011	f93012	4	24	dispatch	BLS API (public point and aggregate fixtures)
+f93012	f93013	4	24	dispatch	BLS API (public point and aggregate fixtures)
+f93013	f93014	4	24	dispatch	BLS API (public point and aggregate fixtures)
+f93014	f93015	4	24	dispatch	BLS API (public point and aggregate fixtures)
+f93015	f93016	4	24	dispatch	BLS API (public point and aggregate fixtures)
+f93016	f93017	4	24	dispatch	BLS API (public point and aggregate fixtures)
+f93017	f93018	4	24	dispatch	BLS API (public point and aggregate fixtures)
+f93018	f93019	4	24	dispatch	BLS API (public point and aggregate fixtures)
 f93019	f93020	0	0	dispatch	unassigned
-f93020	f93021	4	24	dispatch	open
-f93021	f93022	4	24	dispatch	open
-f93022	f93023	4	24	dispatch	open
-f93023	f93024	4	24	dispatch	open
-f93024	f93025	4	24	dispatch	open
-f93025	f93026	4	24	dispatch	open
-f93026	f93027	4	24	dispatch	open
-f93027	f93028	4	24	dispatch	open
-f93028	f93029	4	24	dispatch	open
+f93020	f93021	4	24	dispatch	BLS API (public point and aggregate fixtures)
+f93021	f93022	4	24	dispatch	BLS API (public point and aggregate fixtures)
+f93022	f93023	4	24	dispatch	BLS API (public point and aggregate fixtures)
+f93023	f93024	4	24	dispatch	BLS API (public point and aggregate fixtures)
+f93024	f93025	4	24	dispatch	BLS API (public point and aggregate fixtures)
+f93025	f93026	4	24	dispatch	BLS API (public point and aggregate fixtures)
+f93026	f93027	4	24	dispatch	BLS API (public point and aggregate fixtures)
+f93027	f93028	4	24	dispatch	BLS API (public point and aggregate fixtures)
+f93028	f93029	4	24	dispatch	BLS API (public point and aggregate fixtures)
 f93029	f93030	0	0	dispatch	unassigned
-f93030	f93031	4	24	dispatch	open
-f93031	f93032	4	24	dispatch	open
+f93030	f93031	4	24	dispatch	BLS API (public point and aggregate fixtures)
+f93031	f93032	4	24	dispatch	BLS API (public point and aggregate fixtures)
 f93032	f93100	0	0	dispatch	unassigned
-f93100	f93101	16	24	dispatch	open
-f93101	f93102	16	24	dispatch	open
-f93102	f93103	16	24	dispatch	open
-f93103	f93104	16	24	dispatch	open
+f93100	f93101	16	24	dispatch	extension API (PQ verification and Poseidon2 fixtures)
+f93101	f93102	16	24	dispatch	extension API (PQ verification and Poseidon2 fixtures)
+f93102	f93103	16	24	dispatch	extension API (PQ verification and Poseidon2 fixtures)
+f93103	f93104	16	24	dispatch	extension API (PQ verification and Poseidon2 fixtures)
 f93104	f93200	0	0	dispatch	unassigned
-f93200	f93201	16	24	dispatch	open
-f93201	f93202	16	24	dispatch	open
-f93202	f93203	16	24	dispatch	open
+f93200	f93201	16	24	dispatch	extension API (PQ verification and Poseidon2 fixtures)
+f93201	f93202	16	24	dispatch	extension API (PQ verification and Poseidon2 fixtures)
+f93202	f93203	16	24	dispatch	extension API (PQ verification and Poseidon2 fixtures)
 f93203	f94000	0	0	dispatch	unassigned
 f94000	f94100	0	16	dispatch	data size (ordinary cell graphs and slice roots)
 f94100	f94200	0	16	dispatch	data size (ordinary cell graphs and slice roots)
