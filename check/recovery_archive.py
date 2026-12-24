@@ -61,7 +61,7 @@ def model(d):
         raise ValueError("archive profile count")
     # A decimal selector can be padded. Exercise both branches with visible effects.
     args = ["archive", *(str(arg) for row in rows for arg in row)]
-    for target, pos in (("00", 3), ("01", 1)):
+    for target, pos in (("00", 3), ("01", 1), ("+1", 1)):
         rows.append((4, 3, 1, int(target), pos, 3))
         args.extend(["4", "3", "1", target, str(pos), "3"])
     for tool in (

@@ -34,9 +34,7 @@ def check_sources():
 
 def marker(name):
     filename, digest = TOOLS[name]
-    return (
-        f"PASS recovery RocksDB {filename} {digest} 6 cuts 112 acknowledgments 7 edits"
-    )
+    return f"PASS recovery RocksDB {filename} {digest} 6 cuts 112 acknowledgments 7 edits 496 joint attempts"
 
 
 def batch(guards, puts, deletes=(), cut="commit"):
@@ -183,6 +181,70 @@ def queue_model(d, trace):
             raise ValueError(("acknowledgment model", tool))
 
 
+def compare_joint(expected, observed):
+    for i, (wanted, got) in enumerate(zip(expected, observed, strict=True)):
+        if got != wanted:
+            raise ValueError(("joint progression", i, wanted, got))
+
+
+def joint_model(d, rows, ids, trace):
+    # Each batch's durable cursor is read from RocksDB. Infer the intermediate
+    # prefix from the checked request order and exact contents after reopen.
+    joint = ["joint", str(len(rows))]
+    fees = [0]
+    counts = [0]
+    for row in rows:
+        msgs = outputs(row)
+        fee = row[5][-1][2]
+        joint.extend(map(str, [fee, len(msgs), *msgs]))
+        fees.append(fees[-1] + fee)
+        counts.append(counts[-1] + len(msgs))
+    blocks = [str(len(rows))]
+    slots = []
+    claims = []
+    states = []
+    done = sent = 0
+    for kind, pos, msg, durable, cursor in trace:
+        joint.extend(map(str, [kind, pos, msg, durable]))
+        if kind == "block":
+            blocks.extend(map(str, [pos, 1 + 2 * durable]))
+            slots.append((cursor, done if cursor != done else len(rows)))
+            done = cursor
+        elif kind == "ack":
+            ready = counts[done]
+            front = ids[sent] if sent < ready else 0
+            claims.append(((pos, ready, msg, front, durable), cursor))
+            sent = cursor
+        else:
+            raise ValueError("joint operation")
+        ready = counts[done]
+        if sent > ready:
+            raise ValueError("joint unpublished claim")
+        states.append(
+            (
+                done,
+                ready,
+                sent,
+                fees[done],
+                ids[sent] if sent < ready else 0,
+                ids[sent - 1] if sent else 0,
+            )
+        )
+    if (len(slots), len(claims), done, sent) != (370, 126, 366, 112):
+        raise ValueError("joint recovery inventory")
+    # Compare the two Rattle decision projections and the combined Lean state.
+    binary = ROOT / "bazel-bin/recovery_replay/recovery_replay"
+    output = run(d, binary, *blocks)
+    compare_joint(
+        slots, (tuple(map(int, line.split())) for line in output.splitlines())
+    )
+    queue_model(d, claims)
+    output = run(d, "lean", "--run", HERE / "Oracle.lean", *joint)
+    compare_joint(
+        states, (tuple(map(int, line.split())) for line in output.splitlines())
+    )
+
+
 def mutations(path, tool, expected):
     tx = next(k for k in expected if k.startswith("tx."))
     for key, value in [
@@ -259,6 +321,7 @@ def replay(d, rows, engine, name):
         requests = list(blocks(rows, engine, start, stop, cut))
         if duplicate:
             requests.insert(0, (duplicate, "skip"))
+            trace.append(("block", start - 1, 0, 1, start))
         # Retain the last durable block's original batch for a delayed redelivery.
         duplicate = requests[-1 - int(cut == "before")][0].replace(
             "end " + cut + "\n", "end commit\n"
@@ -267,7 +330,8 @@ def replay(d, rows, engine, name):
         state = read(path, tool)
         verify(state, snapshot(rows, stop - int(cut == "before"), sent))
         done = int(state["done"])
-        count = int(state["ready"])
+        for p in range(start, stop):
+            trace.append(("block", p, 0, int(p < done), min(p + 1, done)))
         # Wrong ID, out of order, and a retry of a previous acknowledgment.
         rejected = [(sent, 0), (sent + 1, ids[sent + 1])]
         if sent:
@@ -275,7 +339,7 @@ def replay(d, rows, engine, name):
         requests = []
         for p, msg in rejected:
             requests.append((ack(p, msg, "commit"), "skip"))
-            trace.append(((p, count, msg, ids[sent], 1), sent))
+            trace.append(("ack", p, msg, 1, sent))
         for p in range(sent, target):
             at = cut if p + 1 == target else "commit"
             requests.append((ack(p, ids[p], at), "applied"))
@@ -285,13 +349,13 @@ def replay(d, rows, engine, name):
         observed = int(state["sent"])
         for p in range(sent, target):
             durable = int(p < observed)
-            trace.append(((p, count, ids[p], ids[p], durable), p + durable))
+            trace.append(("ack", p, ids[p], durable, p + durable))
     verify(state, reference)
     # Try the same ID outside the queue and a repeated final delivery.
     end = len(ids)
     write(path, tool, [(ack(p, ids[-1], "commit"), "skip") for p in (end, end - 1)])
-    trace.extend([((p, end, ids[-1], 0, 1), end) for p in (end, end - 1)])
+    trace.extend([("ack", p, ids[-1], 1, end) for p in (end, end - 1)])
     verify(read(path, tool), reference)
-    queue_model(d, trace)
+    joint_model(d, rows, ids, trace)
     mutations(path, tool, final)
     print(marker(name), flush=True)

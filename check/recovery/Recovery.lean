@@ -567,3 +567,195 @@ end Recovery.Archive
 #print axioms Recovery.Archive.noDoubleApply
 #print axioms Recovery.Archive.fees
 #print axioms Recovery.Archive.gap
+
+namespace Recovery.Joint
+
+-- One atomic block publication appends all of that block's outputs. A claim
+-- may interleave with any later publication, including a retry of the block.
+structure State where
+  done : Nat
+  box : Outbox
+  deriving DecidableEq
+
+inductive Action where
+  | block (e : Event)
+  | ack (pos msg : Nat) (durable : Bool)
+
+def empty : State := ⟨0,⟨[],[]⟩⟩
+def events (xs : List Action) := xs.filterMap fun
+  | .block e => some e
+  | .ack _ _ _ => none
+
+variable {α : Type} (chain : List α) (out : α → List Nat)
+
+def step (s : State) : Action → State
+  | .block e =>
+    let fresh := chain[emit chain.length s.done e]?.toList.flatMap out
+    ⟨advance chain.length s.done e, update s.box (.enqueue fresh)⟩
+  | .ack p m b => {s with box := update s.box (.ack p m b)}
+
+def finish (s : State) (xs : List Action) := xs.foldl (step chain out) s
+
+def valid (s : State) :=
+  s.done ≤ chain.length ∧ s.box.valid ∧
+  s.box.published = (chain.take s.done).flatMap out
+
+theorem safeStep (s : State) (h : valid chain out s) (a : Action) :
+    valid chain out (step chain out s a) := by
+  obtain ⟨bound,box,pub⟩ := h
+  cases a with
+  | block e =>
+    refine ⟨?_,preserved _ box (.enqueue _),?_⟩
+    · have := single chain.length s.done e
+      simp only [step]
+      omega
+    · simp only [step,update,pub,← List.flatMap_append,stepPrefix]
+  | ack p m b =>
+    refine ⟨bound,preserved _ box (.ack p m b),?_⟩
+    simp only [step,update]
+    split <;> exact pub
+
+theorem safe (s : State) (h : valid chain out s) (xs : List Action) :
+    valid chain out (finish chain out s xs) := by
+  induction xs generalizing s with
+  | nil => exact h
+  | cons a xs ih => exact ih _ (safeStep chain out s h a)
+
+theorem start (xs : List Action) : valid chain out (finish chain out empty xs) :=
+  safe chain out empty (by simp [valid,empty,Outbox.valid,Outbox.pending]) xs
+
+theorem checkpoint (s : State) (xs ys : List Action) :
+    finish chain out s (xs ++ ys) = finish chain out (finish chain out s xs) ys :=
+  List.foldl_append
+
+theorem project (s : State) (xs : List Action) :
+    (finish chain out s xs).done = run chain.length s.done (events xs) := by
+  induction xs generalizing s with
+  | nil => rfl
+  | cons a xs ih =>
+    change (finish chain out (step chain out s a) xs).done = _
+    rw [ih]
+    cases a <;> rfl
+
+theorem published (xs : List Action) :
+    (finish chain out empty xs).box.published =
+      (replay chain 0 (events xs)).flatMap out := by
+  rw [(start chain out xs).2.2,project,emittedPrefix]
+  rfl
+
+theorem ordered (xs : List Action) :
+    let s := finish chain out empty xs
+    s.box.claimed ++ s.box.pending ++ (chain.drop s.done).flatMap out =
+      chain.flatMap out := by
+  dsimp only
+  have h := start chain out xs
+  rw [h.2.1,h.2.2,← List.flatMap_append,List.take_append_drop]
+
+theorem distinct (xs : List Action) (unique : (chain.flatMap out).Nodup) :
+    let s := finish chain out empty xs
+    s.box.claimed.Nodup ∧ ∀ m ∈ s.box.claimed,
+      m ∉ s.box.pending ++ (chain.drop s.done).flatMap out := by
+  rw [← ordered chain out xs,List.append_assoc,List.nodup_append] at unique
+  exact ⟨unique.1,fun m hm hp => unique.2.2 m hm m hp rfl⟩
+
+theorem monotone (s : State) (xs : List Action) :
+    s.done ≤ (finish chain out s xs).done ∧
+    s.box.claimed.length ≤ (finish chain out s xs).box.claimed.length := by
+  induction xs generalizing s with
+  | nil => exact ⟨Nat.le_refl _,Nat.le_refl _⟩
+  | cons a xs ih =>
+    change s.done ≤ (finish chain out (step chain out s a) xs).done ∧
+      s.box.claimed.length ≤ (finish chain out (step chain out s a) xs).box.claimed.length
+    have mid := ih (step chain out s a)
+    cases a with
+    | block e =>
+      have := single chain.length s.done e
+      refine ⟨Nat.le_trans ?_ mid.1,mid.2⟩
+      change s.done ≤ advance chain.length s.done e
+      omega
+    | ack p m b =>
+      refine ⟨mid.1,Nat.le_trans ?_ mid.2⟩
+      simp only [step,ackStep,consume,acknowledge,advance]
+      split <;> omega
+
+theorem interrupted (s : State) (p m : Nat) (link : Bool) :
+    step chain out s (.block ⟨p,link,false⟩) = s ∧
+    step chain out s (.ack p m false) = s := by
+  simp [step,update,consume,acknowledge,advance,emit]
+
+theorem complete (xs : List Action) (done : (finish chain out empty xs).done = chain.length)
+    (drained : (finish chain out empty xs).box.pending = []) :
+    (finish chain out empty xs).box.claimed = chain.flatMap out := by
+  simpa [done,drained] using ordered chain out xs
+
+theorem blockOnce (s : State) (e f : Event) (xs : List Action)
+    (paid : (step chain out s (.block e)).done ≠ s.done) (same : f.pos = e.pos) :
+    let t := finish chain out (step chain out s (.block e)) xs
+    step chain out t (.block f) = t := by
+  have h := (monotone chain out (step chain out s (.block e)) xs).1
+  have inc := (single chain.length s.done e).resolve_left paid
+  let t := finish chain out (step chain out s (.block e)) xs
+  have past : f.pos < t.done := by
+    change advance chain.length s.done e ≤ t.done at h
+    omega
+  change step chain out t (.block f) = t
+  simp [step,update,emission,stale past]
+
+theorem ackOnce (s : State) (p m n : Nat) (b c : Bool) (xs : List Action)
+    (paid : (step chain out s (.ack p m b)).box.claimed.length ≠ s.box.claimed.length) :
+    let t := finish chain out (step chain out s (.ack p m b)) xs
+    step chain out t (.ack p n c) = t := by
+  have h := (monotone chain out (step chain out s (.ack p m b)) xs).2
+  let t := finish chain out (step chain out s (.ack p m b)) xs
+  change (update s.box (.ack p m b)).claimed.length ≤ t.box.claimed.length at h
+  simp only [step,ackStep] at paid
+  rw [ackStep] at h
+  have eq := ((claim s.box p m b).mp paid).1
+  have past : p < t.box.claimed.length := by
+    simp only [consume,acknowledge,advance] at paid h
+    split at paid <;> grind
+  change step chain out t (.ack p n c) = t
+  simp [step,staleAck t.box past]
+
+theorem resumed {β : Type} (apply : β → α → β) (initial : β) (s : State) (xs : List Action) :
+    (replay chain s.done (events xs)).foldl apply (observe chain apply initial s.done) =
+      observe chain apply initial (finish chain out s xs).done := by
+  rw [project,resumedState]
+
+theorem fees (charge : α → Nat) (xs : List Action) :
+    ((replay chain 0 (events xs)).map charge).sum +
+    ((chain.drop (finish chain out empty xs).done).map charge).sum = (chain.map charge).sum := by
+  rw [project]
+  exact Recovery.fees chain charge (events xs)
+
+theorem noDoubleApply {β : Type} (txs : α → List β) (xs : List Action)
+    (unique : (chain.flatMap txs).Nodup) :
+    ((replay chain 0 (events xs)).flatMap txs).Nodup ∧
+    ∀ t ∈ (replay chain 0 (events xs)).flatMap txs,
+      t ∉ (chain.drop (finish chain out empty xs).done).flatMap txs := by
+  rw [project]
+  exact Recovery.noDoubleApply chain txs (events xs) unique
+
+theorem witness :
+    finish [[2,2],[3]] id empty [.block ⟨0,true,false⟩,.ack 0 2 true,
+      .block ⟨0,true,true⟩,.ack 0 2 true,.ack 1 2 false,.block ⟨0,true,true⟩,
+      .block ⟨1,true,true⟩,.ack 0 2 true,.ack 1 2 true,.ack 2 3 false] = ⟨2,⟨[2,2,3],[2,2]⟩⟩ := by decide
+
+end Recovery.Joint
+#print axioms Recovery.Joint.safeStep
+#print axioms Recovery.Joint.safe
+#print axioms Recovery.Joint.start
+#print axioms Recovery.Joint.checkpoint
+#print axioms Recovery.Joint.project
+#print axioms Recovery.Joint.published
+#print axioms Recovery.Joint.ordered
+#print axioms Recovery.Joint.distinct
+#print axioms Recovery.Joint.monotone
+#print axioms Recovery.Joint.interrupted
+#print axioms Recovery.Joint.complete
+#print axioms Recovery.Joint.blockOnce
+#print axioms Recovery.Joint.ackOnce
+#print axioms Recovery.Joint.resumed
+#print axioms Recovery.Joint.fees
+#print axioms Recovery.Joint.noDoubleApply
+#print axioms Recovery.Joint.witness

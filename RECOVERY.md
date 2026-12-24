@@ -128,6 +128,38 @@ models against the observed prefixes and an eight-step edge trace,
 including equal IDs at adjacent positions. Two additional proof edits
 change the position check and ID equality.
 
+### Interleaved publication and claims
+
+The combined Lean model `Recovery.Joint` starts with no published
+blocks and an empty outbox. A block attempt appends the outputs of
+exactly the block position emitted by the durable cursor. A claim
+leaves block progress untouched. After any finite interleaving,
+including interrupted writes and arbitrarily delayed retries, the
+following lists concatenate in order to the original output stream.
+
+1. Outputs claimed at their original positions.
+2. Published outputs still pending in the FIFO.
+3. Outputs of blocks beyond the durable cursor.
+
+The proof establishes that replaying an already completed block or
+claim position leaves both cursors and both output lists unchanged.
+This holds even when two positions have the same message ID. Given
+unique IDs the claimed set is also disjoint from both suffixes.
+Completing the blocks and draining the queue recovers the original
+stream. Projecting the same trace onto block events preserves the
+state fold, fee partition and transaction uniqueness result above.
+
+Each interrupted RocksDB replay produces a trace of 370 block
+attempts and 126 claim attempts. The attempts include a block and
+an acknowledgment interrupted before commit, three duplicate blocks,
+and thirteen rejected claims. The driver checks the two Rattle
+projections for durable block positions and acknowledgment counts.
+It compares all 496 combined Lean states to the expected block
+cursor, published and claimed counts, cumulative fees, next pending
+ID and last claimed ID. An empty slot uses zero in this projection.
+Store snapshots establish batch boundaries. Intermediate positions
+are inferred from the ordered requests, replies and reopened contents.
+
 This checks process failure at production database API boundaries in
 an isolated harness. It assumes a single writer, the immutable fixture
 projections, and atomic synchronous batches. This part of the replay
@@ -315,7 +347,10 @@ Six comparator edits must be rejected before restoration. Two further
 archive runs and two events in the outbox edge trace exercise decimal
 selectors with leading zeros. Both drivers must select the master or
 shard branch and the durability flag by numeric value for both `00`
-and `01`.
+and `01`. Two additional inputs check `+1` against the unsigned Rattle
+reader. The Lean driver checks all unsigned fields before use. Eight
+malformed invocations must return the expected errors without producing
+a receipt.
 
 The pinned Rust test binary then exercises nine isolated cases.
 
