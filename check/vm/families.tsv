@@ -1,0 +1,56 @@
+family	coverage	intervals	rattle	cases	receipt	examples	outside
+Dispatch	*	756	decode	round12	-	all intervals	full instruction semantics
+Small	a00000,a80000	2	finish,calc	round12	arithmetic	small ADD and MUL operands	general integer inputs
+Shuffle	single-byte shuffle	10	shape,slot	round12	shuffle	single-byte shuffles	arbitrary stack contents
+Compound	compound stack projection	29	exchange,meter	round12	compound	encoded stack projections	three model-only rows and arbitrary depths
+Dynamic	dynamic stack up to 255 inputs	11	operand,room	round12	dynamic	initial stack up to 255	deeper initial stacks
+Tuples	null and tuple tags	34	tuple_meter,tuple_width	tuple_cases	tuple	flat and selected nested tuples	arbitrary nesting and sharing
+Literal	integer literals	8	padding,long_fault	literal_cases	literal	fixed long payload patterns	general long payloads
+Arithmetic	signed arithmetic	18	limb,arithmetic_fault	arithmetic_cases	signed integer operations	signed boundary examples	all 257-bit operands
+Comparison	signed comparison and NaN	26	refine,predicate	arithmetic_cases	signed integer operations	signed and NaN witnesses	all 257-bit operands
+Bits	bit logic and width	20	fits_width,size_fault	arithmetic_cases	signed integer operations	signed boundary examples	all 257-bit operands
+Shift	shifts and powers	10	shift_fits,distance_fault	arithmetic_cases	signed integer operations	power and distance boundaries	all 257-bit operands
+Extrema	extrema and absolute value	8	take_left	arithmetic_cases	signed integer operations	signed extrema and NaN	all 257-bit operands
+Slices	slice comparisons	18	edge,empty_slice	slice_cases	comparison	ordinary slice patterns	arbitrary bit and reference contents
+Capacity	slice capacity	9	slice_capacity,slice_fault	slice_cases	capacity	length and count boundaries	arbitrary slice layouts
+Windows	slice windows	12	window,window_fits	window_cases	window	fixed slice windows	general composition of cuts
+Begins	slice prefixes	3	prefix_width,prefix_cut	begins_cases	prefix	selected prefix patterns	all literal payloads
+Reads	slice reads	6	ref_fault,run_step	read_cases	read	reference and run witnesses	arbitrary child graphs
+Loads	slice loads	3	load_width,load_slices	load_cases	load	selected slice lengths	all source contents
+Numbers	integer loads	6	integer_limit,padded_width,little_source	integer_load_cases	integer load	fixed bit patterns and widths	arbitrary payloads
+Metadata	cell metadata	8	cell_level,depth_step,slot_step	metadata_cases	metadata	fixed cell levels and indices	general cell graphs
+OpenCell	cell loads	6	cold_cost,end_fault,quiet_items	open_cases	open	cold load fixtures	general warm cache histories
+Builder	builder capacity	19	builder_fits,builder_fault,builder_free,builder_charge	builder_cases	builder	builder boundary witnesses	all builder states
+Store	builder stores	18	store_bits,store_refs,store_alloc,restore_index,store_failure	store_cases	store	fixed source and destination shapes	all source and destination pairs
+IntegerStore	integer stores	5	write_fault,write_index,little_index	integer_store_cases	integer store	width and sign boundaries	all value and builder pairs
+BitStore	inline stores,repeated bits	5	inline_width,mark_step,repeat_fault,repeat_bit,inline_fault	bit_store_cases	bit store	constant and repeated bit cases	all inline payloads
+SpecialEnd	ENDXC	1	end_operand,pruned_width,merkle_width,depth_ok,special_fault	special_end_cases	ENDXC	ordinary leaves and selected special cells	arbitrary levels and depths
+DataPush	data pushes	8	data_header,data_refs,data_octets,data_fault,data_cold	push_cases	data push	ordinary leaves and short CALLX probes	arbitrary continuations
+Flow	control flow	16	flow_conts,flow_args,flow_price,flow_fault,flow_path	flow_cases	control flow	initial returns and short targets	general continuation environments
+RefFlow	reference flow	14	target_refs,target_stack,target_fault,target_path,target_cold,target_view	ref_flow_cases	reference flow	cold children and residual code	general cache and code histories
+ArgFlow	argument flow	10	arg_count,arg_bad,arg_literal,arg_priority,arg_cont,arg_entry,arg_restore,arg_tail	arg_flow_cases	argument flow	short targets with captured callers	unbounded call chains
+ThrowFlow	throw flow	10	throw_form,throw_fault,throw_taken,throw_finish	throw_flow_cases	throw flow	initial exception handler	general saved exception handlers
+LoopFlow	loop flow	16	loop_count,loop_price,loop_skip,loop_return,loop_step	loop_flow_cases	loop flow	countdown and finite control paths	arbitrary loop bodies
+Register	control registers	32	register_valid,register_saved,register_fault,register_marker,register_destination,register_literal	register_cases	control register	single saved slot and mask reader	arbitrary saved environments
+ExitFlow	exit flow	16	exit_slot,exit_saved,exit_hook,exit_then,exit_same,exit_resume,exit_price,exit_fault	exit_cases	exit flow	saved returns and dictionary dispatch	arbitrary exit chains
+VarInteger	variable integer loads and stores	8	var_prefix,var_bytes,var_span,var_limit,var_read,var_write	var_cases	variable integer	selected payload lengths	all payload encodings
+Page	debug and code page selection	5	page_index,page_debug,page_body,page_select,page_stack,page_finish	page_cases	code page	CP0 tracing disabled	debug execution
+CatchFlow	catch flow	2	catch_inputs,catch_count,catch_setup,catch_entry,catch_saved,catch_reason,catch_exit	catch_cases	catch flow	short handlers and protected calls	nested exception histories
+ClosureFlow	closure flow	8	closure_literal,closure_operand,closure_pair,closure_bind,closure_need,closure_spill,closure_jump,closure_return	closure_cases	closure flow	fixed bindings and return depths	unbounded capture chains
+DataSize	data size	4	size_type,size_entry,size_branches,size_cells,size_bits,size_links,size_refs,size_visits	data_size_cases	data size	ordinary cell graphs and slice roots	arbitrary graph traversal
+GasFlow	gas flow	4	gas_prefix,gas_operand,gas_bound,gas_budget,gas_early_commit,gas_suffix,gas_finish,gas_fault	gas_cases	gas flow	zero credit and default registers	general credit and register states
+ParamRead	parameter read	30	param_slot,param_cost,param_outer,param_error,param_value,param_charge,param_status,param_width	param_cases	parameter read	scalar c7 examples	arbitrary transaction contexts
+GlobalReg	global tuple access	4	global_fault,global_fee,global_size,global_read,global_value,global_suffix,global_cost,global_status	global_cases	global register	global slot readback probes	arbitrary c7 update histories
+Address	message address	16	address_span,address_kind,address_shape,address_entry,address_space,address_fault,address_flag,address_workchain	address_cases	address	ordinary slices	all address layouts
+DictWire	dictionary wrapper	8	wire_entry,wire_valid,wire_fault,wire_form,wire_flag,wire_bits,wire_refs,wire_cost	dict_wire_cases	dictionary wrapper	tags and references	general dictionary contents
+Division	signed division	13	div_entry,div_width,div_product,div_power,div_select,div_diff,div_round,div_status	division_cases	division	integer witnesses	all signed operand combinations
+ConfigQuery	configuration query	13	query_error,query_load,query_width,query_form,query_gas,query_storage,query_forward,query_original	config_cases	configuration	fixed c7 witnesses	all configurations
+DictRead	dictionary read	11	read_mode,read_rank,read_allowed,read_order,read_choose,read_mask,read_neighbor,read_route	dict_read_cases	dictionary read	up to two leaves	general trie shapes
+DictWrite	dictionary write	13	update_hit,update_apply,update_mask,update_nodes,update_old,update_flag,update_builder,update_error	dict_write_cases	dictionary write	up to two leaves	general trie updates
+DictPrefix	dictionary prefix	12	trie_match,trie_edit,trie_cells,trie_base,trie_fault,trie_route,trie_cut,trie_used	dict_prefix_cases	dictionary prefix	up to two leaves	general prefix tries
+Action	output actions	7	action_legal,action_append,action_mode,action_fee,action_fault,action_tag,action_bytes,action_depth	action_cases	action	single action	action list execution
+Child	child VM	2	child_base,child_reject,child_limit,child_spent,child_charge,child_extra,child_status,child_slots	runvm_cases	child VM	one child frame	recursive invocations
+Digests	digest API	10	digest_route,digest_error,digest_setup,digest_width,digest_reverse,digest_append,digest_snake,digest_base	digest_cases	digest API	public seed and SHA-2 examples	general inputs and primitive internals
+PublicOps	public operations	18	public_op,public_base,public_operand,public_gas,public_bad,public_point,public_key,public_flag	signature_cases	public operations	public signature and point examples	general inputs and primitive internals
+PairingOps	BLS API	24	bls_error,bls_early,bls_batch,bls_verify,bls_group,bls_flag,bls_point,bls_map	bls_cases	BLS API	public BLS examples with one or two terms	general batches and primitive internals
+VMExtensions	extension API	7	ext_ml,ext_falcon,ext_lms,ext_poseidon,ext_width,ext_output,ext_budget,ext_terminal	custom_cases	extension API	public PQ and Poseidon2 examples	partial body budgets and primitive internals

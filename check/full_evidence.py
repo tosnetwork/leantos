@@ -8,6 +8,7 @@ from pathlib import Path
 
 import recovery_boot
 import recovery_history
+import vm_catalog
 from compare import ROOT, SEND_TREES, tos_tree
 from native_scope import cpp_receipt
 from recovery_store import marker as storage_marker
@@ -1421,6 +1422,7 @@ def compare_transfers(frozen, current):
 
 def audit(d):
     log = (d / "suite.log").read_text()
+    vm_catalog.catalog(GROUPS["native"], log)
     for group in GROUPS:
         validate(group, log)
     controls = (d / "controls.log").read_text()

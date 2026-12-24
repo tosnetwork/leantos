@@ -55,6 +55,7 @@ import special_end_cases
 import store_cases
 import throw_flow_cases
 import var_cases
+import vm_catalog
 import vm_map
 import window_cases
 from full_evidence import (
@@ -78,6 +79,58 @@ def fails(fn, *args):
         print("EXPECTED REJECTION", e)
         return
     raise RuntimeError("unexpected success")
+
+
+def check_vm_catalog():
+    native = GROUPS["native"]
+    table = (vm_catalog.HERE / "families.tsv").read_text()
+    source = (vm_catalog.HERE / "Machine.lean").read_text()
+    coverage = (vm_catalog.HERE / "coverage.tsv").read_text()
+    log = "\n".join(native) + "\nExit status: 0\n"
+    log += (
+        "\n".join(
+            (s + " pair") if s.startswith("PASS CP0 756 ") else s
+            for s in GROUPS["proofs"]
+        )
+        + "\n"
+    )
+    record = next(s for s in native if s.startswith("PASS slice BLS API calls "))
+    gap = next(s for s in native if s.startswith("OPEN CLEVEL "))
+    for bad in (
+        log.replace(record, ""),
+        log + record + "\n",
+        log.replace(gap, ""),
+        log.replace(record, record + "0"),
+        log.replace("Exit status: 0", "Exit status: 1"),
+    ):
+        fails(vm_catalog.receipts, native, bad)
+    for model in (
+        "PASS slice BLS API rows 770",
+        "PASS slice CLEVEL model rows 4",
+        "19086 compound",
+    ):
+        fails(vm_catalog.catalog, native, log.replace(model, "changed"))
+    for before, after in (
+        ("ext_budget", "ext_other"),
+        ("bls_cases", "other_cases"),
+        ("\tBLS API\t24", "\tBLS API\t23"),
+        ("\tBLS API\tpublic BLS", "\tmissing\tpublic BLS"),
+    ):
+        fails(vm_catalog.catalog, native, log, table.replace(before, after))
+    for before, after in (
+        ("CLEVEL native gap", "CLEVEL"),
+        ("f93000\tf93001", "f93000\tf93002"),
+    ):
+        fails(vm_catalog.catalog, native, log, table, coverage.replace(before, after))
+    fails(
+        vm_catalog.proofs,
+        source.replace("#print axioms Machine.short", "#print axioms Machine.dispatch"),
+    )
+    vm_catalog.catalog(native, log)
+    print("PASS CP0 catalog 15 controls rejected and restored")
+
+
+check_vm_catalog()
 
 
 def check_decisions():

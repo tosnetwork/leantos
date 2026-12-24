@@ -5,6 +5,7 @@ import re
 import tempfile
 from pathlib import Path
 
+import vm_catalog
 from compare import ROOT, run, source
 from printed import ATTEMPT, check_printed, division_controls, layout_controls
 from round2 import TOS
@@ -42,6 +43,8 @@ def audit(d, module):
     )
     if len(set(proofs)) != EXPECTED[module] or "sorryAx" in out:
         raise ValueError(f"{module}: unexpected proof inventory\n{out}")
+    if module == "vm/Machine":
+        vm_catalog.proofs((vm_catalog.HERE / "Machine.lean").read_text(), proofs)
     print(module, len(proofs), "PASS", flush=True)
 
 
