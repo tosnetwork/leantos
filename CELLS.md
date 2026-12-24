@@ -456,6 +456,34 @@ General canonical graph ordering, higher-level
 masks, full exotic payload checks, resource proofs for the traversals
 and native root computation remain open.
 
+## Reading back the original bytes
+
+[Cells.Inverse](check/cells/Cells.lean) relates the two Lean readers.
+Given any byte list, a successful Wide.unpack recovers the original
+field widths, proves Wide.fits and reconstructs the entire input with
+Wide.pack. This follows from consuming each unsigned field, descriptor,
+payload, reference list and record sequence with an exact remaining
+suffix. The proof needs the byte bound because the reference readers
+use natural numbers.
+
+When byte 4 is a plain reference width of 1–4 and byte 5 an offset
+width of 1–8 (zero-based), Wide.unpack agrees with Frame.parse in plain
+mode, including on refusals. The result also applies directly to lists
+of UInt8. A successful graph reindexing therefore supplies two exact
+wire encodings and a valid translation between the records seen by the
+frame reader. For the Frame and Cache readers at valid widths the
+proof characterizes acceptance by field fit and exact encoding, with
+the additional index bound for Cache.
+
+These statements concern the record readers. They do not establish
+graph validity, shortest-width encoding, validation of exotic payloads
+or native parser behavior. Marked records and legacy formats remain
+outside this result. The model replay compares both plain readers on
+24,168 inputs from the layout pairs and checks byte reconstruction on
+each success. For every width pair it also checks eight refusals for
+truncation, trailing bytes, changed magic, cell and root counts, absent
+count, body size and first descriptor. All 256 are model-only tests.
+
 ## Checking an ordinary graph reindexing
 
 [Cells.Reindex](check/cells/Cells.lean) checks a pair of unindexed

@@ -4046,3 +4046,283 @@ end Cells.Reindex
 #print axioms Cells.Reindex.rootOrder
 #print axioms Cells.Reindex.merged
 #print axioms Cells.Reindex.compose
+
+namespace Cells.Inverse
+open Wide
+
+def Bytes (bs : List Nat) := ∀ b ∈ bs, b < 256
+
+variable {w z x n : Nat} {bs rest xs rs : List Nat} {cs : List Record}
+
+theorem dropBytes (data : Bytes bs) (k : Nat) : Bytes (bs.drop k) :=
+  fun _ h => data _ (List.mem_of_mem_drop h)
+
+theorem wordRead (data : Bytes bs) (ok : consume w bs = some (x,rest)) :
+    x < 256^w ∧ bs = emit w x ++ rest ∧ Bytes rest := by
+  induction w generalizing x rest with
+  | zero =>
+    simp [consume] at ok
+    obtain ⟨rfl,rfl⟩ := ok
+    simpa [emit] using data
+  | succ w ih =>
+    rw [consume] at ok
+    cases h : consume w bs with
+    | none => simp [h] at ok
+    | some p =>
+      obtain ⟨hi,tail⟩ := p
+      cases tail with
+      | nil => simp [h] at ok
+      | cons b tail =>
+        simp [h] at ok
+        obtain ⟨rfl,rfl⟩ := ok
+        obtain ⟨bound,eq,bytes⟩ := ih h
+        simp [Bytes] at bytes
+        have div : (hi*256+b)/256 = hi := by omega
+        have rem : (hi*256+b)%256 = b := by omega
+        exact ⟨by rw [Nat.pow_succ]; omega, by simp [emit,div,rem,eq], bytes.2⟩
+
+theorem listRead (data : Bytes bs) (ok : takeMany w n bs = some (xs,rest)) :
+    xs.length = n ∧ (∀ x ∈ xs, x < 256^w) ∧ bs = many w xs ++ rest ∧ Bytes rest := by
+  induction n generalizing xs bs with
+  | zero =>
+    simp [takeMany] at ok
+    obtain ⟨rfl,rfl⟩ := ok
+    simpa [many] using data
+  | succ n ih =>
+    rw [takeMany] at ok
+    obtain ⟨⟨a,t⟩,ha,ok⟩ := Option.bind_eq_some_iff.mp ok
+    obtain ⟨⟨as,u⟩,hu,ok⟩ := Option.bind_eq_some_iff.mp ok
+    simp at ok
+    obtain ⟨rfl,rfl⟩ := ok
+    obtain ⟨bound,eq,bytes⟩ := wordRead data ha
+    obtain ⟨len,all,eq',bytes'⟩ := ih bytes hu
+    simp [many] at eq'
+    simp [many,len,bound,eq,eq',bytes']
+    exact all
+
+theorem recordRead {c : Record} (data : Bytes bs) (ok : Wide.read w bs = some (c,rest)) :
+    valid w c ∧ bs = wire w c ++ rest ∧ Bytes rest := by
+  match bs with
+  | [] | [_] => simp [Wide.read] at ok
+  | a::b::tail =>
+    rw [Wide.read] at ok
+    dsimp only at ok
+    split at ok
+    · contradiction
+    next guard =>
+      obtain ⟨⟨refs,u⟩,h,ok⟩ := Option.bind_eq_some_iff.mp ok
+      simp at ok
+      obtain ⟨rfl,rfl⟩ := ok
+      have td : Bytes tail := dropBytes data 2
+      obtain ⟨len,all,eq,bytes⟩ := listRead (dropBytes td _) h
+      have plen : (tail.take ((b+1)/2)).length = (b+1)/2 := by
+        rw [List.length_take,Nat.min_eq_left (by omega)]
+      have tag : (decide (8 ≤ a)).toNat*8+a%8 = a := by
+        by_cases p : 8 ≤ a <;> simp [p] <;> omega
+      have size : 2*((b+1)/2)-(decide (b%2=1)).toNat = b := by
+        by_cases p : b%2=1 <;> simp [p] <;> omega
+      refine ⟨⟨?_,all⟩,?_,bytes⟩
+      · simp only [Record.valid,plen,len,size,decide_eq_true_eq]
+        exact ⟨by omega,by omega,by omega,fun _ m => td _ (List.mem_of_mem_take m)⟩
+      · simp only [wire,len,tag,plen,size,List.cons_append,List.append_assoc,← eq,
+          List.take_append_drop]
+
+theorem scanRead (data : Bytes bs) (ok : Wide.scan w n bs = some (cs,rest)) :
+    cs.length = n ∧ (∀ c ∈ cs, valid w c) ∧ bs = cs.flatMap (wire w) ++ rest ∧ Bytes rest := by
+  induction n generalizing cs bs with
+  | zero =>
+    simp [Wide.scan] at ok
+    obtain ⟨rfl,rfl⟩ := ok
+    simpa using data
+  | succ n ih =>
+    rw [Wide.scan] at ok
+    obtain ⟨⟨a,t⟩,ha,ok⟩ := Option.bind_eq_some_iff.mp ok
+    obtain ⟨⟨as,u⟩,hu,ok⟩ := Option.bind_eq_some_iff.mp ok
+    simp at ok
+    obtain ⟨rfl,rfl⟩ := ok
+    obtain ⟨bound,eq,bytes⟩ := recordRead data ha
+    obtain ⟨len,all,eq',bytes'⟩ := ih bytes hu
+    simp [len,bound,eq,eq',bytes']
+    exact all
+
+def Prefix (w z : Nat) (raw : List Nat) := raw[4]? = some w ∧ raw[5]? = some z
+
+theorem unpackRead (data : Bytes bs) (ok : Wide.unpack bs = some (rs,cs)) :
+    ∃ w z, Prefix w z bs ∧ fits w z rs cs ∧ bs = Wide.pack w z rs cs := by
+  unfold Wide.unpack at ok
+  split at ok
+  · rename_i w z t
+    split at ok
+    · contradiction
+    next widths =>
+      obtain ⟨⟨n,b1⟩,h1,ok⟩ := Option.bind_eq_some_iff.mp ok
+      obtain ⟨⟨r,b2⟩,h2,ok⟩ := Option.bind_eq_some_iff.mp ok
+      obtain ⟨⟨a,b3⟩,h3,ok⟩ := Option.bind_eq_some_iff.mp ok
+      obtain ⟨⟨size,b4⟩,h4,ok⟩ := Option.bind_eq_some_iff.mp ok
+      dsimp only at ok
+      split at ok
+      · contradiction
+      next guard =>
+        obtain ⟨⟨roots,b5⟩,h5,ok⟩ := Option.bind_eq_some_iff.mp ok
+        dsimp only at ok
+        split at ok
+        · contradiction
+        next length =>
+          obtain ⟨⟨cells,last⟩,h6,ok⟩ := Option.bind_eq_some_iff.mp ok
+          dsimp only at ok
+          split at ok
+          next empty =>
+            simp at ok empty
+            obtain ⟨rfl,rfl⟩ := ok
+            subst last
+            have td : Bytes t := dropBytes data 6
+            obtain ⟨nf,e1,d1⟩ := wordRead td h1
+            obtain ⟨rf,e2,d2⟩ := wordRead d1 h2
+            obtain ⟨_,e3,d3⟩ := wordRead d2 h3
+            obtain ⟨sf,e4,d4⟩ := wordRead d3 h4
+            obtain ⟨rl,rv,e5,d5⟩ := listRead d4 h5
+            obtain ⟨nl,nv,e6,_⟩ := scanRead d5 h6
+            simp only [List.append_nil] at e6
+            have az : a = 0 := by omega
+            have sl : (cells.flatMap (wire w)).length = size := by rw [← e6]; omega
+            refine ⟨w,z,⟨rfl,rfl⟩,⟨by omega,by omega,by omega,by omega,by omega,
+              by omega,by omega,rv,nv⟩,?_⟩
+            simp [Wide.pack,e1,e2,e3,e4,e5,e6,az,rl,nl,sl]
+          · contradiction
+  · contradiction
+
+theorem plainIff (data : Bytes bs) (head : Prefix w z bs) :
+    Wide.unpack bs = some (rs,cs) ↔ fits w z rs cs ∧ bs = Wide.pack w z rs cs := by
+  constructor
+  · intro h
+    obtain ⟨u,v,h',fit,eq⟩ := unpackRead data h
+    obtain ⟨rfl,rfl⟩ : w = u ∧ z = v :=
+      ⟨Option.some.inj (head.1.symm.trans h'.1), Option.some.inj (head.2.symm.trans h'.2)⟩
+    exact ⟨fit,eq⟩
+  · rintro ⟨fit,rfl⟩
+    exact Wide.roundtrip _ _ _ _ fit
+
+def Widths (w z : Nat) := 0 < w ∧ w ≤ 4 ∧ 0 < z ∧ z ≤ 8
+
+theorem candidateFit {idx : Bool} (data : Bytes bs) (widths : Widths w z)
+    (ok : Frame.candidate idx w z bs = some (rs,cs)) : fits w z rs cs := by
+  unfold Frame.candidate at ok
+  obtain ⟨⟨n,b1⟩,h1,ok⟩ := Option.bind_eq_some_iff.mp ok
+  obtain ⟨⟨r,b2⟩,h2,ok⟩ := Option.bind_eq_some_iff.mp ok
+  obtain ⟨⟨a,b3⟩,h3,ok⟩ := Option.bind_eq_some_iff.mp ok
+  obtain ⟨⟨size,b4⟩,h4,ok⟩ := Option.bind_eq_some_iff.mp ok
+  dsimp only at ok
+  split at ok
+  · contradiction
+  obtain ⟨⟨roots,b5⟩,h5,ok⟩ := Option.bind_eq_some_iff.mp ok
+  dsimp only at ok
+  generalize (if idx then n*z else 0) = skip at ok
+  split at ok
+  · contradiction
+  obtain ⟨⟨cells,last⟩,h6,ok⟩ := Option.bind_eq_some_iff.mp ok
+  dsimp only at ok
+  split at ok
+  next length =>
+    simp at ok
+    obtain ⟨rfl,rfl⟩ := ok
+    obtain ⟨nf,_,d1⟩ := wordRead (dropBytes data 6) h1
+    obtain ⟨rf,_,d2⟩ := wordRead d1 h2
+    obtain ⟨_,_,d3⟩ := wordRead d2 h3
+    obtain ⟨sf,_,d4⟩ := wordRead d3 h4
+    obtain ⟨rl,rv,_,d5⟩ := listRead d4 h5
+    obtain ⟨nl,nv,e6,_⟩ := scanRead (dropBytes d5 _) h6
+    rw [e6,List.length_append] at length
+    obtain ⟨p,q,s,t⟩ := widths
+    exact ⟨p,q,s,t,by omega,by omega,by omega,rv,nv⟩
+  · contradiction
+
+theorem frameIff {idx crc : Bool} (data : Bytes bs) (widths : Widths w z) :
+    Frame.parse idx crc w z bs = some (rs,cs) ↔
+      fits w z rs cs ∧ Frame.frame idx crc w z rs cs = bs := by
+  constructor
+  · intro ok
+    refine ⟨?_, Frame.exactFrame _ _ _ _ _ _ _ ok⟩
+    unfold Frame.parse at ok
+    split at ok
+    · split at ok
+      · simp at ok; obtain ⟨rfl,rfl⟩ := ok
+        apply candidateFit (idx := idx) data widths
+        assumption
+      · contradiction
+    · contradiction
+  · rintro ⟨fit,rfl⟩
+    exact Frame.roundtrip _ _ _ _ _ _ fit
+
+theorem cacheIff {crc : Bool} (data : Bytes bs) (widths : Widths w z) :
+    Cache.parse crc w z bs = some (rs,cs) ↔
+      fits w z rs cs ∧ Cache.frame crc w z rs cs = bs ∧
+      ∀ x ∈ Cache.table w rs cs, x < 256^z := by
+  constructor
+  · intro ok
+    refine ⟨?_,Cache.exactFrame _ _ _ _ _ _ ok⟩
+    unfold Cache.parse at ok
+    obtain ⟨⟨a,b⟩,h,ok⟩ := Option.bind_eq_some_iff.mp ok
+    simp at ok
+    obtain ⟨_,rfl,rfl⟩ := ok
+    exact candidateFit data widths h
+  · rintro ⟨fit,rfl,bound⟩
+    exact Cache.roundtrip _ _ _ _ _ fit bound
+
+theorem plainFrame (w z : Nat) (rs : List Nat) (cs : List Record) :
+    Frame.frame false false w z rs cs = Wide.pack w z rs cs := by
+  simp [Frame.frame,Frame.flag,Wide.pack]
+
+theorem sameReaders (data : Bytes bs) (widths : Widths w z) (head : Prefix w z bs) :
+    Wide.unpack bs = Frame.parse false false w z bs := by
+  have eq : ∀ rs cs, Wide.unpack bs = some (rs,cs) ↔
+      Frame.parse false false w z bs = some (rs,cs) := by
+    intro rs cs
+    rw [plainIff data head,frameIff data widths,plainFrame,eq_comm (a := bs)]
+  cases left : Wide.unpack bs with
+  | some pair => exact ((eq _ _).mp left).symm
+  | none =>
+    cases right : Frame.parse false false w z bs with
+    | none => rfl
+    | some pair => exact left.symm.trans ((eq _ _).mpr right)
+
+theorem byteReaders (raw : List UInt8) (widths : Widths w z)
+    (head : Prefix w z (raw.map UInt8.toNat)) :
+    Wide.unpack (raw.map UInt8.toNat) = Frame.parse false false w z (raw.map UInt8.toNat) := by
+  apply sameReaders _ widths head
+  intro x hx
+  obtain ⟨b,_,rfl⟩ := List.mem_map.mp hx
+  exact b.toNat_lt
+
+def Witness (raw rs : List Nat) (cs : List Record) :=
+  ∃ w z, fits w z rs cs ∧ raw = Wide.pack w z rs cs ∧
+    Frame.parse false false w z raw = some (rs,cs)
+
+theorem witness (data : Bytes bs) (ok : Wide.unpack bs = some (rs,cs)) :
+    Witness bs rs cs := by
+  obtain ⟨w,z,_,fit,eq⟩ := unpackRead data ok
+  exact ⟨w,z,fit,eq,(frameIff data ⟨fit.1,fit.2.1,fit.2.2.1,fit.2.2.2.1⟩).mpr
+    ⟨fit,(plainFrame w z rs cs).trans eq.symm⟩⟩
+
+theorem reindex {src dst : List Nat} (left : Bytes src) (right : Bytes dst)
+    (ok : Reindex.accepts src dst = true) :
+    ∃ cs ds rs ss t, Witness src rs cs ∧ Witness dst ss ds ∧ Reindex.Valid cs ds rs ss t := by
+  obtain ⟨cs,ds,rs,ss,t,a,b,h⟩ := Reindex.decoded ok
+  exact ⟨cs,ds,rs,ss,t,witness left a,witness right b,h⟩
+
+end Cells.Inverse
+
+#print axioms Cells.Inverse.dropBytes
+#print axioms Cells.Inverse.wordRead
+#print axioms Cells.Inverse.listRead
+#print axioms Cells.Inverse.recordRead
+#print axioms Cells.Inverse.scanRead
+#print axioms Cells.Inverse.unpackRead
+#print axioms Cells.Inverse.plainIff
+#print axioms Cells.Inverse.candidateFit
+#print axioms Cells.Inverse.frameIff
+#print axioms Cells.Inverse.cacheIff
+#print axioms Cells.Inverse.plainFrame
+#print axioms Cells.Inverse.sameReaders
+#print axioms Cells.Inverse.byteReaders
+#print axioms Cells.Inverse.witness
+#print axioms Cells.Inverse.reindex
