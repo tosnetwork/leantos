@@ -215,13 +215,16 @@ Run `python3 check/vm_map.py` with the pinned tools. The round 12 replay
 also runs this check after building Machine.lean. To list each public
 TVM function's argument widths, preconditions, result type, contract
 clauses and checked Lean theorem, run `python3 check/vm_map.py --inventory`.
-Entries marked `pending` still lack this dual-kernel check. The
+The source digest now covers the entire TVM library. A change to its
+public function inventory requires a matching change to the proof manifest.
+The Lean renderer quotes the AnTT parameters `given` and `have` to
+preserve these names as identifiers. The
 [separate Rattle proof](tvm/src/lib.rt) establishes the implementation
 contracts.
 
 [VMMap](check/bridge/VMDecisions.lean) imports the actual [Lean
-machine](check/vm/Machine.lean). The runner pins 227 Rattle
-declarations and parses 240 corresponding [AnTT definitions](tvm/specs/Lib.antt).
+machine](check/vm/Machine.lean). The runner pins 275 Rattle
+declarations and parses 288 corresponding [AnTT definitions](tvm/specs/Lib.antt).
 Each expression tree supplies both renderings. The Lean proofs use
 unbounded naturals for the values of the unsigned inputs. The
 Rattle contract still requires its declared input widths and any
@@ -521,6 +524,75 @@ these relations.
 | tvm.trie_cut | trieCut | DictPrefix.cost on valid subtree operations at or above 10, with trim for 11 | rebuild flag determining the complete cost list |
 | tvm.trie_used | trieUsed | DictPrefix.layout on operations 4 through 9 except 8 | consumed prefix length with hit and route |
 
+### Action lists, child execution and public operation interfaces
+
+[VMEffects](check/bridge/VMEffects.lean) checks the same driver
+projections as Machine. The action model observes c5 construction
+before the action phase. Child execution uses the selected PUSHINT
+or THROW programs. The remaining profiles use fixed public fixtures.
+The relations cover VM routing, charges, statuses and selectors for
+expected outputs. The digests, signatures, group values, proof results
+and other primitive outputs are supplied by those fixtures. No relation
+here establishes the implementation or security of a primitive.
+
+The public-operation table has selectors 0–17 and input categories 0–5.
+The pairing table has selectors 0–23 with categories 0–3 for charging
+and 0–1 for successful results. Extension selectors are 0–6, with
+categories 0 and 1 for complete inputs and 2 for missing inputs. Finite
+table proofs use Lean's kernel evaluator on those domains. The extension
+profile excludes exhaustion partway through a body.
+
+| Rattle function | AnTT | Lean target and input relation | Result or refusal |
+| --- | --- | --- | --- |
+| tvm.action_legal | actionLegal | Action.valid | legal mode including fee estimation |
+| tvm.action_append | actionAppend | Action.append | whether c5 grows |
+| tvm.action_mode | actionMode | Action.mode | serialized mode |
+| tvm.action_fee | actionFee | Action.fee | fee for the selected message |
+| tvm.action_fault | actionFault | Action.fault with amount index at most 6 and actionLegal | operand, mode, amount or capacity status |
+| tvm.action_tag | actionTag | Action.tag | action constructor |
+| tvm.action_bytes | actionBytes | Action.reserveSize for successful reserve operations, amount index at most 6 | length of the encoded amount |
+| tvm.action_depth | actionDepth | Action.costs with actionAppend | message reads, append charge and final return |
+| tvm.child_base | childBase | Child.base | entry price |
+| tvm.child_reject | childReject | Child.reject | early operand or mode status |
+| tvm.child_limit | childLimit | Child.limit | gas available to the child |
+| tvm.child_spent | childSpent | Child.spent | gas spent by the child |
+| tvm.child_charge | childCharge | Child.debit | capped parent charge |
+| tvm.child_extra | childExtra | Child.values | selected stack before count adjustment |
+| tvm.child_status | childStatus | Child.result with all values requested below mode 256 | child status including gas, throw and underflow |
+| tvm.child_slots | childSlots | Child.slots | returned register mask |
+| tvm.digest_route | digestRoute | Digests.route | fixture selector |
+| tvm.digest_error | digestError | Digests.error | operand, length or shape error |
+| tvm.digest_setup | digestSetup | Digests.setup | repeated setup charges |
+| tvm.digest_width | digestWidth | Digests.layout | returned byte width |
+| tvm.digest_reverse | digestReverse | Digests.layout | reverse-order bit |
+| tvm.digest_append | digestAppend | Digests.layout | append bit |
+| tvm.digest_snake | digestSnake | Digests.snake | cell read and byte charge |
+| tvm.digest_base | digestBase | Digests.run with digestError | entry width within total charged gas |
+| tvm.public_op | publicOp | PublicOps.op | effective operation |
+| tvm.public_base | publicBase | PublicOps.base | entry price |
+| tvm.public_operand | publicOperand | PublicOps.operand | operand status |
+| tvm.public_gas | publicGas | PublicOps.price after publicOp | body tariff |
+| tvm.public_bad | publicBad | PublicOps.bad after publicOp | invalid fixture flag |
+| tvm.public_point | publicPoint | PublicOps.point on selectors at least 6 after excluding bad inputs | result tag |
+| tvm.public_key | publicKey | PublicOps.layout below selector 6 | key tag |
+| tvm.public_flag | publicFlag | PublicOps.layout with the effective success bit | encoded flag |
+| tvm.bls_error | blsError | PairingOps.run | operand status in the metered result |
+| tvm.bls_early | blsEarly | PairingOps.early | early refusal before body cost |
+| tvm.bls_batch | blsBatch | PairingOps.batch | batch charge for the supplied count |
+| tvm.bls_verify | blsVerify | PairingOps.price on non-batch selectors outside 4–21 after entry | verification tariff |
+| tvm.bls_group | blsGroup | PairingOps.price on non-batch selectors 4–21 after entry | tariff by group and local selector |
+| tvm.bls_flag | blsFlag | PairingOps.kind for 0, 2, 3 and 22 | fixture boolean tag |
+| tvm.bls_point | blsPoint | PairingOps.kind for group-local selectors below 6 | result tag after group offset |
+| tvm.bls_map | blsMap | PairingOps.kind for group-local selector 6 | mapped result tag |
+| tvm.ext_ml | extML | VMExtensions.price for 0 and 2 | body tariff including the alternate example |
+| tvm.ext_falcon | extFalcon | VMExtensions.price for 1 | body tariff including authentication |
+| tvm.ext_lms | extLMS | VMExtensions.price for 3 with 24 cells and 1067 units | fixed body tariff |
+| tvm.ext_poseidon | extPoseidon | VMExtensions.price for 4–6 with path flag for 6 | body tariff |
+| tvm.ext_width | extWidth | VMExtensions.run after complete payment and valid entry | output width and tag |
+| tvm.ext_output | extOutput | VMExtensions.tag for complete inputs | output tag |
+| tvm.ext_budget | extBudget | VMExtensions.admissible with projected body price and empty flag | admitted budget |
+| tvm.ext_terminal | extTerminal | VMExtensions.run on admitted budgets | total charge including terminal costs |
+
 Three auxiliary proofs relate natural logarithms to magnitude width,
 signed and unsigned widths to mathematical bounds, and multiplication
 by a positive power of two to widening the destination. A fourth proves
@@ -536,10 +608,13 @@ number 65535 and permit register 6. Three edits shorten a
 variable length prefix, waive the first closure spill and reduce the
 throw cost by one. Four more change the price at selector 18, treat
 a mistyped builder as missing, reject a fourth dictionary reference
-and round negative ties away from zero. The last four move the
+and round negative ties away from zero. Four more move the
 oversized-input exception to the wrong query, halve the divisor
 for the neighbor selector, omit a cell during a split and ignore a
-required prefix match. Each must fail its named AnTT equality
+required prefix match. The final six reject the highest valid estimation
+mode, accept an oversized child mode, reroute a digest, move a public
+operand exception, charge a batch on early refusal and swap two
+extension result tags. Each must fail its named AnTT equality
 and Lean theorem before the original succeeds again. The unsigned
 interpretation, extraction and rendering code, input projections and
 manual choice of corresponding contract clauses are trusted. The
