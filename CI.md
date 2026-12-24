@@ -14,6 +14,12 @@ The other statuses report Lean, Rattle/AnTT proofs, C++/Rust comparisons
 and negative controls. Missing, pending or failed full status means
 verification is incomplete, even when the hosted job passed.
 
+The hosted job runs on pull requests to any base branch, including
+stacked changes that target another pull request's branch. Pushes run
+it only on `main`. For an existing pull request with no run, use
+`gh workflow run ci.yml --ref "$head_branch"` and verify the run's
+commit against the pull request head before counting the result.
+
 The controlled suite also requires the [slice window VM](TVM.md#reproduce)
 under RATOS_MAIN_TOOLS. It checks the executable digest and compares
 22,520 window, 18,232 prefix, 8,902 read, 38,264 slice load and 47,148 integer load
