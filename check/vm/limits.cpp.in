@@ -1,0 +1,45 @@
+// Test harness. Gas state and the cumulative limit gate come from pinned sources.
+#include <algorithm>
+#include <iostream>
+@LIMITS@
+};
+@CHANGE@
+struct VmNoGas {};
+struct VmState {
+  GasLimits gas;
+@USED@
+  void change_gas_limit(long long new_limit) {
+@SET@
+  }
+};
+@GENERIC@
+  return 0;
+}
+int accept(VmState* st) {
+@ACCEPT@
+}
+
+int main() {
+  int a,b,t,c,m;
+  while (std::cin >> a >> b >> t >> c >> m) {
+    VmState st{GasLimits{0, m, c}};
+    auto& g = st.gas;
+    bool funded = true;
+    for (int op : {a,b}) {
+      if (!g.try_consume(26)) {
+        funded = false;
+        break;
+      }
+      try {
+        if (op == 0) accept(&st);
+        if (op >= 2) exec_set_gas_generic(&st, op-2);
+      } catch (VmNoGas&) {
+        funded = false;
+        break;
+      }
+    }
+    if (funded && g.try_consume(26)) g.consume(t ? 50 : 5);
+    std::cout << g.gas_credit << ' ' << g.gas_limit << ' ' << g.gas_base << ' '
+              << g.gas_remaining << ' ' << g.gas_consumed() << '\n';
+  }
+}

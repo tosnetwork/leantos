@@ -1,0 +1,46 @@
+// Test harness. Normalize the exception into a rejected update.
+use std::io::{self, BufRead};
+@GAS@
+impl Gas {
+@METHODS@
+}
+struct Engine {
+    gas: Gas,
+}
+impl Engine {
+@WRAPPERS@
+}
+type Status = Result<(), ()>;
+macro_rules! fail {
+    (ExceptionCode::OutOfGas) => { return Err(()) }
+}
+@GATE@
+fn accept(engine: &mut Engine) {
+@ACCEPT@
+}
+
+fn main() {
+    for line in io::stdin().lock().lines() {
+        let [a,b,t,c,m]: [i64;5] = line.unwrap().split_ascii_whitespace()
+            .map(|x| x.parse().unwrap()).collect::<Vec<_>>().try_into().unwrap();
+        let mut engine = Engine { gas: Gas::new(0,c,m,1) };
+        let mut funded = true;
+        for op in [a,b] {
+            if engine.gas.use_gas(26) < 0 {
+                funded = false;
+                break;
+            }
+            if op == 0 { accept(&mut engine); }
+            if op >= 2 && setgaslimit(&mut engine, op-2).is_err() {
+                funded = false;
+                break;
+            }
+        }
+        if funded && engine.gas.use_gas(26) >= 0 {
+            engine.gas.use_gas(if t == 1 {50} else {5});
+        }
+        let g = engine.gas;
+        println!("{} {} {} {} {}",g.gas_credit,g.gas_limit,g.gas_base,
+            g.gas_remaining,g.get_gas_used_full());
+    }
+}
