@@ -44,6 +44,7 @@ import page_cases
 import param_cases
 import push_cases
 import read_cases
+import recovery_archive
 import recovery_boot
 import recovery_history
 import recovery_store
@@ -190,6 +191,29 @@ def check_decisions():
 
 
 check_decisions()
+
+
+def check_cursors():
+    # A caught-up shard cannot advance beyond the committed master head.
+    # The no-effect sentinel must be the full size, never the current head.
+    cases = [
+        (4, 2, 2, 1, 2, 3),
+        (4, 3, 1, 0, 3, 3),
+        (4, 3, 1, 1, 1, 1),
+        (4, 3, 1, 1, 1, 3),
+    ]
+    clean = [(2, 2, 4), (4, 1, 4), (3, 1, 4), (3, 2, 1)]
+    for i, wrong in enumerate(((2, 3, 2), (4, 4, 4), (3, 1, 3), (3, 2, 4))):
+        changed = clean.copy()
+        changed[i] = wrong
+        fails(recovery_archive.compare, cases, changed)
+    fails(recovery_archive.compare, cases, clean[:-1])
+    fails(recovery_archive.compare, cases, clean + [clean[-1]])
+    recovery_archive.compare(cases, clean)
+    print("PASS recovery archive 6 controls rejected and restored")
+
+
+check_cursors()
 
 
 def check_storage():
@@ -1245,6 +1269,7 @@ for group, markers in GROUPS.items():
             *recovery_boot.tool_marks(),
             *recovery_boot.MARKERS,
             *recovery_history.MARKERS,
+            *recovery_archive.MARKERS,
         ):
             fails(validate, group, data.replace(mark, ""))
         for tool in recovery_store.TOOLS:
@@ -1294,6 +1319,7 @@ for group, markers in GROUPS.items():
             ("Cells.Reindex", 30),
             ("Cells.Inverse", 15),
             ("Cells.Graph", 24),
+            ("Recovery.Archive", 15),
         ]:
             names = [m for m in markers if m.startswith(f"'{namespace}.")]
             if len(set(names)) != count:

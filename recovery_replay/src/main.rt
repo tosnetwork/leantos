@@ -2,6 +2,29 @@
 fn main() {
     let mut args = std::env::args().skip(1);
     let mode = args.next().unwrap();
+    if mode == "archive" {
+        while let Some(arg) = args.next() {
+            let size = arg.parse::<u32>().unwrap();
+            let master = args.next().unwrap().parse::<u32>().unwrap();
+            let shard = args.next().unwrap().parse::<u32>().unwrap();
+            let target = args.next().unwrap().parse::<u8>().unwrap();
+            let pos = args.next().unwrap().parse::<u32>().unwrap();
+            let flags = args.next().unwrap().parse::<u8>().unwrap();
+            assert!(shard <= master && master <= size && target <= 1 && flags <= 3);
+            let linked = flags & 1 != 0;
+            let durable = flags & 2 != 0;
+            if target == 0 {
+                let next = recovery::advance(master, pos, size, linked, durable);
+                println!("{} {} {}",next,shard,size);
+            } else {
+                let (next,slot) = recovery::transition(shard, pos, master, linked, durable);
+                // Convert the moving client limit into the global sentinel.
+                let effect = if slot < master { slot } else { size };
+                println!("{} {} {}",master,next,effect);
+            }
+        }
+        return;
+    }
     if mode == "delivery" {
         while let Some(arg) = args.next() {
             let mut a = arg.parse::<u8>().unwrap();

@@ -268,3 +268,52 @@ the interpretation of a durable receipt and the test fixtures remain
 trusted. Native reopen results establish the checked endpoints. The tests
 do not trace every native write, establish exactly-once network delivery
 or assert a shared chain between these Rust scenarios and C++.
+
+## Archive resume and independent progress
+
+A checked masterchain head may be ahead of the shard client. A newly
+published head leaves the shard cursor untouched. A shard attempt can
+consume only the next linked and durable entry below the current head.
+The [archive model](check/recovery/Recovery.lean) uses both cursors
+relative to one immutable origin. Masterchain advancement never emits
+a shard receipt. The current head can be below the chain length, so an
+unsuccessful client attempt uses the full chain length as its no-effect
+sentinel. The [Rattle driver](recovery_replay/src/main.rt) composes the
+existing `advance` and `transition` contracts to implement this rule.
+
+For arbitrary finite attempts starting with a shard cursor no greater
+than the head, Lean proves that both cursors stay ordered and never
+regress. Splitting the sequence at any interruption preserves the two
+final cursors and all emitted shard entries in order. The previous
+shard prefix, new receipts and remaining authorized queue reconstruct
+the masterchain prefix and its charges. Under globally distinct
+transaction IDs, the posted prefix has no duplicates and is disjoint
+from the remaining suffix. The model assumes durable cursor observations
+and an authenticated link decision.
+
+[Round 14](check/recovery_archive.py) compares 1,408 single attempts
+between Lean, the checked Rattle executable and a Python oracle. These
+include all cursor pairs through size four, stale and future positions,
+missing linkage, interrupted persistence and eight u32 boundary cases.
+Six comparator edits must be rejected before restoration.
+
+The pinned Rust test binary then exercises nine isolated cases.
+
+* Six archive-import tests include two successive packages for heights
+  1–2 and 3–4. The importer must consume each source package and persist
+  the exact last-applied block ID after a full database reopen. Other
+  cases exercise rollback, boundary history, refusal of skipped checks,
+  gaps and shard links to the authenticated masterchain.
+* Three restore tests import height four and retain a shard cursor of
+  2, 3 or 0. A healthy head must remain ahead of the shard client. A
+  forced restore or damaged head must refuse truncation and retain the
+  restore marker. The fixtures check the recorded head, shard cursor,
+  persistent-state and archive collection cursors, data history and
+  archive package inventory after each attempt.
+
+Each native case uses its own temporary root. The native checks rely on
+the assertions in the pinned tests. They provide separate observations
+of the archive and restore paths. No single proof links every native
+write to the model. Successful truncation after a repair veto, restarted
+network delivery and the interpretation of client-specific archives
+remain outside this evidence.

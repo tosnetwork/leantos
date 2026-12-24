@@ -9,6 +9,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+import recovery_archive
 import recovery_boot
 import recovery_history
 import recovery_store
@@ -111,9 +112,10 @@ def model(d, sizes):
         d / "Recovery.olean",
         HERE / "Recovery.lean",
     )
-    if proofs.count(b"'Recovery.") != 44 or b"sorryAx" in proofs:
+    if proofs.count(b"'Recovery.") != 59 or b"sorryAx" in proofs:
         raise ValueError(proofs)
     print(proofs.decode(), flush=True)
+    recovery_archive.model(d)
     high = 2**32 - 1
     recovery_store.queue_model(
         d,
@@ -368,6 +370,7 @@ def replay(d, tips):
     model(d, sizes)
     tools = recovery_boot.replay(d)
     recovery_history.replay(d, tools)
+    recovery_archive.replay(d, tools)
 
     def execute(label, name, digest):
         binary = Path(os.environ[name])
