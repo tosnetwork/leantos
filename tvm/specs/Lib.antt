@@ -940,3 +940,64 @@ childStatus limit spent t want have = cond (ltb limit spent) 14
 
 abbrev pub childSlots : ℕ → ℕ
 childSlots m = ((m / 4) % 2) + 2 * ((m / 32) % 2) + 4 * ((m / 8) % 2)
+
+-- Public deterministic input profiles. Digest bytes are external test
+-- vectors. These functions decide operand, result and metering behavior.
+abbrev pub digestRoute : ℕ → ℕ
+digestRoute k = cond (ltb k 4) k (cond (eqb k 8) 4 (cond (ltb k 6) 4 (cond (ltb k 8) 5 6)))
+
+abbrev pub digestError : ℕ → ℕ → ℕ → ℕ
+digestError k x t = cond (eqb t 1) 2 (cond (eqb t 2) 7
+  (cond (ltb k 2) 0 (cond (ltb k 4) (cond (ltb x 4) 0 5)
+  (cond (ltb k 6) 0 (cond (ltb k 8) (cond (eqb x 3) 9 0) 0)))))
+
+abbrev pub digestSetup : ℕ → ℕ → ℕ → ℕ
+digestSetup k s t = cond (eqb t 0) (cond (eqb k 8) 2
+  (cond (eqb k 9) (cond (eqb ((s / 2) % 2) 1) (2 + (s / 4) % 2) 0) 0)) 0
+
+abbrev pub digestWidth : ℕ → ℕ
+digestWidth s = cond (ltb s 8) 32 64
+
+abbrev pub digestReverse : ℕ → ℕ
+digestReverse s = s % 2
+
+abbrev pub digestAppend : ℕ → ℕ
+digestAppend s = (s / 2) % 2
+
+abbrev pub digestSnake : ℕ → ℕ
+digestSnake bytes = 1 + bytes / 33
+
+abbrev pub digestBase : ℕ → ℕ
+digestBase k = cond (eqb k 9) 34 26
+
+-- Standard public verification and point fixtures. The tag selects a
+-- known result. The cryptographic operations themselves are external.
+abbrev pub publicOp : ℕ → ℕ
+publicOp k = cond (ltb k 13) k (k - 6)
+
+abbrev pub publicBase : ℕ → ℕ
+publicBase k = cond (ltb k 13) 26 34
+
+abbrev pub publicOperand : ℕ → ℕ → ℕ
+publicOperand k t = cond (eqb t 4) 2 (cond (eqb t 5) 7 (cond (ltb k 6)
+  (cond (eqb t 3) (cond (ltb k 4) 5 9)
+    (cond (eqb t 2) (cond (eqb k 2) 0 9) 0)) 0))
+
+abbrev pub publicGas : ℕ → ℕ
+publicGas op = cond (ltb op 2) 0 (cond (eqb op 2) 1500 (cond (eqb op 3) 1250
+  (cond (ltb op 6) 3500 (cond (eqb op 7) 200 (cond (ltb op 10) 600
+  (cond (eqb op 10) 2000 (cond (eqb op 11) 750 0)))))))
+
+abbrev pub publicBad : ℕ → ℕ → Bool
+publicBad op t = cond (eqb t 1) (cond (ltb op 6) false (ltb op 11)) false
+
+abbrev pub publicPoint : ℕ → ℕ → ℕ
+publicPoint op t = cond (eqb t 2) 7 (cond (eqb op 6) 6 (cond (eqb op 7) 0
+  (cond (eqb op 8) 5 (cond (eqb op 9) 3 (cond (eqb op 10) 4
+  (cond (eqb op 11) (cond (eqb t 1) 7 5) 8))))))
+
+abbrev pub publicKey : ℕ → ℕ → ℕ
+publicKey k t = cond (eqb t 1) 0 (cond (eqb k 2) 1 (cond (eqb k 3) 2 0))
+
+abbrev pub publicFlag : ℕ → Bool → ℕ
+publicFlag k ok = cond (ltb k 6) (cond ok 2 1) (cond (ltb k 13) 0 (cond ok 2 1))

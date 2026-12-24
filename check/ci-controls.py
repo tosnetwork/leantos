@@ -24,6 +24,7 @@ import dict_prefix_cases
 import dict_read_cases
 import dict_wire_cases
 import dict_write_cases
+import digest_cases
 import division_cases
 import exit_cases
 import flow_cases
@@ -45,6 +46,7 @@ import recovery_store
 import ref_flow_cases
 import register_cases
 import runvm_cases
+import signature_cases
 import slice_replay
 import special_end_cases
 import store_cases
@@ -1040,6 +1042,32 @@ def check_vm_effects():
 
 check_vm_effects()
 
+
+def check_public_api():
+    digest = digest_cases.observation
+    fails(digest, (0, 0, 0, 0, 76), 0, 76, [1, 0, 0, 32])
+    fails(digest, (2, 0, 4, 0, 76), 0, 76, [2, 0, 0, 32])
+    fails(digest, (6, 0, 3, 0, 76), 7, 76, [0])
+    fails(digest, (7, 0, 4, 0, 233), 0, 132, [5, 0, 0, 32])
+    fails(digest, (8, 0, 1, 0, 67), 0, 531, [4, 0, 0, 32])
+    fails(digest, (9, 15, 0, 0, 95), 0, 95, [6, 0, 1, 64])
+    fails(digest, (9, 15, 0, 0, 95), 0, 95, [6, 1, 0, 64])
+    fails(digest, (9, 15, 0, 0, 95), 0, 95, [6, 1, 1, 32])
+    verify = signature_cases.observation
+    fails(verify, (0, 1, 31), 0, 31, [0, 2])
+    fails(verify, (2, 2, 1531), 0, 1531, [0, 1])
+    fails(verify, (3, 0, 1281), 0, 1281, [1, 2])
+    fails(verify, (5, 1, 3531), 0, 31, [0, 1])
+    fails(verify, (10, 1, 2076), 0, 2031, [0, 1])
+    fails(verify, (16, 1, 2039), 5, 2084, [0])
+    fails(verify, (17, 1, 789), 0, 789, [0, 2])
+    if verify((16, 1, 2039), 0, 2039, [0, 1])[3] != ["0"]:
+        raise ValueError("quiet rejection")
+    print("PASS public API comparators restored")
+
+
+check_public_api()
+
 with tempfile.TemporaryDirectory() as d:
     p = Path(d) / "inputs"
     fails(count_rows, p, 1)
@@ -1048,7 +1076,7 @@ with tempfile.TemporaryDirectory() as d:
     p.write_text('{"key":1}\n')
     count_rows(p, 1)
 for group, markers in GROUPS.items():
-    data = "Exit status: 0\n" + "\n".join(markers) + "\n" + "Rejected edit\n" * 335
+    data = "Exit status: 0\n" + "\n".join(markers) + "\n" + "Rejected edit\n" * 351
     data += "".join("0" * 64 + f"  bazel-bin/{n}/{n}.theorem\n" for n in TARGETS)
     for bad in (
         data.replace(markers[0], "WRONG"),
@@ -1096,6 +1124,8 @@ for group, markers in GROUPS.items():
             ("Machine.DictPrefix", 20),
             ("Machine.Action", 20),
             ("Machine.Child", 20),
+            ("Machine.Digests", 20),
+            ("Machine.PublicOps", 20),
             ("Cells.MarkedCache", 8),
             ("Cells.MarkedLegacy", 8),
             ("Cells.Order", 24),
@@ -1119,7 +1149,7 @@ for group, markers in GROUPS.items():
                 for script in scripts
                 for line in script.read_text().splitlines()
             )
-            != 335
+            != 351
         ):
             raise ValueError("update mutation evidence count and documentation")
 records = (

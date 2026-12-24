@@ -202,11 +202,11 @@ b7c100	b7c200	0	24	dispatch	signed comparison and NaN
 b7c200	b7c300	0	24	dispatch	signed comparison and NaN
 b7c300	b7c400	0	24	dispatch	signed comparison and NaN
 b7c400	b7f921	0	0	dispatch	unassigned
-b7f921	b7f922	4	24	dispatch	open
-b7f922	b7f923	4	24	dispatch	open
-b7f923	b7f924	4	24	dispatch	open
-b7f924	b7f925	4	24	dispatch	open
-b7f925	b7f926	4	24	dispatch	open
+b7f921	b7f922	4	24	dispatch	public operations (signature and point fixtures)
+b7f922	b7f923	4	24	dispatch	public operations (signature and point fixtures)
+b7f923	b7f924	4	24	dispatch	public operations (signature and point fixtures)
+b7f924	b7f925	4	24	dispatch	public operations (signature and point fixtures)
+b7f925	b7f926	4	24	dispatch	public operations (signature and point fixtures)
 b7f926	b80000	0	0	dispatch	unassigned
 b80000	b90000	0	8	dispatch	signed comparison and NaN
 b90000	ba0000	0	8	dispatch	signed comparison and NaN
@@ -590,11 +590,11 @@ f80200	f80700	0	0	dispatch	unassigned
 f80700	f80800	4	16	dispatch	gas flow (zero credit and default registers)
 f80800	f80f00	0	0	dispatch	unassigned
 f80f00	f81000	0	16	dispatch	gas flow (zero credit and default registers)
-f81000	f81100	0	16	dispatch	open
-f81100	f81200	0	16	dispatch	open
+f81000	f81100	0	16	dispatch	digest API (seed and SHA-2 fixtures)
+f81100	f81200	0	16	dispatch	digest API (seed and SHA-2 fixtures)
 f81200	f81400	0	0	dispatch	unassigned
-f81400	f81500	0	16	dispatch	open
-f81500	f81600	0	16	dispatch	open
+f81400	f81500	0	16	dispatch	digest API (seed and SHA-2 fixtures)
+f81500	f81600	0	16	dispatch	digest API (seed and SHA-2 fixtures)
 f81600	f82000	0	0	dispatch	unassigned
 f82000	f82300	0	16	dispatch	parameter read (scalar c7 witnesses)
 f82300	f82400	0	16	dispatch	parameter read (scalar c7 witnesses)
@@ -648,27 +648,27 @@ f89800	f89900	11	16	dispatch	parameter read (scalar c7 witnesses)
 f89900	f89a00	11	16	dispatch	parameter read (scalar c7 witnesses)
 f89a00	f8a000	11	16	dispatch	parameter read (scalar c7 witnesses)
 f8a000	f90000	0	0	dispatch	unassigned
-f90000	f90100	0	16	dispatch	open
-f90100	f90200	0	16	dispatch	open
-f90200	f90300	0	16	dispatch	open
-f90300	f90400	14	16	dispatch	open
-f90400	f90800	4	24	dispatch	open
+f90000	f90100	0	16	dispatch	digest API (seed and SHA-2 fixtures)
+f90100	f90200	0	16	dispatch	digest API (seed and SHA-2 fixtures)
+f90200	f90300	0	16	dispatch	digest API (seed and SHA-2 fixtures)
+f90300	f90400	14	16	dispatch	digest API (seed and SHA-2 fixtures)
+f90400	f90800	4	24	dispatch	digest API (seed and SHA-2 fixtures)
 f90800	f91000	0	0	dispatch	unassigned
-f91000	f91100	0	16	dispatch	open
-f91100	f91200	0	16	dispatch	open
-f91200	f91300	4	16	dispatch	open
-f91300	f91400	9	16	dispatch	open
-f91400	f91500	4	16	dispatch	open
-f91500	f91600	4	16	dispatch	open
-f91600	f91700	12	16	dispatch	open
+f91000	f91100	0	16	dispatch	public operations (signature and point fixtures)
+f91100	f91200	0	16	dispatch	public operations (signature and point fixtures)
+f91200	f91300	4	16	dispatch	public operations (signature and point fixtures)
+f91300	f91400	9	16	dispatch	public operations (signature and point fixtures)
+f91400	f91500	4	16	dispatch	public operations (signature and point fixtures)
+f91500	f91600	4	16	dispatch	public operations (signature and point fixtures)
+f91600	f91700	12	16	dispatch	digest API (seed and SHA-2 fixtures)
 f91700	f92000	0	0	dispatch	unassigned
-f92000	f92100	4	16	dispatch	open
-f92100	f92200	4	16	dispatch	open
-f92200	f92300	4	16	dispatch	open
-f92300	f92400	4	16	dispatch	open
-f92400	f92500	4	16	dispatch	open
-f92500	f92600	4	16	dispatch	open
-f92600	f92700	4	16	dispatch	open
+f92000	f92100	4	16	dispatch	public operations (signature and point fixtures)
+f92100	f92200	4	16	dispatch	public operations (signature and point fixtures)
+f92200	f92300	4	16	dispatch	public operations (signature and point fixtures)
+f92300	f92400	4	16	dispatch	public operations (signature and point fixtures)
+f92400	f92500	4	16	dispatch	public operations (signature and point fixtures)
+f92500	f92600	4	16	dispatch	public operations (signature and point fixtures)
+f92600	f92700	4	16	dispatch	public operations (signature and point fixtures)
 f92700	f93000	0	0	dispatch	unassigned
 f93000	f93001	4	24	dispatch	open
 f93001	f93002	4	24	dispatch	open

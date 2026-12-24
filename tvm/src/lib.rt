@@ -2069,3 +2069,139 @@ pub fn child_slots(m: u16) -> u16
 {
     (m/4)%2 + ((m/32)%2)*2 + ((m/8)%2)*4
 }
+
+// Public seed reads and SHA-2 adapters. The replay returns a result
+// descriptor. Native bytes are compared separately via hashlib.
+#[total]
+pub fn digest_route(k: u8) -> u8
+    ensures digest_route { result ≡ specs.digestRoute k }
+{
+    if k < 4 { return k; }
+    if k == 6 || k == 7 { return 5; }
+    if k < 9 { 4 } else { 6 }
+}
+
+#[total]
+pub fn digest_error(k: u8, x: u8, t: u8) -> u8
+    ensures digest_error { result ≡ specs.digestError k x t }
+{
+    if t == 1 { return 2; }
+    if t == 2 { return 7; }
+    if (k == 2 || k == 3) && x >= 4 { return 5; }
+    if (k == 6 || k == 7) && x == 3 { 9 } else { 0 }
+}
+
+#[total]
+pub fn digest_setup(k: u8, s: u8, t: u8) -> u8
+    ensures digest_setup { result ≡ specs.digestSetup k s t }
+{
+    if t != 0 { return 0; }
+    if k == 8 { return 2; }
+    if k == 9 && (s/2)%2 == 1 { 2+(s/4)%2 } else { 0 }
+}
+
+#[total]
+pub fn digest_width(s: u8) -> u8
+    ensures digest_width { result ≡ specs.digestWidth s }
+{
+    if s >= 8 { 64 } else { 32 }
+}
+
+#[total]
+pub fn digest_reverse(s: u8) -> u8
+    ensures digest_reverse { result ≡ specs.digestReverse s }
+{
+    s % 2
+}
+
+#[total]
+pub fn digest_append(s: u8) -> u8
+    ensures digest_append { result ≡ specs.digestAppend s }
+{
+    (s/2) % 2
+}
+
+#[total]
+pub fn digest_snake(bytes: u8) -> u8
+    ensures digest_snake { result ≡ specs.digestSnake bytes }
+{
+    bytes/33 + 1
+}
+
+#[total]
+pub fn digest_base(k: u8) -> u16
+    ensures digest_base { result ≡ specs.digestBase k }
+{
+    if k == 9 { 34 } else { 26 }
+}
+
+// Public fixture result selectors for signature and point APIs.
+#[total]
+pub fn public_op(k: u8) -> u8
+    ensures public_op { result ≡ specs.publicOp k }
+{
+    if k >= 13 { k-6 } else { k }
+}
+
+#[total]
+pub fn public_base(k: u8) -> u16
+    ensures public_base { result ≡ specs.publicBase k }
+{
+    if k >= 13 { 34 } else { 26 }
+}
+
+#[total]
+pub fn public_operand(k: u8, t: u8) -> u8
+    ensures public_operand { result ≡ specs.publicOperand k t }
+{
+    if t == 4 { return 2; }
+    if t == 5 { return 7; }
+    if k >= 6 { return 0; }
+    if t == 2 && k != 2 { return 9; }
+    if t == 3 { if k >= 4 { 9 } else { 5 } } else { 0 }
+}
+
+#[total]
+pub fn public_gas(op: u8) -> u16
+    ensures public_gas { result ≡ specs.publicGas op }
+{
+    if op == 2 { return 1500; }
+    if op == 3 { return 1250; }
+    if op == 4 || op == 5 { return 3500; }
+    if op == 7 { return 200; }
+    if op == 6 || op == 8 || op == 9 { return 600; }
+    if op == 10 { 2000 } else if op == 11 { 750 } else { 0 }
+}
+
+#[total]
+pub fn public_bad(op: u8, t: u8) -> bool
+    ensures public_bad { result ≡ specs.publicBad op t }
+{
+    op >= 6 && op <= 10 && t == 1
+}
+
+#[total]
+pub fn public_point(op: u8, t: u8) -> u8
+    ensures public_point { result ≡ specs.publicPoint op t }
+{
+    if t == 2 || (op == 11 && t == 1) { return 7; }
+    if op == 6 { return 6; }
+    if op == 7 { return 0; }
+    if op == 8 || op == 11 { return 5; }
+    if op == 9 { 3 } else if op == 10 { 4 } else { 8 }
+}
+
+#[total]
+pub fn public_key(k: u8, t: u8) -> u8
+    ensures public_key { result ≡ specs.publicKey k t }
+{
+    if t != 1 && (k == 2 || k == 3) { k-1 } else { 0 }
+}
+
+#[total]
+pub fn public_flag(k: u8, ok: bool) -> u8
+    ensures public_flag { result ≡ specs.publicFlag k ok }
+{
+    if k >= 6 && k < 13 { return 0; }
+    if ok { 2 } else { 1 }
+}

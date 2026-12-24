@@ -27,6 +27,7 @@ from dict_prefix_cases import dict_prefixes
 from dict_read_cases import dict_reads
 from dict_wire_cases import dict_wires
 from dict_write_cases import dict_writes
+from digest_cases import digests
 from division_cases import divisions
 from exit_cases import exits
 from flow_cases import flows
@@ -50,6 +51,7 @@ from round2 import RTOS, TOS
 from round5 import BINARIES
 from round11 import VM
 from runvm_cases import child_calls
+from signature_cases import public_ops
 from slice_cases import slices
 from special_end_cases import special_ends
 from store_cases import stores
@@ -415,7 +417,7 @@ def main(d):
     os.environ["LEAN_PATH"] = str(d)
     (d / "Machine.lean").write_bytes((HERE / "Machine.lean").read_bytes())
     log = run(d, "lean", "-DwarningAsError=true", "-o", "Machine.olean", "Machine.lean")
-    if b"sorryAx" in log or log.count(b"'Machine.") != 702:
+    if b"sorryAx" in log or log.count(b"'Machine.") != 742:
         raise ValueError(log)
     print(log.decode())
     verify_maps(d)
@@ -503,6 +505,8 @@ def main(d):
     dict_prefixes(d, binary, "ELECTOR_VM" in os.environ)
     actions(d, binary, "ELECTOR_VM" in os.environ)
     child_calls(d, binary, "ELECTOR_VM" in os.environ)
+    digests(d, binary, "ELECTOR_VM" in os.environ)
+    public_ops(d, binary, "ELECTOR_VM" in os.environ)
 
 
 if __name__ == "__main__":

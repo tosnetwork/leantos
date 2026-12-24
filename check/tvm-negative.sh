@@ -280,6 +280,22 @@ mutate '/pub fn child_charge/,/^}/s/limit + 1/limit + 0/' child_charge
 mutate '/pub fn child_extra/,/^}/s/== 3/== 2/' child_extra
 mutate '/pub fn child_status/,/^}/s/want > have/want >= have/' child_status
 mutate '/pub fn child_slots/,/^}/s/\*4/*3/' child_slots
+mutate '/pub fn digest_route/,/^}/s/k == 7/k == 8/' digest_route
+mutate '/pub fn digest_error/,/^}/s/x >= 4/x > 4/' digest_error
+mutate '/pub fn digest_setup/,/^}/s/k == 8/k == 7/' digest_setup
+mutate '/pub fn digest_width/,/^}/s/s >= 8/s > 8/' digest_width
+mutate '/pub fn digest_reverse/,/^}/s/s % 2/s % 3/' digest_reverse
+mutate '/pub fn digest_append/,/^}/s/(s\/2)/(s\/4)/' digest_append
+mutate '/pub fn digest_snake/,/^}/s/bytes\/33/bytes\/32/' digest_snake
+mutate '/pub fn digest_base/,/^}/s/34 }/33 }/' digest_base
+mutate '/pub fn public_op/,/^}/s/k-6/k-5/' public_op
+mutate '/pub fn public_base/,/^}/s/k >= 13/k > 13/' public_base
+mutate '/pub fn public_operand/,/^}/s/k != 2/k != 3/' public_operand
+mutate '/pub fn public_gas/,/^}/s/3500/3501/' public_gas
+mutate '/pub fn public_bad/,/^}/s/op <= 10/op < 10/' public_bad
+mutate '/pub fn public_point/,/^}/s/return 7/return 6/' public_point
+mutate '/pub fn public_key/,/^}/s/k-1/k-0/' public_key
+mutate '/pub fn public_flag/,/^}/s/k < 13/k < 12/' public_flag
 cp tvm/src/lib.rt "$sandbox/tvm/src/"
 build
 echo 'PASS: tvm mutants rejected, original restored'
