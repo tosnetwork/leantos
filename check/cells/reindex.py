@@ -2,7 +2,7 @@
 
 import subprocess
 
-from cells.cases import bag, wide
+from cells.cases import bag, chain, wide
 
 
 def controls():
@@ -79,3 +79,59 @@ def replay(d, oracle, profiles):
             raise ValueError(("layout certificate", i, ok, line))
     print("PASS plain readers 24168 layout inputs 256 malformed inputs")
     print("PASS reindex certificates 12035 projections 32 width pairs 17 refusals")
+
+
+def graphs():
+    leaf = bytes([0, 0])
+    small = bag([leaf])
+    for byte in range(256):
+        odd = bytes([0, 1, byte])
+        raw = bag([odd])
+        ok = byte % 128 != 0
+        yield 0, raw, raw, b"111" if ok else b"100"
+        yield 0, bag([leaf, odd]), small, b"111" if ok else b"101"
+    for w in range(1, 5):
+        for z in range(1, 9):
+            raw = wide(w, z, [0, 0], [(b"", [1, 1]), (b"", [])])
+            other = wide(5 - w, 9 - z, [0, 0], [(b"", [1, 1]), (b"", [])])
+            yield 0, raw, other, b"100"
+            yield 1, raw, other, b"111"
+            dead = wide(w, z, [0], [(b"", []), (b"", [2]), (b"", [])])
+            yield 0, dead, small, b"101"
+    for n in (1023, 1024, 1025):
+        raw = chain(n)
+        yield 1024, raw, raw, b"111" if n <= 1024 else b"100"
+        # A root at the last record makes the deeper prefix unreachable.
+        yield (
+            1024,
+            raw[:14] + n.to_bytes(2, "big") + raw[16:],
+            small,
+            (b"111" if n <= 1024 else b"101"),
+        )
+    for rejected in (
+        wide(1, 1, [], []),
+        wide(1, 1, [], [(b"", [])]),
+        wide(1, 1, [1], [(b"", [])]),
+        wide(1, 1, [0], [(b"", [0])]),
+        wide(1, 1, [0], [(b"", [1])]),
+        wide(1, 1, [1], [(b"", []), (b"", [0])]),
+    ):
+        yield 1024, rejected, rejected, b"000"
+
+
+def admission(d, oracle):
+    rows = list(graphs())
+    if len(rows) != 620 or len(set(rows)) != len(rows):
+        raise ValueError("graph inventory")
+    data = "".join(
+        " ".join(map(str, [b, *x, 256, *y])) + "\n" for b, x, y, _ in rows
+    ).encode()
+    out = subprocess.check_output(
+        ["lean", "-DwarningAsError=true", "--run", oracle], input=data, cwd=d
+    )
+    for i, ((_, _, _, ok), line) in enumerate(zip(rows, out.splitlines(), strict=True)):
+        if line != ok:
+            raise ValueError(("graph admission", i, ok, line))
+    print(
+        "PASS graph admission 512 completion pairs 96 width pairs 6 depth pairs 6 refusals"
+    )

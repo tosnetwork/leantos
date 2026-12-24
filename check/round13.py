@@ -157,7 +157,7 @@ def model(d, rows):
     os.environ["LEAN_PATH"] = str(d)
     (d / "Cells.lean").write_bytes((HERE / "Cells.lean").read_bytes())
     audit = run(d, "lean", "-DwarningAsError=true", "-o", "Cells.olean", "Cells.lean")
-    if b"sorryAx" in audit or audit.count(b"'Cells.") != 252:
+    if b"sorryAx" in audit or audit.count(b"'Cells.") != 276:
         raise ValueError(audit)
     print(audit.decode())
     total = len(rows)
@@ -218,6 +218,7 @@ def model(d, rows):
             map(int, actual.split())
         ):
             raise ValueError((key, line, actual))
+    reindex.admission(d, HERE / "Graph.lean")
     reindex.replay(d, HERE / "Reindex.lean", (ORDER, SHARED, CHAINS))
     print("PASS cell observation controls", len(controls))
     print("PASS weighted chains", len(CHAINS), "domain refusals", len(invalid))

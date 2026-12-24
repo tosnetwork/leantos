@@ -70,10 +70,16 @@ the cost of recursively building nested representations.
 Rattle verifies the [single-edge update](cells/src/lib.rt) against
 AnTT. Zero means refusal, distinct from every successful edge height.
 [The bridge](BRIDGE.md) checks the same expression in Lean. The driver
-uses this update on each validated reference. Its traversal and the
-independent Lean suffix reader are tested against the scans. They have
-no general implementation proof. The ordinary depth theorem does not
-describe virtual depths for exotic cells or native hashing.
+uses this update on each validated reference. Its traversal is tested
+against the scans and still lacks a general implementation proof.
+
+The [Lean suffix reader](check/cells/Cells.lean) traverses records
+backwards. For an ordinary table with forward, in-range references,
+Cells.Graph proves that every child lookup at position `n-1-j` is in
+bounds and reads the exact depth of record `j`. Rejection persists
+after the first depth above the limit. This reader and the two edge
+scans agree for any limit. The ordinary depth theorem does not describe
+virtual depths for exotic cells or native hashing.
 
 The 48 shared-path examples use chains of 1,023, 1,024 or 1,025 edges.
 Each root also refers directly to record 2, 3, 64 or 1,023, with four
@@ -527,6 +533,33 @@ model-only controls cover missing, repeated or conflicting root slots,
 edge order and length, invalid references, dead destinations, changed
 payloads, truncation, splitting a shared record, partial-byte flags and
 an exotic record.
+
+## Admission after reindexing
+
+The [Lean oracle](check/cells/Oracle.lean) uses Graph.validGraph with
+a depth limit of 1,024. It first checks record structure, then compares
+both edge scans and the suffix reader. A disagreement raises an error
+separate from graph refusal. Graph.read combines the plain frame reader
+with the same root and graph checks for an empty observation table.
+
+Given two byte lists accepted by Reindex.accepts, the target passes
+Graph.read exactly when **each reachable source record** meets the
+depth limit and has a valid completion bit. For an odd descriptor the
+last payload byte must have at least one of its low seven bits set.
+If the source passes, the target passes and both yield equal ordered
+root observations for any deterministic digest function. If every
+source record is reachable, admission is equivalent in both directions.
+A discarded record can otherwise cause the source alone to fail.
+
+The [model checks](check/cells/reindex.py) replay 620 pairs with at
+most 8,192 bytes per bag. For all 256 final bytes they test a retained
+partial byte and one dropped with an unreachable leaf. All 32 width
+pairs cover limits zero and one, repeated roots and references, and a
+discarded path. Six deep pairs use 1,023 through 1,025 edges with a
+root at either end. Six more check empty tables or roots, out-of-range
+roots and invalid edges. These inputs exercise the Lean readers only.
+The theorem does not extend to marked, legacy or exotic records,
+nonempty observation tables or native client acceptance.
 
 ## Storage and compressed reads
 
