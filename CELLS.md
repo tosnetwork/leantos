@@ -561,6 +561,50 @@ roots and invalid edges. These inputs exercise the Lean readers only.
 The theorem does not extend to marked, legacy or exotic records,
 nonempty observation tables or native client acceptance.
 
+## Ordinary payload length
+
+[Cells.Payload](check/cells/Cells.lean) relates the length projections
+of two readers to a single decoder. On ordinary unmarked records the
+payload starts after the two descriptors. The second descriptor
+`d2` encodes `(d2+1)/2` whole bytes, with integer division. An even
+descriptor uses all their bits. For an odd descriptor the final byte
+must have a nonzero low-seven-bit field. The least significant set bit
+is the completion bit.
+
+The Lean proofs cover every bounded byte list of the declared length.
+They relate the reverse tag scan to the last-byte count even when
+the C++ character is sign extended. They recover the original descriptor
+and a length of at most 1,023 bits on success. They also characterize
+both refusals for an odd descriptor, final byte 0x00 or 0x80. Every
+record returned by Graph.read satisfies the two length projections.
+
+[The excerpt replay](check/cells/payload.py) checks complete payloads
+at f076bc6d and bb4349ba. The script verifies three source file digests
+before compiling the selected lines from those commits.
+
+* The C++ adapter includes the descriptor length assignments and
+  `CellSerializationInfo::get_bits`. It uses a string view and optional
+  result, ordinary offset 2 and a checked 32-bit trailing-zero count.
+  The compiler runs with signed and unsigned char separately.
+* The Rust adapter includes `cell_data_len`, `cell_data`, `bit_len`,
+  `find_tag` and `calc_d2`. It evaluates all three overlong tests from
+  direct, file and stream reads. It sets the data offset to 2 and uses
+  a complete slice whose length is the wire length without references.
+* The replay covers all 65,281 descriptor and final-byte classes,
+  counting the empty payload once. For payloads longer than one byte
+  it fills the preceding bytes with either zeros or ones. Every length
+  and refusal in these 130,049 rows must match the executable Lean
+  projections and an independent low-bit calculation. Three edits
+  change the rejection mask, aligned multiplier or trailing-zero count.
+  Each must first disagree at its expected row before clean restoration.
+
+The Lean proof concerns arithmetic and list models. The extraction,
+adapters, compiler and runtime are trusted. Finite native checks give
+evidence about the excerpts. They do not prove a production parser,
+offset computation, metadata handling, error text or truncation logic.
+The excerpt replay uses the existing FEE_TOS and FEE_RTOS histories,
+g++ with C++20 and rustc.
+
 ## Storage and compressed reads
 
 The normal Rust codec uses the stream reader. A separate [native

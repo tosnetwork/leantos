@@ -71,7 +71,7 @@ from full_evidence import (
     validate,
 )
 
-from cells import readers
+from cells import payload, readers
 
 
 def fails(fn, *args):
@@ -1266,6 +1266,7 @@ for group, markers in GROUPS.items():
     if group == "native":
         for mark in (
             *readers.MARKERS,
+            *payload.MARKERS,
             *recovery_boot.tool_marks(),
             *recovery_boot.MARKERS,
             *recovery_history.MARKERS,
@@ -1319,6 +1320,7 @@ for group, markers in GROUPS.items():
             ("Cells.Reindex", 30),
             ("Cells.Inverse", 15),
             ("Cells.Graph", 24),
+            ("Cells.Payload", 20),
             ("Recovery.Archive", 15),
         ]:
             names = [m for m in markers if m.startswith(f"'{namespace}.")]

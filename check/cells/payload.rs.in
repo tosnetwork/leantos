@@ -1,0 +1,51 @@
+// The ordinary reader has d1 = 0, hence no hash or depth metadata.
+use std::io::{self, Write};
+
+fn data_offset(buf: &[u8]) -> usize {
+    assert_eq!(buf[0], 0);
+    2
+}
+
+@FUNCTIONS@
+
+fn measure(raw: &[u8]) -> u16 {
+    let wire_len = raw.len();
+    let wire = raw;
+    let direct = @DIRECT@;
+    let file = @FILE@;
+    let stream = @STREAM@;
+    assert_eq!(direct, file);
+    assert_eq!(direct, stream);
+    if direct {
+        return u16::MAX;
+    }
+    let bits = bit_len(raw);
+    assert!(bits < 1024);
+    assert_eq!(calc_d2(bits), raw[1]);
+    bits as u16
+}
+
+fn main() {
+    let mut out = io::BufWriter::new(io::stdout().lock());
+    for d in 0..=255 {
+        let n = cell_data_len(&[0, d]);
+        assert!(n <= 128);
+        for fill in [0, 255] {
+            if n <= 1 && fill != 0 {
+                continue;
+            }
+            for last in 0..=if n == 0 { 0 } else { 255 } {
+                let mut raw = [fill; 130];
+                raw[0] = 0;
+                raw[1] = d;
+                if n > 0 {
+                    raw[n + 1] = last;
+                }
+                let bits = measure(&raw[..n + 2]);
+                out.write_all(&[n as u8]).unwrap();
+                out.write_all(&bits.to_le_bytes()).unwrap();
+            }
+        }
+    }
+    out.flush().unwrap();
+}

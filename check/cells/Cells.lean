@@ -4640,3 +4640,243 @@ end Cells.Graph
 #print axioms Cells.Graph.acceptsIff
 #print axioms Cells.Graph.targetIff
 #print axioms Cells.Graph.transferred
+
+namespace Cells.Payload
+
+-- Last-byte observations. Widths count bytes in the payload only.
+def zeros : Nat → Nat → Nat
+  | 0, _ => 0
+  | n+1, x => if x % 2 = 0 then 1 + zeros n (x/2) else 0
+
+def count (d : Nat) := (d >>> 1) + (d &&& 1)
+def finalByte (xs : List Nat) := xs.getLast?.getD 0
+
+-- char promoted to int, then passed to a 32-bit unsigned count.
+def promoted (x : Nat) := if x < 128 then x else x + 4294967040
+
+def cpp (d x : Nat) :=
+  if (d &&& 1) ≠ 0 then
+    if (x &&& 127) = 0 then none
+    else some ((count d - 1)*8 + 7 - zeros 32 (promoted x))
+  else some (count d * 8)
+
+-- The reverse loop in find_tag scans only until the first nonzero byte.
+def find (bits : Nat) : List Nat → Nat
+  | [] => bits
+  | x::xs => if x = 0 then find (bits-8) xs else bits-(1+zeros 8 x)
+
+def rust (d : Nat) (xs : List Nat) :=
+  if (d &&& 1) ≠ 0 ∧ xs.length > 0 ∧ (finalByte xs &&& 127) = 0 then none
+  else if (d &&& 1) = 0 then some ((d >>> 1)*8)
+  else some (find (xs.length*8) xs.reverse)
+
+def descriptor (bits : Nat) := 2*(bits/8) + if bits%8 = 0 then 0 else 1
+
+def decode (d x : Nat) :=
+  if d%2 = 0 then some (d/2*8)
+  else if x%128 = 0 then none
+  else some (d/2*8 + (7-zeros 8 x))
+
+variable {x d n bits : Nat} {xs : List Nat} {c : Record}
+
+theorem halves (d : Nat) :
+    d >>> 1 = d/2 ∧ (d &&& 1) = d%2 ∧ count d = (d+1)/2 := by
+  have a : d >>> 1 = d/2 := Nat.shiftRight_eq_div_pow d 1
+  have b : (d &&& 1) = d%2 := Nat.and_two_pow_sub_one_eq_mod d 1
+  exact ⟨a,b,by unfold count; rw [a,b]; omega⟩
+
+theorem mask (x : Nat) : (x &&& 127) = x%128 := Nat.and_two_pow_sub_one_eq_mod x 7
+
+set_option maxRecDepth 4096 in
+set_option maxHeartbeats 800000 in
+theorem marker (h : x < 256) (ok : x%128 ≠ 0) :
+    zeros 8 x < 7 ∧ zeros 32 (promoted x) = zeros 8 x ∧
+      x % (2^(zeros 8 x + 1)) = 2^(zeros 8 x) := by
+  have all : ∀ y : Fin 256, y.val%128 ≠ 0 → zeros 8 y.val < 7 ∧
+      zeros 32 (promoted y.val) = zeros 8 y.val ∧
+      y.val % (2^(zeros 8 y.val + 1)) = 2^(zeros 8 y.val) := by decide
+  exact all ⟨x,h⟩ ok
+
+theorem cppEq (hx : x < 256) : cpp d x = decode d x := by
+  obtain ⟨_,flag,len⟩ := halves d
+  unfold cpp decode
+  rw [len,flag,mask x]
+  by_cases even : d%2 = 0
+  · simp [even,show (d+1)/2 = d/2 by omega]
+  by_cases bad : x%128 = 0
+  · simp [even,bad]
+  obtain ⟨_,eq,_⟩ := marker hx bad
+  simp [even,bad,eq]
+  omega
+
+theorem last (h : xs.length > 0) : ∃ ys, xs = ys ++ [finalByte xs] := by
+  have ne : xs ≠ [] := by intro eq; simp [eq] at h
+  apply List.getLast?_eq_some_iff.mp
+  simp [finalByte,List.getLast?_eq_some_getLast ne]
+
+theorem rustEq (hx : finalByte xs < 256) (len : xs.length = (d+1)/2) :
+    rust d xs = decode d (finalByte xs) := by
+  obtain ⟨hi,flag,_⟩ := halves d
+  unfold rust decode
+  rw [hi,flag]
+  by_cases even : d%2 = 0
+  · simp [even]
+  have pos : xs.length > 0 := by omega
+  obtain ⟨ys,eq⟩ := last pos
+  rw [mask]
+  by_cases bad : finalByte xs%128 = 0
+  · simp [even,bad,pos]
+  have lt := (marker hx bad).1
+  have nz : finalByte xs ≠ 0 := by omega
+  have rev : xs.reverse = finalByte xs :: ys.reverse := by
+    simpa using congrArg List.reverse eq
+  simp [even,bad,rev,find,nz]
+  omega
+
+theorem byteBound (bytes : Inverse.Bytes xs) : finalByte xs < 256 := by
+  by_cases e : xs = []
+  · simp [e,finalByte]
+  simpa [finalByte,List.getLast?_eq_some_getLast e] using bytes _ (List.getLast_mem e)
+
+theorem readers (bytes : Inverse.Bytes xs) (len : xs.length = count d) :
+    rust d xs = cpp d (finalByte xs) := by
+  rw [cppEq (byteBound bytes),rustEq (byteBound bytes) (len.trans (halves d).2.2)]
+
+theorem refused : decode d x = none ↔ d%2 = 1 ∧ x%128 = 0 := by
+  unfold decode
+  split
+  · simp; omega
+  split <;> simp <;> omega
+
+theorem range (hd : d < 256) (hx : x < 256) (ok : decode d x = some bits) :
+    bits < 1024 ∧ descriptor bits = d ∧ (bits+7)/8 = count d := by
+  rw [(halves d).2.2]
+  unfold descriptor
+  unfold decode at ok
+  split at ok
+  · simp at ok; split <;> omega
+  split at ok
+  · contradiction
+  next nz =>
+    have lt := (marker hx nz).1
+    simp at ok
+    split <;> omega
+
+theorem partialByte (hx : x < 256) (ok : decode d x = some bits) (odd : d%2 = 1) :
+    1 ≤ bits%8 ∧ bits%8 ≤ 7 ∧ x % (2^(8-bits%8)) = 2^(7-bits%8) := by
+  have nz : x%128 ≠ 0 := by
+    intro h
+    rw [refused.mpr ⟨odd,h⟩] at ok
+    contradiction
+  obtain ⟨lt,_,eq⟩ := marker hx nz
+  simp [decode,odd,nz] at ok
+  rw [show 8-bits%8 = zeros 8 x + 1 by omega,show 7-bits%8 = zeros 8 x by omega]
+  exact ⟨by omega,by omega,eq⟩
+
+def d2 (c : Record) := 2*c.payload.length - c.odd.toNat
+
+theorem field (v : c.valid) : d2 c < 256 ∧ count (d2 c) = c.payload.length ∧
+    d2 c%2 = c.odd.toNat := by
+  obtain ⟨_,nonempty,size,_⟩ := v
+  rw [(halves _).2.2]
+  unfold d2
+  cases h : c.odd <;> simp [h] at * <;> omega
+
+theorem complete (v : c.valid) :
+    Graph.complete c = true ↔ (decode (d2 c) (finalByte c.payload)).isSome = true := by
+  have flag := (field v).2.2
+  rw [←Option.ne_none_iff_isSome,ne_eq,refused,flag]
+  cases h : c.odd <;> simp [Graph.complete,h,finalByte]
+
+theorem record (v : c.valid) (good : Graph.complete c = true) :
+    ∃ b, rust (d2 c) c.payload = some b ∧ cpp (d2 c) (finalByte c.payload) = some b ∧
+      b < 1024 ∧ descriptor b = d2 c ∧ (b+7)/8 = c.payload.length := by
+  obtain ⟨bound,len,_⟩ := field v
+  have data : Inverse.Bytes c.payload := v.2.2.2
+  have hx := byteBound data
+  obtain ⟨b,ok⟩ := Option.isSome_iff_exists.mp ((complete v).mp good)
+  rw [readers data len.symm,cppEq hx,ok]
+  exact ⟨b,rfl,rfl,by rw [←len]; exact range bound hx ok⟩
+
+theorem refusedRecord (v : c.valid) (bad : Graph.complete c = false) :
+    rust (d2 c) c.payload = none ∧ cpp (d2 c) (finalByte c.payload) = none := by
+  have data : Inverse.Bytes c.payload := v.2.2.2
+  rw [readers data (field v).2.1.symm,cppEq (byteBound data),and_self]
+  have h := complete v
+  simp [bad] at h
+  exact h
+
+theorem reconstructed {raw rs : List Nat} {cs : List Record} (bytes : Inverse.Bytes raw)
+    (accepted : Graph.read n raw = some (rs,cs)) :
+    ∃ w z, Wide.fits w z rs cs ∧ raw = Wide.pack w z rs cs ∧
+      Graph.structural [] cs = true := by
+  unfold Graph.read at accepted
+  obtain ⟨w,_,accepted⟩ := Option.bind_eq_some_iff.mp accepted
+  obtain ⟨z,_,accepted⟩ := Option.bind_eq_some_iff.mp accepted
+  split at accepted
+  · contradiction
+  obtain ⟨⟨roots,cells⟩,h,accepted⟩ := Option.bind_eq_some_iff.mp accepted
+  dsimp only at accepted
+  split at accepted
+  next judge =>
+    simp at accepted
+    obtain ⟨rfl,rfl⟩ := accepted
+    have widths : Inverse.Widths w z := by unfold Inverse.Widths; omega
+    obtain ⟨fit,e⟩ := (Inverse.frameIff bytes widths).mp h
+    rw [Inverse.plainFrame] at e
+    refine ⟨w,z,fit,e.symm,?_⟩
+    cases s : Graph.structural [] cells
+    · simp [Graph.judge,Graph.validGraph,s] at judge
+    · rfl
+  · contradiction
+
+theorem graph {raw rs : List Nat} {cs : List Record} (bytes : Inverse.Bytes raw)
+    (accepted : Graph.read n raw = some (rs,cs)) (hc : c ∈ cs) :
+    ∃ b, rust (d2 c) c.payload = some b ∧ cpp (d2 c) (finalByte c.payload) = some b ∧
+      b < 1024 ∧ descriptor b = d2 c ∧ (b+7)/8 = c.payload.length := by
+  obtain ⟨w,z,fit,_,s⟩ := reconstructed bytes accepted
+  obtain ⟨_,_,_,_,_,_,_,_,all⟩ := fit
+  apply record (all c hc).1
+  simp only [Graph.structural,Bool.and_eq_true,List.all_eq_true] at s
+  obtain ⟨i,hi,rfl⟩ := List.mem_iff_getElem.mp hc
+  exact (s.2 _ (Depth.listed (c := cs[i]) (i := i) (by simp))).2
+
+theorem boundedDescriptor (ok : bits < 1024) :
+    descriptor bits < 256 ∧ count (descriptor bits) = (bits+7)/8 := by
+  rw [(halves _).2.2]
+  unfold descriptor
+  split <;> omega
+
+theorem aligned (div : bits%8 = 0) (x : Nat) : decode (descriptor bits) x = some bits := by
+  simp [descriptor,div,decode]
+  omega
+
+theorem tagged (hx : x < 256) (nz : x%128 ≠ 0)
+    (tag : zeros 8 x = 7-bits%8) : decode (descriptor bits) x = some bits := by
+  have lt := (marker hx nz).1
+  have odd : bits%8 ≠ 0 := by omega
+  simp [descriptor,decode,odd,nz]
+  omega
+
+end Cells.Payload
+
+#print axioms Cells.Payload.halves
+#print axioms Cells.Payload.mask
+#print axioms Cells.Payload.marker
+#print axioms Cells.Payload.cppEq
+#print axioms Cells.Payload.last
+#print axioms Cells.Payload.rustEq
+#print axioms Cells.Payload.byteBound
+#print axioms Cells.Payload.readers
+#print axioms Cells.Payload.refused
+#print axioms Cells.Payload.range
+#print axioms Cells.Payload.partialByte
+#print axioms Cells.Payload.field
+#print axioms Cells.Payload.complete
+#print axioms Cells.Payload.record
+#print axioms Cells.Payload.refusedRecord
+#print axioms Cells.Payload.reconstructed
+#print axioms Cells.Payload.graph
+#print axioms Cells.Payload.boundedDescriptor
+#print axioms Cells.Payload.aligned
+#print axioms Cells.Payload.tagged
