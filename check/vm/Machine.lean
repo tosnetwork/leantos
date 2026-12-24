@@ -6088,3 +6088,166 @@ end Machine.Nested
 #print axioms Machine.Nested.explicit
 #print axioms Machine.Nested.short
 #print axioms Machine.Nested.restored
+
+namespace Machine.Credit
+
+-- External-message projection. The purchased limit starts at zero.
+-- Initial credit can pay for instructions, but a paid ACCEPT or SETGASLIMIT
+-- clears it. COMMIT only saves roots. Budget is the total, not the remainder.
+structure State where
+  budget : Nat
+  credit : Nat
+  saved : Nat
+  used : Nat
+
+def limit (op prior cap : Nat) :=
+  if op = 0 then cap else if op = 1 then prior else min (op-2) cap
+
+def pay (used prior proposed : Nat) : Bool := decide (used ≤ prior ∧ used ≤ proposed)
+def left (op credit : Nat) := if op = 1 then credit else 0
+def snapshot (op saved : Nat) := if op = 1 then 1 else saved
+
+def allowed (cap : Nat) (s : State) (op : Nat) :=
+  pay (s.used+26) s.budget (limit op s.budget cap)
+
+def update (cap : Nat) (s : State) (op : Nat) : State :=
+  ⟨limit op s.budget cap,left op s.credit,snapshot op s.saved,s.used+26⟩
+
+def execute (cap : Nat) (s : State) : List Nat → State × Bool
+  | [] => (s,true)
+  | op::ops =>
+    if allowed cap s op then execute cap (update cap s op) ops
+    else ({s with used := s.used+26},false)
+
+theorem accept (prior cap : Nat) : limit 0 prior cap = cap := rfl
+theorem requested (n prior cap : Nat) : limit (n+2) prior cap = min n cap := by simp [limit]
+theorem capped (k g m : Nat) (h : g ≤ m) : limit k g m ≤ m := by
+  unfold limit
+  grind
+
+theorem paid (k m : Nat) (s : State) :
+    allowed m s k = true ↔ s.used+26 ≤ s.budget ∧ s.used+26 ≤ limit k s.budget m := by
+  simp [allowed,pay]
+
+theorem setGuard (n m : Nat) (s : State) (h : s.budget ≤ m) :
+    allowed m s (n+2) = true ↔ s.used+26 ≤ s.budget ∧ s.used+26 ≤ n := by
+  rw [paid,requested]
+  omega
+
+theorem acceptance (m : Nat) (s : State) (h : s.budget ≤ m) :
+    allowed m s 0 = true ↔ s.used+26 ≤ s.budget := by
+  rw [paid,accept]
+  omega
+
+theorem commit (m : Nat) (s : State) : update m s 1 = {s with used := s.used+26, saved := 1} := rfl
+
+theorem rejected (k m : Nat) (s : State) (xs : List Nat) (h : allowed m s k = false) :
+    execute m s (k::xs) = ({s with used := s.used+26},false) := by simp [execute,h]
+
+theorem rebase (k m : Nat) (s : State) (h : allowed m s k) :
+    (update m s k).budget - (update m s k).used + (update m s k).used =
+      limit k s.budget m := Nat.sub_add_cancel ((paid k m s).mp h).2
+
+theorem append (xs ys : List Nat) (s : State) (m : Nat) :
+    execute m s (xs ++ ys) =
+      if (execute m s xs).2 then execute m (execute m s xs).1 ys else execute m s xs := by
+  induction xs generalizing s with
+  | nil => simp [execute]
+  | cons k ks ih =>
+    by_cases h : allowed m s k <;> simp [execute,h,ih]
+
+theorem deniedSuffix (xs ys : List Nat) (s : State) (m : Nat) (h : (execute m s xs).2 = false) :
+    execute m s (xs ++ ys) = execute m s xs := by simp [append,h]
+
+theorem counted (xs : List Nat) (s : State) (m : Nat) (ok : (execute m s xs).2) :
+    (execute m s xs).1.used = s.used + 26*xs.length := by
+  induction xs generalizing s with
+  | nil => simp [execute]
+  | cons k ks ih =>
+    by_cases h : allowed m s k
+    · simp [execute,h] at ok ⊢
+      rw [ih _ ok]
+      simp only [update]
+      omega
+    · simp [execute,h] at ok
+
+theorem preserved (xs : List Nat) (s : State) (m : Nat)
+    (cap : s.budget ≤ m) (init : s.used ≤ s.budget) :
+    (execute m s xs).1.budget ≤ m ∧
+      ((execute m s xs).2 → (execute m s xs).1.used ≤ (execute m s xs).1.budget) := by
+  induction xs generalizing s with
+  | nil => exact ⟨cap,fun _ => init⟩
+  | cons k ks ih =>
+    by_cases h : allowed m s k
+    · simpa [execute,h] using ih (update m s k) (capped k _ _ cap) ((paid k m s).mp h).2
+    · simp [execute,h,cap]
+
+theorem cleared (xs : List Nat) (s : State) (m : Nat) (h : s.credit = 0) :
+    (execute m s xs).1.credit = 0 := by
+  induction xs generalizing s with
+  | nil => exact h
+  | cons k ks ih =>
+    by_cases ok : allowed m s k
+    · simpa [execute,ok] using ih (update m s k) (by simp [update,left,h])
+    · simp [execute,ok,h]
+
+theorem creditRule (xs : List Nat) (s : State) (m : Nat) (ok : (execute m s xs).2) :
+    (execute m s xs).1.credit = if xs.all (· == 1) then s.credit else 0 := by
+  induction xs generalizing s with
+  | nil => rfl
+  | cons k ks ih =>
+    by_cases h : allowed m s k
+    · simp [execute,h] at ok ⊢
+      rw [ih _ ok]
+      by_cases a : k = 1 <;> simp [update,left,a]
+    · simp [execute,h] at ok
+
+theorem zeroAfter (k m : Nat) (s : State) (xs : List Nat) (ok : allowed m s k) (h : k ≠ 1) :
+    (execute m s (k::xs)).1.credit = 0 := by
+  simpa [execute,ok] using cleared xs (update m s k) m (by simp [update,left,h])
+
+abbrev Receipt := Nat × Nat × List Nat
+
+def report (code n saved : Nat) (s : State) (value : Nat) : Receipt :=
+  (code,n,[saved,s.credit,s.budget,value])
+
+def run (a b t credit cap : Nat) : Receipt :=
+  let (s,ok) := execute cap ⟨credit,credit,0,0⟩ [a,b]
+  let n := s.used+26
+  let final := n + if t = 1 then 50 else 5
+  if !ok then report 14 s.used s.saved s s.used
+  else if s.budget < n then report 14 n s.saved s n
+  else if s.budget < final then report 14 final s.saved s final
+  else if t = 1 then report 16 final s.saved s 0
+  else report 0 final 1 s n
+
+theorem notAccepted : run 1 1 0 83 10000 = (0,83,[1,83,83,78]) := by decide
+theorem spent : run 1 0 0 51 10000 = (14,52,[1,51,51,52]) := by decide
+theorem accepted : run 1 0 0 52 10000 = (0,83,[1,0,10000,78]) := by decide
+theorem tooLow : run 1 53 0 128 10000 = (14,52,[1,128,128,52]) := by decide
+theorem exact : run 1 54 0 128 10000 = (14,78,[1,0,52,78]) := by decide
+theorem acceptedException : run 0 1 1 26 10000 = (16,128,[1,0,10000,0]) := by decide
+
+end Machine.Credit
+#print axioms Machine.Credit.accept
+#print axioms Machine.Credit.requested
+#print axioms Machine.Credit.capped
+#print axioms Machine.Credit.paid
+#print axioms Machine.Credit.setGuard
+#print axioms Machine.Credit.acceptance
+#print axioms Machine.Credit.commit
+#print axioms Machine.Credit.rejected
+#print axioms Machine.Credit.rebase
+#print axioms Machine.Credit.append
+#print axioms Machine.Credit.deniedSuffix
+#print axioms Machine.Credit.counted
+#print axioms Machine.Credit.preserved
+#print axioms Machine.Credit.cleared
+#print axioms Machine.Credit.creditRule
+#print axioms Machine.Credit.zeroAfter
+#print axioms Machine.Credit.notAccepted
+#print axioms Machine.Credit.spent
+#print axioms Machine.Credit.accepted
+#print axioms Machine.Credit.tooLow
+#print axioms Machine.Credit.exact
+#print axioms Machine.Credit.acceptedException

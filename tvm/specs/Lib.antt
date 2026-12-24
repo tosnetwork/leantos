@@ -1091,3 +1091,18 @@ nestedExit code handler tail = cond (eqb code 0) tail (cond (eqb handler 0) tail
 
 abbrev pub nestedFinish : ℕ → ℕ
 nestedFinish code = cond (eqb code 0) 5 50
+
+-- Gas control steps. Operation 0 accepts, 1 commits, n+2 requests n.
+abbrev pub creditLimit : ℕ → ℕ → ℕ → ℕ
+creditLimit op prior cap = cond (eqb op 0) cap (cond (eqb op 1) prior
+  (cond (ltb (op - 2) cap) (op - 2) cap))
+
+abbrev pub creditPay : ℕ → ℕ → ℕ → Bool
+creditPay used prior proposed = cond (ltb prior used) false
+  (cond (ltb proposed used) false true)
+
+abbrev pub creditLeft : ℕ → ℕ → ℕ
+creditLeft op credit = cond (eqb op 1) credit 0
+
+abbrev pub creditSnapshot : ℕ → ℕ → ℕ
+creditSnapshot op saved = cond (eqb op 1) 1 saved

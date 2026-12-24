@@ -2394,3 +2394,35 @@ pub fn nested_finish(code: u8) -> u8
 {
     if code == 0 { 5 } else { 50 }
 }
+
+// Gas control selectors. A replacement limit is a total budget.
+#[total]
+pub fn credit_limit(op: u16, prior: u16, cap: u16) -> u16
+    ensures credit_limit { result ≡ specs.creditLimit op prior cap }
+{
+    if op == 0 { return cap; }
+    if op == 1 { return prior; }
+    if op-2 < cap { op-2 } else { cap }
+}
+
+#[total]
+pub fn credit_pay(used: u16, prior: u16, proposed: u16) -> bool
+    ensures credit_pay { result ≡ specs.creditPay used prior proposed }
+{
+    used <= prior && used <= proposed
+}
+
+// Only called after the instruction was funded.
+#[total]
+pub fn credit_left(op: u16, credit: u16) -> u16
+    ensures credit_left { result ≡ specs.creditLeft op credit }
+{
+    if op == 1 { credit } else { 0 }
+}
+
+#[total]
+pub fn credit_snapshot(op: u16, saved: u8) -> u8
+    ensures credit_snapshot { result ≡ specs.creditSnapshot op saved }
+{
+    if op == 1 { 1 } else { saved }
+}

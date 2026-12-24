@@ -24,6 +24,7 @@ from closure_cases import closures
 from commit_cases import checkpoints
 from compare import ROOT, compare, controls, parse, run, source
 from config_cases import config_queries
+from credit_cases import credits
 from custom_cases import extension_calls
 from data_size_cases import data_sizes
 from dict_prefix_cases import dict_prefixes
@@ -421,7 +422,7 @@ def main(d):
     os.environ["LEAN_PATH"] = str(d)
     (d / "Machine.lean").write_bytes((HERE / "Machine.lean").read_bytes())
     log = run(d, "lean", "-DwarningAsError=true", "-o", "Machine.olean", "Machine.lean")
-    if b"sorryAx" in log or log.count(b"'Machine.") != 824:
+    if b"sorryAx" in log or log.count(b"'Machine.") != 846:
         raise ValueError(log)
     print(log.decode())
     verify_maps(d)
@@ -512,6 +513,7 @@ def main(d):
     bls_calls(d, binary, "ELECTOR_VM" in os.environ)
     extension_calls(d, binary, "ELECTOR_VM" in os.environ)
     checkpoints(d, binary, "ELECTOR_VM" in os.environ)
+    credits(d, binary, "ELECTOR_VM" in os.environ)
     nested(d, binary, "ELECTOR_VM" in os.environ)
     digests(d, binary, "ELECTOR_VM" in os.environ)
     public_ops(d, binary, "ELECTOR_VM" in os.environ)
