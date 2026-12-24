@@ -23,8 +23,10 @@ RATOS.step with event 9. The result is 0 for no decision, 1 to complete a
 durable intent, 2 for existing bytes and 3 for refusal. The conflict flag
 is supplied by the caller. Distinct compatible votes have separate entries.
 A reversed conflict check must fail the AnTT decision postcondition.
-The general theorem uses the protocol Conflict predicate. Correspondence
-with these finite driver inputs is reviewed manually pending MAP.
+The general theorem uses the protocol Conflict predicate. The
+[decision map](BRIDGE.md#function-inventory) checks the recovered phase
+and action using the supplied conflict flag. Deriving that flag from
+driver inputs remains a separate assumption.
 
 * C++ uses the production SigningLedger with the real file backend in
   [a test driver](check/restart/build.py) derived from test-signing-ledger.

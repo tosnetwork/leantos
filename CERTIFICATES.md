@@ -37,7 +37,8 @@ network delivery, multi-slot chain finality nor validator rotation is proved.
 | Honest intersection | `quorum` and `agreement` use the production specification's [Quorum.honest_overlap](https://github.com/tosnetwork/tos/blob/f076bc6d556836f1dab542f93fa8ddccad82867c/formal/lean/Simplex/Quorum.lean). | [AnTT intersection](certificates/specs/Lib.antt) takes inclusion-exclusion as a premise. The first bit of `bounds` computes the exact fault condition. |
 | Timely votes | `available` proves sufficiency given admitted votes and a bound on missing weight. `margins` checks the two arithmetic tests. | AnTT proves the quorum inequality. The second bit checks the remaining weight against the threshold. |
 
-The correspondence between proof languages is reviewed manually.
+The [decision maps](BRIDGE.md#function-inventory) check insertion,
+threshold and bound decisions given the specified prefix and weight facts.
 [Replay](certificates_replay/src/main.rt) performs the index lookup and
 history scan, rejects the whole row after any error, and continues checking
 after reaching quorum. Those operations, parsing and result encoding are

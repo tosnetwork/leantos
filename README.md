@@ -11,6 +11,11 @@ RATOS does not join a network,
 hold validator keys, or link into the [TOS](https://github.com/tosnetwork/tos)
 or [RTOS](https://github.com/tosnetwork/rtos) clients.
 
+The [function inventory](BRIDGE.md#function-inventory) links the 335
+public decisions to their Rattle contracts, Lean facts and AnTT expressions.
+It also lists the 79 executable driver functions and methods whose
+composition remains unproved.
+
 ## Quorum threshold
 
 For every unsigned 64-bit total weight `t`, return the **least** integer `q`

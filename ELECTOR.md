@@ -43,8 +43,9 @@ these theorems.
 
 Rattle proves ranking, prefix choice, share arithmetic and release guards
 against AnTT. The driver composes these decisions over u32 inputs and
-u64 intermediates. The mapping into Lean and the contract harness is
-manual pending MAP. Three mutations reverse equal-time ordering, select
+u64 intermediates. The [decision maps](BRIDGE.md#function-inventory) cover
+the four projected results. The contract harness and its input conversion
+remain outside those proofs. Three mutations reverse equal-time ordering, select
 the longer prefix on equality or delay release at maturity.
 
 ## Reproduction

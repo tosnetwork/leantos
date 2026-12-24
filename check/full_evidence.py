@@ -19,6 +19,7 @@ GROUPS = {
     "proofs": [
         "RATOS 94 PASS",
         "RATOS 5714 PASS",
+        "PASS mapping inventory 335 public decisions 79 driver functions and methods",
         "PASS seven fee terms, both rounding mutants rejected and restored",
         "PASS fifty-two decision maps, advance, reserve, link and cache mutants rejected and restored",
         "PASS 275 VM decision maps, twenty-seven shared mutants rejected and restored",

@@ -71,6 +71,44 @@ the accepted native executable hashes.
 
 [LLVM translation validation](OPT.md) checks the three numeric threshold implementations on both sides of an O3 pipeline.
 
+## Function inventory
+
+Run `python3 check/map_catalog.py --tsv > /tmp/ratos-maps.tsv` from the
+repository root. The [indexer](check/map_catalog.py) scans the Rattle
+sources in a clean checkout. It records the source location, qualified
+name, signature, complete preconditions and result clauses. Each public
+row gives the direct specification names in those clauses, the expressions
+selected for comparison, the relevant Lean facts, the input projection,
+the result or refusal and the command to run the corresponding check.
+The [fee table](FEES.md) and the decision tables below supply the descriptions.
+
+| Scope | Public functions | Check with the controlled toolchain |
+| --- | ---: | --- |
+| Quorum | 1 | `python3 check/bridge.py --main` |
+| Fees | 7 | `python3 check/round3.py --main` |
+| Other protocol decisions | 52 | `python3 check/decision_map.py` |
+| TVM | 275 | `python3 check/vm_map.py` |
+
+All 335 functions from 14 public libraries have a decision entry.
+The 15 executable sources contain 75 free functions and four Stack
+methods. These 79 rows have no cross-language proof. Their command runs
+the replay suite, which exercises selected paths. The inventory keeps
+equal local names in separate modules and qualifies methods by receiver.
+Duplicate names or overloads in one scope require explicit review.
+
+The index checks coverage, source pins and proof inventories. It does
+not run the proof kernels. The commands above check the selected
+relations. The full suite also checks the Rattle implementations.
+`direct_specs` includes conditions on inputs. `mapped_antt` describes the
+selected result relation and can include inline expressions. For example,
+the transfer process mapping establishes final status under its stated
+projection. Its other accounting clauses require separate arguments.
+
+The relation between the input types, choice of corresponding clauses,
+and conversion of native observations to those arguments remain reviewed
+assumptions. A listed decision provides no general proof of parsing,
+driver composition, client equivalence or compiled binary behavior.
+
 ## Fifty-two protocol decisions
 
 Run `python3 check/decision_map.py` with the controlled toolchain. This

@@ -59,7 +59,8 @@ opportunities without carrying a client database.
 The [AnTT contracts](handover/specs/Lib.antt) cover the tag and deadline
 decisions. Inverting the weight check and excluding deadline equality
 must fail separate postconditions. The executable uses a uniform timing
-bound. Its relation to the general Lean schedule and its wiring to the
-certificate gates are reviewed manually pending MAP. Native code checks
-certificate weights only. The anchor, scheduling and tag decisions are
+bound. The [decision maps](BRIDGE.md#function-inventory) check admission
+and completion under the stated timing assumptions. Projecting a general
+schedule and wiring in the certificate gates remain separate obligations.
+Native code checks certificate weights only. The anchor, scheduling and tag decisions are
 model comparisons, with no production network or production keys.
