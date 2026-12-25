@@ -45,9 +45,9 @@ Address	message address	16	address_span,address_kind,address_shape,address_entry
 DictWire	dictionary wrapper	8	wire_entry,wire_valid,wire_fault,wire_form,wire_flag,wire_bits,wire_refs,wire_cost	dict_wire_cases	dictionary wrapper	tags and references	general dictionary contents
 Division	signed division	13	div_entry,div_width,div_product,div_power,div_select,div_diff,div_round,div_status	division_cases	division	signed extrema and shifted pre-add boundaries	compiled div loops and NaN propagation
 ConfigQuery	configuration query	13	query_error,query_load,query_width,query_form,query_gas,query_storage,query_forward,query_original	config_cases	configuration	fixed c7 witnesses	all configurations
-DictRead	dictionary read	11	read_mode,read_rank,read_allowed,read_order,read_choose,read_mask,read_neighbor,read_route	dict_read_cases	dictionary read	up to two leaves	general trie shapes
-DictWrite	dictionary write	13	update_hit,update_apply,update_mask,update_nodes,update_old,update_flag,update_builder,update_error	dict_write_cases	dictionary write	up to two leaves	general trie updates
-DictPrefix	dictionary prefix	12	trie_match,trie_edit,trie_cells,trie_base,trie_fault,trie_route,trie_cut,trie_used	dict_prefix_cases	dictionary prefix	up to two leaves	general prefix tries
+DictRead	dictionary read	11	read_mode,read_rank,read_allowed,read_order,read_choose,read_mask,read_neighbor,read_route	dict_read_cases	dictionary read	up to two leaves	compressed trie traversal in native cells
+DictWrite	dictionary write	13	update_hit,update_apply,update_mask,update_nodes,update_old,update_flag,update_builder,update_error	dict_write_cases	dictionary write	up to two leaves	compressed trie updates in native cells
+DictPrefix	dictionary prefix	12	trie_match,trie_edit,trie_cells,trie_base,trie_fault,trie_route,trie_cut,trie_used	dict_prefix_cases	dictionary prefix	up to two leaves	native prefix tries beyond the two-key profile
 Action	output actions	7	action_legal,action_append,action_mode,action_fee,action_fault,action_tag,action_bytes,action_depth	action_cases	action	single action	action list execution
 Child	child VM	2	child_base,child_reject,child_limit,child_spent,child_charge,child_extra,child_status,child_slots	runvm_cases	child VM	one child frame	recursive invocations
 Digests	digest API	10	digest_route,digest_error,digest_setup,digest_width,digest_reverse,digest_append,digest_snake,digest_base	digest_cases	digest API	public seed and SHA-2 examples	general inputs and primitive internals
