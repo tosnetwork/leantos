@@ -549,6 +549,27 @@ expected counts. This comparison tests the guard directly. It makes no
 claim that malformed frames reach it through every API. Multi-level
 cells, lazy loading and cache-bit frames remain outside this projection.
 
+## Compressed Merkle children
+
+[Direct](check/cells/Cells.lean) continues the stateless tag-1 parser
+through a specific graph and its root. A proof or a repeated-child update
+points at a proof, followed by a chain of empty ordinary records and a
+library leaf. All edges use the direct successor bit. The proofs cover
+bit order and alignment, field boundaries, the exact inverse on this
+canonical packet subset, graph admission and the ordered child hash and
+depth checks. With one final literal sequence and at most one extension
+byte, at most 68 ordinary nodes fit under a proof and 52 under an update.
+
+[Replay](check/cells/direct.py) sends the complete packets to both pinned
+native decompressors. For every representable chain length it compares
+the ordered depth and digest on success and requires rejection of
+changed child hashes or depths. There are 122 valid packets and 594
+invalid packets. Each incorrect field is in a structurally intact
+compressed graph. The test uses independently computed representation
+inputs and supplies digest values to Lean. The byte inverse is limited
+to the selected canonical representation. General compressed graph
+layouts, non-direct edges, LZ4 matches and predecessor states remain open.
+
 ## Stored root metadata
 
 Cells.Stored extends the compact profile to a single level-zero root

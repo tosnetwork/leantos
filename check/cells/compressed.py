@@ -71,6 +71,10 @@ def replay(d, oracle, roots, tools):
     invalid = [base64.b64encode(x) for x, _, want in cases if want is None]
     if (len(valid), len(invalid), len(set(valid + invalid))) != (26, 41, 67):
         raise ValueError("literal inventory")
+    verify_packets(d, tools, valid, invalid, expected)
+
+
+def verify_packets(d, tools, valid, invalid, expected):
     for name in readers.TOOLS:
         binary = (tools / name).resolve()
         if readers.invoke(d, binary, "unpack", valid) != expected:
