@@ -38,8 +38,8 @@ from native_scope import reviewed, tree
 from round2 import RTOS, TOS
 from round5 import BINARIES
 
+from cells import forest, imports, payload, readers, reindex, visit, weight, width
 from cells import frames as frame_check
-from cells import imports, payload, readers, reindex, visit, weight, width
 
 HERE = ROOT / "check/cells"
 ORDER = ordered_graphs()
@@ -159,7 +159,7 @@ def model(d, rows):
     os.environ["LEAN_PATH"] = str(d)
     (d / "Cells.lean").write_bytes((HERE / "Cells.lean").read_bytes())
     audit = run(d, "lean", "-DwarningAsError=true", "-o", "Cells.olean", "Cells.lean")
-    if b"sorryAx" in audit or audit.count(b"'Cells.") != 512:
+    if b"sorryAx" in audit or audit.count(b"'Cells.") != 544:
         raise ValueError(audit)
     print(audit.decode())
     total = len(rows)
@@ -262,7 +262,7 @@ OLD_MERKLE_READERS = OLD_WIDTH_READERS | {
 }
 
 
-def native(d, rows, refs, weighted, imported):
+def native(d, rows, refs, weighted, imported, crossed):
     # Additionally round-trip all valid cache inputs with cache mode enabled.
     extra = [
         ("preserve-" + k, raw, ok)
@@ -383,6 +383,7 @@ def native(d, rows, refs, weighted, imported):
         frame_check.native(d, binary, REINDEXED, roots, sha)
         frame_check.native(d, binary, weighted, roots, sha)
         frame_check.native(d, binary, imported, roots, sha)
+        frame_check.native(d, binary, crossed, roots, sha)
         print("PASS codec", binary, pin)
     print(
         "PASS weight 384 graphs 106 reordered 768 native calls per engine 4 edits rejected and restored"
@@ -390,6 +391,7 @@ def native(d, rows, refs, weighted, imported):
     print(
         "PASS import 384 graphs 240 shortened 4608 native calls per engine 4 edits rejected and restored"
     )
+    print("PASS forest 96 crossed pairs 384 differences 1152 native calls per engine")
     print("PASS reindexed frames 2304 native calls per engine")
     print(f"PASS cache reserialization {len(extra)} per engine")
     print(
@@ -458,10 +460,11 @@ if __name__ == "__main__":
         if "CODEC_TOOLS" in os.environ:
             payload.replay(Path(tmp))
             imported = imports.replay(Path(tmp), HERE / "Import.lean")
+            crossed = forest.replay(Path(tmp), HERE / "Terms.lean")
             weighted = weight.replay(Path(tmp), HERE / "Weight.lean")
             visit.replay(Path(tmp), HERE / "Visit.lean")
             width.replay(Path(tmp), HERE / "Width.lean")
-            native(Path(tmp), rows, refs, weighted, imported)
+            native(Path(tmp), rows, refs, weighted, imported, crossed)
             readers.replay(
                 Path(tmp),
                 Path(os.environ["CODEC_TOOLS"]) / "readers",
