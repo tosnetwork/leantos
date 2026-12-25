@@ -13459,3 +13459,565 @@ end Cells.Boundary
 #print axioms Cells.Boundary.criterion
 #print axioms Cells.Boundary.truncated
 #print axioms Cells.Boundary.declaredAt
+
+
+namespace Cells.LZ
+open Envelope (accept openWith)
+open Wide (word)
+
+def more (n : Nat) : List Nat :=
+  if n < 255 then [n] else 255 :: more (n-255)
+
+def scan : List Nat → Option (Nat × List Nat)
+  | [] => none
+  | x::xs => if x < 255 then some (x,xs) else
+      (scan xs).map (fun (n,rest) => (255+n,rest))
+
+variable {n k d cap : Nat} {xs ys zs : List Nat}
+
+theorem terminates (n : Nat) : scan (more n ++ xs) = some (n,xs) := by
+  induction n using more.induct with
+  | case1 n h => simp [more,h,scan]
+  | case2 n h ih =>
+    rw [more]
+    simp only [h, ↓reduceIte, List.cons_append,scan]
+    simp [ih,show 255+(n-255) = n by omega]
+
+def ext (n : Nat) := if n < 15 then [] else more (n-15)
+def readLen (a : Nat) (xs : List Nat) :=
+  if a < 15 then some (a,xs) else
+    (scan xs).map (fun (n,rest) => (15+n,rest))
+
+theorem lengthRead (n : Nat) : readLen (min n 15) (ext n ++ xs) = some (n,xs) := by
+  by_cases h : n < 15
+  · simp [ext,h,readLen,Nat.min_eq_left (Nat.le_of_lt h)]
+  simp [ext,h,readLen,Nat.min_eq_right (Nat.le_of_not_lt h),terminates,
+    show 15+(n-15) = n by omega]
+
+structure Link where
+  raw : List Nat
+  offset : Nat
+  extra : Nat
+
+def token (n k : Nat) := 16 * min n 15 + min k 15
+
+theorem fitsToken : token n k < 256 := by unfold token; omega
+theorem high : token n k / 16 = min n 15 := by unfold token; omega
+theorem low : token n k % 16 = min k 15 := by unfold token; omega
+
+def emit (x : Link) := token x.raw.length x.extra ::
+  (ext x.raw.length ++ (x.raw ++ (x.offset%256 :: x.offset/256 :: ext x.extra)))
+
+def last (lo : Nat) (xs : List Nat) := token xs.length lo :: (ext xs.length ++ xs)
+
+def pull : List Nat → Option (List Nat × Option (Nat × Nat × List Nat))
+  | [] => none
+  | t::rest => do
+    let (l,r) ← readLen (t/16) rest
+    if l > r.length then none else
+      match r.drop l with
+      | [] => some (r.take l,none)
+      | a::b::tail =>
+        let (q,z) ← readLen (t%16) tail
+        some (r.take l,some (a+256*b,q,z))
+      | _ => none
+
+theorem finish (lo : Nat) : pull (last lo xs) = some (xs,none) := by
+  simp [last,pull,high,lengthRead]
+
+theorem next (x : Link) :
+    pull (emit x ++ ys) = some (x.raw,some (x.offset,x.extra,ys)) := by
+  simp only [emit,List.cons_append,List.append_assoc,pull,high,lengthRead,
+    low]
+  simp [lengthRead,Nat.mod_add_div]
+
+-- The byte i places after a match starts is copied from exactly d places back.
+def copy (ys : List Nat) (d n : Nat) :=
+  ys ++ (List.range n).map (fun i => ys[ys.length-d+i%d]!)
+
+theorem copied : (copy ys d n).length = ys.length + n := by simp [copy]
+
+theorem position (h : k < n) :
+    (copy ys d n)[ys.length+k]? = some ys[ys.length-d+k%d]! := by
+  simp [copy,h]
+
+theorem previous (pos : 0 < d) (enough : d ≤ ys.length) (h : k < n) :
+    (copy ys d n)[ys.length+k]? = (copy ys d n)[ys.length+k-d]? := by
+  rw [position h]
+  by_cases small : k < d
+  · rw [Nat.mod_eq_of_lt small, show ys.length+k-d = ys.length-d+k by omega]
+    simp only [copy,List.getElem?_append_left (show ys.length-d+k < ys.length by omega)]
+    rw [List.getElem?_eq_getElem (by omega),getElem!_pos _ _ (by omega)]
+  rw [show ys.length+k-d = ys.length+(k-d) by omega,position (by omega),
+      ← Nat.mod_eq_sub_mod (by omega : d ≤ k)]
+
+def link (cap : Nat) (ys : List Nat) (d k : Nat) : Option (List Nat) :=
+  if 0 < d ∧ d < 65536 ∧ d ≤ ys.length ∧ ys.length + (4+k) ≤ cap then
+    some (copy ys d (4+k))
+  else none
+
+def close (cap : Nat) (ys xs : List Nat) : Option (List Nat) :=
+  if ys.length+xs.length ≤ cap then some (ys++xs) else none
+
+def run (cap : Nat) : Nat → List Nat → List Nat → Option (List Nat)
+  | 0,_,_ => none
+  | fuel+1,ys,bs => do
+    let (raw,step) ← pull bs
+    match step with
+    | none => close cap ys raw
+    | some (d,k,rest) =>
+      let out ← link cap (ys++raw) d k
+      run cap fuel out rest
+
+def write (lo : Nat) : List Link → List Nat → List Nat
+  | [],tail => last lo tail
+  | x::xs,tail => emit x ++ write lo xs tail
+
+def encode := write 0
+
+def expand (cap : Nat) : List Link → List Nat → List Nat → Option (List Nat)
+  | [],ys,tail => close cap ys tail
+  | x::rest,ys,tail => do
+    let out ← link cap (ys++x.raw) x.offset x.extra
+    expand cap rest out tail
+
+variable {links : List Link} {fuel : Nat}
+
+theorem enough {lo : Nat} : links.length < (write lo links xs).length := by
+  induction links with
+  | nil => simp [write,last]
+  | cons x rest ih =>
+    simp only [write,emit,List.length_cons,List.length_append]; omega
+
+theorem agree {lo : Nat} (h : links.length < fuel) :
+    run cap fuel ys (write lo links xs) = expand cap links ys xs := by
+  induction links generalizing fuel ys with
+  | nil =>
+    cases fuel with
+    | zero => omega
+    | succ n => simp [write,run,finish,expand]
+  | cons x rest ih =>
+    cases fuel with
+    | zero => omega
+    | succ n =>
+      simp only [List.length_cons] at h
+      simp [write,run,next,expand,ih (fuel:=n) (by omega)]
+
+def decode (cap : Nat) (bs : List Nat) := run cap bs.length [] bs
+
+theorem roundTrip : decode cap (encode links xs) = expand cap links [] xs :=
+  agree enough
+
+theorem bounded (h : run cap fuel ys xs = some zs) : zs.length ≤ cap := by
+  induction fuel generalizing ys xs with
+  | zero => contradiction
+  | succ f ih =>
+    cases e : pull xs with
+    | none => simp [run,e] at h
+    | some p =>
+      obtain ⟨raw,step⟩ := p
+      cases step with
+      | none =>
+        simp [run,e,close] at h
+        rw [← h.2,List.length_append]
+        exact h.1
+      | some p =>
+        obtain ⟨d,k,rest⟩ := p
+        cases j : link cap (ys++raw) d k with
+        | none => simp [run,e,j] at h
+        | some out =>
+          simp [run,e,j] at h
+          exact ih h
+
+-- This specification does not inspect the cap. The size check is deferred to the end.
+inductive Expansion : List Link → List Nat → List Nat → List Nat → Prop where
+  | done {ys xs : List Nat} : Expansion [] ys xs (ys++xs)
+  | more {x : Link} {ys xs zs : List Nat} {links : List Link} :
+    0 < x.offset → x.offset < 65536 → x.offset ≤ (ys++x.raw).length →
+    Expansion links (copy (ys++x.raw) x.offset (4+x.extra)) xs zs →
+    Expansion (x::links) ys xs zs
+
+theorem growth (e : Expansion links ys xs zs) : ys.length + xs.length ≤ zs.length := by
+  induction e with
+  | done => simp
+  | more _ _ _ _ ih =>
+    rw [copied,List.length_append] at ih
+    omega
+
+theorem fits (e : Expansion links ys xs zs) (h : zs.length ≤ cap) :
+    expand cap links ys xs = some zs := by
+  induction e with
+  | done =>
+    rw [List.length_append] at h
+    simp [expand,close,h]
+  | @more x _ _ _ _ p b q rest ih =>
+    have total := growth rest
+    rw [copied,List.length_append] at total
+    rw [List.length_append] at q
+    simp [expand,link,p,b,q,show _ + (4+x.extra) ≤ cap from Nat.le_trans
+      (Nat.le_trans (Nat.le_add_right _ _) total) h, ih h]
+
+theorem derive (h : expand cap links ys xs = some zs) : Expansion links ys xs zs := by
+  induction links generalizing ys with
+  | nil =>
+    simp [expand,close] at h
+    rw [← h.2]
+    exact .done
+  | cons x rest ih =>
+    simp only [expand,link] at h
+    split at h
+    · rename_i valid
+      exact .more valid.1 valid.2.1 valid.2.2.1 (ih h)
+    contradiction
+
+theorem criterion : decode cap (encode links xs) = some zs ↔
+    Expansion links [] xs zs ∧ zs.length ≤ cap := by
+  constructor
+  · exact fun h => ⟨derive (roundTrip.symm.trans h),bounded h⟩
+  · exact fun ⟨e,b⟩ => roundTrip.trans (fits e b)
+
+theorem overflow (e : Expansion links [] xs zs) (h : cap < zs.length) :
+    decode cap (encode links xs) = none := by
+  cases a : decode cap (encode links xs) with
+  | none => rfl
+  | some result =>
+    have other := (criterion.mp a).1
+    have eq := (fits e (Nat.le_max_left _ result.length)).symm.trans
+      (fits other (Nat.le_max_right zs.length _))
+    have := bounded a
+    cases eq
+    omega
+
+def packet (alg cap : Nat) (links : List Link) (tail : List Nat) :=
+  alg :: (Wide.emit 4 cap ++ encode links tail)
+
+theorem dispatch (alg : Nat) (b : cap < 256^4) (e : Expansion links [] xs zs)
+    (fitsCap : zs.length ≤ cap) :
+    openWith (decode cap) (packet alg cap links xs) = accept alg cap zs := by
+  simp [openWith,packet,word 4 _ b,criterion.mpr ⟨e,fitsCap⟩]
+  intro bad
+  unfold accept
+  split
+  · cases alg with
+    | zero => omega
+    | succ k => cases k with
+      | zero => omega
+      | succ => rfl
+  rfl
+
+theorem tooLarge (alg : Nat) (b : cap < 256^4) (e : Expansion links [] xs zs)
+    (h : cap < zs.length) :
+    openWith (decode cap) (packet alg cap links xs) = none := by
+  simp [openWith,packet,word 4 _ b,overflow e h]
+
+open Inverse (Bytes)
+
+theorem moreBytes (n : Nat) : Bytes (more n) := by
+  induction n using more.induct with
+  | case1 n h => simp [more,h,Bytes]; omega
+  | case2 n h ih =>
+    rw [more]
+    simp [h,Bytes] at ih ⊢
+    exact ih
+
+theorem extBytes (n : Nat) : Bytes (ext n) := by
+  unfold ext
+  split
+  · simp [Bytes]
+  exact moreBytes _
+
+theorem literalBytes (ok : Bytes xs) : Bytes (last 0 xs) := by
+  have h := extBytes xs.length
+  simp [Bytes,last, fitsToken] at h ok ⊢
+  exact fun i s => s.elim (h i) (ok i)
+
+theorem emitBytes (x : Link) (ok : Bytes x.raw) (b : x.offset < 65536) :
+    Bytes (emit x) := by
+  have h := extBytes x.raw.length
+  have j := extBytes x.extra
+  have high : x.offset / 256 < 256 := by omega
+  simp [Bytes,emit,fitsToken] at ok h j ⊢
+  intro a s
+  rcases s with p | p | rfl | rfl | p
+  · exact h _ p
+  · exact ok _ p
+  · omega
+  · exact high
+  · exact j _ p
+
+theorem legal (ok : Bytes xs) (lits : ∀ x ∈ links, Bytes x.raw)
+    (e : Expansion links ys xs zs) : Bytes (encode links xs) := by
+  induction e with
+  | done => exact literalBytes ok
+  | @more x _ _ _ _ _ b _ _ ih =>
+    have a := emitBytes x (lits _ (by simp)) b
+    have z := ih ok (fun i h => lits i (by simp [h]))
+    simp only [encode,write,Bytes,List.mem_append] at a z ⊢
+    exact fun i h => h.elim (a i) (z i)
+
+theorem badOffset (x : Link) (bad : x.offset = 0 ∨ 65536 ≤ x.offset ∨ x.raw.length < x.offset) :
+    decode cap (encode (x::links) xs) = none := by
+  rw [roundTrip,expand]
+  have h : link cap ([] ++ x.raw) x.offset x.extra = none := by
+    unfold link
+    simp only [List.nil_append]
+    split <;> first | rfl | omega
+  rw [h]
+  rfl
+
+theorem unfinished : scan (List.replicate n 255) = none := by
+  induction n with
+  | zero => rfl
+  | succ n ih => simp [List.replicate_succ,scan,ih]
+
+theorem dangling (n : Nat) :
+    decode cap (240::List.replicate n 255) = none := by
+  simp [decode,run,pull,readLen,unfinished]
+
+
+-- Select the expansion bound from the transmitted header.
+def receive : List Nat → Option Envelope.Stage
+  | [] => none
+  | alg::rest => do
+    let (limit,_) ← Wide.consume 4 rest
+    openWith (decode limit) (alg::rest)
+
+theorem chosen (alg : Nat) (b : cap < 256^4) (e : Expansion links [] xs zs)
+    (fitsCap : zs.length ≤ cap) :
+    receive (packet alg cap links xs) = accept alg cap zs := by
+  rw [← dispatch alg b e fitsCap]
+  simp [packet,receive,word 4 _ b]
+
+theorem reject (alg : Nat) (b : cap < 256^4) (e : Expansion links [] xs zs)
+    (h : cap < zs.length) :
+    receive (packet alg cap links xs) = none := by
+  rw [← tooLarge alg b e h]
+  simp [packet,receive,word 4 _ b]
+
+theorem baseline (b : cap ≤ 65536) (e : Expansion links [] xs zs) :
+    receive (packet 0 cap links xs) = some (.baseline zs) ↔
+      0 < zs.length ∧ zs.length ≤ cap := by
+  by_cases h : zs.length ≤ cap
+  · rw [chosen 0 (by omega) e h]
+    simp [accept,b,h,List.length_pos_iff]
+  simp [reject 0 (show cap < 256^4 by omega) e (by omega),h]
+
+variable {hash : Roots.Hash} {idx crc cache back : Bool} {w z limit : Nat}
+
+def basic (hash : Roots.Hash) (back : Bool) (limit : Nat) (idx crc cache : Bool)
+    (w z : Nat) (bs : List Nat) := do
+  let .baseline body ← receive bs | none
+  Layered.load hash back limit idx crc cache w z body
+
+theorem observations (b : cap ≤ 65536) (e : Expansion links [] xs zs)
+    (h : 0 < zs.length ∧ zs.length ≤ cap) :
+    basic hash back limit idx crc cache w z (packet 0 cap links xs) =
+      Layered.load hash back limit idx crc cache w z zs := by
+  simp [basic,(baseline b e).mpr h]
+
+def improved (hash : Roots.Hash) (bs : List Nat) := do
+  let .improved fields ← receive bs | none
+  let x ← Direct.project fields
+  Derived.admit hash [0] (Direct.graph x) 1024
+
+theorem shape {x : Direct.Shape} (h : Direct.Valid x)
+    (e : Expansion links [] xs (Direct.plain x))
+    (b : (Direct.plain x).length ≤ 65536) :
+    improved hash (packet 1 (Direct.plain x).length links xs) =
+      Derived.admit hash [0] (Direct.graph x) 1024 := by
+  have size := Direct.size h
+  have pos : 0 < (Direct.plain x).length := by omega
+  have dom : Envelope.Fits (Direct.plain x).length [0] (x.middle+3) := by
+    simp [Envelope.Fits]
+    omega
+  have head := Envelope.parse dom (tail:=Direct.body x) rfl
+  have ok := chosen 1 (cap:=(Direct.plain x).length) (by omega) e (by omega)
+  simp [improved,ok,accept,b,pos,head,Direct.projectOk h]
+
+theorem exactSize (e : Expansion links [] xs zs) (b : cap ≤ 65536)
+    (h : zs.length ≠ cap) : receive (packet 1 cap links xs) = none := by
+  by_cases small : zs.length ≤ cap
+  · rw [chosen 1 (by omega) e small]
+    simp [accept,h]
+  exact reject _ (by omega) e (by omega)
+
+theorem scanBack (h : Bytes xs) (a : scan xs = some (n,ys)) :
+    xs = more n ++ ys := by
+  induction xs generalizing n with
+  | nil => contradiction
+  | cons b rest ih =>
+    have high := h b (by simp)
+    rw [scan] at a
+    split at a
+    · rename_i small
+      cases a
+      rw [more]
+      simp [small]
+    rename_i big
+    obtain ⟨⟨m,tail⟩,j,e⟩ := Option.map_eq_some_iff.mp a
+    cases e
+    have used := ih (fun i hi => h _ (by simp [hi])) j
+    rw [more]
+    simp only [show ¬255+m < 255 by omega,↓reduceIte,show 255+m-255=m by omega,
+      List.cons_append,show b=255 by omega,used]
+
+theorem lenBack (b : k < 16) (h : Bytes xs) (a : readLen k xs = some (n,ys)) :
+    k = min n 15 ∧ xs = ext n ++ ys := by
+  unfold readLen at a
+  split at a
+  · rename_i small
+    cases a
+    simp [ext,small,Nat.min_eq_left (Nat.le_of_lt small)]
+  obtain ⟨⟨m,t⟩,j,e⟩ := Option.map_eq_some_iff.mp a
+  cases e
+  rw [ext]
+  simp only [show ¬15+m < 15 by omega,↓reduceIte,show 15+m-15=m by omega,scanBack h j]
+  simp; omega
+
+theorem suffix (h : Bytes (xs++ys)) : Bytes ys :=
+  fun i hi => h _ (by simp [hi])
+
+theorem tokenBack (hi : n/16 = min k 15) (lo : n%16 = min d 15) :
+    n = token k d := by unfold token; omega
+
+theorem linkBack (h : Bytes xs) (a : pull xs = some (ys,some (d,k,zs))) :
+    xs = emit ⟨ys,d,k⟩ ++ zs ∧ Bytes zs := by
+  cases xs with
+  | nil => contradiction
+  | cons b rest =>
+    obtain ⟨⟨l,r⟩,front,f⟩ := Option.bind_eq_some_iff.mp a
+    have high := h b (by simp)
+    obtain ⟨t,eq⟩ := lenBack (by omega : b / 16 < 16)
+      (fun i hi => h i (by simp [hi])) front
+    have rr : Bytes r := suffix (xs:=ext l) (by rw [← eq]; exact fun i hi => h i (by simp [hi]))
+    dsimp only at f
+    split at f
+    · contradiction
+    rename_i size
+    split at f
+    · cases f
+    · rename_i u v rem tail
+      obtain ⟨⟨q,left⟩,j,y⟩ := Option.bind_eq_some_iff.mp f
+      cases y
+      have good := Inverse.dropBytes rr l
+      rw [tail] at good
+      obtain ⟨z,e⟩ := lenBack (by omega : b % 16 < 16)
+        (fun i hi => good i (by simp [hi])) j
+      have small := good u (by simp)
+      have app : r = r.take l ++ (u::v::(ext q++left)) := by
+        rw [← e,← tail,List.take_append_drop]
+      have len : (r.take l).length = l := by rw [List.length_take];omega
+      have full : Bytes (ext q++left) := by
+        rw [← e]
+        exact fun i hi => good i (by simp [hi])
+      refine ⟨?_,suffix full⟩
+      simp only [emit,len,List.cons_append,List.append_assoc,tokenBack t z,
+        show (u+256*v)%256 = u by omega,show (u+256*v)/256=v by omega]
+      exact congrArg (List.cons _) (eq.trans (congrArg (List.append _) app))
+    contradiction
+
+theorem tailBack (h : Bytes xs) (a : pull xs = some (ys,none)) :
+    ∃ lo, lo < 16 ∧ xs = write lo [] ys := by
+  cases xs with
+  | nil => contradiction
+  | cons b rest =>
+    obtain ⟨⟨l,r⟩,front,f⟩ := Option.bind_eq_some_iff.mp a
+    have high := h b (by simp)
+    obtain ⟨t,eq⟩ := lenBack (by omega : b / 16 < 16)
+      (fun i hi => h i (by simp [hi])) front
+    dsimp only at f
+    split at f
+    · contradiction
+    rename_i size
+    split at f
+    · rename_i tail
+      have len : r.length = l := by
+        have := congrArg List.length tail
+        rw [List.length_drop,List.length_nil] at this
+        omega
+      cases f
+      refine ⟨b%16, by omega,?_⟩
+      rw [write,last,← len,List.take_length,len,eq]
+      exact congrArg (fun t => t :: (ext l ++ r)) (tokenBack t (by omega : b % 16 = min (b%16) 15))
+    · obtain ⟨⟨q,left⟩,j,y⟩ := Option.bind_eq_some_iff.mp f
+      cases y
+    contradiction
+
+theorem complete {fuel : Nat} (h : Bytes xs) (a : run cap fuel ys xs = some zs) :
+    ∃ lo links tail, lo < 16 ∧ xs = write lo links tail ∧
+      Expansion links ys tail zs := by
+  induction fuel generalizing xs ys with
+  | zero => contradiction
+  | succ fuel ih =>
+    obtain ⟨⟨raw,step⟩,p,f⟩ := Option.bind_eq_some_iff.mp a
+    cases step with
+    | none =>
+      obtain ⟨lo,b,e⟩ := tailBack h p
+      simp [close] at f
+      exact ⟨lo,[],raw,b,e,f.2 ▸ .done⟩
+    | some q =>
+      obtain ⟨d,k,rest⟩ := q
+      obtain ⟨e,r⟩ := linkBack h p
+      obtain ⟨out,j,u⟩ := Option.bind_eq_some_iff.mp f
+      simp [link] at j
+      obtain ⟨lo,links,tail,small,eq,exp⟩ := ih r u
+      refine ⟨lo,⟨raw,d,k⟩::links,tail,small,?_,?_⟩
+      · rw [write,e,eq]
+      refine .more j.1.1 j.1.2.1 (by simpa using j.1.2.2.1) ?_
+      rw [j.2]
+      exact exp
+
+theorem decodes (h : Bytes xs) :
+    decode cap xs = some zs ↔ zs.length ≤ cap ∧
+      ∃ lo links tail, lo < 16 ∧ xs = write lo links tail ∧
+        Expansion links [] tail zs := by
+  constructor
+  · exact fun a => ⟨bounded a,complete h a⟩
+  rintro ⟨size,lo,links,tail,_,rfl,e⟩
+  exact (agree (lo:=lo) (xs:=tail) (links:=links) enough).trans (fits e size)
+
+end Cells.LZ
+
+#print axioms Cells.LZ.terminates
+#print axioms Cells.LZ.lengthRead
+#print axioms Cells.LZ.fitsToken
+#print axioms Cells.LZ.high
+#print axioms Cells.LZ.low
+#print axioms Cells.LZ.finish
+#print axioms Cells.LZ.next
+#print axioms Cells.LZ.copied
+#print axioms Cells.LZ.position
+#print axioms Cells.LZ.previous
+#print axioms Cells.LZ.enough
+#print axioms Cells.LZ.agree
+#print axioms Cells.LZ.roundTrip
+#print axioms Cells.LZ.bounded
+#print axioms Cells.LZ.growth
+#print axioms Cells.LZ.fits
+#print axioms Cells.LZ.derive
+#print axioms Cells.LZ.criterion
+#print axioms Cells.LZ.overflow
+#print axioms Cells.LZ.dispatch
+#print axioms Cells.LZ.tooLarge
+#print axioms Cells.LZ.moreBytes
+#print axioms Cells.LZ.extBytes
+#print axioms Cells.LZ.literalBytes
+#print axioms Cells.LZ.emitBytes
+#print axioms Cells.LZ.legal
+#print axioms Cells.LZ.badOffset
+#print axioms Cells.LZ.unfinished
+#print axioms Cells.LZ.dangling
+#print axioms Cells.LZ.chosen
+#print axioms Cells.LZ.reject
+#print axioms Cells.LZ.baseline
+#print axioms Cells.LZ.observations
+#print axioms Cells.LZ.shape
+#print axioms Cells.LZ.exactSize
+#print axioms Cells.LZ.scanBack
+#print axioms Cells.LZ.lenBack
+#print axioms Cells.LZ.suffix
+#print axioms Cells.LZ.tokenBack
+#print axioms Cells.LZ.linkBack
+#print axioms Cells.LZ.tailBack
+#print axioms Cells.LZ.complete
+#print axioms Cells.LZ.decodes

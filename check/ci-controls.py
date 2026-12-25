@@ -1923,6 +1923,7 @@ for group, markers in GROUPS.items():
         for mark in (
             *readers.MARKERS,
             *payload.MARKERS,
+            "PASS LZ4 blocks 4680 emitted 2316 matches 2308 overlaps 136 baseline and 10 improved successes 104 refusals per reader",
             "PASS input boundaries 156 frames 90 memory 108 stream 18 strict 1118 size checks 4 edits restored",
             "PASS mixed order 560 frames 140 canonical outputs 1680 ordered roots 4480 compressed decodes",
             "PASS layered graphs 518 frames 336 accepted 182 damaged fields 2688 compressed decodes",
@@ -2070,6 +2071,7 @@ for group, markers in GROUPS.items():
             ("Cells.Layered", 23),
             ("Cells.Normal", 44),
             ("Cells.Boundary", 27),
+            ("Cells.LZ", 43),
             ("DecisionMap.cellPayload", 6),
             ("Recovery.Archive", 15),
             ("Recovery.Joint", 17),
