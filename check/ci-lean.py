@@ -1,4 +1,4 @@
-"""Recheck eighteen Lean modules without needing the private native replay corpus."""
+"""Recheck nineteen Lean modules without needing the private native replay corpus."""
 
 import os
 import re
@@ -25,6 +25,7 @@ EXPECTED = {
     "vm/Machine": 907,
     "cells/Cells": 406,
     "recovery/Recovery": 92,
+    "recovery/Successor": 20,
     "printer/Expressions": 20,
     "printer/Attempt": 8,
     "printer/Division": 11,
@@ -33,9 +34,13 @@ EXPECTED = {
 
 
 def audit(d, module):
-    out = run(
-        d, "lean", "-DwarningAsError=true", str(ROOT / "check" / (module + ".lean"))
-    ).decode()
+    source_file = ROOT / "check" / (module + ".lean")
+    args = [source_file]
+    if module in ("block/Block", "recovery/Recovery"):
+        # Successor imports both checked definitions.
+        (d / source_file.name).write_bytes(source_file.read_bytes())
+        args = ["-o", source_file.stem + ".olean", source_file.name]
+    out = run(d, "lean", "-DwarningAsError=true", *args).decode()
     proofs = re.findall(
         r"^'([^']+)' (?:depends on axioms: \[propext(?:, Classical.choice)?(?:, Quot.sound)?\]|does not depend on any axioms)$",
         out,

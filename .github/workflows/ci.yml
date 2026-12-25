@@ -55,12 +55,12 @@ jobs:
           rev=$(PYTHONPATH=check python3 -c 'from printed import ATTEMPT; print(ATTEMPT)')
           [[ "$rev" =~ ^[0-9a-f]{40}$ ]]
           git -C "$RUNNER_TEMP/tos" fetch --depth=1 --no-tags --filter=blob:none origin "$rev"
-      - name: Check 1541 Lean theorems across fourteen rounds
+      - name: Check 1561 Lean theorems across fourteen rounds
         run: |
           mkdir "$RUNNER_TEMP/ratos"
           cp -R check "$RUNNER_TEMP/ratos/"
           python3 "$RUNNER_TEMP/ratos/check/ci-lean.py"
       - name: Report hosted scope
         run: |
-          echo 'Hosted checks cover all eighteen Lean modules, native quorum and evidence controls.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Hosted checks cover all nineteen Lean modules, native quorum and evidence controls.' >> "$GITHUB_STEP_SUMMARY"
           echo 'Full verification requires the separate ratos/full status on this SHA.' >> "$GITHUB_STEP_SUMMARY"

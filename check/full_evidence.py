@@ -12,6 +12,7 @@ import recovery_boot
 import recovery_close
 import recovery_history
 import recovery_receipts
+import successor
 import vm_catalog
 from compare import ROOT, SEND_TREES, tos_tree
 from native_scope import cpp_receipt
@@ -1275,6 +1276,26 @@ GROUPS = {
         "PASS recovery padded selectors 2 archive 2 queue",
         recovery_close.PROFILE,
         "PASS recovery unsigned fields 2 plus signs 8 refusals",
+        "'Successor.boundary'",
+        "'Successor.rejected'",
+        "'Successor.accepted'",
+        "'Successor.unchanged'",
+        "'Successor.installed'",
+        "'Successor.reject'",
+        "'Successor.ack'",
+        "'Successor.safeStep'",
+        "'Successor.safe'",
+        "'Successor.start'",
+        "'Successor.checkpoint'",
+        "'Successor.progress'",
+        "'Successor.noRepeat'",
+        "'Successor.effects'",
+        "'Successor.totals'",
+        "'Successor.unique'",
+        "'Successor.restored'",
+        "'Successor.restart'",
+        "'Successor.refusedAck'",
+        "'Successor.committed'",
         "'Recovery.Close.bound'",
         "'Recovery.Close.atPhase'",
         "'Recovery.Close.corresponds'",
@@ -1836,7 +1857,9 @@ def audit(d):
     check_controls(controls)
     revisions = (d / "revision").read_text().splitlines()
     check_main(log, revisions)
-    recovery_receipts.validate(log, recovery_receipts.manifest(*revisions[-2:]))
+    engines = recovery_receipts.manifest(*revisions[-2:])
+    recovery_receipts.validate(log, engines)
+    successor.validate(log, engines)
     if check_cpp(log, revisions[-2]):
         compare_transfers(d / "transfer/cpp.jsonl", d / "transfer-main/cpp.jsonl")
     counts = dict(COUNTS)

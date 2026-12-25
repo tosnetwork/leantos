@@ -1,6 +1,6 @@
 # Verification on pull requests and main
 
-GitHub Actions checks the eighteen Lean modules, comparator failure controls
+GitHub Actions checks the nineteen Lean modules, comparator failure controls
 and native quorum on both events. This public job needs only the pinned
 sources and Lean distribution. It has read-only permissions.
 
@@ -210,7 +210,7 @@ scripts. To post aggregate statuses with the authenticated GitHub CLI,
 pass `--publish` as the third argument. This option requires commit status
 write permission. No logs, local paths or native material are posted.
 
-The runner requires the eighteen Lean modules, all fourteen theorem artifacts,
+The runner requires the nineteen Lean modules, all fourteen theorem artifacts,
 the shared-expression and symbolic checks, native executions, comparator
 failures, the separate quorum failure, 391 other mutation failures and
 restoration. It checks
@@ -585,6 +585,9 @@ finite elapsed_time value in an emulator response may differ. Inputs,
 transactions, accounts, actions, error results, VM logs and the presence
 of timing fields must agree. Recovery
 finishes both frozen clients before switching the C++ library path.
+The recovery gate checks eleven ordered database snapshots and one
+[transaction and queue transcript](RECOVERY.md#transaction-and-queue-composition)
+for each selected executor, including its binary digest.
 VM instruction and codec tests retain their own pins. This replay does
 not establish equivalence for arbitrary transactions or live storage.
 

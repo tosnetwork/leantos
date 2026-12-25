@@ -195,6 +195,48 @@ projections, and atomic synchronous batches. This part of the replay
 excludes node startup, multi-database commit, network delivery,
 external side effects and power loss.
 
+## Transaction and queue composition
+
+The [Successor module](check/recovery/Successor.lean) combines
+[block execution](BLOCKS.md) with the publication and acknowledgment
+rules above. The immutable plan contains the candidate at each position
+and 47 explicitly supplied fixture segment starts. Within a segment the
+previous root must match the durable head. At a segment start the driver
+uses an independent fixture pre-state. The accumulated fees, transaction
+IDs and outbox span the entire fixture sequence.
+
+For every finite interleaving the ledger equals the fold over the
+durable prefix. A changed block position installs the projected root,
+adds exactly the transaction fees, appends the transaction IDs in order
+and places all new outputs after the older pending ones. Invalid
+dependencies, rejected boundaries, mismatched candidates, wrong links,
+stale positions and interrupted writes preserve state. An invalid or
+interrupted acknowledgment preserves both ledger and queue. Under
+distinct transaction IDs no posted ID appears again in the suffix.
+Given the immutable plan and the two durable cursors, reconstruction
+at any reachable checkpoint gives the same state as uninterrupted
+execution, including after any subsequent trace.
+
+[The replay](check/successor.py) projects all 496 attempts into this
+model. It checks nine interrupted-store reads against the resulting
+roots, fees, ordered transaction IDs and complete claimed and pending
+lists. After block 226, with 14 of 64 messages claimed, each native
+executor also runs 26 rejected block fixtures. The harness verifies all
+reasons, issues no writes for a rejection and checks another database
+reopen. Three modeled transaction dependency failures, one broken link
+and one changed post-state test the guards separately. With ten restores
+the transcript has 537 observations per executor. The evidence checker
+pins the transcript and binary digest alongside the existing eleven
+ordered snapshots per executor.
+
+This is partial M3 evidence. The block and queue Rattle contracts still
+check separate projections. The composition proof is in Lean. Native
+executors receive the fixtures independently of the database and the
+harness decides which batches to submit. The model assumes authenticated
+block projections, supplied state roots and single-writer atomic batches.
+It does not derive roots from serialized state or prove the production
+validator path, the M2 prerequisites or remote delivery.
+
 ## Native startup
 
 The [startup checks](check/recovery_boot.py) run two different production
