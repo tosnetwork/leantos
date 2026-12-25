@@ -6933,3 +6933,614 @@ end Machine.Arithmetic
 #print axioms Machine.Arithmetic.digitsBound
 #print axioms Machine.Arithmetic.decoded
 #print axioms Machine.Arithmetic.observed
+
+namespace Machine.Comparison
+open Arithmetic
+
+-- The low bytes establish a tie-breaker. A later unequal pair overrides it.
+def refine (p a b : Int) : Int := if a < b then 0 else if b < a then 2 else p
+
+def compareBytes : Int → List Int → List Int → Int
+  | p, a :: x, b :: y => compareBytes (refine p a b) x y
+  | p, _, _ => p
+
+variable {x y : List Int} {s t : Int}
+
+theorem refinePair (a b c d p : Int) (ha : 0 ≤ a ∧ a < 256) (hb : 0 ≤ b ∧ b < 256) :
+    refine (refine p a b) c d = refine p (a + 256*c) (b + 256*d) := by
+  unfold refine
+  repeat' split
+  all_goals omega
+
+theorem bytes (u : legal x) (v : legal y) (len : x.length = y.length) (p : Int) :
+    compareBytes p x y = refine p (value x) (value y) := by
+  induction x generalizing p y with
+  | nil => cases y <;> simp_all [compareBytes,refine,value]
+  | cons a xs ih =>
+    cases y with
+    | nil => simp at len
+    | cons b ys =>
+      rw [compareBytes,ih (y := ys) (headTail u).2 (headTail v).2 (Nat.succ.inj len),value,value]
+      exact refinePair a b _ _ _ (headTail u).1 (headTail v).1
+
+def number (x : List Int) (s : Int) := if s = 0 then value x else value x - 2^256
+def ready (x : List Int) (s : Int) := legal x ∧ x.length = 32 ∧ (s = 0 ∨ s = 255)
+
+theorem available (u : ready x s) : -(2^256) ≤ number x s ∧ number x s < 2^256 := by
+  have b := range u.1
+  rw [u.2.1] at b
+  unfold number
+  split <;> omega
+
+def order (x y : List Int) (s t : Int) := refine (compareBytes 1 x y) t s
+
+theorem orderValue (u : ready x s) (v : ready y t) :
+    order x y s t = 1 + sign (number x s) (number y t) := by
+  rw [order,bytes u.1 v.1 (u.2.1.trans v.2.1.symm)]
+  have h := range u.1
+  have k := range v.1
+  rw [u.2.1] at h
+  rw [v.2.1] at k
+  rcases u.2.2 with rfl|rfl <;> rcases v.2.2 with rfl|rfl
+  all_goals
+    simp [number,refine,sign]
+    repeat' split
+    all_goals omega
+
+def pad (k : Nat) : Int := if k ≤ 127 then 0 else 255
+def small (k : Nat) : List Int := k :: List.replicate 31 (pad k)
+
+theorem readySmall (k : Nat) (hk : k < 256) : ready (small k) (pad k) := by
+  refine ⟨?_,by simp [small],by unfold pad; split <;> simp⟩
+  intro i hi
+  rcases List.mem_cons.mp hi with rfl|hi
+  · omega
+  · have := (List.mem_replicate.mp hi).2
+    unfold pad at this
+    split at this <;> omega
+
+theorem smallValue (k : Nat) : number (small k) (pad k) = Literal.signed k 128 := by
+  have := fill 31 (pad k)
+  unfold pad at this
+  simp only [number,small,pad,value,Literal.signed]
+  split at this <;> repeat' split
+  all_goals omega
+
+def predicate (k : Nat) (c : Int) : Int :=
+  if k = 1 then flag (c = 0) else if k = 2 then flag (c = 1)
+  else if k = 3 then flag (c < 2) else if k = 4 then flag (c = 2)
+  else if k = 5 then flag (c ≠ 1) else flag (c > 0)
+
+def answer (op : Nat) (c : Int) :=
+  if op = 24 ∨ op = 31 then (if c = 0 then -1 else if c = 2 then 1 else 0)
+  else predicate (if op = 32 then 2 else if op = 33 then 1 else if op = 34 then 4
+    else if op = 35 then 5 else op - 24) c
+
+theorem binary (op k : Nat) (a b : Int) (lo : 25 ≤ op) (hi : op ≤ 31) :
+    answer op (1 + sign a b) = eval op k a b := by
+  have : op = 25 ∨ op = 26 ∨ op = 27 ∨ op = 28 ∨ op = 29 ∨ op = 30 ∨ op = 31 := by omega
+  rcases this with rfl|rfl|rfl|rfl|rfl|rfl|rfl
+  all_goals
+    simp [answer,eval,predicate,flag,sign]
+    repeat' split
+    all_goals omega
+
+def constant (op k : Nat) := if op = 24 then 0 else k
+
+theorem unary (op k : Nat) (a b : Int) (ok : op = 24 ∨ 32 ≤ op ∧ op ≤ 35) :
+    answer op (1 + sign b (Literal.signed (constant op k) 128)) = eval op k a b := by
+  have : op = 24 ∨ op = 32 ∨ op = 33 ∨ op = 34 ∨ op = 35 := by omega
+  rcases this with rfl|rfl|rfl|rfl|rfl
+  all_goals
+    simp [answer,constant,eval,predicate,flag,sign,show Literal.signed 0 128 = 0 from rfl]
+    repeat' split
+    all_goals omega
+
+def compareCode (op k : Nat) (x y : List Int) (s t : Int) :=
+  let a := constant op k
+  answer op (if 25 ≤ op ∧ op ≤ 31 then order x y s t else order y (small a) t (pad a))
+
+theorem observed (u : ready x s) (v : ready y t) (op k : Nat) (byte : k < 256)
+    (lo : 24 ≤ op) (hi : op ≤ 35) (q : Bool) :
+    step op k 3 3 (number x s) (number y t) q = (0,some (compareCode op k x y s t)) := by
+  simp [step,compareCode,show op ≠ 36 by omega]
+  split
+  · rw [orderValue u v,binary op k _ _ (by omega) (by omega)]
+  · have h : constant op k < 256 := by unfold constant; split <;> omega
+    rw [orderValue v (readySmall _ h),smallValue,unary op k (number x s) _ (by omega)]
+
+end Machine.Comparison
+
+namespace Machine.Extrema
+open Comparison
+variable {x y : List Int} {s t : Int}
+
+def first (high : Bool) (c : Int) := if high then decide (c ≠ 0) else decide (c ≤ 1)
+
+theorem choose (u : ready x s) (v : ready y t) :
+    (if first false (order x y s t) then (number x s, number y t) else (number y t, number x s)) =
+      (min (number x s) (number y t), max (number x s) (number y t)) ∧
+    (if first true (order x y s t) then number x s else number y t) =
+      max (number x s) (number y t) := by
+  rw [orderValue u v]
+  generalize number x s = a
+  generalize number y t = b
+  rcases Int.lt_trichotomy a b with h|rfl|h
+  · simp [first,sign,h,Int.min_eq_left (Int.le_of_lt h),Int.max_eq_right (Int.le_of_lt h)]
+  · simp [first,sign]
+  · simp [first,sign,h,Int.not_lt.mpr (Int.le_of_lt h),Int.min_eq_right (Int.le_of_lt h),Int.max_eq_left (Int.le_of_lt h)]
+
+theorem orderedOutput (u : ready x s) (v : ready y t) (q : Bool) :
+    pair 3 3 (number x s) (number y t) q =
+      let p := if first false (order x y s t) then (number x s, number y t) else
+        (number y t, number x s)
+      ((0,some p.1),(0,some p.2)) := by
+  rw [both _ _ _ (available u).1 (available u).2 (available v).1 (available v).2]
+  rw [(choose u v).1]
+
+end Machine.Extrema
+
+namespace Machine.Bits
+open Arithmetic Comparison
+variable {x : List Int} {s : Int}
+
+def digit (x : List Int) (i : Nat) := (x[i]?.getD 0).toNat
+
+theorem position (h : legal x) (i j : Nat) (limit : i < x.length) (inside : j < 8) :
+    (digit x i).testBit j = (value x).toNat.testBit (8*i+j) := by
+  induction x generalizing i with
+  | nil => simp at limit
+  | cons a xs ih =>
+    have ha : 0 ≤ a ∧ a < 256 := (headTail h).1
+    have hv := range (headTail h).2
+    change 0 ≤ value xs ∧ _ at hv
+    have e : (value (a::xs)).toNat = 2^8 * (value xs).toNat + a.toNat := by
+      rw [value]
+      omega
+    rw [e,Nat.testBit_two_pow_mul_add _ (show a.toNat < 2^8 by omega)]
+    cases i with
+    | zero => simp [digit,inside]
+    | succ i =>
+      have hi : i < xs.length := by simp at limit; exact limit
+      rw [show 8*(i+1)+j = 8*i+j+8 by omega,ite_eq_right (by omega),Nat.add_sub_cancel]
+      simpa [digit] using ih (headTail h).2 i hi
+
+def bit (x : List Int) (s : Int) (i : Nat) :=
+  (digit x (i/8) ^^^ s.toNat).testBit (i%8)
+
+def magnitude (n : Int) := if n < 0 then (-n-1).toNat else n.toNat
+
+theorem normalized (u : ready x s) (i : Nat) (limit : i < 256) :
+    bit x s i = (magnitude (number x s)).testBit i := by
+  have h := range u.1
+  rw [u.2.1] at h
+  rw [bit,Nat.testBit_xor,position u.1 _ _ (by rw [u.2.1];omega) (by omega),Nat.div_add_mod]
+  rcases u.2.2 with rfl | rfl
+  · simp [magnitude,number,Int.not_lt.mpr h.1]
+  · have e : magnitude (number x 255) = 2^256 - ((value x).toNat + 1) := by
+      simp [magnitude,number]
+      split <;> omega
+    rw [e,Nat.testBit_two_pow_sub_succ (by omega)]
+    have hi : (i%8) < 8 := by omega
+    rw [show (255:Int).toNat = 2^8-1 by decide,Nat.testBit_two_pow_sub_one]
+    simp [hi,limit]
+
+def scan (f : Nat → Bool) : Nat → Nat
+  | 0 => 0
+  | n+1 => if f n then n+1 else scan f n
+
+theorem upper (f : Nat → Bool) (n : Nat) : scan f n ≤ n := by
+  induction n with
+  | zero => simp [scan]
+  | succ n ih => rw [scan]; split <;> omega
+
+theorem latest (f : Nat → Bool) (n i : Nat) (lo : i < n) (here : f i = true)
+    (above : ∀ j, i < j → j < n → f j = false) : scan f n = i+1 := by
+  induction n with
+  | zero => omega
+  | succ n ih =>
+    rw [scan]
+    by_cases last : i = n
+    · subst n; simp [here]
+    rw [above n (by omega) (by omega)]
+    exact ih (by omega) (fun j hj hi => above j hj (by omega))
+
+theorem emptyScan (f : Nat → Bool) (n : Nat) (none : ∀ i, i < n → f i = false) :
+    scan f n = 0 := by
+  induction n with
+  | zero => simp [scan]
+  | succ n ih =>
+    rw [scan,none n (by omega)]
+    exact ih fun i hi => none i (by omega)
+
+theorem highest (f : Nat → Bool) (n w : Nat) (fits : n < 2^w)
+    (h : ∀ i, i < w → f i = n.testBit i) :
+    scan f w = if n = 0 then 0 else n.log2+1 := by
+  split
+  · subst n; exact emptyScan f w (by intros i hi; simp [h i hi])
+  · rename_i nz
+    have bound := (Nat.log2_lt nz).mpr fits
+    apply latest f w _ bound (by rw [h _ bound,Nat.testBit_log2 nz])
+    intro j hj jw
+    rw [h j jw]
+    exact Nat.testBit_lt_two_pow ((Nat.log2_lt nz).mp hj)
+
+def size (sgn : Bool) (x : List Int) (s : Int) :=
+  let w := scan (bit x s) 256
+  if sgn ∧ (w ≠ 0 ∨ s ≠ 0) then w+1 else w
+
+theorem signTest (u : ready x s) : s = 0 ↔ 0 ≤ number x s := by
+  have h := range u.1
+  rw [u.2.1] at h
+  unfold number
+  split <;> omega
+
+theorem sizeValue (u : ready x s) (sgn : Bool) :
+    size sgn x s = width sgn (number x s) := by
+  have b := available u
+  have h : magnitude (number x s) < 2^256 := by unfold magnitude; split <;> omega
+  simp only [size,highest (bit x s) _ _ h (normalized u)]
+  by_cases neg : number x s < 0
+  · have nz : s ≠ 0 := fun e => Int.not_le.mpr neg ((signTest u).mp e)
+    simp [magnitude,neg,nz,width,Int.ne_of_lt neg]
+    split <;> simp
+  have e := (signTest u).mpr (Int.le_of_not_gt neg)
+  by_cases zero : number x s = 0
+  · rw [zero]; simp [magnitude,e,width]
+  have large : 0 < number x s := by omega
+  cases sgn <;> simp [width,magnitude,neg,zero,show ¬number x s ≤ 0 by omega]
+
+theorem sizeBound (sgn : Bool) (x : List Int) (s : Int) : size sgn x s ≤ 257 := by
+  have := upper (bit x s) 256
+  simp only [size]
+  split <;> omega
+
+theorem logWidth (n w : Nat) : (if n = 0 then 0 else n.log2+1) ≤ w ↔ (n : Int) < 2^w := by
+  rw [show (2:Int)^w = ((2^w:Nat):Int) from (Int.natCast_pow 2 w).symm,Int.ofNat_lt]
+  by_cases zero : n = 0
+  · subst n; simp [Nat.pow_pos]
+  · rw [ite_eq_right zero,Nat.succ_le_iff,Nat.log2_lt zero]
+
+theorem unsigned (n : Int) (w : Nat) :
+    (0 ≤ n ∧ width false n ≤ w) ↔ fits false w n := by
+  by_cases h : 0 ≤ n
+  · simpa [width,fits,h,Int.not_lt.mpr h,Int.toNat_of_nonneg h] using logWidth n.toNat w
+  · simp [fits,h]
+
+theorem signed (n : Int) (w : Nat) : width true n ≤ w ↔ fits true w n := by
+  by_cases zero : n = 0
+  · subst n
+    have : (0:Int) < 2^w := Int.pow_pos (by decide)
+    simp [width,fits,this]
+    omega
+  cases w with
+  | zero => simp [width,zero,signedZero]
+  | succ w =>
+    simp only [width,true_and,ite_eq_left zero,ite_true,
+      fits,Int.pow_succ]
+    rw [Nat.add_le_add_iff_right,logWidth]
+    have : (0:Int) < 2^w := Int.pow_pos (by decide)
+    split <;> omega
+
+theorem acceptance (u : ready x s) (sgn : Bool) (w : Nat) :
+    ((sgn = true ∨ s = 0) ∧ size sgn x s ≤ w) ↔ fits sgn w (number x s) := by
+  rw [sizeValue u,signTest u]
+  cases sgn
+  · simpa using unsigned (number x s) w
+  · simpa using signed (number x s) w
+
+end Machine.Bits
+
+namespace Machine.Bits
+open Arithmetic Comparison
+variable {x y : List Int} {s t : Int}
+
+def wide (x : List Int) (s : Int) := x ++ List.replicate 33 s
+def word (x : List Int) (s : Int) := BitVec.ofInt 520 (number x s)
+
+theorem wideReady (u : ready x s) : represents (wide x s) (number x s) :=
+  extend s u.1 u.2.1 u.2.2
+
+theorem wordRead (u : ready x s) : (word x s).toInt = number x s := by
+  have h := available u
+  exact BitVec.toInt_ofInt_eq_self (by decide) (by omega) (by omega)
+
+theorem signExtension (u : ready x s) :
+    word x s = (BitVec.ofInt 257 (number x s)).signExtend 520 := by
+  apply BitVec.eq_of_toInt_eq
+  rw [wordRead u,BitVec.toInt_signExtend_of_le (by decide)]
+  exact (BitVec.toInt_ofInt_eq_self (by decide) (available u).1 (available u).2).symm
+
+set_option exponentiation.threshold 520 in
+theorem wordBit (u : ready x s) (i : Nat) (bound : i < 520) :
+    (digit (wide x s) (i/8)).testBit (i%8) = (word x s)[i] := by
+  have h := wideReady u
+  rw [position h.1 _ _ (by rw [h.2.1];omega) (by omega),Nat.div_add_mod,h.2.2]
+  change _ = (word x s).toNat.testBit i
+  have hpow : ((2^520:Nat):Int) = 256^65 := by
+    rw [Int.natCast_pow,show 520 = 8*65 by decide,Int.pow_mul]
+    rfl
+  rw [word,BitVec.toNat_ofInt,hpow]
+
+theorem byteBound (u : ready x s) (i : Nat) (bound : i < 520) : digit (wide x s) (i/8) < 256 := by
+  have h := wideReady u
+  have l : i/8 < (wide x s).length := by rw [h.2.1];omega
+  unfold digit
+  rw [List.getElem?_eq_getElem l,Option.getD_some]
+  have := h.1 _ (List.getElem_mem l)
+  omega
+
+def byteOp (op a b : Nat) :=
+  if op = 16 then a &&& b else if op = 17 then a ||| b else if op = 18 then a ^^^ b else 255-b
+
+def logicWide (op : Nat) (a b : BitVec 520) :=
+  if op = 16 then a &&& b else if op = 17 then a ||| b else if op = 18 then a ^^^ b else ~~~b
+
+theorem byteOpBit (u : ready x s) (v : ready y t) (op i : Nat) (bound : i < 520) :
+    (byteOp op (digit (wide x s) (i/8)) (digit (wide y t) (i/8))).testBit (i%8) =
+      (logicWide op (word x s) (word y t))[i] := by
+  have lo := byteBound v i bound
+  have e : 255 - digit (wide y t) (i/8) = 2^8 - (digit (wide y t) (i/8)+1) := by omega
+  unfold byteOp logicWide
+  split
+  · rw [Nat.testBit_and,wordBit u i bound,wordBit v i bound,BitVec.getElem_and]
+  split
+  · rw [Nat.testBit_or,wordBit u i bound,wordBit v i bound,BitVec.getElem_or]
+  split
+  · rw [Nat.testBit_xor,wordBit u i bound,wordBit v i bound,BitVec.getElem_xor]
+  rw [e,Nat.testBit_two_pow_sub_succ lo,wordBit v i bound,BitVec.getElem_not]
+  simp [show i%8 < 8 by omega]
+
+theorem logicRead (u : ready x s) (v : ready y t) (op : Nat) (lo : 16 ≤ op) (hi : op ≤ 19) :
+    (logicWide op (word x s) (word y t)).toInt =
+      (logic op (.ofInt 257 (number x s)) (.ofInt 257 (number y t))).toInt := by
+  rw [signExtension u,signExtension v]
+  have : op = 16 ∨ op = 17 ∨ op = 18 ∨ op = 19 := by omega
+  rcases this with rfl|rfl|rfl|rfl
+  · change ((BitVec.signExtend 520 _ &&& BitVec.signExtend 520 _)).toInt = _
+    rw [←BitVec.signExtend_and,BitVec.toInt_signExtend_of_le (by decide : 257 ≤ 520)]
+    rfl
+  · change ((BitVec.signExtend 520 _ ||| BitVec.signExtend 520 _)).toInt = _
+    rw [←BitVec.signExtend_or,BitVec.toInt_signExtend_of_le (by decide : 257 ≤ 520)]
+    rfl
+  · change ((BitVec.signExtend 520 _ ^^^ BitVec.signExtend 520 _)).toInt = _
+    rw [←BitVec.signExtend_xor,BitVec.toInt_signExtend_of_le (by decide : 257 ≤ 520)]
+    rfl
+  · change (~~~(BitVec.signExtend 520 _)).toInt = _
+    rw [←BitVec.signExtend_not (by decide : 0 < 257),BitVec.toInt_signExtend_of_le (by decide : 257 ≤ 520)]
+    rfl
+
+end Machine.Bits
+
+namespace Machine.Shift
+open Bits Comparison
+variable {x : List Int} {s a : Int}
+
+theorem widening (a : Int) (w n : Nat) :
+    Bits.width true (a * 2^n) ≤ w+n ↔ Bits.width true a ≤ w := by
+  have pos : (0:Int) < 2^n := Int.pow_pos (by decide)
+  rw [signed,signed]
+  simp only [Bits.fits,ite_true,Int.pow_add,←Int.mul_assoc,←Int.neg_mul,
+    Int.mul_le_mul_right pos,Int.mul_lt_mul_right pos]
+
+theorem nonzeroWidth (h : a ≠ 0) (n : Nat) :
+    Bits.width true (a * 2^n) = Bits.width true a + n := by
+  have yes := (widening a (Bits.width true a) n).mpr (Nat.le_refl _)
+  have pos : ¬ Bits.width true a ≤ 0 := by rw [signed,signedZero];exact h
+  have no := mt (widening a (Bits.width true a - 1) n).mp (by omega)
+  omega
+
+def allowed (x : List Int) (s : Int) (n : Nat) :=
+  let w := size true x s
+  if w = 0 then n < 260 else w + n ≤ 257
+
+theorem signedRange (a : Int) : Bits.width true a ≤ 257 ↔ -(2^256) ≤ a ∧ a < 2^256 := by
+  rw [signed]
+  simp only [Bits.fits,ite_true]
+  omega
+
+theorem shiftGuard (u : ready x s) (n : Nat) :
+    allowed x s n ↔
+      (number x s = 0 → n < 260) ∧ -(2^256) ≤ number x s * 2^n ∧ number x s * 2^n < 2^256 := by
+  simp only [allowed,sizeValue u,←signedRange]
+  have h : Bits.width true (number x s) = 0 ↔ number x s = 0 := by
+    rw [←Nat.le_zero,signed,signedZero]
+  by_cases zero : number x s = 0
+  · simp [zero,Bits.width]
+  rw [ite_eq_right (mt h.mp zero),nonzeroWidth zero]
+  simp [zero]
+
+def sourceBit (x : List Int) (s : Int) (j : Nat) :=
+  (if j ≥ 520 then s.toNat else digit (wide x s) (j/8)).testBit (j%8)
+
+theorem past (u : ready x s) (j : Nat) (far : 520 ≤ j) :
+    sourceBit x s j = (word x s).msb := by
+  rw [sourceBit,ite_eq_left far,BitVec.msb_eq_toInt,wordRead u]
+  have h : number x s < 0 ↔ s ≠ 0 := by rw [ne_eq,signTest u,Int.not_le]
+  rw [show decide (number x s < 0) = decide (s ≠ 0) from decide_eq_decide.mpr h]
+  rcases u.2.2 with e|e
+  · simp [e]
+  · rw [e,show (255:Int).toNat = 2^8-1 by decide,Nat.testBit_two_pow_sub_one]
+    simp [show j%8 < 8 by omega]
+
+theorem rightBit (u : ready x s) (i n : Nat) (hi : i < 520) :
+    sourceBit x s (i+n) = ((word x s).sshiftRight n)[i] := by
+  rw [Nat.add_comm,BitVec.getElem_sshiftRight]
+  split
+  · rw [sourceBit,ite_eq_right (by omega),wordBit u _ (by omega)]
+  · exact past u _ (by omega)
+
+theorem leftBit (u : ready x s) (i n : Nat) (hi : i < 520) :
+    (if i < n then false else sourceBit x s (i-n)) = (word x s <<< n)[i] := by
+  rw [BitVec.getElem_shiftLeft]
+  split
+  · simp [*]
+  · rw [sourceBit,ite_eq_right (by omega),wordBit u _ (by omega)]
+    simp [*]
+
+theorem rightRead (u : ready x s) (n : Nat) :
+    ((word x s).sshiftRight n).toInt = number x s / 2^n := by
+  rw [BitVec.toInt_sshiftRight,wordRead u,Int.shiftRight_eq_div_pow,Int.natCast_pow]
+  rfl
+
+theorem rightRange (u : ready x s) (n : Nat) :
+    -(2^256) ≤ number x s / 2^n ∧ number x s / 2^n < 2^256 := by
+  have p : (0:Int) < 2^n := Int.pow_pos (by decide)
+  rw [Int.le_ediv_iff_mul_le p,Int.ediv_lt_iff_lt_mul p]
+  have := available u
+  rw [Int.neg_mul]
+  omega
+
+theorem powerBit (n : Nat) : BitVec.ofInt 520 (2^n) = BitVec.twoPow 520 n := by
+  apply BitVec.eq_of_toNat_eq
+  rw [BitVec.toNat_ofInt,BitVec.toNat_twoPow,
+      show (2:Int)^n = ((2^n:Nat):Int) from (Int.natCast_pow 2 n).symm,
+      ←Int.natCast_emod,Int.toNat_natCast]
+
+theorem leftRead (u : ready x s) (n : Nat) (ok : allowed x s n) :
+    (word x s <<< n).toInt = number x s * 2^n := by
+  have b := (shiftGuard u n).mp ok
+  rw [word,BitVec.shiftLeft_eq_mul_twoPow,←powerBit,←BitVec.ofInt_mul]
+  exact BitVec.toInt_ofInt_eq_self (by decide) (by omega) (by omega)
+
+end Machine.Shift
+
+namespace Machine.Bits
+open Arithmetic Comparison
+variable {x : List Int} {a b s : Int}
+
+theorem zeroBytes (u : legal x) : (∀ d ∈ x, d = 0) ↔ value x = 0 := by
+  induction x with
+  | nil => simp [value]
+  | cons a xs ih =>
+    have ha : 0 ≤ a ∧ a < 256 := (headTail u).1
+    have hx : legal xs := (headTail u).2
+    have := range hx
+    simp [value,ih hx]
+    omega
+
+-- The stack distance is accepted only when every more significant
+-- byte, including the sign byte, vanishes and byte one uses two bits.
+def short (b : Int) (x : List Int) (s : Int) :=
+  b ≤ 3 ∧ (∀ d ∈ x, d = 0) ∧ s = 0
+
+theorem dynamicRange (u : ready (a::b::x) s) :
+    short b x s ↔ 0 ≤ number (a::b::x) s ∧ number (a::b::x) s ≤ 1023 := by
+  have ha : 0 ≤ a ∧ a < 256 := (headTail u.1).1
+  have hb : 0 ≤ b ∧ b < 256 := (headTail (headTail u.1).2).1
+  have hx : legal x := (headTail (headTail u.1).2).2
+  have := range hx
+  rw [short,zeroBytes hx,←signTest u]
+  by_cases zero : s = 0
+  · simp [zero,number,value]
+    omega
+  · simp [zero]
+
+theorem dynamicValue (u : ready (a::b::x) s) (ok : short b x s) :
+    number (a::b::x) s = a + 256*b := by
+  have hx : legal x := (headTail (headTail u.1).2).2
+  simp [number,ok.2.2,value,(zeroBytes hx).mp ok.2.1]
+
+end Machine.Bits
+
+namespace Machine.Extrema
+open Comparison Arithmetic
+variable {x : List Int} {s : Int}
+
+def absolute (x : List Int) (s : Int) := if s ≠ 0 then minus (Bits.wide x s) else Bits.wide x s
+
+theorem absoluteValue (u : ready x s) :
+    represents (absolute x s) (number x s).natAbs := by
+  have w := Bits.wideReady u
+  have := Bits.signTest u
+  rw [absolute]
+  split
+  · rw [show ((number x s).natAbs:Int) = -number x s by omega]
+    exact negateLoop w
+  · rw [show ((number x s).natAbs:Int) = number x s by omega]
+    exact w
+
+theorem absoluteFlag (u : ready x s) :
+    (absolute x s)[32]? = some 0 ↔ -(2^256) < number x s := by
+  have b := available u
+  obtain ⟨valid,len,v⟩ := absoluteValue u
+  let bs := absolute x s
+  have low : legal (bs.take 32) := fun a h => valid a (List.mem_of_mem_take h)
+  have high : legal (bs.drop 32) := fun a h => valid a (List.mem_of_mem_drop h)
+  have lo := range low
+  have hi := range high
+  have eq := foldValue (bs.take 32) (bs.drop 32)
+  have l : (bs.take 32).length = 32 := by simp [bs,len]
+  rw [l] at lo
+  rw [l,List.take_append_drop] at eq
+  change value bs = _ at v
+  rw [Int.emod_eq_of_lt (by omega) (by omega)] at v
+  change bs[32]? = some 0 ↔ _
+  rw [←List.head?_drop]
+  cases e : bs.drop 32 with
+  | nil =>
+    have length : (bs.drop 32).length = 33 := by simp [bs,len]
+    simp [e] at length
+  | cons a xs =>
+    rw [e] at high eq
+    have ha : 0 ≤ a ∧ a < 256 := (headTail high).1
+    have hxs : legal xs := (headTail high).2
+    have := range hxs
+    rw [value] at eq
+    simp
+    omega
+
+theorem absoluteRead (u : ready x s) : readSigned (absolute x s) = (number x s).natAbs := by
+  have := available u
+  exact decoded (absoluteValue u) (by omega)
+
+end Machine.Extrema
+
+#print axioms Machine.Comparison.refinePair
+#print axioms Machine.Comparison.bytes
+#print axioms Machine.Comparison.available
+#print axioms Machine.Comparison.orderValue
+#print axioms Machine.Comparison.readySmall
+#print axioms Machine.Comparison.smallValue
+#print axioms Machine.Comparison.binary
+#print axioms Machine.Comparison.unary
+#print axioms Machine.Comparison.observed
+#print axioms Machine.Bits.position
+#print axioms Machine.Bits.normalized
+#print axioms Machine.Bits.upper
+#print axioms Machine.Bits.latest
+#print axioms Machine.Bits.emptyScan
+#print axioms Machine.Bits.highest
+#print axioms Machine.Bits.signTest
+#print axioms Machine.Bits.sizeValue
+#print axioms Machine.Bits.sizeBound
+#print axioms Machine.Bits.logWidth
+#print axioms Machine.Bits.unsigned
+#print axioms Machine.Bits.signed
+#print axioms Machine.Bits.acceptance
+#print axioms Machine.Bits.wideReady
+#print axioms Machine.Bits.wordRead
+#print axioms Machine.Bits.signExtension
+#print axioms Machine.Bits.wordBit
+#print axioms Machine.Bits.byteBound
+#print axioms Machine.Bits.byteOpBit
+#print axioms Machine.Bits.logicRead
+#print axioms Machine.Bits.zeroBytes
+#print axioms Machine.Bits.dynamicRange
+#print axioms Machine.Bits.dynamicValue
+#print axioms Machine.Extrema.choose
+#print axioms Machine.Extrema.orderedOutput
+#print axioms Machine.Extrema.absoluteValue
+#print axioms Machine.Extrema.absoluteFlag
+#print axioms Machine.Extrema.absoluteRead
+#print axioms Machine.Shift.widening
+#print axioms Machine.Shift.nonzeroWidth
+#print axioms Machine.Shift.signedRange
+#print axioms Machine.Shift.shiftGuard
+#print axioms Machine.Shift.past
+#print axioms Machine.Shift.rightBit
+#print axioms Machine.Shift.leftBit
+#print axioms Machine.Shift.rightRead
+#print axioms Machine.Shift.rightRange
+#print axioms Machine.Shift.powerBit
+#print axioms Machine.Shift.leftRead

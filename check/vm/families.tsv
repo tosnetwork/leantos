@@ -7,10 +7,10 @@ Dynamic	dynamic stack up to 255 inputs	11	operand,room	round12	dynamic	initial s
 Tuples	null and tuple tags	34	tuple_meter,tuple_width	tuple_cases	tuple	flat and selected nested tuples	arbitrary nesting and sharing
 Literal	integer literals	8	padding,long_fault	literal_cases	literal	fixed long payload patterns	general long payloads
 Arithmetic	signed arithmetic	18	limb,arithmetic_fault	arithmetic_cases	signed integer operations	signed boundary examples	compiled loop correspondence and general metering
-Comparison	signed comparison and NaN	26	refine,predicate	arithmetic_cases	signed integer operations	signed and NaN witnesses	all 257-bit operands
-Bits	bit logic and width	20	fits_width,size_fault	arithmetic_cases	signed integer operations	signed boundary examples	all 257-bit operands
-Shift	shifts and powers	10	shift_fits,distance_fault	arithmetic_cases	signed integer operations	power and distance boundaries	all 257-bit operands
-Extrema	extrema and absolute value	8	take_left	arithmetic_cases	signed integer operations	signed extrema and NaN	all 257-bit operands
+Comparison	signed comparison and NaN	26	refine,predicate	arithmetic_cases	signed integer operations	signed and NaN witnesses	compiled loops and surrounding stack frames
+Bits	bit logic and width	20	fits_width,size_fault	arithmetic_cases	signed integer operations	signed boundary examples	compiled loops and surrounding stack frames
+Shift	shifts and powers	10	shift_fits,distance_fault	arithmetic_cases	signed integer operations	power and distance boundaries	compiled loops and surrounding stack frames
+Extrema	extrema and absolute value	8	take_left	arithmetic_cases	signed integer operations	signed extrema and NaN	compiled loops and surrounding stack frames
 Slices	slice comparisons	18	edge,empty_slice	slice_cases	comparison	ordinary slice patterns	arbitrary bit and reference contents
 Capacity	slice capacity	9	slice_capacity,slice_fault	slice_cases	capacity	length and count boundaries	arbitrary slice layouts
 Windows	slice windows	12	window,window_fits	window_cases	window	fixed slice windows	general composition of cuts
