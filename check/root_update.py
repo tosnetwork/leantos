@@ -9,6 +9,7 @@ from pathlib import Path
 
 import account_path
 import causal
+import footprint
 import refund
 import settlement
 import value_flow
@@ -112,6 +113,7 @@ def check(
     refunds,
     accounts,
     dictionaries,
+    subtrees,
     binary,
     label,
     digest,
@@ -165,6 +167,7 @@ def check(
     refund.check(d, refunds, binary, label, digest, pin)
     account_path.check(d, accounts, binary, label, digest, pin)
     settlement.check(d, dictionaries, binary, label, digest, pin)
+    footprint.check(d, subtrees, binary, label, digest, pin)
 
 
 def marker(label, digest, pin):

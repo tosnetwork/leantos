@@ -1260,3 +1260,219 @@ end Settlement
 #print axioms Settlement.validators
 #print axioms Settlement.coverage
 #print axioms Settlement.links
+
+namespace Footprint
+open AccountPath RootUpdate
+
+abbrev Key := List Bool
+abbrev Change := Option Cursor × Cursor
+
+-- A pair of commitments covers an opaque subtree. The interpretation
+-- function below is shared by both sides and may depend on the suffix.
+inductive Tree where
+  | opaqueNode (a b : Root)
+  | leaf (change : Change)
+  | fork (left right : Tree)
+  | edge (bits : Key) (child : Tree)
+
+def agreed : Tree → Bool
+  | .opaqueNode a b => decide (a = b)
+  | .leaf _ => true
+  | .fork l r => agreed l && agreed r
+  | .edge _ t => agreed t
+
+def keys : Tree → List Key
+  | .opaqueNode _ _ => []
+  | .leaf _ => [[]]
+  | .fork l r => (keys l).map (false :: ·) ++ (keys r).map (true :: ·)
+  | .edge bits t => (keys t).map (bits ++ ·)
+
+def select (post : Bool) (d : Change) := if post then some d.2 else d.1
+
+def lookup (resolve : Root → Key → Option Cursor) (post : Bool) : Tree → Key → Option Cursor
+  | .opaqueNode a b, k => resolve (if post then b else a) k
+  | .leaf d, k => if k = [] then select post d else none
+  | .fork l r, k => match k with
+    | [] => none
+    | bit::tail => if bit then lookup resolve post r tail else lookup resolve post l tail
+  | .edge bits t, k =>
+    if k.take bits.length = bits then lookup resolve post t (k.drop bits.length) else none
+
+def change : Tree → Key → Option Change
+  | .opaqueNode _ _, _ => none
+  | .leaf d, k => if k = [] then some d else none
+  | .fork l r, k => match k with
+    | [] => none
+    | bit::tail => if bit then change r tail else change l tail
+  | .edge bits t, k =>
+    if k.take bits.length = bits then change t (k.drop bits.length) else none
+
+variable (resolve : Root → Key → Option Cursor) (post : Bool)
+variable {t : Tree} {k : Key} {d : Change}
+
+theorem follows (bits k : Key) :
+    k.take bits.length = bits ↔ ∃ tail, k = bits ++ tail := by
+  constructor
+  · intro h
+    exact ⟨k.drop bits.length,by have x := List.take_append_drop bits.length k; rw [h] at x; exact x.symm⟩
+  · rintro ⟨tail,rfl⟩
+    simp
+
+theorem located (bits k : Key) (ks : List Key) :
+    k ∈ ks.map (bits ++ ·) ↔ k.take bits.length = bits ∧ k.drop bits.length ∈ ks := by
+  constructor
+  · intro h
+    obtain ⟨x,m,rfl⟩ := List.mem_map.mp h
+    simpa using m
+  · rintro ⟨h,m⟩
+    exact List.mem_map.mpr ⟨_,m,by have x := List.take_append_drop bits.length k; rw [h] at x; exact x⟩
+
+theorem coverage (t : Tree) (k : Key) : (change t k).isSome ↔ k ∈ keys t := by
+  induction t generalizing k with
+  | opaqueNode => simp [change,keys]
+  | leaf => cases k <;> simp [change,keys]
+  | fork l r a b =>
+    cases k with
+    | nil => simp [change,keys]
+    | cons bit tail => cases bit <;> simp [change,keys,a,b]
+  | edge bits t ih =>
+    rw [keys,located,change]
+    split <;> simp_all
+
+theorem readChange (h : change t k = some d) :
+    lookup resolve post t k = select post d := by
+  induction t generalizing k with
+  | opaqueNode => contradiction
+  | leaf c =>
+    cases k <;> simp [change] at h
+    rw [h]
+    rfl
+  | fork l r a b =>
+    cases k with
+    | nil => contradiction
+    | cons bit tail =>
+      cases bit
+      · exact a h
+      · exact b h
+  | edge bits t ih =>
+    rw [change] at h
+    rw [lookup]
+    split at h
+    · rename_i eq
+      rw [ite_eq_left eq]
+      exact ih h
+    · contradiction
+
+theorem outside (ok : agreed t) (h : k ∉ keys t) :
+    lookup resolve false t k = lookup resolve true t k := by
+  induction t generalizing k with
+  | opaqueNode a b =>
+    simp only [agreed,decide_eq_true_eq] at ok
+    rw [ok]
+    rfl
+  | leaf d =>
+    cases k <;> simp_all [lookup,keys]
+  | fork l r a b =>
+    simp only [agreed,Bool.and_eq_true] at ok
+    cases k with
+    | nil => rfl
+    | cons bit tail =>
+      cases bit
+      · exact a ok.1 (by simp_all [keys])
+      · exact b ok.2 (by simp_all [keys])
+  | edge bits t ih =>
+    rw [keys,located] at h
+    simp only [lookup]
+    split
+    · exact ih ok (fun m => h ⟨by assumption,m⟩)
+    · rfl
+
+theorem observed (h : change t k = some d) :
+    lookup resolve false t k = d.1 ∧ lookup resolve true t k = some d.2 :=
+  ⟨readChange resolve false h,readChange resolve true h⟩
+
+theorem necessary (ok : agreed t) (h : lookup resolve false t k ≠ lookup resolve true t k) :
+    k ∈ keys t := by
+  apply Classical.byContradiction
+  intro no
+  exact h (outside resolve ok no)
+
+theorem route (bits tail : Key) (t : Tree) :
+    lookup resolve post (.edge bits t) (bits ++ tail) = lookup resolve post t tail := by
+  simp [lookup]
+
+theorem extend (x y : Key) (t : Tree) (k : Key) :
+    lookup resolve post (.edge (x++y) t) k = lookup resolve post (.edge x (.edge y t)) k := by
+  by_cases hx : k.take x.length = x
+  · obtain ⟨tail,rfl⟩ := (follows x k).mp hx
+    rw [route]
+    have a : x.length ≤ x.length + y.length := by omega
+    simp [lookup,List.take_append,List.drop_append,List.take_of_length_le a,List.drop_eq_nil_of_le a]
+  · have hxy : k.take (x++y).length ≠ x++y := by
+      intro h
+      obtain ⟨tail,rfl⟩ := (follows _ _).mp h
+      exact hx ((follows _ _).mpr ⟨y++tail,List.append_assoc _ _ _⟩)
+    simp only [lookup,hx,hxy,ite_false]
+
+theorem insert (bits suffix fresh : Key) (right : Bool) (left : Tree) (new : Cursor) (k : Key) :
+    let old := Tree.edge suffix left
+    let added := Tree.edge fresh (.leaf (none,new))
+    let split := if right then Tree.fork added old else Tree.fork old added
+    lookup resolve false (.edge (bits ++ right::suffix) left) k =
+      lookup resolve false (.edge bits split) k := by
+  dsimp only
+  rw [extend]
+  simp only [lookup]
+  split
+  · generalize k.drop bits.length = tail
+    cases tail with
+    | nil => cases right <;> simp [lookup]
+    | cons bit rest =>
+      cases right <;> cases bit <;> simp [lookup,select]
+  · rfl
+
+abbrev Rows := List (Key × Change)
+
+def accept (t : Tree) (rows : Rows) :=
+  agreed t && decide ((keys t).Perm (rows.map Prod.fst) ∧ (rows.map Prod.fst).Nodup) &&
+    rows.all (fun r => decide (r.1.length = 256 ∧ change t r.1 = some r.2))
+
+variable {rows : Rows}
+
+theorem complete (ok : accept t rows) :
+    (keys t).Perm (rows.map Prod.fst) ∧ (keys t).Nodup := by
+  simp only [accept,Bool.and_eq_true,decide_eq_true_eq] at ok
+  exact ⟨ok.1.2.1,ok.1.2.1.nodup_iff.mpr ok.1.2.2⟩
+
+theorem retained (ok : accept t rows) (unlisted : k ∉ rows.map Prod.fst) :
+    lookup resolve false t k = lookup resolve true t k := by
+  have p := (complete ok).1
+  simp only [accept,Bool.and_eq_true] at ok
+  exact outside resolve ok.1.1 (fun m => unlisted (p.mem_iff.mp m))
+
+theorem selected (ok : accept t rows) (m : (k,d) ∈ rows) :
+    k.length = 256 ∧ lookup resolve false t k = d.1 ∧ lookup resolve true t k = some d.2 := by
+  simp only [accept,Bool.and_eq_true] at ok
+  have a := List.all_eq_true.mp ok.2 (k,d) m
+  simp only [decide_eq_true_eq] at a
+  exact ⟨a.1,observed resolve a.2⟩
+
+theorem introduced (ok : accept t rows) {c : Cursor} (m : (k,none,c) ∈ rows) :
+    lookup resolve false t k = none ∧ lookup resolve true t k = some c :=
+  (selected resolve ok m).2
+
+end Footprint
+#print axioms Footprint.follows
+#print axioms Footprint.located
+#print axioms Footprint.coverage
+#print axioms Footprint.readChange
+#print axioms Footprint.outside
+#print axioms Footprint.observed
+#print axioms Footprint.necessary
+#print axioms Footprint.route
+#print axioms Footprint.extend
+#print axioms Footprint.insert
+#print axioms Footprint.complete
+#print axioms Footprint.retained
+#print axioms Footprint.selected
+#print axioms Footprint.introduced

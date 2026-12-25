@@ -289,6 +289,73 @@ def settlements (stdin : IO.FS.Stream) (n : Nat) : IO Unit := do
     IO.println s!"{left} {Settlement.before gs} {Settlement.after gs} {Settlement.paid (Settlement.items gs)}"
   unless (← stdin.getLine).isEmpty do throw (IO.userError "trailing settlements")
 
+def pathBits (width value : Nat) : IO Footprint.Key := do
+  if width > 256 || value ≥ 2^width then throw (IO.userError "address width")
+  return (List.range width).reverse.map value.testBit
+
+def readChange (xs : List Nat) : IO (Footprint.Change × List Nat) := do
+  let present::rest := xs | throw (IO.userError "leaf tag")
+  let (old,tail) ← if present == 0 then pure (none,rest) else do
+    let h::p::lt::a::more := rest | throw (IO.userError "old leaf")
+    if present != 1 then throw (IO.userError "presence")
+    pure (some (⟨h,p,lt,a⟩ : AccountPath.Cursor),more)
+  let h::p::lt::a::more := tail | throw (IO.userError "new leaf")
+  return ((old,⟨h,p,lt,a⟩),more)
+
+def footprint (xs : List Nat) : IO (Footprint.Tree × Footprint.Rows) := do
+  let n::rest := xs | throw (IO.userError "rows")
+  let mut fields := rest
+  let mut rows := []
+  for _ in [:n] do
+    let value::more := fields | throw (IO.userError "account")
+    let (change,tail) ← readChange more
+    rows := ((← pathBits 256 value),change)::rows
+    fields := tail
+  let m::body := fields | throw (IO.userError "tokens")
+  fields := body
+  let mut stack : List Footprint.Tree := []
+  for _ in [:m] do
+    match fields with
+    | 0::a::x::b::y::tail =>
+      stack := .opaqueNode ⟨a,x⟩ ⟨b,y⟩ :: stack
+      fields := tail
+    | 1::more =>
+      let (change,tail) ← readChange more
+      stack := .leaf change :: stack
+      fields := tail
+    | 2::tail =>
+      let right::left::more := stack | throw (IO.userError "fork")
+      stack := .fork left right :: more
+      fields := tail
+    | 3::width::value::tail =>
+      let child::more := stack | throw (IO.userError "edge")
+      stack := .edge (← pathBits width value) child :: more
+      fields := tail
+    | _ => throw (IO.userError "path instruction")
+  let [tree] := stack | throw (IO.userError "account tree")
+  unless fields.isEmpty do throw (IO.userError "trailing tokens")
+  return (tree,rows.reverse)
+
+def altered (depth : Bool) : Footprint.Tree → Footprint.Tree
+  | .opaqueNode a b =>
+    .opaqueNode a (if depth then {b with depth := b.depth+1} else {b with hash := b.hash+1})
+  | .leaf d => .leaf d
+  | .fork a b => .fork (altered depth a) (altered depth b)
+  | .edge bits t => .edge bits (altered depth t)
+
+def footprints (stdin : IO.FS.Stream) (n : Nat) : IO Unit := do
+  for _ in [:n] do
+    let (tree,rows) ← footprint (← parse (← stdin.getLine))
+    unless Footprint.accept tree rows do throw (IO.userError "account footprint")
+    for depth in [true,false] do
+      if Footprint.accept (altered depth tree) rows then throw (IO.userError "changed subtree")
+    if let (bits,(old,post))::rest := rows then
+      let bad := (bits,old,{post with funds := post.funds+1})
+      for changed in [rest,bad::rest,rows++rows] do
+        if Footprint.accept tree changed then throw (IO.userError "changed account set")
+    IO.println s!"{(Footprint.keys tree).length} {(rows.filter (·.2.1.isNone)).length}"
+  unless (← stdin.getLine).isEmpty do throw (IO.userError "trailing footprints")
+
 def main (args : List String) : IO Unit := do
   let stdin ← IO.getStdin
   let [n] ← parse (← stdin.getLine) | throw (IO.userError "size")
@@ -296,6 +363,7 @@ def main (args : List String) : IO Unit := do
   if args == ["refunds"] then return ← refunds stdin n
   if args == ["accounts"] then return ← accounts stdin n
   if args == ["settlements"] then return ← settlements stdin n
+  if args == ["footprints"] then return ← footprints stdin n
   if args == ["flows"] then return ← flows stdin n
   if args == ["roots"] then return ← roots stdin n
   unless args.isEmpty do throw (IO.userError "mode")

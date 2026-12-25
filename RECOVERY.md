@@ -472,6 +472,42 @@ aggregate of untouched balances. They do not show that each untouched
 account is unchanged or that an arbitrary serialized dictionary has
 the correct augmentation.
 
+## Unaffected account lookups
+
+The [paired dictionary traversal](check/block/footprint_inputs.py)
+follows only branches that contain a touched account. The 366 pairs of
+old and new dictionaries yield 491 existing account leaves, six
+insertions and 1,329 pairs of matching subtree commitments. The replay
+requires every touched address and both of its endpoint records from
+the [account paths](#account-paths-and-balances). No key may appear
+twice or disappear from the projected change set.
+
+Each insertion splits an existing compressed label. The traversal
+checks the common bits, both directions at the new fork and the
+retained suffix. Four retained branches contain no changed key. Their
+shorter labels change the physical cell, so the check compares the
+payload and child commitments after removing each label. The other two
+retained branches also contain an updated account. The traversal
+continues through those branches. General deletions, repeated splits
+at one label and arbitrary edits to compressed dictionaries are
+outside this reader.
+
+The [Lean proof](check/recovery/Successor.lean) treats an opaque
+subtree as a commitment and a lookup function shared by both states.
+For every such function, every address outside the supplied change set
+returns the same result before and after the update. A listed address
+returns exactly its supplied endpoints. A separate lemma shows why
+splitting a compressed edge to insert an initially absent account
+preserves all old lookups, in either branch direction.
+
+The [replay](check/footprint.py) checks 2,658 subtree observations per
+paired native codec. It rejects changed root hashes and depths, missing
+and duplicate addresses and changed closing balances. The preservation
+theorem is conditional on the projected dictionary structure and
+shared interpretation of opaque subtrees. Equality of two commitments
+alone does not prove byte equality or uniqueness of the underlying
+contents.
+
 ## Native startup
 
 The [startup checks](check/recovery_boot.py) run two different production

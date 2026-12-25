@@ -11,6 +11,7 @@ from pathlib import Path
 
 import account_path
 import causal
+import footprint
 import recovery_archive
 import recovery_boot
 import recovery_close
@@ -419,6 +420,7 @@ def replay(d, tips):
     refunds = refund.project(d, rows, commands, labels)
     accounts, groups = account_path.project(d, rows, commands, labels)
     dictionaries = settlement.project(d, labels, groups, flows)
+    subtrees = footprint.project(d, labels, groups)
     tools = recovery_boot.replay(d)
     recovery_history.replay(d, tools)
     recovery_archive.replay(d, tools)
@@ -441,6 +443,7 @@ def replay(d, tips):
             refunds,
             accounts,
             dictionaries,
+            subtrees,
             binary,
             label,
             digest,
