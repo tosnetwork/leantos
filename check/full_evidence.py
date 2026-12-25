@@ -9,6 +9,7 @@ from pathlib import Path
 import credit_native
 import recovery_archive
 import recovery_boot
+import recovery_close
 import recovery_history
 import vm_catalog
 from compare import ROOT, SEND_TREES, tos_tree
@@ -1158,7 +1159,24 @@ GROUPS = {
         "PASS cell observation controls 3408",
         "PASS recovery archive 1408 independent cursor profiles",
         "PASS recovery padded selectors 2 archive 2 queue",
+        recovery_close.PROFILE,
         "PASS recovery unsigned fields 2 plus signs 8 refusals",
+        "'Recovery.Close.bound'",
+        "'Recovery.Close.atPhase'",
+        "'Recovery.Close.corresponds'",
+        "'Recovery.Close.projection'",
+        "'Recovery.Close.preserved'",
+        "'Recovery.Close.safe'",
+        "'Recovery.Close.atomic'",
+        "'Recovery.Close.refused'",
+        "'Recovery.Close.fenced'",
+        "'Recovery.Close.reopen'",
+        "'Recovery.Close.uncertain'",
+        "'Recovery.Close.checkpoint'",
+        "'Recovery.Close.terminal'",
+        "'Recovery.Close.staleRequest'",
+        "'Recovery.Close.noRepeat'",
+        "'Recovery.Close.retry'",
         "'Recovery.Joint.safeStep'",
         "'Recovery.Joint.safe'",
         "'Recovery.Joint.start'",
@@ -1537,6 +1555,7 @@ GROUPS = {
         *recovery_boot.MARKERS,
         *recovery_history.MARKERS,
         *recovery_archive.MARKERS,
+        *recovery_close.MARKERS,
         storage_marker("TRANSFER_CLI"),
         storage_marker("BLOCK_RUST"),
         "PASS recovery 366 blocks 47 segments 576 transactions 112 messages 6 cuts per engine",

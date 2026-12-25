@@ -11,6 +11,35 @@ private def field (s : String) : IO Nat := do
 
 def main (args : List String) : IO Unit := do
   let mode :: input := args | throw <| IO.userError "missing recovery mode"
+  if mode == "close" then
+    let mut rest := input
+    while !rest.isEmpty do
+      match rest with
+      | initial :: fence :: first :: second :: tail =>
+        let n ← field initial
+        let f ← field fence
+        if n > 3 || f > 1 then throw <| IO.userError "close state"
+        let mut s : Close.State := ⟨Close.layout n,f == 1⟩
+        for raw in [first,second] do
+          let tag ← field raw
+          let a ← if tag = 18 then pure Close.Action.reopen else do
+            let pos := tag / 6
+            if h : pos < 3 then
+              let result : Close.Result := match tag / 2 % 3 with
+                | 0 => .ok
+                | 1 => .missed
+                | _ => .stored
+              pure (Close.Action.write ⟨⟨pos,h⟩,tag % 2 == 1,result⟩)
+            else throw <| IO.userError "close stage"
+          let slot := emit 3 (Close.phase s.disk) (Close.event s a)
+          s := Close.step s a
+          let mask := match Close.visible s with
+            | none => 16
+            | some d => d.payload.toNat + d.offer.toNat*2 + d.released.toNat*4 + d.journal.toNat*8
+          IO.println s!"{Close.phase s.disk} {mask} {slot}"
+        rest := tail
+      | _ => throw <| IO.userError "close pair"
+    return
   if mode == "joint" then
     let count :: fields := input | throw <| IO.userError "missing block count"
     let count ← field count
