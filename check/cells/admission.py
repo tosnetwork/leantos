@@ -117,16 +117,7 @@ def verify(line, aux, ok):
         raise ValueError("trailing transcript")
 
 
-def replay(d, oracle, roots):
-    rows = list(samples())
-    inventory = (
-        len(rows),
-        len({raw for _, raw, *_ in rows}),
-        sum(x[3] for x in rows),
-        sum(x[4] for x in rows),
-    )
-    if inventory != (192, 192, 46, 144):
-        raise ValueError(inventory)
+def check_rows(d, oracle, roots, rows):
     data = pack(
         ([m, raw[4] & 7, raw[5], len(raw), *raw, *aux] for m, raw, aux, *_ in rows)
     )
@@ -154,6 +145,20 @@ def replay(d, oracle, roots):
         except ValueError:
             continue
         raise ValueError("admission control")
+    return total
+
+
+def replay(d, oracle, roots):
+    rows = list(samples())
+    inventory = (
+        len(rows),
+        len({raw for _, raw, *_ in rows}),
+        sum(x[3] for x in rows),
+        sum(x[4] for x in rows),
+    )
+    if inventory != (192, 192, 46, 144):
+        raise ValueError(inventory)
+    total = check_rows(d, oracle, roots, rows)
     if total != 8586:
         raise ValueError(("admission count", total))
     counts = sum(ok and len(aux) <= 8 * 34 for _, _, aux, ok, _ in rows)
@@ -166,6 +171,15 @@ def replay(d, oracle, roots):
 
 
 def native(d, binary, rows, legacy):
+    check_native(
+        d,
+        binary,
+        [(m, raw, aux, ok, bad, raw) for m, raw, aux, ok, bad in rows],
+        legacy,
+    )
+
+
+def check_native(d, binary, rows, legacy):
     data = b"".join(
         (
             json.dumps(
@@ -176,7 +190,7 @@ def native(d, binary, rows, legacy):
         for m, raw, *_ in rows
     )
     effect = subprocess.check_output([binary, "codec"], input=data, cwd=d).splitlines()
-    for (mode, raw, aux, ok, bad), line in zip(rows, effect, strict=True):
+    for (mode, raw, aux, ok, bad, normal), line in zip(rows, effect, strict=True):
         expected = {
             "outcome": "rejected",
             "reason": "boc",
@@ -187,8 +201,8 @@ def native(d, binary, rows, legacy):
             expected = {
                 "outcome": "accepted",
                 "root_hashes": [aux[:32].hex().upper()],
-                "facts": {"roots": 1, "canonical": True},
-                "reserialized_sha256": hashlib.sha256(raw).hexdigest(),
+                "facts": {"roots": 1, "canonical": raw == normal},
+                "reserialized_sha256": hashlib.sha256(normal).hexdigest(),
             }
         if json.loads(line) != expected:
             raise ValueError(("special native", binary, mode, line))

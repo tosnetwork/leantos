@@ -324,6 +324,47 @@ removing its last byte or omitting the first row's digest from the
 dictionary. These additional root lists and refusals exercise the model
 only. Native and Rattle checks still use the original frames.
 
+## Sharing and splitting mixed graphs
+
+[Cells.Mixed](check/cells/Cells.lean) relates any two forward level-zero
+tables with equal ordered root trees. It retains the special and partial
+flags, payload bytes and every ordered child occurrence. Matching trees
+give identical representation inputs, depths and computed digests under
+any common deterministic digest function. Checked tables also agree on
+each matching row's embedded fields and completion bit.
+
+If every destination row has an equal tree in the source, acceptance
+transfers from source to destination with exactly the same ordered
+observations. The coverage condition follows from equal root trees
+when every destination row is reachable. Coverage in **both** directions
+makes the decoder results equal, including refusals. The two envelopes,
+widths and sharing patterns may differ. An explicit counterexample
+`extraRow` shows why equal root trees alone do not suffice. Appending
+an unreachable malformed row preserves the root tree and changes success
+to refusal. The checker compares trees directly, never inferring tree
+equality from equal digests. Its expansion may be exponential. The
+[replay driver](check/cells/Pairs.lean) caps inputs at five rows.
+
+[The 72 triples](check/cells/mixed.py) cover two five-row expansions
+and their three-row compact form. One root references parents 1, 1, 2
+and the other references parents 1, 2, 2. The parents are equal proofs
+or updates on separately stored library references. No single map of
+parent slots explains either expansion in terms of the other. The
+driver checks all three pairings, a changed root and an unmatched
+unreachable row. The frame corpus varies the partial-byte flag, six
+envelopes and the embedded child digest or depth.
+
+For the 216 distinct inputs, Lean checks 936 observations and Rattle
+checks admission. Current codecs accept 72 and reject 144 damaged
+frames. Historical readers predating the child checks also accept
+the damaged inputs. For each accepted result the native comparison
+requires the compact form's root, canonical flag relative to the
+original input and digest of the compact serialization. The 72 valid
+inputs also traverse storage and 576 compressed decodes. Compact bytes
+are predicted for these shapes only. The general proof guarantees
+preservation under the stated relation, without choosing a canonical
+order for arbitrary mixed graphs.
+
 ## Stored root metadata
 
 Cells.Stored extends the compact profile to a single level-zero root
