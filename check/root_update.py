@@ -7,6 +7,7 @@ import os
 import subprocess
 from pathlib import Path
 
+import causal
 from compare import ROOT, run
 from native_scope import RUST_BASE, tree
 
@@ -99,7 +100,7 @@ def codec(label, digest, rtos):
     return json.loads((HERE / "cells/tools.json").read_text())[key]
 
 
-def check(d, requests, binary, label, digest, rtos):
+def check(d, requests, typed, binary, label, digest, rtos):
     pin = codec(label, digest, rtos)
     if label.endswith("-rust"):
         key = tree(RUST_BASE if label == "frozen-rust" else rtos)
@@ -143,6 +144,7 @@ def check(d, requests, binary, label, digest, rtos):
     if transcript.hexdigest() != OUTPUT:
         raise ValueError(("state serialization", label, transcript.hexdigest()))
     print(marker(label, digest, pin), flush=True)
+    causal.check(d, typed, binary, label, digest, pin)
 
 
 def marker(label, digest, pin):

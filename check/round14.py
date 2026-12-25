@@ -9,6 +9,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+import causal
 import recovery_archive
 import recovery_boot
 import recovery_close
@@ -409,6 +410,7 @@ def replay(d, tips):
     rows, sizes, commands, labels = corpus(Path(os.environ["BLOCK_LOG"]))
     model(d, sizes)
     roots = root_update.project(d, rows, commands, labels)
+    typed = causal.project(d, rows, commands, labels)
     tools = recovery_boot.replay(d)
     recovery_history.replay(d, tools)
     recovery_archive.replay(d, tools)
@@ -424,7 +426,7 @@ def replay(d, tips):
         recovery_receipts.publish(label, digest, snapshots)
         print(successor.marker(label, digest), flush=True)
         root_update.check(
-            d, roots, binary, label, digest, tips[1] if tips else RUST_BASE
+            d, roots, typed, binary, label, digest, tips[1] if tips else RUST_BASE
         )
         print("PASS recovery engine", binary, flush=True)
 

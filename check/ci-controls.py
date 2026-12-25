@@ -16,6 +16,7 @@ import bit_store_cases
 import bls_cases
 import builder_cases
 import catch_cases
+import causal
 import closure_cases
 import commit_cases
 import compare
@@ -380,6 +381,20 @@ def check_recovery_snapshots():
             ):
                 fails(root_update.validate, "\n".join(bad), engines, "rust")
             root_update.validate("\n".join(updates), engines, "rust")
+            paired = [
+                (label, sha, root_update.codec(label, sha, "rust"))
+                for label, sha in engines
+            ]
+            cells = [causal.marker(*entry) for entry in paired]
+            for bad in (
+                cells[:-1],
+                cells + [cells[-1]],
+                cells[::-1],
+                [cells[0].replace("576 transactions", "575 transactions"), *cells[1:]],
+                [*cells[:-1], cells[-1] + "0"],
+            ):
+                fails(causal.validate, "\n".join(bad), paired)
+            causal.validate("\n".join(cells), paired)
     fails(receipts.publish, "frozen-cpp", frozen[0][1], ["wrong", *checkpoints[1:]])
     print("PASS recovery snapshot manifest controls restored")
 
@@ -1601,6 +1616,7 @@ for group, markers in GROUPS.items():
             ("Recovery.Close", 16),
             ("Successor", 20),
             ("RootUpdate", 10),
+            ("Causal", 15),
         ]:
             prefix = (
                 f"'{namespace}"
