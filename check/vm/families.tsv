@@ -27,7 +27,7 @@ BitStore	inline stores,repeated bits	5	inline_width,mark_step,repeat_fault,repea
 SpecialEnd	ENDXC	1	end_operand,pruned_width,merkle_width,depth_ok,special_fault	special_end_cases	ENDXC	ordinary leaves and selected special cells	arbitrary levels and depths
 DataPush	data pushes	8	data_header,data_refs,data_octets,data_fault,data_cold	push_cases	data push	ordinary leaves and short CALLX probes	arbitrary continuations
 Flow	control flow	16	flow_conts,flow_args,flow_price,flow_fault,flow_path	flow_cases	control flow	initial returns and short targets	general continuation environments
-RefFlow	reference flow	14	target_refs,target_stack,target_fault,target_path,target_cold,target_view	ref_flow_cases	reference flow	cold children and residual code	general cache and code histories
+RefFlow	reference flow	14	target_refs,target_stack,target_fault,target_path,target_cold,target_view	ref_flow_cases	reference flow	cold and repeated references and residual code	general cache and code histories
 ArgFlow	argument flow	10	arg_count,arg_bad,arg_literal,arg_priority,arg_cont,arg_entry,arg_restore,arg_tail	arg_flow_cases	argument flow	short targets and nested fixed calls	arbitrary call graphs
 ThrowFlow	throw flow	10	throw_form,throw_fault,throw_taken,throw_finish	throw_flow_cases	throw flow	initial exception handler	general saved exception handlers
 LoopFlow	loop flow	16	loop_count,loop_price,loop_skip,loop_return,loop_step	loop_flow_cases	loop flow	countdown and finite control paths	arbitrary loop bodies

@@ -15532,3 +15532,703 @@ end Machine.ClosureFlow
 #print axioms Machine.ClosureFlow.cheapBinds
 #print axioms Machine.ClosureFlow.smallPrices
 #print axioms Machine.ClosureFlow.noCopies
+
+namespace Machine.RefFlow
+
+-- Keys identify ordinary cells by an externally supplied representation.
+-- The ordered list below is a membership cache, with no overwrite cost.
+abbrev Cache := List Nat
+
+def touch (cache : Cache) (key : Nat) := if key ∈ cache then cache else key::cache
+def tariff (cache : Cache) (key : Nat) := if key ∈ cache then 25 else 100
+def collect (cache : Cache) (keys : List Nat) := keys.foldl touch cache
+def loads : Cache → List Nat → List Nat
+  | _, [] => []
+  | cache, x::xs => tariff cache x :: loads (touch cache x) xs
+
+theorem moved (cache : Cache) (k : Nat) (xs : List Nat) :
+    collect cache (k::xs) = collect (touch cache k) xs := by rfl
+
+theorem touched (cache : Cache) (k i : Nat) :
+    i ∈ touch cache k ↔ i = k ∨ i ∈ cache := by
+  unfold touch; split
+  · constructor
+    · exact Or.inr
+    · rintro (rfl|h) <;> assumption
+  · simp
+
+theorem allVisited (cache : Cache) (xs : List Nat) (i : Nat) :
+    i ∈ collect cache xs ↔ i ∈ xs ∨ i ∈ cache := by
+  induction xs generalizing cache with
+  | nil => simp [collect]
+  | cons k xs ih =>
+    rw [moved,ih,touched,List.mem_cons]
+    simp [or_assoc,or_left_comm]
+
+theorem once (cache : Cache) (xs : List Nat) (unique : cache.Nodup) :
+    (collect cache xs).Nodup := by
+  induction xs generalizing cache with
+  | nil => exact unique
+  | cons k xs ih =>
+    rw [moved]
+    apply ih
+    unfold touch; split <;> simp_all
+
+theorem collectAppend (cache : Cache) (xs ys : List Nat) :
+    collect cache (xs++ys) = collect (collect cache xs) ys := by simp [collect]
+
+theorem loadAppend (cache : Cache) (xs ys : List Nat) :
+    loads cache (xs++ys) = loads cache xs ++ loads (collect cache xs) ys := by
+  induction xs generalizing cache with
+  | nil => rfl
+  | cons x xs ih => simp [loads,moved,ih]
+
+theorem costStep (cache : Cache) (x : Nat) :
+    tariff cache x + 75*cache.length = 25 + 75*(touch cache x).length := by
+  by_cases h : x ∈ cache <;> simp [tariff,touch,h] <;> omega
+
+theorem accounting (cache : Cache) (xs : List Nat) :
+    (loads cache xs).sum + 75*cache.length = 25*xs.length + 75*(collect cache xs).length := by
+  induction xs generalizing cache with
+  | nil => simp [collect,loads]
+  | cons x xs ih =>
+    have step := costStep cache x
+    have next := ih (touch cache x)
+    rw [moved,loads,List.sum_cons,List.length_cons]
+    omega
+
+theorem known (cache : Cache) (xs : List Nat) (seen : ∀ x ∈ xs, x ∈ cache) :
+    collect cache xs = cache ∧ loads cache xs = List.replicate xs.length 25 := by
+  induction xs with
+  | nil => simp [collect,loads]
+  | cons x xs ih =>
+    have h := seen x (by simp)
+    obtain ⟨a,b⟩ := ih (fun i hi => seen i (by simp [hi]))
+    simp [moved,loads,tariff,touch,h,a,b,List.replicate_succ]
+
+theorem replayCosts (cache : Cache) (xs : List Nat) :
+    loads cache (xs++xs) = loads cache xs ++ List.replicate xs.length 25 := by
+  rw [loadAppend,(known _ _ (fun i h => (allVisited ..).mpr (Or.inl h))).2]
+
+theorem orderInvariant (cache : Cache) (unique : cache.Nodup) (xs ys : List Nat)
+    (perm : xs.Perm ys) : (loads cache xs).sum = (loads cache ys).sum := by
+  have p : (collect cache xs).Perm (collect cache ys) := by
+    apply (List.perm_ext_iff_of_nodup (once _ _ unique) (once _ _ unique)).mpr
+    intro x
+    rw [allVisited,allVisited,perm.mem_iff]
+  have a := accounting cache xs
+  have b := accounting cache ys
+  rw [perm.length_eq,p.length_eq] at a
+  omega
+
+-- The route builder selects a key without loading skipped child cells.
+-- A trace carries the instructions in the order that actually execute.
+inductive Op where
+  | pay (n : Nat)
+  | load (k : Nat)
+  | push (m : Nat)
+  deriving DecidableEq, Repr
+
+def keys (xs : List Op) := xs.filterMap fun op =>
+  match op with | .load k => some k | _ => none
+
+def emit (xs : List Op) := xs.filterMap fun op =>
+  match op with | .push m => some m | _ => none
+
+def fixed (xs : List Op) := (xs.map fun op =>
+  match op with | .pay n => n | .push _ => 18 | _ => 0).sum
+
+def schedule : Cache → List Op → List Nat
+  | _, [] => []
+  | cache,.pay n::xs => n::schedule cache xs
+  | cache,.push _::xs => 18::schedule cache xs
+  | cache,.load key::xs => tariff cache key::schedule (touch cache key) xs
+
+theorem keyAppend (xs ys : List Op) : keys (xs++ys) = keys xs ++ keys ys :=
+  List.filterMap_append
+
+theorem emitAppend (xs ys : List Op) : emit (xs++ys) = emit xs ++ emit ys :=
+  List.filterMap_append
+
+theorem fixedAppend (xs ys : List Op) : fixed (xs++ys) = fixed xs + fixed ys := by
+  simp [fixed]
+
+theorem scheduleAppend (cache : Cache) (xs ys : List Op) :
+    schedule cache (xs++ys) = schedule cache xs ++ schedule (collect cache (keys xs)) ys := by
+  induction xs generalizing cache with
+  | nil => rfl
+  | cons op xs ih => cases op <;> simp [schedule,ih,keys,moved]
+
+theorem separate (cache : Cache) (xs : List Op) :
+    (schedule cache xs).sum = fixed xs + (loads cache (keys xs)).sum := by
+  induction xs generalizing cache with
+  | nil => rfl
+  | cons op xs ih =>
+    cases op <;> simp [schedule,ih,keys,fixed,loads] <;> omega
+
+theorem totalCost (cache : Cache) (xs : List Op) :
+    (schedule cache xs).sum + 75*cache.length =
+      fixed xs + 25*(keys xs).length + 75*(collect cache (keys xs)).length := by
+  rw [separate]
+  have h := accounting cache (keys xs)
+  omega
+
+theorem repeats (cache : Cache) (xs : List Op) :
+    (schedule cache (xs++xs)).sum =
+      (schedule cache xs).sum + fixed xs + 25*(keys xs).length := by
+  rw [separate,keyAppend,replayCosts,List.sum_append,fixedAppend,separate]
+  have fee (n : Nat) : (List.replicate n 25).sum = 25*n := by
+    induction n with
+    | zero => rfl
+    | succ n ih => rw [List.replicate_succ,List.sum_cons,ih]; omega
+  rw [fee]
+  omega
+
+def play (g : Nat) (cache : Cache) (xs : List Op) (stack : List Nat) : Nat × Nat × List Nat :=
+  let price := Builder.spend g 0 (schedule cache xs)
+  if g < price then (14,price,[price]) else (0,price,stack++emit xs)
+
+theorem succeeds (g : Nat) (cache : Cache) (xs : List Op) (stack : List Nat) :
+    (play g cache xs stack).1 = 0 ↔ (schedule cache xs).sum ≤ g := by
+  have ok := ArgFlow.covers (schedule cache xs) g 0
+  simp only [play]
+  split <;> simp <;> omega
+
+theorem fundedTrace (g : Nat) (cache : Cache) (xs : List Op) (stack : List Nat)
+    (ok : (schedule cache xs).sum ≤ g) :
+    play g cache xs stack = (0,(schedule cache xs).sum,stack++emit xs) := by
+  have h := Builder.spendCovered g 0 (schedule cache xs) (by simpa)
+  simp [play,h,Nat.not_lt.mpr ok]
+
+theorem interrupted (g : Nat) (cache : Cache) (xs ys : List Op) (stack : List Nat)
+    (key : Nat) (ok : (schedule cache xs).sum ≤ g)
+    (low : g < (schedule cache xs).sum + tariff (collect cache (keys xs)) key) :
+    let n := (schedule cache xs).sum + tariff (collect cache (keys xs)) key
+    play g cache (xs ++ .load key::ys) stack = (14,n,[n]) := by
+  simp [play,scheduleAppend,ArgFlow.spliceBill _ _ g 0 (by simpa),schedule,Builder.spend,low]
+
+
+-- Straight-line return sites. Each selected ordinary child pushes one
+-- marker and returns. A skipped reference still advances the cursor.
+inductive Site where
+  | call (k : Nat)
+  | test (positive value : Bool) (k : Nat)
+  | either (value : Bool) (a b : Nat)
+  deriving DecidableEq, Repr
+
+inductive Tail where
+  | resume
+  | jump (k : Nat)
+  | implicitRef (k : Nat)
+  deriving DecidableEq, Repr
+
+def childCode (key : Nat) : List Op := [.load key,.push (6+key),.pay 5]
+
+def refs : Site → List Nat
+  | .call k | .test _ _ k => [k]
+  | .either _ a b => [a,b]
+
+def choose : Site → Option Nat
+  | .call k => some k
+  | .test positive value k => if positive = value then some k else none
+  | .either value a b => some (if value then a else b)
+
+def beginSite : Site → List Op
+  | .call _ => [.pay 26]
+  | _ => [.pay 18,.pay 26]
+
+def executeSite (s : Site) : List Op :=
+  beginSite s ++ ((choose s).toList.flatMap childCode)
+
+def finish : Tail → List Op
+  | .resume => [.push 9,.pay 5]
+  | .jump k => .pay 26 :: childCode k
+  | .implicitRef k => .pay 10 :: childCode k
+
+def sequence (xs : List Site) (t : Tail) := xs.flatMap executeSite ++ finish t
+
+theorem consumed (s : Site) :
+    (refs s).length = (match s with | .either .. => 2 | _ => 1) := by cases s <;> rfl
+
+theorem selected (s : Site) (k : Nat) (ok : choose s = some k) : k ∈ refs s := by
+  cases s with
+  | call => simp_all [refs,choose]
+  | test p v x =>
+    unfold choose at ok
+    split at ok <;> simp_all [refs]
+  | either v a b => cases v <;> simp_all [refs,choose]
+
+theorem loadSelection (s : Site) :
+    keys (executeSite s) = (choose s).toList := by
+  rw [executeSite,keyAppend]
+  cases h : choose s <;> cases s <;> rfl
+
+theorem emitSelection (s : Site) :
+    emit (executeSite s) = (choose s).toList.map (6+·) := by
+  rw [executeSite,emitAppend]
+  cases h : choose s <;> cases s <;> rfl
+
+theorem loadList (xs : List Site) :
+    keys (xs.flatMap executeSite) = xs.filterMap choose := by
+  induction xs with
+  | nil => rfl
+  | cons x xs ih =>
+    rw [List.flatMap_cons,keyAppend,loadSelection,ih]
+    simp [List.filterMap_cons]
+    cases choose x <;> rfl
+
+theorem outputList (xs : List Site) :
+    emit (xs.flatMap executeSite) = (xs.filterMap choose).map (6+·) := by
+  induction xs with
+  | nil => rfl
+  | cons x xs ih =>
+    rw [List.flatMap_cons,emitAppend,emitSelection,ih]
+    simp [List.filterMap_cons]
+    cases choose x <;> rfl
+
+theorem readsOnly (xs : List Site) (k : Nat) (used : k ∈ keys (xs.flatMap executeSite)) :
+    k ∈ xs.flatMap refs := by
+  rw [loadList,List.mem_filterMap] at used
+  obtain ⟨s,h,e⟩ := used
+  exact List.mem_flatMap.mpr ⟨s,h,selected _ _ e⟩
+
+theorem terminalJump (xs : List Site) (k : Nat) :
+    emit (sequence xs (.jump k)) = (xs.filterMap choose).map (6+·) ++ [6+k] := by
+  rw [sequence,emitAppend,outputList]; rfl
+
+theorem terminalImplicit (xs : List Site) (k : Nat) :
+    emit (sequence xs (.implicitRef k)) = emit (sequence xs (.jump k)) := by
+  rw [sequence,sequence,emitAppend,emitAppend]; rfl
+
+theorem terminalReturn (xs : List Site) :
+    emit (sequence xs .resume) = (xs.filterMap choose).map (6+·) ++ [9] := by
+  rw [sequence,emitAppend,outputList]; rfl
+
+theorem jumpDifference (cache : Cache) (xs : List Site) (k : Nat) :
+    (schedule cache (sequence xs (.jump k))).sum =
+    (schedule cache (sequence xs (.implicitRef k))).sum + 16 := by
+  rw [sequence,sequence,scheduleAppend,scheduleAppend,List.sum_append,List.sum_append]
+  simp only [finish,schedule,List.sum_cons]
+  omega
+
+theorem skippedLoad (cache : Cache) (k : Nat) (p b : Bool) (no : p ≠ b) :
+    schedule cache (executeSite (.test p b k)) = [18,26] ∧
+    collect cache (keys (executeSite (.test p b k))) = cache := by
+  simp [executeSite,choose,no,beginSite,schedule,collect,keys]
+
+theorem skippedNext (cache : Cache) (k : Nat) (p b : Bool) (no : p ≠ b) (xs : List Op) :
+    schedule cache (executeSite (.test p b k) ++ xs) = [18,26] ++ schedule cache xs := by
+  obtain ⟨a,v⟩ := skippedLoad cache k p b no
+  rw [scheduleAppend,a,v]
+
+theorem warmTail (cache : Cache) (xs : List Site) (k : Nat)
+    (hit : k ∈ xs.filterMap choose ∨ k ∈ cache) :
+    schedule cache (sequence xs (.implicitRef k)) =
+    schedule cache (xs.flatMap executeSite) ++ [10,25,18,5] := by
+  rw [sequence,scheduleAppend,loadList]
+  simp [finish,schedule,childCode,tariff,(allVisited ..).mpr hit]
+
+theorem coldTail (cache : Cache) (xs : List Site) (k : Nat)
+    (miss : k ∉ xs.filterMap choose ∧ k ∉ cache) :
+    schedule cache (sequence xs (.implicitRef k)) =
+    schedule cache (xs.flatMap executeSite) ++ [10,100,18,5] := by
+  rw [sequence,scheduleAppend,loadList]
+  simp [finish,schedule,childCode,tariff,allVisited,miss.1,miss.2]
+
+-- Decode a complete ordinary program from the projected code bytes
+-- and reference keys, leaving BOC decoding and key identity external.
+def siteBytes : Site → List Nat
+  | .call _ => [0xdb,0x3c]
+  | .test p b _ => [0x70+b.toNat,0xe3,if p then 0 else 1]
+  | .either b _ _ => [0x70+b.toNat,0xe3,15]
+
+def tailBytes : Tail → List Nat
+  | .resume => [0x79]
+  | .jump _ => [0xdb,0x3d,0x79]
+  | .implicitRef _ => []
+
+def tailRefs : Tail → List Nat
+  | .resume => []
+  | .jump k | .implicitRef k => [k]
+
+def wire (xs : List Site) (t : Tail) := xs.flatMap siteBytes ++ tailBytes t
+def cells (xs : List Site) (t : Tail) := xs.flatMap refs ++ tailRefs t
+
+def parseSite : List Nat → List Nat → Option (Site × List Nat × List Nat)
+  | 0xdb::0x3c::bs,k::ks => some (.call k,bs,ks)
+  | b::0xe3::code::bs,k::ks =>
+    if b = 0x70 ∨ b = 0x71 then
+      if code = 0 ∨ code = 1 then some (.test (code == 0) (b == 0x71) k,bs,ks)
+      else if code = 15 then ks.head?.map fun j => (.either (b == 0x71) k j,bs,ks.tail)
+      else none
+    else none
+  | _,_ => none
+
+def parseTail : List Nat → List Nat → Option Tail
+  | [0x79],[] => some .resume
+  | [0xdb,0x3d,0x79],[k] => some (.jump k)
+  | [],[k] => some (.implicitRef k)
+  | _,_ => none
+
+def decode : Nat → List Nat → List Nat → Option (List Site × Tail)
+  | 0,bs,ks => (parseTail bs ks).map fun t => ([],t)
+  | fuel+1,bs,ks =>
+    match parseSite bs ks with
+    | none => (parseTail bs ks).map fun t => ([],t)
+    | some (s,next,rest) => (decode fuel next rest).map fun p => (s::p.1,p.2)
+
+theorem sitePrefix (s : Site) (bs ks : List Nat) :
+    parseSite (siteBytes s ++ bs) (refs s ++ ks) = some (s,bs,ks) := by
+  cases s with
+  | call => rfl
+  | test p b _ => cases p <;> cases b <;> rfl
+  | either b _ _ => cases b <;> rfl
+
+theorem tailOnly (t : Tail) (fuel : Nat) :
+    decode fuel (tailBytes t) (tailRefs t) = some ([],t) := by
+  cases t <;> cases fuel <;> rfl
+
+theorem programRound (xs : List Site) (t : Tail) (fuel : Nat) (room : xs.length ≤ fuel) :
+    decode fuel (wire xs t) (cells xs t) = some (xs,t) := by
+  induction xs generalizing fuel with
+  | nil => exact tailOnly t fuel
+  | cons s xs ih =>
+    cases fuel with
+    | zero => simp at room
+    | succ n =>
+      simp only [wire,cells,List.flatMap_cons,List.append_assoc]
+      rw [decode,sitePrefix]
+      have rest := ih n (by simpa using room)
+      simp [wire,cells] at rest
+      simp [rest]
+
+theorem referenceBound (xs : List Site) : xs.length ≤ (xs.flatMap refs).length := by
+  induction xs with
+  | nil => simp
+  | cons s xs ih =>
+    rw [List.length_cons,List.flatMap_cons,List.length_append,consumed]
+    split <;> omega
+
+theorem actualCapacity (xs : List Site) (t : Tail) (ok : (cells xs t).length ≤ 4) :
+    decode 4 (wire xs t) (cells xs t) = some (xs,t) := by
+  apply programRound
+  have q := referenceBound xs
+  rw [cells,List.length_append] at ok; omega
+
+theorem noAliases (xs ys : List Site) (u v : Tail)
+    (bytes : wire xs u = wire ys v) (links : cells xs u = cells ys v) :
+    xs = ys ∧ u = v := by
+  have h := programRound xs u (xs.length+ys.length) (by omega)
+  rw [bytes,links,programRound _ _ _ (by omega)] at h
+  exact Prod.mk.inj (Option.some.inj h.symm)
+
+theorem missingCandidate (b k : Nat) (bs : List Nat) :
+    parseSite (b::0xe3::15::bs) [k] = none := by
+  simp [parseSite]
+
+theorem explicitTail (t : Tail) (k : Nat) :
+    parseTail (tailBytes t) (tailRefs t ++ [k]) = none := by cases t <;> rfl
+
+theorem missingHead (bs : List Nat) : parseSite bs [] = none := by
+  unfold parseSite; split <;> simp_all
+
+theorem truncatedBranch (b : Bool) (k : Nat) :
+    parseSite [0x70+b.toNat,0xe3] [k] = none := by cases b <;> rfl
+
+theorem siteBack (bs ks : List Nat) (s : Site) (next rest : List Nat)
+    (seen : parseSite bs ks = some (s,next,rest)) :
+    bs = siteBytes s ++ next ∧ ks = refs s ++ rest := by
+  unfold parseSite at seen
+  split at seen
+  · cases seen; exact ⟨rfl,rfl⟩
+  · split at seen
+    · rename_i b op bytes k links choices
+      split at seen
+      · rename_i pair
+        cases seen
+        rcases choices with h|h <;> rcases pair with t|t <;> subst_vars <;> exact ⟨rfl,rfl⟩
+      · split at seen
+        · rename_i tag
+          cases links with
+          | nil => contradiction
+          | cons j links =>
+            cases seen
+            rcases choices with h|h <;> subst_vars <;> exact ⟨rfl,rfl⟩
+        · contradiction
+    · contradiction
+  · contradiction
+
+theorem tailBack (bs ks : List Nat) (t : Tail) (seen : parseTail bs ks = some t) :
+    bs = tailBytes t ∧ ks = tailRefs t := by
+  unfold parseTail at seen
+  split at seen <;> cases seen <;> exact ⟨rfl,rfl⟩
+
+theorem decodeBack (bs ks : List Nat) (xs : List Site) (t : Tail) (fuel : Nat)
+    (seen : decode fuel bs ks = some (xs,t)) :
+    bs = wire xs t ∧ ks = cells xs t ∧ xs.length ≤ fuel := by
+  induction fuel generalizing bs ks xs with
+  | zero =>
+    rw [decode] at seen
+    cases h : parseTail bs ks <;> rw [h] at seen
+    · contradiction
+    · cases seen
+      exact ⟨(tailBack _ _ _ h).1,(tailBack _ _ _ h).2,Nat.zero_le _⟩
+  | succ n ih =>
+    rw [decode] at seen
+    cases h : parseSite bs ks with
+    | none =>
+      rw [h] at seen
+      cases e : parseTail bs ks <;> rw [e] at seen
+      · contradiction
+      · cases seen
+        exact ⟨(tailBack _ _ _ e).1,(tailBack _ _ _ e).2,Nat.zero_le _⟩
+    | some found =>
+      obtain ⟨s,a,b⟩ := found
+      obtain ⟨one,two⟩ := siteBack _ _ _ _ _ h
+      rw [h] at seen
+      dsimp only at seen
+      cases e : decode n a b with
+      | none => simp [e] at seen
+      | some part =>
+        obtain ⟨ys,u⟩ := part
+        rw [e] at seen
+        cases seen
+        obtain ⟨first,second,width⟩ := ih a b ys e
+        simp [one,two,first,second,wire,cells,width]
+
+theorem inverseWire (bs ks : List Nat) (xs : List Site) (t : Tail) (fuel : Nat) :
+    decode fuel bs ks = some (xs,t) ↔ bs = wire xs t ∧ ks = cells xs t ∧ xs.length ≤ fuel := by
+  refine ⟨decodeBack _ _ _ _ _,?_⟩
+  rintro ⟨rfl,rfl,room⟩
+  exact programRound _ _ _ room
+
+theorem insufficient (bs ks : List Nat) (xs : List Site) (t : Tail) (fuel : Nat)
+    (missing : ks.length < (cells xs t).length) :
+    decode fuel bs ks ≠ some (xs,t) := by
+  intro h; rw [(decodeBack _ _ _ _ _ h).2.1] at missing; omega
+
+theorem wordCount (xs : List Site) : (xs.flatMap siteBytes).length ≤ 3*xs.length := by
+  induction xs with
+  | nil => simp
+  | cons a xs ih =>
+    cases a <;> simp only [List.flatMap_cons,List.length_append,siteBytes,List.length_cons,List.length_nil] <;> omega
+
+theorem boundedCode (xs : List Site) (t : Tail) (ok : (cells xs t).length ≤ 4) :
+    (wire xs t).length ≤ 14 := by
+  have h := referenceBound xs
+  have v := wordCount xs
+  cases t <;> simp only [cells,wire,tailBytes,tailRefs,List.length_append,List.length_cons,List.length_nil] at ok ⊢ <;> omega
+
+end Machine.RefFlow
+
+namespace Machine.RefFlow
+
+-- The existing single-site model receives the predicate on its stack.
+-- Omit the generated PUSHINT that supplies it in the sequence replay.
+def branchEnd (b : Bool) := if b then Tail.jump 1 else Tail.resume
+
+def single (k : Nat) (b : Bool) : List Op :=
+  match k with
+  | 1 => sequence [.call 1] .resume
+  | 2 => finish (.jump 1)
+  | 5 => (sequence [.test true b 1] .resume).tail
+  | 6 => (sequence [.test false b 1] .resume).tail
+  | 7 => if b then finish (branchEnd b) else .pay 26 :: finish .resume
+  | 8 => if b then .pay 26 :: finish .resume else finish (branchEnd (!b))
+  | 11 => (sequence [.either b 1 2] .resume).tail
+  | _ => []
+
+def supported (k : Nat) : Prop :=
+  k = 1 ∨ k = 2 ∨ k = 5 ∨ k = 6 ∨ k = 7 ∨ k = 8 ∨ k = 11
+
+theorem shown (k : Nat) (b : Bool) (ok : supported k) :
+    emit (single k b) = markers (route k b) := by
+  rcases ok with h|h|h|h|h|h|h <;> subst k <;> cases b <;> rfl
+
+theorem oldSchedule (k : Nat) (b : Bool) (ok : supported k) :
+    schedule [] (single k b) = 26 :: charge (route k b) := by
+  rcases ok with h|h|h|h|h|h|h <;> subst k <;> cases b <;> rfl
+
+def wrap (r : Nat × Nat × List Nat) :=
+  if r.1 = 0 then (0,r.2.1,0::0::0::r.2.2) else r
+
+theorem singleResult (g k : Nat) (b : Bool) (ok : supported k) :
+    run g k 0 (need k) 0 (if k ≥ 5 then 1 else 0) 0 b.toNat =
+      wrap (play g [] (single k b) []) := by
+  have valid : fault k (need k) 0 (if k ≥ 5 then 1 else 0) 0 = 0 := by
+    rcases ok with h|h|h|h|h|h|h <;> subst k <;> rfl
+  have keep : (if k ≥ 5 ∧ k ≤ 11 then (if k ≥ 5 then 1 else 0)-1 else if k ≥ 5 then 1 else 0) = 0 := by
+    rcases ok with h|h|h|h|h|h|h <;> subst k <;> rfl
+  have plain : view k = [0,0] := by
+    rcases ok with h|h|h|h|h|h|h <;> subst k <;> rfl
+  have low : ¬ k ≥ 12 := by unfold supported at ok; omega
+  have pred : (b.toNat != 0) = b := by cases b <;> rfl
+  simp [run,play,valid,low,pred,plain,keep,oldSchedule k b ok,shown k b ok]
+  split <;> rfl
+
+def conditional (s : Site) := match s with | .call _ => false | _ => true
+def endFee : Tail → Nat
+  | .resume => 23
+  | .jump _ => 74
+  | .implicitRef _ => 58
+
+theorem fixedSite (s : Site) :
+    fixed (executeSite s) = 26 + 18*(conditional s).toNat + 23*(choose s).toList.length := by
+  cases s with
+  | call => rfl
+  | test p b _ => cases p <;> cases b <;> rfl
+  | either b _ _ => cases b <;> rfl
+
+theorem siteSum (xs : List Site) :
+    fixed (xs.flatMap executeSite) =
+      26*xs.length + 18*(xs.filter conditional).length + 23*(xs.filterMap choose).length := by
+  induction xs with
+  | nil => rfl
+  | cons x xs ih =>
+    rw [List.flatMap_cons,fixedAppend,fixedSite,ih,List.length_cons,List.filter_cons,List.filterMap_cons]
+    cases conditional x <;> cases choose x <;> simp <;> omega
+
+theorem tailSum (t : Tail) : fixed (finish t) + 25*(keys (finish t)).length = endFee t := by
+  cases t <;> rfl
+
+theorem finalKeys (xs : List Site) (t : Tail) :
+    keys (sequence xs t) = xs.filterMap choose ++ tailRefs t := by
+  rw [sequence,keyAppend,loadList]
+  cases t <;> rfl
+
+theorem bill (xs : List Site) (t : Tail) (cache : Cache) :
+    (schedule cache (sequence xs t)).sum + 75*cache.length =
+      26*xs.length + 18*(xs.filter conditional).length + 48*(xs.filterMap choose).length +
+      endFee t + 75*(collect cache (xs.filterMap choose ++ tailRefs t)).length := by
+  rw [totalCost,finalKeys,sequence,fixedAppend,siteSum,List.length_append]
+  have h := tailSum t
+  have e : keys (finish t) = tailRefs t := by cases t <;> rfl
+  rw [e] at h; omega
+
+theorem everyCall (ks : List Nat) (cache : Cache) :
+    (schedule cache (sequence (ks.map Site.call) .resume)).sum + 75*cache.length =
+      74*ks.length + 23 + 75*(collect cache ks).length := by
+  have eq : (ks.map Site.call).filterMap choose = ks := by
+    induction ks with
+    | nil => rfl
+    | cons k ks ih => rw [List.map_cons,List.filterMap_cons,ih]; rfl
+  have no : (ks.map Site.call).filter conditional = [] := by
+    clear eq
+    induction ks with
+    | nil => rfl
+    | cons k ks ih => rw [List.map_cons,List.filter_cons,ih]; rfl
+  rw [bill,no,eq]
+  simp [tailRefs,endFee]
+  omega
+
+theorem partitioned (cache : Cache) (unique : cache.Nodup) (xs ys : List Site) (t : Tail)
+    (same : xs.Perm ys) :
+    (schedule cache (sequence xs t)).sum = (schedule cache (sequence ys t)).sum := by
+  have perm : (xs.filterMap choose ++ tailRefs t).Perm (ys.filterMap choose ++ tailRefs t) :=
+    (same.filterMap choose).append_right _
+  have cost := orderInvariant cache unique _ _ perm
+  have eq := (same.filter conditional).length_eq
+  have picked := (same.filterMap choose).length_eq
+  rw [separate,separate,finalKeys,finalKeys,cost,sequence,sequence,fixedAppend,
+    fixedAppend,siteSum,siteSum,eq,picked,same.length_eq]
+
+theorem noneRead (xs : List Site) (cache : Cache) (skip : ∀ s ∈ xs, choose s = none) :
+    collect cache (keys (sequence xs .resume)) = cache ∧ emit (sequence xs .resume) = [9] := by
+  have h : xs.filterMap choose = [] := by
+    induction xs with
+    | nil => rfl
+    | cons s xs ih =>
+      rw [List.filterMap_cons,skip _ (by simp),ih (fun i mem => skip i (by simp [mem]))]
+  rw [finalKeys,terminalReturn,h]
+  exact ⟨rfl,rfl⟩
+
+theorem twoCalls (cache : Cache) (k : Nat) (cold : k ∉ cache) :
+    schedule cache (sequence [.call k,.call k] .resume) = [26,100,18,5,26,25,18,5,18,5] := by
+  simp [sequence,executeSite,choose,beginSite,childCode,finish,schedule,tariff,touch,cold]
+
+theorem skippedGas (cache : Cache) (k : Nat) (cold : k ∉ cache) :
+    schedule cache (sequence [.test true false k,.call k] .resume) = [18,26,26,100,18,5,18,5] := by
+  simp [sequence,executeSite,choose,beginSite,childCode,finish,schedule,tariff,cold]
+
+theorem shortReload (cache : Cache) (k : Nat) (cold : k ∉ cache) (g : Nat)
+    (paid : 175 ≤ g) (low : g < 200) :
+    play g cache (sequence [.call k,.call k] .resume) [] = (14,200,[200]) := by
+  simp only [play,twoCalls _ _ cold,Builder.spend]
+  repeat' first | split | rfl | omega
+
+theorem exactReload (cache : Cache) (k : Nat) (cold : k ∉ cache) :
+    play 246 cache (sequence [.call k,.call k] .resume) [] = (0,246,[6+k,6+k,9]) := by
+  rw [fundedTrace,twoCalls _ _ cold,terminalReturn]
+  · rfl
+  · rw [twoCalls _ _ cold]; decide
+
+end Machine.RefFlow
+
+#print axioms Machine.RefFlow.moved
+#print axioms Machine.RefFlow.touched
+#print axioms Machine.RefFlow.allVisited
+#print axioms Machine.RefFlow.once
+#print axioms Machine.RefFlow.collectAppend
+#print axioms Machine.RefFlow.loadAppend
+#print axioms Machine.RefFlow.costStep
+#print axioms Machine.RefFlow.accounting
+#print axioms Machine.RefFlow.known
+#print axioms Machine.RefFlow.replayCosts
+#print axioms Machine.RefFlow.orderInvariant
+#print axioms Machine.RefFlow.keyAppend
+#print axioms Machine.RefFlow.emitAppend
+#print axioms Machine.RefFlow.fixedAppend
+#print axioms Machine.RefFlow.scheduleAppend
+#print axioms Machine.RefFlow.separate
+#print axioms Machine.RefFlow.totalCost
+#print axioms Machine.RefFlow.repeats
+#print axioms Machine.RefFlow.succeeds
+#print axioms Machine.RefFlow.fundedTrace
+#print axioms Machine.RefFlow.interrupted
+#print axioms Machine.RefFlow.consumed
+#print axioms Machine.RefFlow.selected
+#print axioms Machine.RefFlow.loadSelection
+#print axioms Machine.RefFlow.emitSelection
+#print axioms Machine.RefFlow.loadList
+#print axioms Machine.RefFlow.outputList
+#print axioms Machine.RefFlow.readsOnly
+#print axioms Machine.RefFlow.terminalJump
+#print axioms Machine.RefFlow.terminalImplicit
+#print axioms Machine.RefFlow.terminalReturn
+#print axioms Machine.RefFlow.jumpDifference
+#print axioms Machine.RefFlow.skippedLoad
+#print axioms Machine.RefFlow.skippedNext
+#print axioms Machine.RefFlow.warmTail
+#print axioms Machine.RefFlow.coldTail
+#print axioms Machine.RefFlow.sitePrefix
+#print axioms Machine.RefFlow.tailOnly
+#print axioms Machine.RefFlow.programRound
+#print axioms Machine.RefFlow.referenceBound
+#print axioms Machine.RefFlow.actualCapacity
+#print axioms Machine.RefFlow.noAliases
+#print axioms Machine.RefFlow.missingCandidate
+#print axioms Machine.RefFlow.explicitTail
+#print axioms Machine.RefFlow.missingHead
+#print axioms Machine.RefFlow.truncatedBranch
+#print axioms Machine.RefFlow.siteBack
+#print axioms Machine.RefFlow.tailBack
+#print axioms Machine.RefFlow.decodeBack
+#print axioms Machine.RefFlow.inverseWire
+#print axioms Machine.RefFlow.insufficient
+#print axioms Machine.RefFlow.wordCount
+#print axioms Machine.RefFlow.boundedCode
+#print axioms Machine.RefFlow.shown
+#print axioms Machine.RefFlow.oldSchedule
+#print axioms Machine.RefFlow.singleResult
+#print axioms Machine.RefFlow.fixedSite
+#print axioms Machine.RefFlow.siteSum
+#print axioms Machine.RefFlow.tailSum
+#print axioms Machine.RefFlow.finalKeys
+#print axioms Machine.RefFlow.bill
+#print axioms Machine.RefFlow.everyCall
+#print axioms Machine.RefFlow.partitioned
+#print axioms Machine.RefFlow.noneRead
+#print axioms Machine.RefFlow.twoCalls
+#print axioms Machine.RefFlow.skippedGas
+#print axioms Machine.RefFlow.shortReload
+#print axioms Machine.RefFlow.exactReload

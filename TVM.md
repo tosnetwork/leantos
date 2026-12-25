@@ -681,14 +681,32 @@ remaining proof, build and tool provenance records.
   24,788 in total. Both bit polarities cover all positions 0 through 31,
   positive and negative words, null and missing input. Gas boundaries
   include positions 0 and 31. The integer operand survives a bit jump.
-  Sixteen [Lean properties](check/vm/Machine.lean) cover branch inversion,
+  The first sixteen [Lean properties](check/vm/Machine.lean) cover branch inversion,
   operand priority, gas, child order and residual code. Seven Rattle
   postconditions check the two arities, fault priority, route, cold-load
   decision and two cursor fields against AnTT. Signed bit extraction,
   driver composition and rendering are compared by replay. The domain
   uses ordinary child cells, initial return registers, magnitudes below
-  2^32 and at most two input slots. Warm references, saved stacks, NaN,
-  larger integers and general continuation bodies remain open.
+  2^32 and at most two input slots. Saved stacks, NaN, larger
+  integers and general continuation bodies remain open.
+* Lean also decodes a sequence of CALLREF, IFREF, IFNOTREF and
+  IFREFELSEREF sites with supplied reference identities and literal
+  conditions 0 or 1. It proves the reverse encoding and checks that skipping
+  a reference leaves the cache unchanged. A selected key costs 25 units
+  plus 75 on its first visit. Reordering sites with their inputs
+  preserves the total bill, though stack order and the first unpaid
+  charge can change. An implicit reference costs 16 units less than
+  the explicit terminal JMPREF for the same selected child.
+* An independent [reference replay](check/reference_chain.py) generates
+  all 18,859 programs with the specified forms and at most four references
+  to two ordinary marker cells. Programs end in PUSHINT 9, JMPREF
+  or an implicit jump through the remaining reference. Eleven programs
+  also run with every budget from 0 through 550. Of 24,920 cases per
+  version, 21,894 return and 3,026 exhaust gas. Both clients agree
+  on the full JSON results. Lean checks exit, gas, commit and stack.
+  The additional 49,840 calls per client across v16 and v17 do not
+  use Rattle. Input identity, BOC decoding, exotic cells and general
+  cache histories remain outside the proof.
 
 * [Control flow](check/flow_cases.py) covers D8–D9, DB30–DB32, DC–E2,
   E304–E305 and E308–E309 with the initial success and alternate return
