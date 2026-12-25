@@ -954,6 +954,19 @@ remaining proof, build and tool provenance records.
   and the mapping from immediate fields to permutations are tested.
   Invalid XCHG combinations throw code 6 before checking depth. The
   plan is specified only for the listed encodings and valid field widths.
+* For single and compound shuffles, Lean also executes the same plan
+  on arbitrary lists. It reads and writes actual elements, including
+  duplicates. Forward execution agrees in both directions with selecting
+  the source positions in the original list. Plans agree on all inputs
+  of a given depth exactly when they agree on ascending position tags.
+  An admitted plan leaves any appended stack tail untouched.
+* The least input depth is computed backwards from the required outputs,
+  accounting for each push and pop. The isolated instruction charge
+  applies once per opcode. Successful plans need five additional gas
+  units for the return. Failed plans need 50 for the exception. Exhaustion
+  and rejection expose no intermediate stack. The proofs start with
+  the decoded plan and do not establish its translation from bytecode,
+  physical object identity or the cost of surrounding instructions.
 * Of 19,086 new rows, 19,083 run on each native client at both versions.
   The interface in test/conformance/ref/harness-vm.cpp limits initial
   stacks to 255 items. Success with slot 255 for long XCHG, PUSH and

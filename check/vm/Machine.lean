@@ -9579,3 +9579,436 @@ end Machine.Reads
 #print axioms Machine.Reads.allRefs
 #print axioms Machine.Reads.afterFetch
 #print axioms Machine.Reads.joined
+
+namespace Machine.Compound
+
+-- Concrete, top-first execution. Exchange reads both values before either
+-- write. POP i writes the old top at i and then discards the top.
+def perform (xs : List α) (s : Shuffle) (h : need s ≤ xs.length) : List α :=
+  match s with
+  | .nop => xs
+  | .push i => xs[i]'(by simp [need] at h;omega) :: xs
+  | .pop i => (xs.set i (xs[0]'(by simp [need] at h;omega))).tail
+  | .exchange a b =>
+    let x := xs[a]'(by simp [need] at h;omega)
+    let y := xs[b]'(by simp [need] at h;omega)
+    (xs.set b x).set a y
+
+def execute (xs : List α) : List Shuffle → Option (List α)
+  | [] => some xs
+  | s :: ss => if h : need s ≤ xs.length then execute (perform xs s h) ss else none
+
+theorem size (xs : List α) (s : Shuffle) (h : need s ≤ xs.length) :
+    (perform xs s h).length = width s xs.length := by
+  cases s <;> simp [perform,width]
+
+theorem atSlot (xs : List α) (s : Shuffle) (h : need s ≤ xs.length)
+    (i : Nat) (ok : i < width s xs.length) :
+    (perform xs s h)[i]? = xs[slot s i]? := by
+  cases s with
+  | nop => rfl
+  | push k =>
+    cases i with
+    | zero =>
+      simp only [perform,List.getElem?_cons_zero,slot,ite_true]
+      rw [List.getElem?_eq_getElem (by simp [need] at h;omega)]
+    | succ j => rfl
+  | pop k =>
+    simp only [perform,List.getElem?_tail,List.getElem?_set,slot]
+    by_cases eq : k = i+1
+    · subst k
+      simp [need] at h
+      simp [show i+1 < xs.length from by omega,List.getElem?_eq_getElem (show 0 < xs.length from by omega)]
+    · simp [eq,Ne.symm eq]
+  | exchange a b =>
+    have ha : a < xs.length := by simp [need] at h;omega
+    have hb : b < xs.length := by simp [need] at h;omega
+    simp only [perform,slot,List.getElem?_set,List.length_set,ha,hb,ite_true]
+    by_cases eq : i = a
+    · subst i; simp [List.getElem?_eq_getElem hb]
+    · by_cases e : i = b
+      · subst i;simp [eq,Ne.symm eq,List.getElem?_eq_getElem ha]
+      · simp [eq,e,Ne.symm eq,Ne.symm e]
+
+def values (xs : List α) (out : List Nat) := out.map (fun i => xs[i]?)
+
+def wrap (xs : List α) := xs.map some
+
+theorem identity (xs : List α) : values xs (List.range xs.length) = wrap xs := by
+  apply List.ext_getElem?
+  intro i
+  by_cases h : i < xs.length
+  · simp [values,wrap,List.getElem?_map,List.getElem?_range h,List.getElem?_eq_getElem h]
+  · simp [values,wrap,List.getElem?_eq_none (Nat.le_of_not_gt h),
+      List.getElem?_eq_none (show (List.range xs.length).length ≤ i from by simp;omega)]
+
+theorem injective (xs ys : List α) (h : wrap xs = wrap ys) : xs = ys := by
+  simpa [wrap] using congrArg (List.filterMap id) h
+
+theorem transport (xs : List α) (s : Shuffle) (h : need s ≤ xs.length) (out : List Nat)
+    (ok : ∀ j ∈ out, j < width s xs.length) :
+    values xs (out.map (slot s)) = values (perform xs s h) out := by
+  rw [values,values,List.map_map,List.map_eq_map_iff]
+  exact fun j hj => (atSlot xs s h j (ok j hj)).symm
+
+theorem correspondence (xs : List α) (ss : List Shuffle) :
+    (execute xs ss).map wrap = (sources ss xs.length).map (values xs) := by
+  induction ss generalizing xs with
+  | nil => simp [execute,sources,identity]
+  | cons s ss ih =>
+    rw [execute,sources]
+    by_cases h : need s ≤ xs.length
+    · rw [dite_eq_left h,ite_eq_left h,ih,size]
+      cases eq : sources ss (width s xs.length) with
+      | none => rfl
+      | some out =>
+        simp [transport xs s h out (allWithin _ _ _ eq)]
+    · simp [h]
+
+theorem fails (xs : List α) (ss : List Shuffle) :
+    execute xs ss = none ↔ sources ss xs.length = none := by
+  have h := correspondence xs ss
+  cases e : execute xs ss <;> cases r : sources ss xs.length <;> simp [e,r] at h ⊢
+
+theorem forward (xs : List α) (ss : List Shuffle) (out : List Nat)
+    (ok : sources ss xs.length = some out) :
+    ∃ ys, execute xs ss = some ys ∧ wrap ys = values xs out := by
+  have h := correspondence xs ss
+  cases e : execute xs ss <;> simp [e,ok] at h ⊢
+  exact h
+
+theorem backward (xs ys : List α) (ss : List Shuffle)
+    (ok : execute xs ss = some ys) :
+    ∃ out, sources ss xs.length = some out ∧ wrap ys = values xs out := by
+  have h := correspondence xs ss
+  cases r : sources ss xs.length <;> simp [ok,r] at h ⊢
+  exact h
+
+theorem iffResult (xs ys : List α) (ss : List Shuffle) :
+    execute xs ss = some ys ↔
+      ∃ out, sources ss xs.length = some out ∧ wrap ys = values xs out := by
+  refine ⟨backward _ _ _,?_⟩
+  rintro ⟨out,eq,h⟩
+  obtain ⟨zs,ok,matchZ⟩ := forward _ _ _ eq
+  rw [injective _ _ (h.trans matchZ.symm)]
+  exact ok
+
+theorem labels (n : Nat) (ss : List Shuffle) :
+    execute (List.range n) ss = sources ss n := by
+  cases e : sources ss n with
+  | none => rw [fails,List.length_range,e]
+  | some out =>
+    rw [iffResult]
+    refine ⟨out,by rw [List.length_range,e],?_⟩
+    rw [values,wrap,List.map_eq_map_iff]
+    exact fun j hj => (List.getElem?_range (allWithin _ _ _ e j hj)).symm
+
+theorem append (xs : List α) (a b : List Shuffle) :
+    execute xs (a++b) = (execute xs a).bind fun ys => execute ys b := by
+  induction a generalizing xs with
+  | nil => rfl
+  | cons s ss ih =>
+    rw [List.cons_append,execute,execute]
+    split
+    · exact ih _
+    · rfl
+
+theorem reject (xs ys : List α) (a b : List Shuffle) (s : Shuffle)
+    (ok : execute xs a = some ys) (bad : ys.length < need s) :
+    execute xs (a++s::b) = none := by
+  rw [append,ok,Option.bind_some,execute,dite_eq_right (Nat.not_le.mpr bad)]
+
+theorem sameSource (xs : List α) (a b : List Shuffle)
+    (eq : sources a xs.length = sources b xs.length) : execute xs a = execute xs b := by
+  have h := correspondence xs a
+  rw [eq,← correspondence] at h
+  cases ha : execute xs a <;> cases hb : execute xs b <;> simp [ha,hb] at h ⊢
+  exact injective _ _ h
+
+theorem universal (n : Nat) (a b : List Shuffle) :
+    sources a n = sources b n ↔
+      ∀ xs : List Nat, xs.length = n → execute xs a = execute xs b := by
+  constructor
+  · exact fun h xs l => sameSource xs a b (by rw [l,h])
+  · intro h
+    simpa only [labels] using h (List.range n) List.length_range
+
+-- Preserve the stack only on success. Native entry/return and exception
+-- charges belong to a single isolated opcode, not to each internal shuffle.
+def metered (cost gas : Nat) (ops : Option (List Shuffle)) (xs : List α) :
+    Nat × Nat × Option (List α) :=
+  if gas < cost then (14,cost,none)
+  else
+    match ops.bind (execute xs) with
+    | none => if gas < cost+50 then (14,cost+50,none)
+              else (if ops.isSome then 2 else 6,cost+50,none)
+    | some ys => if gas < cost+5 then (14,cost+5,none) else (0,cost+5,some ys)
+
+theorem entry (xs : List α) (cost g : Nat) (ops : Option (List Shuffle)) (h : g < cost) :
+    metered cost g ops xs = (14,cost,none) := by simp [metered,h]
+
+theorem badOperand (xs : List α) (cost g : Nat) (h : cost ≤ g) :
+    metered cost g none xs =
+      (if g < cost+50 then 14 else 6,cost+50,none) := by
+  simp [metered,Nat.not_lt.mpr h]
+  split <;> rfl
+
+theorem short (xs : List α) (cost g : Nat) (h : cost ≤ g)
+    (ss : List Shuffle) (bad : execute xs ss = none) :
+    metered cost g (some ss) xs =
+      (if g < cost+50 then 14 else 2,cost+50,none) := by
+  simp [metered,Nat.not_lt.mpr h,bad]
+  split <;> rfl
+
+theorem noReturn (xs ys : List α) (cost g : Nat) (h : cost ≤ g) (budget : g < cost+5)
+    (ss : List Shuffle) (ok : execute xs ss = some ys) :
+    metered cost g (some ss) xs = (14,cost+5,none) := by
+  simp [metered,Nat.not_lt.mpr h,budget,ok]
+
+theorem paid (xs : List α) (cost g : Nat) (ops : Option (List Shuffle)) :
+    (metered cost g ops xs).1 = 0 ↔ cost+5 ≤ g ∧ (ops.bind (execute xs)).isSome := by
+  unfold metered
+  cases ops.bind (execute xs) <;> simp <;> repeat' first | omega | split | simp_all
+
+theorem exactly (xs ys : List α) (cost g : Nat) (ops : Option (List Shuffle)) :
+    (metered cost g ops xs).2.2 = some ys ↔
+      cost+5 ≤ g ∧ (ops.bind (execute xs)) = some ys := by
+  unfold metered
+  cases ops.bind (execute xs) <;> simp <;> repeat' first | omega | split | simp_all
+
+def receipt (t : Nat × Nat × Option (List Nat)) : Nat × Nat × List Nat :=
+  (t.1,t.2.1,t.2.2.getD (if t.1 = 14 then [t.2.1] else [0]))
+
+theorem multiple (op arg n g : Nat) :
+    receipt (metered (baseGas op) g (plan op arg) (List.range n)) = compound op arg n g := by
+  unfold compound metered
+  cases h : plan op arg with
+  | none => simp;split <;> first | rfl | split <;> rfl
+  | some ss =>
+    dsimp only
+    cases e : sources ss n <;> simp [labels,e] <;> split <;> first | rfl | split <;> rfl
+
+def plain (xs : List α) (result : Nat × Nat × List Nat) :=
+  if result.1 = 0 then some (values xs result.2.2) else none
+
+theorem generic (xs : List α) (ops : Option (List Shuffle)) (cost g : Nat) :
+    let t := metered cost g ops xs
+    let z := receipt (metered cost g ops (List.range xs.length))
+    t.1 = z.1 ∧ t.2.1 = z.2.1 ∧ t.2.2.map wrap = plain xs z := by
+  cases ops with
+  | none =>
+    simp [receipt,metered,plain]
+    repeat' first | rfl | simp_all | split
+  | some ss =>
+    have h := correspondence xs ss
+    cases e : execute xs ss <;> cases r : sources ss xs.length <;> simp [e,r] at h
+    · simp [metered,labels,e,r,plain,receipt]
+      repeat' first | rfl | simp_all | split
+    · simp [metered,labels,e,r,plain,receipt]
+      repeat' first | rfl | simp_all | split
+
+theorem compoundValues (xs : List α) (op arg g : Nat) :
+    let t := metered (baseGas op) g (plan op arg) xs
+    let z := compound op arg xs.length g
+    t.1 = z.1 ∧ t.2.1 = z.2.1 ∧ t.2.2.map wrap = plain xs z := by
+  simpa only [multiple] using generic xs (plan op arg) (baseGas op) g
+
+theorem concrete (xs ys : List α) (op arg g : Nat) :
+    let z := compound op arg xs.length g
+    (metered (baseGas op) g (plan op arg) xs).2.2 = some ys ↔
+      z.1 = 0 ∧ wrap ys = values xs z.2.2 := by
+  have eq := (compoundValues xs op arg g).2.2
+  unfold plain at eq
+  dsimp only
+  cases e : (metered (baseGas op) g (plan op arg) xs).2.2 <;> rw [e] at eq <;> split at eq
+  · contradiction
+  · rename_i h;simp [h]
+  · rename_i zs h
+    simp at eq
+    simp [h,← eq]
+    exact ⟨fun e => by rw [e],fun e => injective _ _ e.symm⟩
+  · contradiction
+
+-- Minimum starting depth for a decoded plan. POP needs one additional
+-- input before its successor. PUSH supplies one of the required inputs.
+def required : List Shuffle → Nat
+  | [] => 0
+  | s :: ss => max (need s) (match s with
+    | .push _ => required ss - 1
+    | .pop _ => required ss + 1
+    | _ => required ss)
+
+theorem depth (n : Nat) (ss : List Shuffle) :
+    (sources ss n).isSome ↔ required ss ≤ n := by
+  induction ss generalizing n with
+  | nil => simp [sources,required]
+  | cons s ss ih =>
+    by_cases h : need s ≤ n
+    · rw [sources,ite_eq_left h,Option.isSome_map,ih]
+      cases s <;> simp [required,width,need,Nat.max_le] at * <;> omega
+    · rw [sources,ite_eq_right h]
+      cases s <;> simp [required,Nat.max_le,h]
+
+theorem admitted (xs : List α) (ss : List Shuffle) :
+    (execute xs ss).isSome ↔ required ss ≤ xs.length := by
+  rw [← depth]
+  have eq := fails xs ss
+  cases e : execute xs ss <;> cases h : sources ss xs.length <;> simp [e,h] at eq ⊢
+
+theorem depthAndGas (xs : List α) (ss : List Shuffle) (cost g : Nat) :
+    (metered cost g (some ss) xs).1 = 0 ↔ cost+5 ≤ g ∧ required ss ≤ xs.length := by
+  rw [paid,Option.bind_some,admitted]
+
+theorem compoundAccepted (op arg n g : Nat) :
+    (compound op arg n g).1 = 0 ↔ baseGas op + 5 ≤ g ∧
+      ∃ ss, plan op arg = some ss ∧ required ss ≤ n := by
+  rw [← multiple]
+  unfold receipt
+  cases h : plan op arg with
+  | none => simp [paid]
+  | some ss => simp [depthAndGas]
+
+theorem appended (xs tail : List α) (s : Shuffle) (h : need s ≤ xs.length) :
+    perform (xs++tail) s (by simp;omega) = perform xs s h ++ tail := by
+  cases s with
+  | nop => rfl
+  | push i =>
+    have used : i < xs.length := h
+    simp [perform,List.getElem_append_left used]
+  | exchange a b =>
+    have x : a < xs.length := by simp [need] at h;omega
+    have y : b < xs.length := by simp [need] at h;omega
+    simp [perform,List.getElem_append_left x,List.getElem_append_left y,
+      List.set_append_left _ _ y,List.set_append_left _ _ (show a < (xs.set b xs[a]).length from by simp [x])]
+  | pop i =>
+    have x : i < xs.length := h
+    have y : 0 < xs.length := by omega
+    simp [perform,List.getElem_append_left y,List.set_append_left _ _ x,
+      List.tail_append_of_ne_nil (show xs.set i xs[0] ≠ [] from List.length_pos_iff.mp (by simp [y]))]
+
+theorem deeper (xs ys tail : List α) (ss : List Shuffle) (ok : execute xs ss = some ys) :
+    execute (xs++tail) ss = some (ys++tail) := by
+  induction ss generalizing xs with
+  | nil => simp [execute] at ok; simp [execute,ok]
+  | cons s ss ih =>
+    rw [execute] at ok ⊢
+    split at ok
+    · rename_i h
+      rw [dite_eq_left (show need s ≤ (xs++tail).length from by simp;omega),appended xs tail s h]
+      exact ih _ ok
+    · contradiction
+
+theorem deeperLabels (n m : Nat) (ss : List Shuffle) (out : List Nat)
+    (ok : sources ss n = some out) :
+    sources ss (n+m) = some (out ++ (List.range m).map (fun j => n+j)) := by
+  rw [← labels,List.range_add]
+  exact deeper _ _ _ _ (by rw [labels,ok])
+
+end Machine.Compound
+
+namespace Machine.Shuffle
+open Machine.Compound
+
+theorem cancel (xs : List α) (a b : Nat) (h : max a b < xs.length) :
+    execute xs [.exchange a b,.exchange a b] = some xs := by
+  rw [iffResult]
+  refine ⟨List.range xs.length, ?_, (identity _).symm⟩
+  have req : need (.exchange a b) ≤ xs.length := h
+  simp only [sources,req,width,ite_true,Option.map_some,List.map_map]
+  simp [Function.comp_def,involution]
+
+theorem duplicateDrop (xs : List α) (i : Nat) (h : i < xs.length) :
+    execute xs [.push i,.pop 0] = some xs := by
+  rw [iffResult]
+  refine ⟨List.range xs.length, ?_, (identity _).symm⟩
+  have req : need (.push i) ≤ xs.length := h
+  simp only [sources,req,width,ite_true,Option.map_some]
+  simp [need,List.map_map,Function.comp_def,restore]
+
+theorem single (s : Shuffle) (n g : Nat) :
+    receipt (metered 18 g (some [s]) (List.range n)) = shuffleResult s n g := by
+  simp only [metered,Option.bind_some,labels,sources,shuffleResult]
+  by_cases h : need s ≤ n
+  · simp only [h,Nat.not_lt.mpr h,ite_true,ite_false,Option.map_some]
+    split <;> first | rfl | split <;> rfl
+  · simp only [h,Nat.lt_of_not_le h,ite_true,ite_false]
+    split <;> first | rfl | split <;> rfl
+
+theorem singleValues (xs : List α) (s : Shuffle) (g : Nat) :
+    let t := metered 18 g (some [s]) xs
+    let z := shuffleResult s xs.length g
+    t.1 = z.1 ∧ t.2.1 = z.2.1 ∧ t.2.2.map wrap = plain xs z := by
+  simpa only [single] using generic xs (some [s]) 18 g
+
+theorem admittedSingle (xs : List α) (s : Shuffle) (g : Nat) :
+    (metered 18 g (some [s]) xs).1 = 0 ↔ need s ≤ xs.length ∧ 23 ≤ g := by
+  rw [(singleValues xs s g).1,shuffleSuccess]
+
+theorem concrete (xs ys : List α) (s : Shuffle) (g : Nat) :
+    let z := shuffleResult s xs.length g
+    (metered 18 g (some [s]) xs).2.2 = some ys ↔
+      z.1 = 0 ∧ wrap ys = values xs z.2.2 := by
+  have eq := (singleValues xs s g).2.2
+  unfold plain at eq
+  dsimp only
+  cases e : (metered 18 g (some [s]) xs).2.2 <;> rw [e] at eq <;> split at eq
+  · contradiction
+  · rename_i h;simp [h]
+  · rename_i zs h
+    simp at eq
+    simp [h,← eq]
+    exact ⟨fun e => by rw [e],fun e => injective _ _ e.symm⟩
+  · contradiction
+
+theorem copy (xs : List α) (i g : Nat) (fit : i < xs.length) (gas : 23 ≤ g) :
+    (metered 18 g (some [.push i]) xs).2.2 = some (xs[i]::xs) := by
+  rw [exactly]
+  exact ⟨gas,by simp [execute,need,show i+1 ≤ xs.length from fit,perform]⟩
+
+theorem discard (x : α) (xs : List α) (g : Nat) (gas : 23 ≤ g) :
+    (metered 18 g (some [.pop 0]) (x::xs)).2.2 = some xs := by
+  rw [exactly]
+  exact ⟨gas,by simp [execute,need,perform]⟩
+
+end Machine.Shuffle
+
+#print axioms Machine.Shuffle.cancel
+#print axioms Machine.Shuffle.duplicateDrop
+#print axioms Machine.Shuffle.single
+#print axioms Machine.Shuffle.singleValues
+#print axioms Machine.Shuffle.admittedSingle
+#print axioms Machine.Shuffle.concrete
+#print axioms Machine.Shuffle.copy
+#print axioms Machine.Shuffle.discard
+#print axioms Machine.Compound.size
+#print axioms Machine.Compound.atSlot
+#print axioms Machine.Compound.identity
+#print axioms Machine.Compound.injective
+#print axioms Machine.Compound.transport
+#print axioms Machine.Compound.correspondence
+#print axioms Machine.Compound.fails
+#print axioms Machine.Compound.forward
+#print axioms Machine.Compound.backward
+#print axioms Machine.Compound.iffResult
+#print axioms Machine.Compound.labels
+#print axioms Machine.Compound.append
+#print axioms Machine.Compound.reject
+#print axioms Machine.Compound.sameSource
+#print axioms Machine.Compound.universal
+#print axioms Machine.Compound.entry
+#print axioms Machine.Compound.badOperand
+#print axioms Machine.Compound.short
+#print axioms Machine.Compound.noReturn
+#print axioms Machine.Compound.paid
+#print axioms Machine.Compound.exactly
+#print axioms Machine.Compound.multiple
+#print axioms Machine.Compound.generic
+#print axioms Machine.Compound.compoundValues
+#print axioms Machine.Compound.concrete
+#print axioms Machine.Compound.depth
+#print axioms Machine.Compound.admitted
+#print axioms Machine.Compound.depthAndGas
+#print axioms Machine.Compound.compoundAccepted
+#print axioms Machine.Compound.appended
+#print axioms Machine.Compound.deeper
+#print axioms Machine.Compound.deeperLabels
