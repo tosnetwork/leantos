@@ -435,7 +435,7 @@ def replay(d, tips):
     diagnosis = refusal.project(d)
     typed, events = causal.project(d, rows, commands, labels)
     deliveries, descriptors = immediate.project(d, rows, labels, events)
-    deltas, attempts = queue_delta.prepare(d)
+    deltas, attempts, reports = queue_delta.prepare(d)
     balances, flows = value_flow.project(d, rows, commands, labels)
     refunds = refund.project(d, rows, commands, labels)
     accounts, groups = account_path.project(d, rows, commands, labels)
@@ -487,6 +487,7 @@ def replay(d, tips):
             (*diagnosis, refused),
             deliveries,
             deltas,
+            reports,
             binary,
             label,
             digest,

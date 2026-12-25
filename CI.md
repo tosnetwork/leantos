@@ -659,6 +659,9 @@ The [settlement and restart replay](RECOVERY.md#settlements-across-restarts)
 binds the same 366 blocks, 576 transactions and 112 reimports to the
 ten restores, 26 refusal checkpoints and 2,117 rejected edits per
 executor. Its input and output digests supplement the 506-row history.
+The [delivery proof replay](RECOVERY.md#neighbor-receipts-and-transit-fees)
+checks seven delayed queue removals and two relay paths. It requires
+152 negative and 28 positive controls and 41 cells per selected codec.
 The [refusal checker](RECOVERY.md#refusal-order-from-projected-fields)
 requires 26 rejected contexts, four accepted controls, 240 extra cases
 and 164 cell results for each paired codec.

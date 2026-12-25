@@ -30,6 +30,7 @@ import credit_return
 import custom_cases
 import data_size_cases
 import decision_map
+import delivery
 import dict_prefix_cases
 import dict_read_cases
 import dict_wire_cases
@@ -793,6 +794,19 @@ def check_recovery_snapshots():
             ):
                 fails(queue_delta.validate, "\n".join(bad), paired)
             queue_delta.validate("\n".join(deltas), paired)
+            reports = [delivery.marker(*entry) for entry in paired]
+            for bad in (
+                reports[:-1],
+                reports + [reports[-1]],
+                reports[::-1],
+                [
+                    reports[0].replace("41 cells", "40 cells"),
+                    *reports[1:],
+                ],
+                [*reports[:-1], reports[-1] + "0"],
+            ):
+                fails(delivery.validate, "\n".join(bad), paired)
+            delivery.validate("\n".join(reports), paired)
     fails(receipts.publish, "frozen-cpp", frozen[0][1], ["wrong", *checkpoints[1:]])
     print("PASS recovery snapshot manifest controls restored")
 
@@ -2177,6 +2191,7 @@ for group, markers in GROUPS.items():
             ("StoredTree", 21),
             ("StateFrame", 32),
             ("Composition", 50),
+            ("Delivery", 37),
         ]:
             prefix = (
                 f"'{namespace}"

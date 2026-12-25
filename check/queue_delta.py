@@ -8,6 +8,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import causal
+import delivery
 import recovery_store as store
 from compare import ROOT, run, source
 from recovery_history import run_case
@@ -160,7 +161,8 @@ def model(d, rows, trace):
     ):
         raise ValueError("queue change inventory")
     slots = [[r[3], r[4]] for r in trace]
-    inputs = [[len(rows)], *commands, [len(trace)], *[r[:3] for r in trace]]
+    inputs, relays, requests = delivery.project(d / "deltas", commands)
+    inputs.extend([[len(trace)], *[r[:3] for r in trace]])
     data = "".join(" ".join(map(str, line)) + "\n" for line in inputs).encode()
     result = subprocess.check_output(
         [
@@ -173,7 +175,9 @@ def model(d, rows, trace):
         cwd=d,
         input=data,
     )
-    if [list(map(int, s.split())) for s in result.splitlines()] != expected + slots:
+    if [
+        list(map(int, s.split())) for s in result.splitlines()
+    ] != expected + relays + slots:
         raise ValueError("queue transition model")
     args = [len(rows)]
     for pos, flags, block, *_ in trace:
@@ -181,6 +185,7 @@ def model(d, rows, trace):
     output = run(d, ROOT / "bazel-bin/recovery_replay/recovery_replay", *map(str, args))
     if [list(map(int, s.split())) for s in output.splitlines()] != slots:
         raise ValueError("queue Rattle cursor")
+    return requests
 
 
 def prepare(d):
@@ -204,9 +209,9 @@ def prepare(d):
     if len(set(ids + rejected)) != 283:
         raise ValueError("queue candidate identity")
     trace = list(attempts(ids, rejected))
-    model(d, rows, trace)
+    requests = model(d, rows, trace)
     print(MODEL, flush=True)
-    return rows, trace
+    return rows, trace, requests
 
 
 def marker(label, digest, pin):

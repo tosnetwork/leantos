@@ -796,7 +796,69 @@ def queueEdits (q : QueueDelta.Queue) (stop : Nat) : List QueueDelta.Queue := Id
       bad := {q with rows := q.rows.set k changed} :: bad
   return bad
 
+def readDelivery (stdin : IO.FS.Stream) (x : QueueDelta.Change) : IO (List Delivery.Receipt) := do
+  let [k] ← parse (← stdin.getLine) | throw (IO.userError "delivery count")
+  let mut rs := []
+  for _ in [:k] do
+    let [msg,tag,whenLt,cur,dest,env,wc,base,span,shard,mc,header,lt,hash,bound,stop] ←
+      parse (← stdin.getLine) | throw (IO.userError "delivery fields")
+    let c : Delivery.Cursor := ⟨cur,dest,env,wc,base,span,shard,mc,header,lt,hash,bound,stop⟩
+    rs := (⟨msg,tag,whenLt,c⟩ : Delivery.Receipt) :: rs
+  let reports := rs.reverse
+  unless Delivery.certified x reports do throw (IO.userError "neighbor cutoff")
+  for (r,j) in reports.zipIdx do
+    let c := r.cursor
+    let some i := x.prior.rows.find? (fun i => i.msg == r.msg) | throw (IO.userError "dequeue identity")
+    unless c.lastLt == i.emitted && c.lastHash == i.msg && i.msg > 0 &&
+        !decide (Delivery.inside c c.current) do throw (IO.userError "delivery scope")
+    let altered := [{r with tag := 0},{r with msg := r.msg+1},{r with claimed := r.claimed+1}]
+    let changed := [{c with dest := c.dest+1},{c with envelope := c.envelope+1},
+      {c with master := c.master+1},{c with sourceMaster := c.sourceMaster+1},
+      {c with chain := c.chain+1},{c with shard := c.shard+1},{c with lastLt := c.lastLt-1},
+      {c with lastHash := c.lastHash-1},{c with sourceEnd := i.stored},
+      {c with neighborEnd := c.neighborEnd+1},{c with span := 0}]
+    if Delivery.certified x (reports.eraseIdx j) || Delivery.certified x (r::reports) then
+      throw (IO.userError "receipt inventory")
+    for edit in altered ++ changed.map (fun v => {r with cursor := v}) do
+      if Delivery.certified x (reports.set j edit) then throw (IO.userError "changed delivery")
+    for good in [{c with lastLt := c.lastLt+1,lastHash := 0},{c with lastHash := c.lastHash+1},
+        {c with sourceEnd := i.stored+1},{c with current := c.dest,sourceEnd := 0}] do
+      unless Delivery.certified x (reports.set j {r with cursor := good}) do
+        throw (IO.userError "cursor boundary")
+  return reports
+
+
+def readRelays (stdin : IO.FS.Stream) (plan : List QueueDelta.Snapshot)
+    (deliveries : Array (List Delivery.Receipt)) : IO Unit := do
+  let [n] ← parse (← stdin.getLine) | throw (IO.userError "relay count")
+  unless n == 2 do throw (IO.userError "relay coverage")
+  for _ in [:n] do
+    let [i,j,k,l,e,g,h,t,m,u,v,via,dest,emitted,sent,received,amount,original,initial,remaining,
+        offered,imported,exported,delivered,transit,collected,fraction] ←
+      parse (← stdin.getLine) | throw (IO.userError "relay fields")
+    let some a := plan[i]? | throw (IO.userError "source block")
+    let some b := plan[j]? | throw (IO.userError "transit block")
+    let some f := plan[k]? | throw (IO.userError "final block")
+    let some d := plan[l]? | throw (IO.userError "dequeue block")
+    unless [a,b,f,d].map QueueDelta.Snapshot.blockId == [e,g,h,t] &&
+        decide [i,j,k,l].Nodup do throw (IO.userError "relay block identity")
+    let some [p] := deliveries[l]? | throw (IO.userError "missing receipt")
+    let r : Delivery.Relay := ⟨m,u,v,via,dest,emitted,sent,received,amount,original,initial,
+      remaining,offered,imported,exported,delivered,transit,collected,fraction⟩
+    let valid := fun report => Delivery.relay report a.change b.change f.change d.change p
+    unless valid r do throw (IO.userError "relay binding")
+    let bad := [{r with msg := m+1},{r with first := u+1},{r with second := v+1},
+      {r with via := via+1},{r with dest := dest+1},{r with emitted := emitted+1},
+      {r with sent := emitted},{r with received := f.change.stop},{r with amount := amount+1},
+      {r with original := original+1},{r with initial := initial+1},{r with remaining := remaining+1},
+      {r with offered := offered+1},{r with imported := imported+1},{r with exported := exported+1},
+      {r with delivered := delivered+1},{r with transit := transit+1},
+      {r with collected := collected+1},{r with fraction := 0},{r with fraction := 2^16}]
+    if bad.any valid then throw (IO.userError "altered relay")
+    IO.println s!"{m} {transit} {collected} {amount} {bad.length}"
+
 def queueDelta (stdin : IO.FS.Stream) (n : Nat) : IO Unit := do
+  let mut deliveries := #[]
   let mut rev : List QueueDelta.Snapshot := []
   for _ in [:n] do
     let id::prior::post::start::stop::fields ← parse (← stdin.getLine)
@@ -822,10 +884,13 @@ def queueDelta (stdin : IO.FS.Stream) (n : Nat) : IO Unit := do
       if d.tag == 7 then edits := {d with previous := 0} :: edits
       for e in edits do bad := {x with notes := x.notes.set i e} :: bad
     if bad.any QueueDelta.accept then throw (IO.userError "changed queue accepted")
+    deliveries := deliveries.push (← readDelivery stdin x)
     rev := ⟨id,prior,post,x⟩ :: rev
     IO.println s!"{(QueueDelta.out x).length} {(QueueDelta.ins x).length} {bad.length}"
   let plan := rev.reverse
   unless decide (plan.map QueueDelta.Snapshot.blockId).Nodup do throw (IO.userError "duplicate block")
+  unless (deliveries.toList.map List.length).sum == 7 do throw (IO.userError "dequeue coverage")
+  readRelays stdin plan deliveries
   let [count] ← parse (← stdin.getLine) | throw (IO.userError "attempt count")
   let mut ops := []
   let mut cursor := 0
@@ -834,6 +899,8 @@ def queueDelta (stdin : IO.FS.Stream) (n : Nat) : IO Unit := do
     let some entry := plan[pos]? | throw (IO.userError "queue position")
     if flags > 3 then throw (IO.userError "queue flags")
     let op : QueueDelta.Attempt := ⟨pos,{entry with blockId := id},flags%2 == 1,flags ≥ 2⟩
+    let some rs := deliveries[pos]? | throw (IO.userError "delivery index")
+    let op := Delivery.authorize op rs
     let e := QueueDelta.event plan op
     let slot := Recovery.emit n cursor e
     cursor := QueueDelta.advance plan op cursor
