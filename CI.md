@@ -16,7 +16,7 @@ Rattle executable and native stack comparisons are available locally
 through the audit's optional arguments.
 
 The [extension pair audit](check/extensions/README.md) checks another
-43 Lean theorems, 19 false assertions and 19,292 public rows.
+43 Lean theorems, seven Lean maps, 19 false assertions and 19,292 public rows.
 The hosted job uses the same pinned public TOS object already fetched for
 round 2 to reconstruct all 14 plans. It also checks 25 synthetic
 repeated-read rows. Neither native VM nor the Rattle compiler runs in
@@ -120,7 +120,7 @@ Three additional controls in the Lean job compile changed printers in
 a temporary directory. Reversing C++ branches, negating the Rust
 condition and changing addition to subtraction must break the matching
 proof. The original module is rebuilt before the final axiom audit.
-These checks run separately from 392 script mutations,
+These checks run separately from 401 script mutations,
 including the standalone quorum case.
 
 ### Attempt and finish
@@ -223,11 +223,11 @@ scripts. To post aggregate statuses with the authenticated GitHub CLI,
 pass `--publish` as the third argument. This option requires commit status
 write permission. No logs, local paths or native material are posted.
 
-The runner requires the nineteen Lean modules, all fourteen theorem artifacts,
+The runner requires the nineteen Lean modules, all fifteen theorem artifacts,
 the shared-expression and symbolic checks, native executions, comparator
-failures, the separate quorum failure, 391 other mutation failures and
-restoration. It checks
-the receipt counts and records their digests. See `manifest`, `revision`,
+failures, the separate quorum failure, 391 other shell mutation failures,
+nine extension pair mutations and restoration. It checks the receipt
+counts and records their digests. See `manifest`, `revision`,
 `suite.log`, `controls.log` and `lean.log` in the output directory. Keep
 them on controlled storage. A changed pin or input requires a new run.
 

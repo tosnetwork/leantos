@@ -1,0 +1,71 @@
+#![targets("x86_64-linux")]
+
+#[total]
+pub fn arity(k: u8) -> u8
+    requires { k < 7 }
+    ensures size { result ≡ specs.arity k }
+{
+    if k == 0 || k == 3 { return 4; }
+    if k == 1 { return 3; }
+    if k == 2 || k == 6 { return 5; }
+    8
+}
+
+#[total]
+pub fn width(k: u8) -> u8
+    requires { k < 7 }
+    ensures outputs { result ≡ specs.width k }
+{
+    if k == 4 { 8 } else { 1 }
+}
+
+#[total]
+pub fn immediate(x: u8, y: u8) -> u8
+    requires { 1 ≤ x }
+    requires { x ≤ 8 }
+    requires { 1 ≤ y }
+    requires { y ≤ 8 }
+    ensures packed { result + 17 ≡ specs.packed x y }
+{
+    (y - 1) * 16 + (x - 1)
+}
+
+// The high tag distinguishes a cell ID from a literal charge.
+#[total]
+pub fn price(token: u32, seen: u8) -> u32
+    requires { seen ≤ 1 }
+    ensures tariff { result ≡ specs.price token seen }
+{
+    if token < 65536 { return token; }
+    if seen == 1 { 25 } else { 100 }
+}
+
+#[total]
+pub fn phase(leg: u8) -> (u32, u8)
+    requires { leg < 4 }
+    ensures charge { result.0 ≡ specs.charge leg }
+    ensures position { result.1 ≡ leg + 2 }
+{
+    let fee = if leg == 0 || leg == 2 { 34u32 } else if leg == 1 { 26 } else { 5 };
+    (fee, leg + 2)
+}
+
+// Keep the first attempted cumulative fee and instruction marker on failure.
+#[total]
+pub fn advance(gas: u32, used: u32, old: u8, cost: u32, next: u8) -> (u32, u8)
+    requires { gas ≤ 100000 }
+    requires { cost ≤ 65535 }
+    ensures total_fee { result.0 ≡ specs.advance gas used cost }
+    ensures first_stop { result.1 ≡ specs.marker gas used old next }
+{
+    if used > gas { return (used, old); }
+    (used + cost, next)
+}
+
+#[total]
+pub fn finish(gas: u32, used: u32, mark: u8) -> (u8, u8)
+    ensures status { result.0 ≡ specs.status gas used }
+    ensures steps { result.1 ≡ specs.steps gas used mark }
+{
+    if used > gas { (14, mark) } else { (0, 4) }
+}

@@ -9,6 +9,7 @@ from collections import Counter
 
 import decision_map
 import fee_map
+import relay_map
 import vm_map
 from compare import ROOT
 
@@ -218,6 +219,8 @@ def catalog():
         [bridge / "Threshold.lean"],
         "Bridge",
     )
+    proof_names(relay_map.FACTS, [ROOT / "check/extensions/Maps.lean"], "RelayMap")
+    relay_map.programs()
     vm_map.programs()
     fee_map.programs(False)
     if set(decision_map.FUNCTIONS) != {k.split(".")[0] for k in DECISIONS}:
@@ -238,12 +241,18 @@ def catalog():
         "Bridge.source Bridge.least Bridge.exact Bridge.representable Bridge.transport",
         "bridge.py --main",
     )
+    targets.update(
+        {
+            f"relay.{name}": (f"RelayMap.{name}", "extensions/run.py --antt")
+            for name in relay_map.FACTS
+        }
+    )
     public = {k for k, row in sources.items() if row[3]}
     for kind, entries in (("descriptions", docs), ("targets", targets)):
         missing = sorted(public ^ entries.keys())
         if missing:
             raise ValueError(f"review {len(missing)} {kind} including {missing[0]}")
-    if len(public) != 352 or len(sources) != 435:
+    if len(public) != 359 or len(sources) != 443:
         raise ValueError("review decision and driver counts")
     for k, row in sources.items():
         if k not in public:
@@ -286,7 +295,7 @@ def main():
         out.writerows(rows)
     else:
         print(
-            "PASS mapping inventory 352 public decisions 83 driver functions and methods"
+            "PASS mapping inventory 359 public decisions 84 driver functions and methods"
         )
 
 

@@ -124,6 +124,16 @@ cmp bazel-bin/tvm_replay/tvm_replay.verdict bazel-bin/tvm_replay/tvm_replay
 sha256sum bazel-bin/tvm/tvm.theorem bazel-bin/tvm_replay/tvm_replay
 check/tvm-negative.sh
 python3 check/round12.py "$@"
+check/antt.sh relay
+bazel build --define checked=off //relay //relay_replay
+test -s bazel-bin/relay/relay.theorem
+test -s bazel-bin/relay_replay/relay_replay.verdict
+cmp bazel-bin/relay_replay/relay_replay.verdict bazel-bin/relay_replay/relay_replay
+sha256sum bazel-bin/relay/relay.theorem bazel-bin/relay_replay/relay_replay
+python3 -IB check/extensions/mutants.py
+python3 -IB check/extensions/run.py --tos ../tos --antt \
+    --driver bazel-bin/tvm_replay/tvm_replay \
+    --pair-driver bazel-bin/relay_replay/relay_replay
 check/antt.sh cells
 bazel build --define checked=off //cells //cells_replay
 test -s bazel-bin/cells/cells.theorem

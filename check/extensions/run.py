@@ -15,7 +15,11 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import catalog
 import controls
+import relay_driver
 from fixtures import CHECK, HERE, load, need, pair, payloads, tracks
+
+sys.path.insert(0, str(CHECK))
+import relay_map
 
 ARITIES = [n for n in (4, 3, 5, 4, 8, 8, 5) for _ in (0, 1)]
 WIDTHS = [8 if k == 4 else 1 for k in range(7) for _ in (0, 1)]
@@ -80,7 +84,7 @@ THEOREMS = {
 }
 
 
-def compile_all(tmp, rates):
+def compile_all(tmp, rates, antt):
     (tmp / "Machine.lean").write_text(catalog.machine())
     for name in ["Segments", "Blocks"]:
         (tmp / f"{name}.lean").write_bytes(
@@ -98,7 +102,17 @@ def compile_all(tmp, rates):
     (tmp / "PlanData.lean").write_text(
         f"import Pair\ndef plans : Array Pair.Plan := #{rates}\ndef arities : Array Nat := #{ARITIES}\ndef widths : Array Nat := #{WIDTHS}\n"
     )
-    for name in ("Machine", "Segments", "Blocks", *THEOREMS, "PlanData"):
+    shared, spec = relay_map.programs()
+    (tmp / "Maps.lean").write_text(
+        "import Bridge\nimport PlanData\n"
+        + shared
+        + "\n"
+        + (HERE / "Maps.lean").read_text()
+    )
+    inventory["Maps"] = ["RelayMap." + name for name in relay_map.FACTS]
+    if antt:
+        relay_map.check_antt(tmp, spec)
+    for name in ("Machine", "Segments", "Blocks", *THEOREMS, "PlanData", "Maps"):
         raw = lean(tmp, "-o", name + ".olean", name + ".lean")
         if name in inventory:
             lines = raw.decode().splitlines()
@@ -109,11 +123,12 @@ def compile_all(tmp, rates):
             for line in lines:
                 need(
                     re.fullmatch(
-                        r"'(?:Pair|Bridge|Acceptance)\.\w+' (?:does not depend on any axioms|depends on axioms: \[(?:propext|Classical\.choice|Quot\.sound)(?:, (?:propext|Classical\.choice|Quot\.sound))*\])",
+                        r"'(?:Pair|Bridge|Acceptance|RelayMap)\.\w+' (?:does not depend on any axioms|depends on axioms: \[(?:propext|Classical\.choice|Quot\.sound)(?:, (?:propext|Classical\.choice|Quot\.sound))*\])",
                         line,
                     ),
                     "axiom list",
                 )
+    print("PASS seven extension pair Lean maps")
     print("Lean audited", {k: len(v) for k, v in inventory.items()}, flush=True)
 
 
@@ -247,7 +262,7 @@ def expected(idx, row, rates, outputs, line):
     }
 
 
-def replay(tmp, rates, driver, clients, stacks):
+def replay(tmp, rates, driver, clients, stacks, pair_driver):
     src = HERE / "Replay.lean"
     old = list(originals(rates))
     orig = lean(tmp, "--run", src, data=wire(old))
@@ -288,6 +303,8 @@ def replay(tmp, rates, driver, clients, stacks):
         )
     need(budgets[-1] == 7424 and len(budgets) == 25, "probe count")
     print("Repeated-read probes", len(probes))
+    if pair_driver:
+        relay_driver.repeated(tmp, pair_driver, rates, probes, raw)
     outputs = payloads()
     rows = list(examples(rates))
     data = population(rows)
@@ -299,6 +316,11 @@ def replay(tmp, rates, driver, clients, stacks):
         == "5ad2598d4dbc524aa97ee40da39fa6c8bd2b2c7f2cda60b6188a9a0a518a8876",
         "pair transcript",
     )
+    if pair_driver:
+        relay_driver.verify(tmp, pair_driver, rates, rows, observation)
+        print(
+            "PASS extension pair Rattle 19292 public rows 25 synthetic probes 2 cache controls"
+        )
     receipts = [
         expected(i, r, rates, outputs, line)
         for i, (r, line) in enumerate(zip(rows, lines, strict=True))
@@ -342,10 +364,13 @@ def replay(tmp, rates, driver, clients, stacks):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--driver", type=Path)
+    parser.add_argument("--pair-driver", type=Path)
+    parser.add_argument("--antt", action="store_true")
     parser.add_argument("--tos", type=Path)
     parser.add_argument("--clients", nargs=2, type=Path)
     opts = parser.parse_args()
     driver = opts.driver.resolve(strict=True) if opts.driver else None
+    pair_driver = opts.pair_driver.resolve(strict=True) if opts.pair_driver else None
     clients = [p.resolve(strict=True) for p in opts.clients or []]
     need(
         not clients or (opts.tos and len(set(clients)) == 2),
@@ -365,9 +390,9 @@ def main():
         )
     with tempfile.TemporaryDirectory() as name:
         tmp = Path(name)
-        compile_all(tmp, rates)
+        compile_all(tmp, rates, opts.antt)
         controls.negative(tmp)
-        replay(tmp, rates, driver, clients, stacks)
+        replay(tmp, rates, driver, clients, stacks, pair_driver)
     print(
         "PASS extension pairs 43 theorems 19 controls 19292 public rows 25 synthetic probes"
     )
