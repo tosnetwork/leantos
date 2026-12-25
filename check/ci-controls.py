@@ -1474,6 +1474,7 @@ for group, markers in GROUPS.items():
         for mark in (
             *readers.MARKERS,
             *payload.MARKERS,
+            "PASS weight 384 graphs 106 reordered 768 native calls per engine 4 edits rejected and restored",
             "PASS visit 768 tables 10 layouts 4 edits rejected and restored",
             "PASS width counters 1188 checks 432 root differences 4 edits rejected and restored",
             *credit_native.MARKERS,
@@ -1550,6 +1551,7 @@ for group, markers in GROUPS.items():
             ("Cells.Frames", 31),
             ("Cells.Width", 21),
             ("Cells.Visit", 25),
+            ("Cells.Weight", 33),
             ("DecisionMap.cellPayload", 6),
             ("Recovery.Archive", 15),
             ("Recovery.Joint", 17),

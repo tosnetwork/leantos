@@ -742,6 +742,44 @@ all rows reachable. Adapters supply the cell containers and successful
 budget and cancellation checks. Lean uses lists and linear membership
 checks here and makes no claim about native runtime complexity.
 
+## Computing the traversal weights
+
+[Cells.Weight](check/cells/Cells.lean) numbers rows in the reverse of
+native import order, with children at larger indices. The first fold
+seeds weights bottom up at one plus the child sum, saturated at 255.
+The next fold limits children from parents down. At each row, small
+edges consume their actual weight. The remaining edges divide the
+unused part of 63 in reference order with a fixed denominator.
+Each occurrence counts separately, even when two references point to
+the same child. Repeated writes keep the smallest imposed limit.
+Finally, a bottom-up fold replaces each weight by one plus the final
+child sum if that fits the cap, or zero otherwise.
+
+The quota proof covers all fanouts up to four. A row's child weights
+sum to at most 63 after limiting. Later caps only decrease weights, and
+every partial sum in the final pass, including the starting one, fits
+in 64. Seeding needs at most 1,021 before saturation. The zero decisions
+feed the traversal certificate, minimal-width encoder and ordered root
+observation proof above. The executable model caches each row update.
+Its three weight vectors agree with the functional folds by proof.
+
+[Replay](check/cells/weight.py) constructs 384 ten-row graphs with
+distinct payloads, repeated edges, shared rows and multiple roots.
+The adapter reverses a depth-first postorder to provide the input
+numbering. Native extracts compare seed, limited and final weights at
+every index. The adapters supply preloaded child lists and successful
+budget checks, use a vector for the Rust temporary child list and take
+a snapshot between passes. Stored hash accounting is disabled. There
+are 69 graphs with saturation, 329 with a zero final weight and three
+with final weight 64. For every graph, each full native codec checks
+the original and Lean-generated plain frame against the expected
+ordered roots, canonicality and reserialization digest. The resulting
+bytes differ from the input in 106 cases.
+
+The proof starts with an imported table. It does not establish native
+import order, content merging or implementation equality in general.
+An arbitrary forward order need not be the one chosen by a client.
+
 ## Storage and compressed reads
 
 The normal Rust codec uses the stream reader. A separate [native

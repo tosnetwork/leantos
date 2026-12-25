@@ -1,0 +1,57 @@
+use std::io::{self, BufRead};
+@BOUNDS@
+const CHECK_ABORT_EACH: usize = 0;
+type Result<T> = std::result::Result<T, ()>;
+fn check_abort(_: ()) -> Result<()> { Ok(()) }
+#[derive(Clone, Copy)]
+struct BocFlags;
+#[allow(non_upper_case_globals)]
+impl BocFlags {
+    const IntHashes: Self = Self;
+    fn contains(&self, _: Self) -> bool { false }
+}
+#[derive(Clone)]
+struct Row { weight: u8, refs: Vec<u32> }
+impl Row {
+    fn refs_count(&self) -> usize { self.refs.len() }
+    fn hashes_count(&self) -> usize { 1 }
+}
+struct Writer {
+    cells: Vec<Row>,
+    limited: Vec<Row>,
+    stored_hashes: usize,
+    flags: BocFlags,
+    abort: (),
+}
+impl Writer {
+    fn budget_step(&self) -> Result<()> { Ok(()) }
+@FIRST@
+        self.limited = self.cells.clone();
+@SECOND@
+        Ok(())
+    }
+}
+
+fn main() {
+    for line in io::stdin().lock().lines() {
+        let line = line.unwrap();
+        let mut values = line.split_whitespace().map(|s| s.parse::<u32>().unwrap());
+        let mut next = || values.next().unwrap();
+        assert_eq!(next(), 10);
+        let mut cells = (0..10).map(|_| Row {
+            weight: 0, refs: (0..next()).map(|_| 9-next()).collect(),
+        }).collect::<Vec<_>>();
+        cells.reverse();
+        for i in 0..10 {
+            let mut weight = 1;
+            for &j in &cells[i].refs { weight += cells[j as usize].weight as u32; }
+            cells[i].weight = @SEED@;
+        }
+        let mut b = Writer { cells: cells.clone(), limited: vec![], stored_hashes: 0, flags: BocFlags, abort: () };
+        b.distribute_weights().unwrap();
+        for i in (0..10).rev() {
+            print!("{} {} {} ", cells[i].weight, b.limited[i].weight, b.cells[i].weight);
+        }
+        println!();
+    }
+}
