@@ -8778,3 +8778,421 @@ end Machine.VarInteger
 #print axioms Machine.VarInteger.enough
 #print axioms Machine.VarInteger.precisely
 #print axioms Machine.VarInteger.nonminimalZero
+
+namespace Machine.Windows
+
+-- Views use absolute, half-open coordinates. The list may hold bits or child references.
+def view (s : Span) (xs : List α) := (xs.drop s.start).take s.size
+
+structure Op where
+  mode : Nat
+  skip : Nat
+  width : Nat
+
+def select (o : Op) (xs : List α) :=
+  match o.mode with
+  | 0 => xs.take o.skip
+  | 1 => xs.drop o.skip
+  | 2 => xs.drop (xs.length-o.skip)
+  | 3 => xs.take (xs.length-o.skip)
+  | _ => (xs.drop o.skip).take o.width
+
+theorem full (xs : List α) : view ⟨0,xs.length⟩ xs = xs := by simp [view]
+
+theorem length (s : Span) (xs : List α) (h : s.stop ≤ xs.length) :
+    (view s xs).length = s.size := by
+  unfold Span.stop at h
+  simp only [view,List.length_take,List.length_drop]
+  omega
+
+theorem initial (s : Span) (xs : List α) (n : Nat) (h : n ≤ s.size) :
+    view (cut 0 s n 0) xs = (view s xs).take n := by
+  simp only [view,cut,List.take_take,Nat.min_eq_left h]
+
+theorem remainder (s : Span) (xs : List α) (n : Nat) :
+    view (cut 1 s n 0) xs = (view s xs).drop n := by
+  simp [view,cut,List.drop_take,List.drop_drop]
+
+theorem join (s : Span) (xs : List α) (n : Nat) (h : n ≤ s.size) :
+    view (cut 0 s n 0) xs ++ view (cut 1 s n 0) xs = view s xs := by
+  rw [initial _ _ _ h,remainder,List.take_append_drop]
+
+theorem middle (s : Span) (xs : List α) (n m : Nat) (h : n+m ≤ s.size) :
+    view (cut 4 s n m) xs = ((view s xs).drop n).take m := by
+  rw [← remainder,← initial _ _ _ (show m ≤ (cut 1 s n 0).size from by simp [cut];omega)]
+  rfl
+
+theorem lastPart (s : Span) (n : Nat) (h : n ≤ s.size) :
+    cut 2 s n 0 = cut 1 s (s.size-n) 0 := by
+  simp [cut,Span.stop];omega
+
+theorem segment (o : Op) (s : Span) (xs : List α) (h : s.stop ≤ xs.length)
+    (fits : o.skip + o.width ≤ s.size) :
+    view (cut o.mode s o.skip o.width) xs = select o (view s xs) := by
+  have small : o.skip ≤ s.size := by omega
+  unfold select
+  split
+  · rename_i e; rw [e];exact initial s xs _ small
+  · rename_i e; rw [e];exact remainder s xs _
+  · rename_i e; rw [e,length _ _ h,← remainder,← lastPart _ _ small];rfl
+  · rename_i e; rw [e,length _ _ h,← initial _ _ _ (by omega)];rfl
+  · rw [← middle _ _ _ _ fits]
+    unfold cut
+    split <;> first | rfl | contradiction
+
+def walk (s : Span) : List Op → Option Span
+  | [] => some s
+  | o :: ops =>
+    if o.skip + o.width ≤ s.size then walk (cut o.mode s o.skip o.width) ops else none
+
+def replay (xs : List α) : List Op → Option (List α)
+  | [] => some xs
+  | o :: ops =>
+    if o.skip + o.width ≤ xs.length then replay (select o xs) ops else none
+
+theorem interpretation (s : Span) (xs : List α) (h : s.stop ≤ xs.length) (ops : List Op) :
+    (walk s ops).map (fun t => view t xs) = replay (view s xs) ops := by
+  induction ops generalizing s with
+  | nil => rfl
+  | cons o ops ih =>
+    rw [walk,replay,length s xs h]
+    split
+    · rename_i fits
+      rw [ih _ (Nat.le_trans (inside _ _ _ _ fits).2 h),segment o s xs h fits]
+    · rfl
+
+theorem bounded (s t : Span) (ops : List Op) (ok : walk s ops = some t) :
+    s.start ≤ t.start ∧ t.stop ≤ s.stop := by
+  induction ops generalizing s with
+  | nil => simp [walk] at ok;subst t; exact ⟨Nat.le_refl _,Nat.le_refl _⟩
+  | cons o ops ih =>
+    rw [walk] at ok
+    split at ok
+    · rename_i fits
+      obtain ⟨a,b⟩ := inside s o.mode o.skip o.width fits
+      obtain ⟨c,d⟩ := ih _ ok
+      exact ⟨Nat.le_trans a c,Nat.le_trans d b⟩
+    · contradiction
+
+theorem append (s : Span) (a b : List Op) :
+    walk s (a++b) = (walk s a).bind (fun t => walk t b) := by
+  induction a generalizing s with
+  | nil => rfl
+  | cons o a ih =>
+    rw [List.cons_append,walk,walk]
+    split
+    · exact ih _
+    · rfl
+
+theorem firstFault (s t : Span) (a b : List Op) (o : Op) (ok : walk s a = some t)
+    (bad : t.size < o.skip+o.width) : walk s (a++o::b) = none := by
+  rw [append,ok];simp [walk,Nat.not_le.mpr bad]
+
+theorem collapse (s t : Span) (ops : List Op) (ok : walk s ops = some t) :
+    let offset := t.start-s.start
+    offset + t.size ≤ s.size ∧ walk s [⟨4,offset,t.size⟩] = some t := by
+  obtain ⟨a,b⟩ := bounded s t ops ok
+  unfold Span.stop at b
+  have small : t.start-s.start + t.size ≤ s.size := by omega
+  simp [walk,small,cut, Nat.add_sub_of_le a]
+
+-- A decoded strict window action advances the two spans atomically. On split we
+-- follow the remainder and prove the two output frames separately.
+structure Pair where
+  code : Nat
+  x : Nat
+  y : Nat
+  z : Nat
+  w : Nat
+
+def Pair.bits (p : Pair) : Op := ⟨if p.code = 0x36 then 1 else p.code%16,p.x,p.z⟩
+def Pair.refs (p : Pair) : Op := ⟨if p.code = 0x36 then 1 else p.code%16,p.y,p.w⟩
+
+def strictMode (p : Pair) := p.code ≠ 0x37
+
+theorem splitBoth (b r : Span) (x y : Nat) (hb : x ≤ b.size) (hr : y ≤ r.size)
+    (xs : List α) (ys : List β) (k : Nat) (hk : k = 0x36 ∨ k = 0x37) :
+    applyCut k b r x y 0 0 =
+      (0,frame (cut 0 b x 0) (cut 0 r y 0) ++ frame (cut 1 b x 0) (cut 1 r y 0) ++
+        (if k = 0x37 then [-1] else [])) ∧
+    view (cut 0 b x 0) xs ++ view (cut 1 b x 0) xs = view b xs ∧
+    view (cut 0 r y 0) ys ++ view (cut 1 r y 0) ys = view r ys :=
+  ⟨by simp [applyCut,hb,hr,hk],join _ _ _ hb,join _ _ _ hr⟩
+
+def advance (s : Span × Span) (p : Pair) :=
+  let reply := applyCut p.code s.1 s.2 p.x p.y p.z p.w
+  if reply.1 = 0 then
+    some (cut p.bits.mode s.1 p.x p.z,cut p.refs.mode s.2 p.y p.w)
+  else none
+
+theorem strict (p : Pair) (h : strictMode p) (b r : Span) :
+    advance (b,r) p = if p.x+p.z ≤ b.size ∧ p.y+p.w ≤ r.size then
+      some (cut p.bits.mode b p.x p.z,cut p.refs.mode r p.y p.w) else none := by
+  unfold strictMode at h
+  simp only [advance,applyCut,ite_eq_right h]
+  split <;> simp [h] <;> split <;> rfl
+
+theorem reported (b r u v : Span) (p : Pair) (h : strictMode p)
+    (ok : advance (b,r) p = some (u,v)) :
+    applyCut p.code b r p.x p.y p.z p.w =
+      (0,(if p.code = 0x36 then frame (cut 0 b p.x 0) (cut 0 r p.y 0) else []) ++ frame u v) := by
+  rw [strict p h] at ok
+  split at ok
+  · rename_i fits
+    simp only [Option.some.injEq,Prod.mk.injEq] at ok
+    rw [← ok.1,← ok.2]
+    unfold strictMode at h
+    by_cases splitMode : p.code = 0x36
+    · simp [applyCut,fits,splitMode,Pair.bits,Pair.refs,cut]
+    · simp [applyCut,fits,splitMode,h,Pair.bits,Pair.refs]
+  · contradiction
+
+def chain (s : Span × Span) : List Pair → Option (Span × Span)
+  | [] => some s
+  | p::ps => (advance s p).bind (fun t => chain t ps)
+
+theorem together (b r : Span) (ps : List Pair) (h : ∀ p ∈ ps, strictMode p) :
+    chain (b,r) ps = (walk b (ps.map Pair.bits)).bind fun u =>
+      (walk r (ps.map Pair.refs)).map fun v => (u,v) := by
+  induction ps generalizing b r with
+  | nil => rfl
+  | cons p ps ih =>
+    simp only [List.forall_mem_cons] at h
+    rw [chain,strict p h.1,List.map_cons,List.map_cons,walk,walk]
+    by_cases x : p.x+p.z ≤ b.size
+    · by_cases y : p.y+p.w ≤ r.size
+      · simpa only [x,y,and_self,ite_true,Option.bind_some,List.map_cons,Pair.refs,Pair.bits]
+          using ih (cut p.bits.mode b p.x p.z) (cut p.refs.mode r p.y p.w) h.2
+      · simp [x,y,Pair.bits,Pair.refs]
+    · simp [x,Pair.bits]
+
+theorem contents (b r u v : Span) (ps : List Pair) (h : ∀ p ∈ ps, strictMode p)
+    (xs : List α) (ys : List β) (hb : b.stop ≤ xs.length) (hr : r.stop ≤ ys.length)
+    (ok : chain (b,r) ps = some (u,v)) :
+    replay (view b xs) (ps.map Pair.bits) = some (view u xs) ∧
+    replay (view r ys) (ps.map Pair.refs) = some (view v ys) := by
+  rw [together b r ps h] at ok
+  rw [← interpretation b xs hb,← interpretation r ys hr]
+  cases ob : walk b (ps.map Pair.bits) <;> cases orf : walk r (ps.map Pair.refs) <;>
+    simp [ob,orf] at ok ⊢
+  simp [ok.1,ok.2]
+
+end Machine.Windows
+
+namespace Machine.Loads
+
+open Windows
+
+theorem agreesSplit (quiet : Bool) (n refs x : Nat) :
+    split false quiet n refs x =
+      applyCut (if quiet then 0x37 else 0x36) ⟨0,n⟩ ⟨0,refs⟩ x 0 0 0 := by
+  by_cases h : x ≤ n
+  · cases quiet <;> simp [split,applyCut,h,frame,cut,Span.stop,Nat.add_sub_of_le h]
+  · cases quiet <;> simp [split,applyCut,h,frame,Span.stop]
+
+theorem consumeViews (xs : List α) (ys : List β) (x : Nat) (h : x ≤ xs.length)
+    (quiet : Bool) :
+    let b : Span := ⟨0,xs.length⟩
+    let r : Span := ⟨0,ys.length⟩
+    split false quiet xs.length ys.length x =
+      (0, frame (cut 0 b x 0) (cut 0 r 0 0) ++ frame (cut 1 b x 0) (cut 1 r 0 0) ++
+        (if quiet then [-1] else [])) ∧
+    view (cut 0 b x 0) xs = xs.take x ∧ view (cut 1 b x 0) xs = xs.drop x ∧
+    view (cut 0 r 0 0) ys = [] ∧ view (cut 1 r 0 0) ys = ys := by
+  simp only [initial ⟨0,xs.length⟩ xs x h,remainder,full]
+  simp [split,h,frame,cut,Span.stop,Nat.add_sub_of_le h,view]
+
+theorem sequential (b : Span) (x y : Nat) :
+    walk b [⟨1,x,0⟩,⟨1,y,0⟩] = walk b [⟨1,x+y,0⟩] := by
+  simp [walk,cut,Nat.add_assoc,Nat.sub_sub]
+  split <;> split <;> first | rfl | omega | split <;> first | rfl | omega
+
+theorem takeTwice (b : Span) (xs : List α) (x y : Nat) (h : x+y ≤ b.size) :
+    view (cut 0 b x 0) xs ++ view (cut 0 (cut 1 b x 0) y 0) xs =
+      view (cut 0 b (x+y) 0) xs := by
+  have hy : y ≤ (cut 1 b x 0).size := by simp [cut];omega
+  rw [initial _ _ _ (by omega),initial _ _ _ hy,remainder,initial _ _ _ h]
+  exact List.take_add.symm
+
+theorem field (xs tail : List Nat) (s le : Bool) (w : Nat) (x : Int)
+    (h : Bits.fits s w x) (aligned : le = true → w%8 = 0) (small : w ≤ 257)
+    (r : Nat) :
+    let data := xs ++ IntegerStore.bits le w x ++ tail
+    let part := view (cut 1 ⟨0,data.length⟩ xs.length 0) data
+    let read := Numbers.load le s false false w r part
+    read.1 = 0 ∧ Numbers.response (read.2.take 33) = x := by
+  simp only [remainder,full,List.append_assoc,List.drop_left]
+  exact Numbers.loaded h small aligned tail r false false
+
+end Machine.Loads
+
+namespace Machine.Begins
+
+open Windows
+
+theorem consumed (pat xs : List Nat) (r : Nat) :
+    (check false xs pat r).1 = 0 ↔
+    pat.length ≤ xs.length ∧ view (cut 0 ⟨0,xs.length⟩ pat.length 0) xs = pat := by
+  constructor
+  · intro ok
+    have h := (exact pat xs r).mp ok
+    have len : pat.length ≤ xs.length := by
+      have l := congrArg List.length h
+      simp at l
+      omega
+    rw [initial _ _ _ len,full]
+    exact ⟨len, (List.prefix_iff_eq_take.mp ⟨_,h⟩).symm⟩
+  · rintro ⟨len,h⟩
+    rw [initial _ _ _ len,full] at h
+    apply (exact pat xs r).mpr
+    rw [← h];simp [List.length_take,Nat.min_eq_left len]
+
+theorem matchesLoad (quiet : Bool) (xs p : List Nat) (r : Nat)
+    (hit : (check false xs p r).1 = 0) :
+    check quiet xs p r =
+      (0,(Loads.split false quiet xs.length r p.length).2.drop 4) := by
+  have eq := (exact p xs r).mp hit
+  have ok := List.isPrefixOf_iff_prefix.mpr (show p <+: xs from ⟨_,eq⟩)
+  simp [check,ok,Loads.split,((consumed _ _ _).mp hit).1]
+
+theorem two (p q xs : List Nat) (r : Nat) :
+    (check false xs (p++q) r).1 = 0 ↔
+      (check false xs p r).1 = 0 ∧ (check false (xs.drop p.length) q r).1 = 0 := by
+  rw [exact,exact,exact,List.length_append,List.append_assoc,← List.drop_drop]
+  constructor
+  · intro h
+    have eq := congrArg (List.drop p.length) h
+    simp only [List.drop_left] at eq
+    exact ⟨by rw [← eq];exact h,eq⟩
+  · rintro ⟨a,b⟩
+    rw [b,a]
+
+def consume (xs : List Nat) (r : Nat) : List (List Nat) → Option (List Nat)
+  | [] => some xs
+  | p::ps =>
+    if (check false xs p r).1 = 0 then consume (xs.drop p.length) r ps else none
+
+theorem sequence (xs : List Nat) (r : Nat) (ps : List (List Nat)) :
+    consume xs r ps =
+      if (check false xs ps.flatten r).1 = 0 then some (xs.drop ps.flatten.length) else none := by
+  induction ps generalizing xs with
+  | nil => simp [consume,check]
+  | cons p ps ih =>
+    simp only [consume,List.flatten_cons,two,List.length_append]
+    split
+    · rename_i hit
+      rw [ih,List.drop_drop]
+      simp [hit]
+    · rename_i miss
+      simp [miss]
+
+theorem allMatched (xs tail : List Nat) (r : Nat) (ps : List (List Nat)) :
+    consume xs r ps = some tail ↔ ps.flatten ++ tail = xs := by
+  rw [sequence]
+  constructor
+  · split
+    · rename_i ok
+      intro h
+      rw [← Option.some.inj h]
+      exact (exact _ _ _).mp ok
+    · simp
+  · rintro rfl
+    simp [matching]
+
+theorem integer (ps : List (List Nat)) {s le : Bool} {w : Nat} {x : Int}
+    (h : Bits.fits s w x) (aligned : le = true → w%8 = 0) (limit : w ≤ 257)
+    (r : Nat) (tail : List Nat) :
+    let xs := ps.flatten ++ (IntegerStore.bits le w x ++ tail)
+    let load := fun bs => Numbers.load le s false false w r bs
+    (consume xs r ps).map (fun bs => Numbers.response ((load bs).2.take 33)) = some x := by
+  dsimp only
+  rw [(allMatched _ _ r ps).mpr rfl,Option.map_some]
+  exact congrArg some (Numbers.loaded h limit aligned tail r false false).2
+
+theorem padStep (n : Nat) : List.replicate (n+1) 0 = List.replicate n 0 ++ [0] := by
+  simpa using congrArg List.reverse (List.replicate_succ (n := n) (a := 0))
+
+theorem classify (xs : List Nat) (h : Numbers.binary xs) :
+    xs = List.replicate xs.length 0 ∨ ∃ n, xs = unpad xs ++ [1] ++ List.replicate n 0 := by
+  generalize eq : xs.reverse = ys
+  rw [show xs = ys.reverse from by rw [← eq,List.reverse_reverse]] at h ⊢
+  clear eq xs
+  induction ys with
+  | nil => left; rfl
+  | cons b ys ih =>
+    rw [List.reverse_cons] at h ⊢
+    let xs := ys.reverse
+    have hb : b < 2 := h _ (by simp)
+    have old := ih fun a ha => h a (by simp [ha])
+    have separate : b = 0 ∨ b = 1 := by omega
+    rcases separate with rfl | rfl
+    · have eq : unpad (xs ++ [0]) = unpad xs := by simp [unpad]
+      rcases old with zero | ⟨n,pad⟩
+      · left
+        simp only [List.length_append,List.length_cons,List.length_nil,Nat.zero_add]
+        rw [padStep, ← zero]
+      · right
+        refine ⟨n+1,?_⟩
+        rw [eq,padStep,← List.append_assoc,← pad]
+    · right
+      exact ⟨0,by simp [unpad]⟩
+
+theorem emptyOrShorter (xs : List Nat) (h : Numbers.binary xs) (nonempty : xs ≠ []) :
+    (unpad xs).length < xs.length := by
+  rcases classify xs h with eq | ⟨n,eq⟩
+  · have short := congrArg unpad eq
+    rw [zeros] at short
+    rw [short]
+    exact List.length_pos_iff.mpr nonempty
+  · have shorter := congrArg List.length eq
+    simp at shorter
+    omega
+
+theorem allImmediate (xs raw : List Nat) (r n : Nat) (q : Bool)
+    (h : Numbers.binary raw) (len : raw.length = 8*n+3) :
+    (raw = List.replicate (8*n+3) 0 ∧
+      step true q n 2 0 r xs raw = check q xs [] r) ∨
+    ∃ z, raw = unpad raw ++ [1] ++ List.replicate z 0 ∧
+      step true q n 2 0 r xs raw = step false q 0 2 2 r xs (unpad raw) := by
+  rcases classify raw h with eq | ⟨z,eq⟩
+  · left
+    rw [len] at eq
+    simp [step,eq,zeros]
+  · right
+    exact ⟨z,eq,by simp [step,len]⟩
+
+end Machine.Begins
+
+#print axioms Machine.Windows.full
+#print axioms Machine.Windows.length
+#print axioms Machine.Windows.initial
+#print axioms Machine.Windows.remainder
+#print axioms Machine.Windows.join
+#print axioms Machine.Windows.middle
+#print axioms Machine.Windows.lastPart
+#print axioms Machine.Windows.segment
+#print axioms Machine.Windows.interpretation
+#print axioms Machine.Windows.bounded
+#print axioms Machine.Windows.append
+#print axioms Machine.Windows.firstFault
+#print axioms Machine.Windows.collapse
+#print axioms Machine.Windows.splitBoth
+#print axioms Machine.Windows.strict
+#print axioms Machine.Windows.reported
+#print axioms Machine.Windows.together
+#print axioms Machine.Windows.contents
+#print axioms Machine.Loads.agreesSplit
+#print axioms Machine.Loads.consumeViews
+#print axioms Machine.Loads.sequential
+#print axioms Machine.Loads.takeTwice
+#print axioms Machine.Loads.field
+#print axioms Machine.Begins.consumed
+#print axioms Machine.Begins.matchesLoad
+#print axioms Machine.Begins.two
+#print axioms Machine.Begins.sequence
+#print axioms Machine.Begins.allMatched
+#print axioms Machine.Begins.integer
+#print axioms Machine.Begins.padStep
+#print axioms Machine.Begins.classify
+#print axioms Machine.Begins.emptyOrShorter
+#print axioms Machine.Begins.allImmediate

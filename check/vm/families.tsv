@@ -13,10 +13,10 @@ Shift	shifts and powers	10	shift_fits,distance_fault	arithmetic_cases	signed int
 Extrema	extrema and absolute value	8	take_left	arithmetic_cases	signed integer operations	signed extrema and NaN	compiled loops and surrounding stack frames
 Slices	slice comparisons	18	edge,empty_slice	slice_cases	comparison	ordinary slice patterns	arbitrary bit and reference contents
 Capacity	slice capacity	9	slice_capacity,slice_fault	slice_cases	capacity	length and count boundaries	arbitrary slice layouts
-Windows	slice windows	12	window,window_fits	window_cases	window	fixed slice windows	general composition of cuts
-Begins	slice prefixes	3	prefix_width,prefix_cut	begins_cases	prefix	selected prefix patterns	all literal payloads
+Windows	slice windows	12	window,window_fits	window_cases	window	fixed slice windows	native composed windows and exotic cells
+Begins	slice prefixes	3	prefix_width,prefix_cut	begins_cases	prefix	selected prefix patterns	compiled padding scan and nonzero native offsets
 Reads	slice reads	6	ref_fault,run_step	read_cases	read	reference and run witnesses	arbitrary child graphs
-Loads	slice loads	3	load_width,load_slices	load_cases	load	selected slice lengths	all source contents
+Loads	slice loads	3	load_width,load_slices	load_cases	load	selected slice lengths	compiled data movement and nonzero native offsets
 Numbers	integer loads	6	integer_limit,padded_width,little_source	integer_load_cases	integer load	fixed bit patterns and widths	compiled reads and exotic cells
 Metadata	cell metadata	8	cell_level,depth_step,slot_step	metadata_cases	metadata	fixed cell levels and indices	general cell graphs
 OpenCell	cell loads	6	cold_cost,end_fault,quiet_items	open_cases	open	cold load fixtures	general warm cache histories

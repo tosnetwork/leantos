@@ -783,7 +783,11 @@ remaining proof, build and tool provenance records.
   Preloading omits the remainder. On insufficient data, a quiet load
   restores the input and returns zero. A quiet preload returns only zero.
   Lean proves these projections, equivalence of valid fixed and dynamic
-  lengths, and error priority. AnTT checks the fixed width and number of
+  lengths, and error priority. The consuming load agrees with splitting
+  by the requested bit length and zero references, even on shortage.
+  Successive loads select adjacent fields. Dropping a known prefix and
+  reading a fitting integer recovers its value under the alignment and
+  width bounds above. AnTT checks the fixed width and number of
   returned slices. Replay checks instruction decoding, stack assembly
   and gas against both native clients using whole ordinary slices.
 
@@ -814,7 +818,12 @@ remaining proof, build and tool provenance records.
 * [Lean](check/vm/Machine.lean) proves that a successful strict check
   splits the data into the requested prefix and the remaining bits,
   that removing a marker and zero padding recovers the original prefix,
-  and that both forms agree for such encodings. AnTT verifies the inline
+  and that both forms agree for such encodings. Every complete binary
+  field is all zero or has a rightmost marker followed by zero padding.
+  Any list of strict prefix checks succeeds with a given remainder iff
+  concatenating those prefixes and the remainder gives the input.
+  A fitting integer can then be read from that remainder with the
+  same value as a direct read. AnTT verifies the inline
   width and bit advance, reusing the comparison and fault contracts.
   Native replay checks the opcode mapping, complete stack with ordinary
   cell hashes, gas and commit flag. Header decoding and the Rattle scan
@@ -829,7 +838,14 @@ remaining proof, build and tool provenance records.
   is the prefix, the remainder and minus one.
   [Lean](check/vm/Machine.lean) proves containment, the suffix anchor,
   adjacency, conservation, substring composition, shortage behavior
-  and selected operand fault priorities. AnTT checks the two endpoints
+  and selected operand fault priorities. For any valid initial span, a
+  sequence of decoded cuts computes the same contents and success or
+  failure as direct list operations. Each successful path reduces to one
+  substring relative to its original span. In paired strict operations
+  both axes must succeed. A split follows the remainder and reports both
+  frames. The proof includes arbitrary child lists and nonzero offsets.
+  It starts after operand decoding and does not model gas or general
+  stack effects of a program. AnTT checks the two endpoints
   and the capacity sum on each axis. The opcode mapping, stack decoding,
   linking the precondition to the call and serializing the result rely
   on [replay](check/window_cases.py).
