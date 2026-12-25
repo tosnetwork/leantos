@@ -11,7 +11,9 @@ from compare import (
     ROOT,
     SEND_BASE,
     SEND_GAS,
+    SEND_GROUPS,
     SEND_TREES,
+    SEND_WIDTH,
     run,
     tos_tree,
 )
@@ -64,12 +66,17 @@ CPP = {
         "libconformance-ref.so": "f316b00b9dd8fbc7297825448b7d7f800f40a25b956d6a4e15772d824cecb1e9",
         "libemulator.so": "08ddf90bbbc59c7709bbce010c389c8e56c1df73f854d626dcaf6d70dbd0c697",
     },
+    SEND_WIDTH[0]: {
+        "conformance-ref-cli": "d745475d46b336ad0ca01b24bb2bd3d2ac6284a3a91cb6e9cf655883a129aca9",
+        "libconformance-ref.so": "99c6b788610e459be2ec5cbccde5fe0069d764a144148401b0c1ee7784822d42",
+        "libemulator.so": "a2d9e5b336d0cc054fd9d9dd0a002af1f1f0c457dbb9932ebdb7c88b9faa27a2",
+    },
 }
 CPP_FILES = ("conformance-ref-cli", "libconformance-ref.so", "libemulator.so")
 
 
 def cpp_build(key):
-    for group in (SEND_BASE, SEND_GAS):
+    for group in SEND_GROUPS:
         if key in group:
             pins = CPP[group[0]]
             if tuple(pins) != CPP_FILES:
