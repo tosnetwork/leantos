@@ -43,7 +43,7 @@ from compare import ROOT, SEND_TREES, tos_tree
 from native_scope import cpp_receipt
 from recovery_store import marker as storage_marker
 
-from cells import minimum, payload, readers
+from cells import minimum, payload, readback, readers
 
 GROUPS = {
     "proofs": [
@@ -3761,6 +3761,25 @@ GROUPS = {
         "'Cells.Minimum.split'",
         "'Cells.Minimum.twoRoots'",
         minimum.MODEL,
+        "'Cells.Admission.linkBytes'",
+        "'Cells.Admission.header'",
+        "'Cells.Dense.buildEq'",
+        "'Cells.Dense.putEq'",
+        "'Cells.Dense.assignEq'",
+        "'Cells.Dense.foldEq'",
+        "'Cells.Dense.prepareEq'",
+        "'Cells.Dense.trimEq'",
+        "'Cells.Dense.restrictEq'",
+        "'Cells.Dense.right'",
+        "'Cells.Dense.left'",
+        "'Cells.Dense.weightsEq'",
+        "'Cells.Dense.fastEq'",
+        "'Cells.Dense.replayEq'",
+        "'Cells.Dense.stepEq'",
+        "'Cells.Predict.afterEq'",
+        "'Cells.Predict.gate'",
+        "'Cells.Predict.criterion'",
+        readback.MODEL,
         "PASS whole frames 1152 reindexings 25 refusals 4 cache boundaries",
         "Refuted shared payload edit in AnTT and Lean",
         "PASS Rattle payload decisions 65536 inputs and 768 ordinary frames",
@@ -4116,6 +4135,7 @@ GROUPS = {
         "PASS improved edges 1732 field and packet checks 89 ordered graphs 99 refusals per reader",
         "PASS LZ4 blocks 4680 emitted 2316 matches 2308 overlaps 136 baseline and 10 improved successes 104 refusals per reader",
         minimum.NATIVE,
+        readback.NATIVE,
         "PASS input boundaries 156 frames 90 memory 108 stream 18 strict 1118 size checks 4 edits restored",
         "PASS mixed order 560 frames 140 canonical outputs 1680 ordered roots 4480 compressed decodes",
         "PASS layered graphs 518 frames 336 accepted 182 damaged fields 2688 compressed decodes",

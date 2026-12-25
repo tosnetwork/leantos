@@ -104,7 +104,7 @@ from full_evidence import (
     validate,
 )
 
-from cells import minimum, paths, payload, readers
+from cells import minimum, paths, payload, readback, readers
 
 
 def fails(fn, *args):
@@ -2019,7 +2019,58 @@ def check_minimum():
     minimum.verify(rows, lines)
 
 
+def check_readback():
+    rows = readback.inventory()
+    lines = [
+        " ".join(map(str, [int(accepted), int(stable), *dst])).encode()
+        for _, _, dst, accepted, stable in rows
+    ]
+    # The input passes, but its normalization is one byte short.
+    if not lines[0].startswith(b"1 0 ") or not lines[1].startswith(b"0 0 "):
+        raise ValueError("readback boundary order")
+    for first in (b"1 1" + lines[0][3:], b"0 0" + lines[0][3:], lines[0][:-2]):
+        fails(readback.verify, rows, [first, *lines[1:]])
+    fails(readback.verify, rows, lines[:-1])
+    fails(readback.verify, rows, [*lines, lines[-1]])
+    fails(readback.verify, rows, [lines[1], lines[0], *lines[2:]])
+    readback.verify(rows, lines)
+
+    # A rejected frame must not report roots or a normalization digest.
+    boundary = [rows[1]]
+    refusal = {"outcome": "rejected", "reason": "boc", "root_hashes": [], "facts": {}}
+    lines = [json.dumps(refusal)]
+
+    def ordered(_):
+        return ["A", "B"]
+
+    accepted = {
+        "outcome": "accepted",
+        "root_hashes": ["A", "B"],
+        "facts": {"roots": 2, "canonical": False},
+        "reserialized_sha256": hashlib.sha256(rows[0][2]).hexdigest(),
+    }
+    readback.verify_native(rows[:1], [json.dumps(accepted)], "current", ordered)
+    for wrong in (
+        dict(accepted, root_hashes=["B", "A"]),
+        dict(accepted, reserialized_sha256=hashlib.sha256(rows[0][1]).hexdigest()),
+        dict(accepted, facts={"roots": 2, "canonical": True}),
+    ):
+        fails(readback.verify_native, rows[:1], [json.dumps(wrong)], "current", ordered)
+    readback.verify_native(boundary, lines, "current", ordered)
+    fails(
+        readback.verify_native, boundary, lines, next(iter(minimum.HISTORICAL)), ordered
+    )
+    fails(
+        readback.verify_native,
+        boundary,
+        [json.dumps(dict(refusal, root_hashes=["A"]))],
+        "current",
+        ordered,
+    )
+
+
 check_minimum()
+check_readback()
 paths.check(GROUPS)
 for group, markers in GROUPS.items():
     data = "Exit status: 0\n" + "\n".join(markers) + "\n" + "Rejected edit\n" * 391
@@ -2042,6 +2093,7 @@ for group, markers in GROUPS.items():
             "PASS improved edges 1732 field and packet checks 89 ordered graphs 99 refusals per reader",
             "PASS LZ4 blocks 4680 emitted 2316 matches 2308 overlaps 136 baseline and 10 improved successes 104 refusals per reader",
             minimum.NATIVE,
+            readback.NATIVE,
             "PASS input boundaries 156 frames 90 memory 108 stream 18 strict 1118 size checks 4 edits restored",
             "PASS mixed order 560 frames 140 canonical outputs 1680 ordered roots 4480 compressed decodes",
             "PASS layered graphs 518 frames 336 accepted 182 damaged fields 2688 compressed decodes",
@@ -2090,6 +2142,7 @@ for group, markers in GROUPS.items():
         validate(group, data.replace(name, f"{name} depends on axioms: [propext]"))
         for marker in (
             minimum.MODEL,
+            readback.MODEL,
             "PASS whole frames 1152 reindexings 25 refusals 4 cache boundaries",
             "Refuted shared payload edit in AnTT and Lean",
             "PASS Rattle payload decisions 65536 inputs and 768 ordinary frames",
@@ -2168,6 +2221,9 @@ for group, markers in GROUPS.items():
             ("Cells.Depth", 30),
             ("Cells.Reindex", 30),
             ("Cells.Minimum", 6),
+            ("Cells.Admission", 2),
+            ("Cells.Dense", 13),
+            ("Cells.Predict", 3),
             ("Cells.Inverse", 15),
             ("Cells.Graph", 24),
             ("Cells.Payload", 20),

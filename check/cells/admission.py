@@ -44,12 +44,12 @@ def graph(depth, update, damage):
     return suffix, b"".join(observations[i] for i in range(depth + 1))
 
 
-def wire(rows, mode):
+def wire(rows, mode, roots=(0,)):
     n = len(rows)
     w = 1 if n < 256 else 2
     body = bytearray()
     index = []
-    uses = Counter([0])
+    uses = Counter(roots)
     for head, refs in rows:
         body.extend(head)
         for j in refs:
@@ -61,9 +61,9 @@ def wire(rows, mode):
     header = (
         bytes.fromhex("b5ee9c72")
         + bytes([flags, z])
-        + b"".join(i.to_bytes(w, "big") for i in (n, 1, 0))
+        + b"".join(i.to_bytes(w, "big") for i in (n, len(roots), 0))
         + len(body).to_bytes(z, "big")
-        + bytes(w)
+        + b"".join(i.to_bytes(w, "big") for i in roots)
     )
     if mode & 1:
         header += b"".join(
