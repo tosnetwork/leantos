@@ -1698,6 +1698,7 @@ for group, markers in GROUPS.items():
         for mark in (
             *readers.MARKERS,
             *payload.MARKERS,
+            "PASS reach bitmap 32823 graphs 10140 fully reached 22683 first misses 4 edits restored",
             "PASS nested child calls per client 9280 3036 successes 1604 gas exits per version",
             "PASS storage windows 33 layouts 19905 spans 63 fills 132 preflight refusals 3 edits restored",
             "PASS stateless envelopes 67 packets 52 native root checks 82 native refusals",
@@ -1823,6 +1824,7 @@ for group, markers in GROUPS.items():
             ("Cells.Levels", 34),
             ("Cells.Envelope", 20),
             ("Cells.Window", 21),
+            ("Cells.Reached", 24),
             ("DecisionMap.cellPayload", 6),
             ("Recovery.Archive", 15),
             ("Recovery.Joint", 17),

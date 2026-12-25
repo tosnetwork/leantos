@@ -496,6 +496,33 @@ omits interruption, mutable files, I/O errors, header and descriptor
 parsing, reachability, CRC and storage callbacks. The existing full
 reader tests cover valid small bags separately.
 
+## Reachability before storage
+
+[Reached](check/cells/Cells.lean) projects the seekable reader’s forward
+bitmap pass. Root slots are marked before scanning the descriptors.
+When the current slot is clear, the reader refuses before marking that
+cell’s children. For forward references within the table, Lean proves
+that the first refusal identifies the least index unreachable from any
+root, and that a complete scan succeeds exactly when every cell is
+reachable. In-range roots and children fit in the allocated array of
+64-bit words, including a partial final word.
+
+The projected preflight combines this condition with the size checks
+above. For a table of valid level-zero records with encoded lengths and
+matching index, only reachability remains to be checked in this
+projection. Success recovers the records in reverse order. The proofs
+assume decoded links, legal root indexes and immutable input. They do
+not decide CRC, header validity, Merkle fields or callbacks.
+
+[Replay](check/cells/reached.py) extracts the Rust bitmap allocation,
+root marking, membership test and child marking from bb4349ba. Lean,
+Rust and a separate graph traversal compare the first unreachable
+index or the table length on success. The 32,823 layouts comprise every
+forward edge subset and nonempty root subset through five vertices,
+plus repeated roots and children and split chains on word boundaries.
+Four edits to bit selection, repeated marks, child and root traversal
+must change the specified number of results before restoration.
+
 ## Stored root metadata
 
 Cells.Stored extends the compact profile to a single level-zero root
