@@ -44,9 +44,16 @@ def graph(depth, update, damage):
     return suffix, b"".join(observations[i] for i in range(depth + 1))
 
 
+def field_width(value, limit):
+    size = max(1, (value.bit_length() + 7) // 8)
+    if value < 0 or size > limit:
+        raise ValueError("BOC fixture field width")
+    return size
+
+
 def wire(rows, mode, roots=(0,)):
     n = len(rows)
-    w = 1 if n < 256 else 2
+    w = field_width(max(n, len(roots)), 4)
     body = bytearray()
     index = []
     uses = Counter(roots)
@@ -56,7 +63,7 @@ def wire(rows, mode, roots=(0,)):
             body.extend(j.to_bytes(w, "big"))
         index.append(len(body))
         uses.update(refs)
-    z = 1 if len(body) * (2 if mode & 16 else 1) < 256 else 2
+    z = field_width(len(body) * (2 if mode & 16 else 1), 8)
     flags = w + 128 * (mode & 1) + 32 * (mode & 2) + 2 * (mode & 16)
     header = (
         bytes.fromhex("b5ee9c72")
