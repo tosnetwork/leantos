@@ -7,6 +7,7 @@ from cells.cases import bag
 from config_cases import NULL, c7, root
 from param_cases import integer
 from read_cases import stack
+from restore_cases import nested_calls
 from slice_replay import replay
 from store_cases import digest
 
@@ -172,3 +173,5 @@ def child_calls(d, binary, native):
         name="child VM",
         plural="child VM rows",
     )
+    if native:
+        nested_calls(d)

@@ -13878,3 +13878,846 @@ end Machine.Action
 #print axioms Machine.Action.refused
 #print axioms Machine.Action.eligibleEnd
 #print axioms Machine.Action.gateOrdering
+
+namespace Machine.Child
+
+-- Stacks grow to the right. Cells denote identities, not encodings.
+inductive Slot where
+  | integer (x : Int)
+  | cell (id : Nat)
+  | null
+  deriving DecidableEq, Repr
+
+abbrev Snapshot := Option (Nat × Nat)
+
+structure Frame where
+  status : Int
+  gas : Nat
+  stack : List Slot
+  saved : Snapshot
+
+def data : Snapshot → Slot
+  | none => .null
+  | some p => .cell p.1
+
+def actions : Snapshot → Slot
+  | none => .null
+  | some p => .cell p.2
+
+def suffix (m : Nat) (f : Frame) :=
+  (if m/4%2 = 1 then [data f.saved] else []) ++
+  (if m/32%2 = 1 then [actions f.saved] else []) ++
+  (if m/8%2 = 1 then [Slot.integer f.gas] else [])
+
+def accepted (code : Int) := decide (code = 0 ∨ code = 1)
+
+def pick (m r : Nat) (f : Frame) : Int × List Slot :=
+  if !accepted f.status then (f.status,f.stack.drop (f.stack.length-1))
+  else if m < 256 then (f.status,f.stack)
+  else if f.stack.length < r then (-3,[.integer 0])
+  else (f.status,f.stack.drop (f.stack.length-r))
+
+def publish (m r : Nat) (p : List Slot) (f : Frame) :=
+  p ++ (pick m r f).2 ++ [.integer (pick m r f).1] ++ suffix m f
+
+theorem optionalDepth (m : Nat) (f : Frame) :
+    (suffix m f).length = m/4%2 + m/32%2 + m/8%2 := by
+  unfold suffix
+  split <;> split <;> split <;> simp only [List.length_append,List.length_cons,List.length_nil] <;> omega
+
+theorem noCommit (m : Nat) (f : Frame) (h : f.saved = none) :
+    suffix m f = (if m/4%2 = 1 then [Slot.null] else []) ++
+    (if m/32%2 = 1 then [Slot.null] else []) ++
+    (if m/8%2 = 1 then [Slot.integer f.gas] else []) := by
+  simp [suffix,h,data,actions]
+
+theorem allReturns (m : Nat) (f : Frame)
+    (a : m/4%2 = 1) (b : m/32%2 = 1) (c : m/8%2 = 1) :
+    suffix m f = [data f.saved,actions f.saved,.integer f.gas] := by
+  simp [suffix,a,b,c]
+
+theorem picked (m r : Nat) (f : Frame) (ok : accepted f.status)
+    (fixed : 256 ≤ m) (room : r ≤ f.stack.length) :
+    pick m r f = (f.status,f.stack.drop (f.stack.length-r)) := by
+  simp [pick,ok,Nat.not_lt.mpr fixed,Nat.not_lt.mpr room]
+
+theorem returnCount (m r : Nat) (f : Frame) (ok : accepted f.status)
+    (fixed : 256 ≤ m) (room : r ≤ f.stack.length) :
+    (pick m r f).2.length = r := by
+  rw [picked _ _ _ ok fixed room]; simp; omega
+
+theorem takeAll (m r : Nat) (f : Frame) (ok : accepted f.status)
+    (free : m < 256) : pick m r f = (f.status,f.stack) := by
+  simp [pick,ok,free]
+
+theorem deficient (m r : Nat) (p : List Slot) (f : Frame) (ok : accepted f.status)
+    (fixed : 256 ≤ m) (short : f.stack.length < r) :
+    publish m r p f = p ++ [.integer 0,.integer (-3)] ++ suffix m f := by
+  simp [publish,pick,ok,Nat.not_lt.mpr fixed,short]
+
+theorem exceptional (m r : Nat) (f : Frame) (bad : accepted f.status = false) :
+    pick m r f = (f.status,f.stack.drop (f.stack.length-1)) := by simp [pick,bad]
+
+theorem topOnly (m r : Nat) (p xs : List Slot) (top : Slot) (f : Frame)
+    (bad : accepted f.status = false) (h : f.stack = xs ++ [top]) :
+    publish m r p f = p ++ [top,.integer f.status] ++ suffix m f := by
+  simp [publish,exceptional _ _ _ bad,h]
+
+theorem noPayload (m r : Nat) (p : List Slot) (f : Frame)
+    (bad : accepted f.status = false) (h : f.stack = []) :
+    publish m r p f = p ++ [.integer f.status] ++ suffix m f := by
+  simp [publish,exceptional _ _ _ bad,h]
+
+theorem stackPrefix (m r : Nat) (p : List Slot) (f : Frame) :
+    (publish m r p f).take p.length = p := by simp [publish]
+
+theorem stackTail (m r : Nat) (p : List Slot) (f : Frame) :
+    (publish m r p f).drop (p.length + (pick m r f).2.length) =
+    [.integer (pick m r f).1] ++ suffix m f := by
+  rw [publish,← List.length_append,List.append_assoc,List.drop_left]
+
+theorem width (m r : Nat) (p : List Slot) (f : Frame) :
+    (publish m r p f).length ≤ p.length + (pick m r f).2.length + 4 := by
+  simp only [publish,List.length_append,List.length_cons,List.length_nil,optionalDepth]
+  omega
+
+-- The projected leaf uses the two short child programs in runvm_cases.
+-- The gas returned on the stack is the child's attempted use.
+def ints (xs : List Nat) := xs.map fun (x : Nat) => Slot.integer x
+def reported (x : Nat) : Int := if x = 3 ∨ x = 14 then -(x : Int) else x
+
+def charges (t : Nat) := if t = 6 then [26,50] else [18,5]
+
+def leaf (m t lim : Nat) (reg : Nat × Nat) : Frame :=
+  let n := Page.charge lim 0 (charges t)
+  if lim < n then ⟨-14,n,[.integer n],none⟩
+  else if t = 6 then ⟨13,n,[.integer 0],none⟩
+  else ⟨0,n,ints (values m),some reg⟩
+
+theorem leafGas (lim t : Nat) : Page.charge lim 0 (charges t) = spent lim t := by
+  unfold charges spent
+  split <;> simp [Page.charge]
+
+theorem attempted (m t lim : Nat) (reg : Nat × Nat) :
+    (leaf m t lim reg).gas = spent lim t := by
+  simp only [leaf,leafGas]
+  split <;> first | rfl | split <;> rfl
+
+theorem childCutoff (lim t : Nat) :
+    spent lim t ≤ lim ↔ (if t = 6 then 76 else 23) ≤ lim := by
+  unfold spent; split <;> split <;> omega
+
+theorem committedLeaf (m t lim : Nat) (reg : Nat × Nat) :
+    (leaf m t lim reg).saved = some reg ↔ 23 ≤ lim ∧ t ≠ 6 := by
+  simp only [leaf,leafGas]
+  have h := childCutoff lim t
+  split
+  · simp; split at h <;> omega
+  · split <;> simp_all
+
+theorem leafWidth (m : Nat) : (values m).length ≤ 4 := by unfold values; split <;> decide
+
+theorem fixtureWidth (m t lim : Nat) (reg : Nat × Nat) : (leaf m t lim reg).stack.length ≤ 4 := by
+  unfold leaf; dsimp
+  split
+  · simp
+  · split
+    · simp
+    · simpa [ints] using leafWidth m
+
+theorem sameValues (m r t lim : Nat) (reg : Nat × Nat) :
+    pick m r (leaf m t lim reg) =
+    (reported (result m r t lim (spent lim t)).1,ints (result m r t lim (spent lim t)).2) := by
+  simp only [leaf,leafGas,result]
+  split
+  · simp [pick,reported,ints,accepted]
+  · split
+    · simp [pick,reported,ints,accepted]
+    · simp [pick,reported,ints,accepted]
+      split
+      · rfl
+      · split <;> simp [List.map_drop]
+
+theorem savedUnderflow (m r t lim : Nat) (reg : Nat × Nat)
+    (short : (values m).length < r) (fixed : 256 ≤ m) (ok : 23 ≤ lim) (normal : t ≠ 6) :
+    (pick m r (leaf m t lim reg)).1 = -3 ∧ (leaf m t lim reg).saved = some reg := by
+  refine ⟨?_,(committedLeaf ..).mpr ⟨ok,normal⟩⟩
+  have paid := (childCutoff lim t).mpr (by simp [normal,ok])
+  rw [sameValues]
+  simp [result,Nat.not_lt.mpr paid,normal,Nat.not_lt.mpr fixed,short,reported]
+
+theorem dropLink (m r t lim : Nat) (p : List Slot) (reg : Nat × Nat) :
+    publish m r p (leaf m t lim reg) =
+    p ++ ints (result m r t lim (spent lim t)).2 ++
+    [.integer (reported (result m r t lim (spent lim t)).1)] ++ suffix m (leaf m t lim reg) := by
+  rw [publish,sameValues]
+
+-- The one-slot underflow marker and optional outputs do not incur a copy fee.
+def copyCost (m r : Nat) (f : Frame) := (pick m r f).2.length - 32
+
+theorem boundedCopy (m r : Nat) (f : Frame) (small : f.stack.length ≤ 32) :
+    copyCost m r f = 0 := by
+  unfold copyCost pick
+  split
+  · simp; omega
+  · split
+    · simp; omega
+    · split <;> simp <;> omega
+
+theorem freeLeaf (m r t lim : Nat) (reg : Nat × Nat) :
+    copyCost m r (leaf m t lim reg) = 0 :=
+  boundedCopy _ _ _ (Nat.le_trans (fixtureWidth ..) (by decide))
+
+theorem copyAll (m r : Nat) (f : Frame) (ok : accepted f.status)
+    (free : m < 256) : copyCost m r f = f.stack.length-32 := by
+  simp [copyCost,takeAll _ _ _ ok free]
+
+theorem copyRequested (m r : Nat) (f : Frame) (ok : accepted f.status)
+    (fixed : 256 ≤ m) (room : r ≤ f.stack.length) : copyCost m r f = r-32 := by
+  simp [copyCost,returnCount _ _ _ ok fixed room]
+
+theorem freeFault (m r : Nat) (f : Frame) (bad : accepted f.status = false) :
+    copyCost m r f = 0 := by
+  simp [copyCost,exceptional _ _ _ bad]
+  omega
+
+theorem freeUnderflow (m r : Nat) (f : Frame) (ok : accepted f.status)
+    (fixed : 256 ≤ m) (short : f.stack.length < r) : copyCost m r f = 0 := by
+  simp [copyCost,pick,ok,Nat.not_lt.mpr fixed,short]
+
+def fees (m r lim : Nat) (f : Frame) := [debit lim f.gas,copyCost m r f,5]
+
+structure Parent where
+  mode : Nat
+  requested : Nat
+  prior : List Slot
+  roots : Nat × Nat
+  snapshot : Snapshot
+
+def failed (g : Nat) (saved : Snapshot) : Frame := ⟨-14,g,[.integer g],saved⟩
+def restore (p : Parent) (g n lim : Nat) (f : Frame) : Frame :=
+  let used := Page.charge g n (fees p.mode p.requested lim f)
+  if g < used then failed used p.snapshot
+  else ⟨0,used,publish p.mode p.requested p.prior f,some p.roots⟩
+
+theorem restoreCost (p : Parent) (g n lim : Nat) (f : Frame) :
+    (restore p g n lim f).gas = Page.charge g n (fees p.mode p.requested lim f) := by
+  unfold restore; dsimp; repeat' first | split | rfl
+
+theorem debitedFirst (p : Parent) (g n lim : Nat) (f : Frame)
+    (short : g < n + debit lim f.gas) :
+    restore p g n lim f = failed (n+debit lim f.gas) p.snapshot := by
+  simp [restore,fees,Page.charge,short]
+
+theorem copyOverrun (p : Parent) (g n lim : Nat) (f : Frame)
+    (paid : n + debit lim f.gas ≤ g)
+    (short : g < n + debit lim f.gas + copyCost p.mode p.requested f) :
+    restore p g n lim f = failed (n + debit lim f.gas + copyCost p.mode p.requested f) p.snapshot := by
+  simp [restore,fees,Page.charge,short,Nat.not_lt.mpr paid]
+
+theorem returnOverrun (p : Parent) (g n lim : Nat) (f : Frame)
+    (paid : n + debit lim f.gas + copyCost p.mode p.requested f ≤ g)
+    (short : g < n + debit lim f.gas + copyCost p.mode p.requested f + 5) :
+    restore p g n lim f = failed (n + debit lim f.gas + copyCost p.mode p.requested f + 5) p.snapshot := by
+  have h : n + debit lim f.gas ≤ g := by omega
+  simp [restore,fees,Page.charge,short,Nat.not_lt.mpr paid,Nat.not_lt.mpr h]
+
+theorem restorePaid (p : Parent) (g n lim : Nat) (f : Frame)
+    (paid : n + debit lim f.gas + copyCost p.mode p.requested f + 5 ≤ g) :
+    restore p g n lim f = ⟨0,n + debit lim f.gas + copyCost p.mode p.requested f + 5,
+      publish p.mode p.requested p.prior f,some p.roots⟩ := by
+  have h : n + debit lim f.gas ≤ g := by omega
+  have h' : n + debit lim f.gas + copyCost p.mode p.requested f ≤ g := by omega
+  simp [restore,fees,Page.charge,Nat.not_lt.mpr paid,Nat.not_lt.mpr h,Nat.not_lt.mpr h']
+
+theorem paidIff (p : Parent) (g n lim : Nat) (f : Frame) :
+    (restore p g n lim f).status = 0 ↔ n + debit lim f.gas + copyCost p.mode p.requested f + 5 ≤ g := by
+  simp only [restore,fees,Page.charge,failed]
+  repeat' first | split | solve | simp <;> omega
+
+theorem restoresPrior (p : Parent) (g n lim : Nat) (f : Frame)
+    (low : g < n + debit lim f.gas + copyCost p.mode p.requested f + 5) :
+    (restore p g n lim f).saved = p.snapshot := by
+  have bad := mt (paidIff p g n lim f).mp (Nat.not_le.mpr low)
+  unfold restore at *
+  dsimp at *
+  split at * <;> simp_all [failed]
+
+theorem sameGas (p : Parent) (g n l t : Nat) (reg : Nat × Nat) :
+    let lim := limit p.mode l (g-n)
+    (restore p g n lim (leaf p.mode t lim reg)).gas =
+      (resume p.mode p.requested l t g n).2.1 := by
+  dsimp only
+  rw [restoreCost]
+  simp only [fees,freeLeaf,attempted,resume,Page.charge,Nat.add_zero]
+  repeat' first | split | rfl
+
+-- A spine is ordered from caller to callee. Each visible parent
+-- tail consists of a RUNVM or RUNVMX followed by implicit return.
+-- Operands are supplied and valid, no frame changes its gas limit.
+structure Call where
+  parent : Parent
+  form : Nat
+  cap : Nat
+  argc : Nat
+
+def enter (c : Call) := [base c.form,40,c.argc-32]
+
+def start (c : Call) := base c.form + 40 + (c.argc-32)
+
+def budget (c : Call) (g : Nat) := limit c.parent.mode c.cap (g-start c)
+
+def invoke (c : Call) (next : Nat → Frame) (g : Nat) :=
+  let n := Page.charge g 0 (enter c)
+  if g < n then failed n c.parent.snapshot
+  else restore c.parent g n (budget c g) (next (budget c g))
+
+def nest : List Call → (Nat → Frame) → Nat → Frame
+  | [], next => next
+  | c::cs, next => invoke c (nest cs next)
+
+theorem lower (c : Call) : 66 ≤ start c := by unfold start base; split <;> omega
+
+theorem entryShort (c : Call) (next : Nat → Frame) (g : Nat) (short : g < base c.form) :
+    invoke c next g = failed (base c.form) c.parent.snapshot := by
+  simp [invoke,enter,Page.charge,short]
+
+theorem dispatchShort (c : Call) (next : Nat → Frame) (g : Nat)
+    (ok : base c.form ≤ g) (short : g < base c.form + 40) :
+    invoke c next g = failed (base c.form + 40) c.parent.snapshot := by
+  simp [invoke,enter,Page.charge,short,Nat.not_lt.mpr ok]
+
+theorem argsShort (c : Call) (next : Nat → Frame) (g : Nat)
+    (ok : base c.form + 40 ≤ g) (short : g < start c) :
+    invoke c next g = failed (start c) c.parent.snapshot := by
+  have h : base c.form ≤ g := by omega
+  unfold start at *
+  simp [invoke,enter,Page.charge,short,Nat.not_lt.mpr ok,Nat.not_lt.mpr h]
+
+theorem starts (c : Call) (next : Nat → Frame) (g : Nat) (ok : start c ≤ g) :
+    invoke c next g = restore c.parent g (start c) (budget c g) (next (budget c g)) := by
+  have h : base c.form ≤ g := by unfold start at ok; omega
+  have h' : base c.form + 40 ≤ g := by unfold start at ok; omega
+  unfold start at *
+  simp [invoke,enter,Page.charge,Nat.not_lt.mpr ok,Nat.not_lt.mpr h,Nat.not_lt.mpr h']
+
+theorem entersIff (c : Call) (g : Nat) :
+    Page.charge g 0 (enter c) ≤ g ↔ start c ≤ g := by
+  simp only [enter,Page.charge,Nat.zero_add,start]
+  repeat' first | split | omega
+
+theorem fullDebit (c : Call) (next : Nat → Frame) (g : Nat)
+    (ok : start c ≤ g) (uncapped : budget c g = g-start c)
+    (overrun : budget c g < (next (budget c g)).gas) :
+    invoke c next g = failed (g+1) c.parent.snapshot := by
+  rw [starts _ _ _ ok,debitedFirst]
+  · rw [over _ _ overrun]
+    congr 1; omega
+  · rw [over _ _ overrun]; omega
+
+theorem isolate (c : Call) (next : Nat → Frame) (g : Nat) (ok : start c ≤ g)
+    (overrun : budget c g < (next (budget c g)).gas)
+    (fault : accepted (next (budget c g)).status = false) :
+    (invoke c next g).status = 0 ↔ start c + budget c g + 6 ≤ g := by
+  rw [starts _ _ _ ok,paidIff,over _ _ overrun,freeFault _ _ _ fault]
+  omega
+
+theorem preserveOnFailure (c : Call) (next : Nat → Frame) (g : Nat)
+    (err : (invoke c next g).status ≠ 0) : (invoke c next g).saved = c.parent.snapshot := by
+  unfold invoke restore at *
+  dsimp at *
+  split
+  · rfl
+  · split <;> simp_all [failed]
+
+theorem cohere (c : Call) (next : Nat → Frame) (g : Nat) :
+    (invoke c next g).status = 0 ↔ (invoke c next g).gas ≤ g := by
+  unfold invoke restore
+  dsimp
+  split
+  · simp [failed]; omega
+  · split <;> simp [failed] <;> omega
+
+theorem nestedAppend (xs ys : List Call) (next : Nat → Frame) :
+    nest (xs++ys) next = nest xs (nest ys next) := by
+  induction xs with
+  | nil => rfl
+  | cons c cs ih => simp [nest,ih]
+
+def walk : List Call → Nat → Option Nat
+  | [], g => some g
+  | c::cs,g => if start c ≤ g then walk cs (budget c g) else none
+
+theorem walkAppend (xs ys : List Call) (g : Nat) :
+    walk (xs++ys) g = (walk xs g).bind (walk ys) := by
+  induction xs generalizing g with
+  | nil => rfl
+  | cons c cs ih => simp only [List.cons_append,walk]; split <;> simp [ih]
+
+theorem reachCap (xs : List Call) (g k : Nat) (h : walk xs g = some k) :
+    66 * xs.length + k ≤ g := by
+  induction xs generalizing g with
+  | nil => simp [walk] at h; simp [h]
+  | cons c cs ih =>
+    rw [walk] at h
+    split at h
+    · have z := ih _ h
+      have y : budget c g ≤ g - start c := bound ..
+      have x := lower c
+      rw [List.length_cons]
+      omega
+    · contradiction
+
+theorem noAccess (xs : List Call) (a b : Nat → Frame) (g : Nat) (h : walk xs g = none) :
+    nest xs a g = nest xs b g := by
+  induction xs generalizing g with
+  | nil => contradiction
+  | cons c cs ih =>
+    rw [walk] at h
+    rw [nest,nest]
+    split at h
+    · rename_i ok
+      rw [starts _ _ _ ok, starts _ _ _ ok, ih _ h]
+    · rename_i low
+      have over := Nat.lt_of_not_ge (mt (entersIff c g).mp low)
+      simp [invoke,over]
+
+theorem recursionBound (xs : List Call) (a b : Nat → Frame) (g : Nat) (short : g < 66 * xs.length) :
+    nest xs a g = nest xs b g := by
+  apply noAccess
+  cases h : walk xs g with
+  | none => rfl
+  | some k => have over := reachCap _ _ _ h; omega
+
+-- The original model packs three optional slots into a small mask.
+def observed (mask gas : Nat) (saved : Snapshot) :=
+  (if mask%2 = 1 then [data saved] else []) ++
+  (if mask/2%2 = 1 then [actions saved] else []) ++
+  (if mask/4%2 = 1 then [Slot.integer gas] else [])
+
+theorem unpackMask (m : Nat) :
+    slots m%2 = m/4%2 ∧ slots m/2%2 = m/32%2 ∧ slots m/4%2 = m/8%2 := by
+  unfold slots
+  have bin (x : Nat) : x%2 = 0 ∨ x%2 = 1 := by omega
+  rcases bin (m/4) with a|a <;> rcases bin (m/32) with b|b <;> rcases bin (m/8) with c|c <;> simp [a,b,c]
+
+theorem unpackReturns (m : Nat) (f : Frame) :
+    observed (slots m) f.gas f.saved = suffix m f := by
+  obtain ⟨a,b,c⟩ := unpackMask m
+  simp [observed,suffix,a,b,c]
+
+theorem childSave (m r t lim : Nat) (reg : Nat × Nat) :
+    (leaf m t lim reg).saved =
+      if (result m r t lim (spent lim t)).1 = 0 ∨ (result m r t lim (spent lim t)).1 = 3
+      then some reg else none := by
+  simp only [leaf,leafGas,result]
+  split
+  · rfl
+  · split
+    · rfl
+    · split
+      · rfl
+      · split <;> rfl
+
+def decode (p : Parent) (reg : Nat × Nat) : Nat × Nat × List Nat → Option Frame
+  | (14,n,_) => some (failed n p.snapshot)
+  | (0,n,code::gas::mask::xs) =>
+    let saved := if code = 0 ∨ code = 3 then some reg else none
+    some ⟨0,n,p.prior ++ ints xs ++ [.integer (reported code)] ++ observed mask gas saved,some p.roots⟩
+  | _ => none
+
+theorem samePublication (p : Parent) (g n l t : Nat) (reg : Nat × Nat) :
+    let lim := limit p.mode l (g-n)
+    decode p reg (resume p.mode p.requested l t g n) =
+      some (restore p g n lim (leaf p.mode t lim reg)) := by
+  let lim := limit p.mode l (g-n)
+  let f := leaf p.mode t lim reg
+  have bill : Page.charge g n (fees p.mode p.requested lim f) =
+      Page.charge g n [debit lim (spent lim t),5] := by
+    simp only [fees,f,freeLeaf,attempted,Page.charge,Nat.add_zero]
+    repeat' first | rfl | split
+  dsimp only [resume,restore]
+  rw [bill]
+  split
+  · rfl
+  · rw [decode,dropLink,← unpackReturns,attempted,childSave _ p.requested]
+
+def calls (p : Parent) (form l : Nat) : Call := ⟨p,form,l,2⟩
+
+theorem oneFrame (p : Parent) (g k l t : Nat) (reg : Nat × Nat)
+    (ok : base k + 40 ≤ g) (valid : p.mode < 512) (child : t = 0 ∨ t = 6) :
+    decode p reg (run k p.mode p.requested l t g) =
+      some (invoke (calls p k l) (fun cap => leaf p.mode t cap reg) g) := by
+  have paid : start (calls p k l) ≤ g := by simpa [start,calls] using ok
+  have funded : base k ≤ g := by omega
+  rw [starts _ _ _ paid]
+  have ready : run k p.mode p.requested l t g =
+      resume p.mode p.requested l t g (base k+40) := by
+    rcases child with h|h <;>
+      simp [h,run,reject,Nat.not_le.mpr valid,Page.charge,Nat.not_lt.mpr funded,Nat.not_lt.mpr ok]
+  rw [ready,samePublication]
+  rfl
+
+theorem allBudgets (p : Parent) (g k l t : Nat) (reg : Nat × Nat)
+    (valid : p.mode < 512) (child : t = 0 ∨ t = 6) :
+    decode p reg (run k p.mode p.requested l t g) =
+      some (invoke (calls p k l) (fun cap => leaf p.mode t cap reg) g) := by
+  by_cases ok : base k + 40 ≤ g
+  · exact oneFrame _ _ _ _ _ _ ok valid child
+  have low := Nat.lt_of_not_ge ok
+  by_cases first : g < base k
+  · rw [entryShort _ _ _ (by exact first)]
+    rcases child with h|h <;> simp [h,calls,run,reject,Nat.not_le.mpr valid,Page.charge,first,decode]
+  · rw [dispatchShort _ _ _ (by exact Nat.le_of_not_gt first) (by exact low)]
+    rcases child with h|h <;>
+      simp [h,calls,run,reject,Nat.not_le.mpr valid,Page.charge,first,low,decode]
+
+theorem entryRejected (m r t k g l : Nat) (bad : reject m t ≠ 0) :
+    run k m r l t g =
+    if g < base k then (14,base k,[base k]) else
+    if g < base k + 50 then (14,base k+50,[base k+50]) else (reject m t,base k+50,[0]) := by
+  simp [run,bad,Page.charge]
+  repeat' first | split | rfl | contradiction
+
+theorem operandRejected (m r t k g l : Nat) (mode : m < 512) (args : t = 1 ∨ t = 2 ∨ t = 3) :
+    run k m r l t g =
+    if g < base k then (14,base k,[base k]) else
+    if g < base k+40 then (14,base k+40,[base k+40]) else
+    if g < base k+90 then (14,base k+90,[base k+90]) else
+    (if t = 1 then 2 else if t = 2 then 7 else 5,base k+90,[0]) := by
+  rcases args with h|h|h <;>
+    simp [h,run,reject,Nat.not_le.mpr mode,Page.charge,Nat.add_assoc]
+  repeat' first | split | rfl | contradiction
+
+-- Invert the downward budget transfer without executing a child.
+def floorBudget : List Call → Nat → Option Nat
+  | [], k => some k
+  | c::cs, k => (floorBudget cs k).bind fun n =>
+    if c.parent.mode/8%2 = 1 ∧ c.cap < n then none else some (start c + n)
+
+def enoughFor (k : Nat) (x : Option Nat) := ∃ n, x = some n ∧ k ≤ n
+
+theorem budgetIff (c : Call) (g k : Nat) :
+    start c ≤ g ∧ k ≤ budget c g ↔
+      start c + k ≤ g ∧ (c.parent.mode/8%2 = 1 → k ≤ c.cap) := by
+  unfold budget limit
+  split <;> omega
+
+theorem descend (xs : List Call) (k g : Nat) :
+    enoughFor k (walk xs g) ↔ ∃ n, floorBudget xs k = some n ∧ n ≤ g := by
+  induction xs generalizing g with
+  | nil => simp [walk,enoughFor,floorBudget]
+  | cons c cs ih =>
+    have step : enoughFor k (walk (c::cs) g) ↔
+        start c ≤ g ∧ enoughFor k (walk cs (budget c g)) := by
+      rw [walk]; split
+      · simp_all
+      · rename_i low; simp [low,enoughFor]
+    rw [step,ih,floorBudget]
+    cases h : floorBudget cs k with
+    | none => simp
+    | some n =>
+      simp only [Option.some.injEq,exists_eq_left',Option.bind_some]
+      rw [budgetIff]
+      split
+      · simp; omega
+      · simp; omega
+
+theorem monotone (xs : List Call) (g h k : Nat) (ok : enoughFor k (walk xs g)) (grow : g ≤ h) :
+    enoughFor k (walk xs h) := by
+  obtain ⟨n,a,b⟩ := (descend ..).mp ok
+  exact (descend ..).mpr ⟨n,a,Nat.le_trans b grow⟩
+
+theorem unreachable (xs : List Call) (g k : Nat) (blocked : floorBudget xs k = none) :
+    ¬ enoughFor k (walk xs g) := by simp [descend,blocked]
+
+theorem exactMinimum (xs : List Call) (n k : Nat) (h : floorBudget xs k = some n) :
+    enoughFor k (walk xs n) ∧ ∀ g, g < n → ¬ enoughFor k (walk xs g) := by
+  simp only [descend,h]
+  simp
+
+theorem minimumSum (xs : List Call) (n k : Nat) (h : floorBudget xs k = some n) :
+    n = (xs.map start).sum + k := by
+  induction xs generalizing n with
+  | nil => simpa [floorBudget] using h.symm
+  | cons c cs ih =>
+    rw [floorBudget] at h
+    cases e : floorBudget cs k with
+    | none => simp [e] at h
+    | some p =>
+      have eq := ih p e
+      simp only [e,Option.bind_some] at h
+      split at h
+      · contradiction
+      · simp only [Option.some.injEq] at h
+        simp only [List.map_cons,List.sum_cons]
+        omega
+
+theorem blockedTail (xs : List Call) (g : Nat) (a b : Nat → Frame)
+    (blocked : floorBudget xs 0 = none) : nest xs a g = nest xs b g := by
+  apply noAccess
+  have cut := unreachable xs g 0 blocked
+  cases h : walk xs g with
+  | none => rfl
+  | some n => exact False.elim (cut ⟨n,h,Nat.zero_le _⟩)
+
+theorem appendLimit (xs ys : List Call) (k : Nat) :
+    floorBudget (xs++ys) k = (floorBudget ys k).bind (floorBudget xs) := by
+  induction xs with
+  | nil => rw [List.nil_append]; cases floorBudget ys k <;> rfl
+  | cons c cs ih =>
+    simp only [List.cons_append,floorBudget,ih]
+    cases floorBudget ys k <;> rfl
+
+-- Split the available parent stack after removing the optional arguments,
+-- code and count. This takes exactly the top argc slots without reversing.
+def transfer (xs : List Slot) (argc : Nat) :=
+  if argc ≤ xs.length then some (xs.take (xs.length-argc),xs.drop (xs.length-argc))
+  else none
+
+theorem transferIff (xs : List Slot) (argc : Nat) :
+    transfer xs argc = none ↔ xs.length < argc := by
+  unfold transfer; split <;> simp <;> omega
+
+theorem transferExact (xs ys : List Slot) :
+    transfer (xs++ys) ys.length = some (xs,ys) := by
+  simp [transfer]
+
+theorem transferWidth (xs : List Slot) (argc : Nat) (p ys : List Slot)
+    (ok : transfer xs argc = some (p,ys)) : p++ys = xs ∧ ys.length = argc := by
+  unfold transfer at ok
+  split at ok
+  · cases ok
+    simp; omega
+  · contradiction
+
+def childStack (m : Nat) (xs : List Slot) :=
+  if m%4 = 3 then xs ++ [.integer 0] else xs
+
+theorem modeZero (m : Nat) (xs : List Slot) :
+    (childStack m xs).take xs.length = xs := by
+  unfold childStack; split <;> simp
+
+theorem fixtureTransfer (m : Nat) (xs : List Slot) :
+    transfer (xs ++ ints [10,11]) 2 = some (xs,ints [10,11]) ∧
+      childStack m (ints [10,11]) ++ [.integer 7] = ints (values m) := by
+  refine ⟨transferExact _ (ints [10,11]),?_⟩
+  unfold childStack values; split <;> rfl
+
+-- Compute a successful unwind without using the outer gas budget. All
+-- child charges here are fully funded. No off-by-one debit can occur.
+def assemble (c : Call) (f : Frame) : Frame :=
+  ⟨0,start c + f.gas + copyCost c.parent.mode c.parent.requested f + 5,
+   publish c.parent.mode c.parent.requested c.parent.prior f,some c.parent.roots⟩
+
+def total (cs : List Call) (f : Frame) := cs.foldr assemble f
+
+def allows (c : Call) (n : Nat) := c.parent.mode/8%2 = 1 → n ≤ c.cap
+
+def limitsOK : List Call → Frame → Prop
+  | [], _ => True
+  | c::cs,f => allows c (total cs f).gas ∧ limitsOK cs f
+
+def allFunded : List Call → Frame → Nat → Prop
+  | [],f,g => f.gas ≤ g
+  | c::cs,f,g => start c ≤ g ∧ allFunded cs f (budget c g) ∧
+      (total (c::cs) f).gas ≤ g
+
+theorem assembleOne (c : Call) (f : Frame) (next : Nat → Frame) (g : Nat)
+    (ok : allows c f.gas) (fee : (assemble c f).gas ≤ g)
+    (spec : f.gas ≤ budget c g → next (budget c g) = f) :
+    invoke c next g = assemble c f := by
+  simp only [assemble] at fee
+  have enough := (budgetIff c g f.gas).mpr ⟨by omega,ok⟩
+  rw [starts _ _ _ enough.1,spec enough.2,restorePaid]
+  · rw [paid _ _ enough.2]; rfl
+  · rw [paid _ _ enough.2]; exact fee
+
+theorem plannedIff (cs : List Call) (f : Frame) (g : Nat) :
+    allFunded cs f g ↔ limitsOK cs f ∧ (total cs f).gas ≤ g := by
+  induction cs generalizing g with
+  | nil => simp [allFunded,limitsOK,total]
+  | cons c cs ih =>
+    rw [allFunded,limitsOK,ih]
+    constructor
+    · rintro ⟨a,⟨b,d⟩,e⟩
+      exact ⟨⟨((budgetIff ..).mp ⟨a,d⟩).2,b⟩,e⟩
+    · rintro ⟨⟨a,b⟩,e⟩
+      have q : start c + (total cs f).gas ≤ g := by
+        change (assemble c (total cs f)).gas ≤ g at e
+        simp only [assemble] at e
+        omega
+      have h := (budgetIff ..).mpr ⟨q,a⟩
+      exact ⟨h.1,⟨b,h.2⟩,e⟩
+
+theorem plannedRun (cs : List Call) (f : Frame) (next : Nat → Frame) (g : Nat)
+    (legal : limitsOK cs f) (funded : (total cs f).gas ≤ g)
+    (spec : ∀ k, f.gas ≤ k → next k = f) :
+    nest cs next g = total cs f := by
+  induction cs generalizing g with
+  | nil => exact spec _ funded
+  | cons c cs ih =>
+    rw [nest]
+    rw [limitsOK] at legal
+    exact assembleOne _ _ _ _ legal.1 funded (fun h => ih _ legal.2 h)
+
+theorem sumFloor (cs : List Call) (f : Frame) :
+    (cs.map start).sum + 5*cs.length + f.gas ≤ (total cs f).gas := by
+  induction cs with
+  | nil => simp [total]
+  | cons c cs ih =>
+    change _ ≤ (assemble c (total cs f)).gas
+    simp only [assemble,List.map_cons,List.sum_cons,List.length_cons]
+    omega
+
+theorem pathCap (cs : List Call) (f : Frame) (g : Nat) (paid : allFunded cs f g) :
+    71*cs.length + f.gas ≤ g := by
+  have h : 66*cs.length ≤ (cs.map start).sum := by
+    clear paid
+    induction cs with
+    | nil => simp
+    | cons c cs ih =>
+      have lo := lower c
+      simp only [List.map_cons,List.sum_cons,List.length_cons]
+      omega
+  have bill := sumFloor cs f
+  have enough := ((plannedIff ..).mp paid).2
+  omega
+
+theorem fullBudget (xs ys : List Call) (f : Frame) :
+    total (xs++ys) f = total xs (total ys f) := by simp [total]
+
+theorem capSplit (xs ys : List Call) (f : Frame) :
+    limitsOK (xs++ys) f ↔ limitsOK xs (total ys f) ∧ limitsOK ys f := by
+  induction xs with
+  | nil => simp [limitsOK]
+  | cons c cs ih => simp only [List.cons_append,limitsOK,fullBudget,ih,and_assoc]
+
+theorem fundedLeaf (m t : Nat) (reg : Nat × Nat) (g : Nat)
+    (paid : (if t = 6 then 76 else 23) ≤ g) :
+    leaf m t g reg = leaf m t 76 reg := by
+  simp only [leaf,leafGas,spent]
+  split at paid <;> rename_i h <;> simp [h] at *
+  all_goals repeat' first | split | rfl | omega
+
+theorem concrete (cs : List Call) (m t g : Nat) (reg : Nat × Nat)
+    (ok : limitsOK cs (leaf m t 76 reg)) (fee : (total cs (leaf m t 76 reg)).gas ≤ g) :
+    nest cs (fun k => leaf m t k reg) g = total cs (leaf m t 76 reg) := by
+  apply plannedRun _ _ _ _ ok fee
+  intro k h
+  rw [attempted] at h
+  exact fundedLeaf m t reg k (by simpa [spent] using h)
+
+theorem splice (xs ys : List Call) (f : Frame) (n g : Nat) (next : Nat → Frame)
+    (reach : walk xs g = some n)
+    (ok : limitsOK ys f) (paid : (total ys f).gas ≤ n)
+    (spec : ∀ k, f.gas ≤ k → next k = f) :
+    nest (xs++ys) next g = nest xs (fun _ => total ys f) g := by
+  rw [nestedAppend]
+  induction xs generalizing g with
+  | nil =>
+    simp [walk] at reach
+    subst g
+    exact plannedRun ys f next n ok paid spec
+  | cons c cs ih =>
+    rw [walk] at reach
+    split at reach
+    · rename_i h
+      rw [nest,nest,starts _ _ _ h,starts _ _ _ h,ih _ reach]
+    · contradiction
+
+theorem outerSuccess (c : Call) (cs : List Call) (f : Frame) (g : Nat)
+    (next : Nat → Frame) (ok : allFunded (c::cs) f g)
+    (spec : ∀ k, f.gas ≤ k → next k = f) :
+    (nest (c::cs) next g).status = 0 ∧
+    (nest (c::cs) next g).saved = some c.parent.roots ∧
+    (nest (c::cs) next g).stack.take c.parent.prior.length = c.parent.prior := by
+  obtain ⟨a,b⟩ := (plannedIff ..).mp ok
+  rw [plannedRun _ _ _ _ a b spec]
+  exact ⟨rfl,rfl,stackPrefix _ _ _ _⟩
+
+end Machine.Child
+
+#print axioms Machine.Child.optionalDepth
+#print axioms Machine.Child.noCommit
+#print axioms Machine.Child.allReturns
+#print axioms Machine.Child.picked
+#print axioms Machine.Child.returnCount
+#print axioms Machine.Child.takeAll
+#print axioms Machine.Child.deficient
+#print axioms Machine.Child.exceptional
+#print axioms Machine.Child.topOnly
+#print axioms Machine.Child.noPayload
+#print axioms Machine.Child.stackPrefix
+#print axioms Machine.Child.stackTail
+#print axioms Machine.Child.width
+#print axioms Machine.Child.leafGas
+#print axioms Machine.Child.attempted
+#print axioms Machine.Child.childCutoff
+#print axioms Machine.Child.committedLeaf
+#print axioms Machine.Child.leafWidth
+#print axioms Machine.Child.fixtureWidth
+#print axioms Machine.Child.sameValues
+#print axioms Machine.Child.savedUnderflow
+#print axioms Machine.Child.dropLink
+#print axioms Machine.Child.boundedCopy
+#print axioms Machine.Child.freeLeaf
+#print axioms Machine.Child.copyAll
+#print axioms Machine.Child.copyRequested
+#print axioms Machine.Child.freeFault
+#print axioms Machine.Child.freeUnderflow
+#print axioms Machine.Child.restoreCost
+#print axioms Machine.Child.debitedFirst
+#print axioms Machine.Child.copyOverrun
+#print axioms Machine.Child.returnOverrun
+#print axioms Machine.Child.restorePaid
+#print axioms Machine.Child.paidIff
+#print axioms Machine.Child.restoresPrior
+#print axioms Machine.Child.sameGas
+#print axioms Machine.Child.lower
+#print axioms Machine.Child.entryShort
+#print axioms Machine.Child.dispatchShort
+#print axioms Machine.Child.argsShort
+#print axioms Machine.Child.starts
+#print axioms Machine.Child.entersIff
+#print axioms Machine.Child.fullDebit
+#print axioms Machine.Child.isolate
+#print axioms Machine.Child.preserveOnFailure
+#print axioms Machine.Child.cohere
+#print axioms Machine.Child.nestedAppend
+#print axioms Machine.Child.walkAppend
+#print axioms Machine.Child.reachCap
+#print axioms Machine.Child.noAccess
+#print axioms Machine.Child.recursionBound
+#print axioms Machine.Child.unpackMask
+#print axioms Machine.Child.unpackReturns
+#print axioms Machine.Child.childSave
+#print axioms Machine.Child.samePublication
+#print axioms Machine.Child.oneFrame
+#print axioms Machine.Child.allBudgets
+#print axioms Machine.Child.entryRejected
+#print axioms Machine.Child.operandRejected
+#print axioms Machine.Child.budgetIff
+#print axioms Machine.Child.descend
+#print axioms Machine.Child.monotone
+#print axioms Machine.Child.unreachable
+#print axioms Machine.Child.exactMinimum
+#print axioms Machine.Child.minimumSum
+#print axioms Machine.Child.blockedTail
+#print axioms Machine.Child.appendLimit
+#print axioms Machine.Child.transferIff
+#print axioms Machine.Child.transferExact
+#print axioms Machine.Child.transferWidth
+#print axioms Machine.Child.modeZero
+#print axioms Machine.Child.fixtureTransfer
+#print axioms Machine.Child.assembleOne
+#print axioms Machine.Child.plannedIff
+#print axioms Machine.Child.plannedRun
+#print axioms Machine.Child.sumFloor
+#print axioms Machine.Child.pathCap
+#print axioms Machine.Child.fullBudget
+#print axioms Machine.Child.capSplit
+#print axioms Machine.Child.fundedLeaf
+#print axioms Machine.Child.concrete
+#print axioms Machine.Child.splice
+#print axioms Machine.Child.outerSuccess

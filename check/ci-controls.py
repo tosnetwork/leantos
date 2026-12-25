@@ -1669,6 +1669,7 @@ for group, markers in GROUPS.items():
         for mark in (
             *readers.MARKERS,
             *payload.MARKERS,
+            "PASS nested child calls per client 9280 3036 successes 1604 gas exits per version",
             "PASS storage windows 33 layouts 19905 spans 63 fills 132 preflight refusals 3 edits restored",
             "PASS stateless envelopes 67 packets 52 native root checks 82 native refusals",
             "PASS pruned levels 47 chains 282 frames 96 depth refusals 1488 compressed decodes 3 controls",
@@ -1741,7 +1742,7 @@ for group, markers in GROUPS.items():
             ("Machine.DictWrite", 57),
             ("Machine.DictPrefix", 52),
             ("Machine.Action", 93),
-            ("Machine.Child", 20),
+            ("Machine.Child", 103),
             ("Machine.Digests", 20),
             ("Machine.PublicOps", 20),
             ("Machine.PairingOps", 20),
