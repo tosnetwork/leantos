@@ -4,6 +4,11 @@
 [Proof tactic](transfer/proofs/Lib.antt) · [Lean checks](check/transfer/Accounting.lean) ·
 [Driver](transfer_replay/src/main.rt) · [Comparison](check/transfer/paths_test.py)
 
+[Plain send trials](check/trials/README.md) records every attempted layout,
+including failed packing attempts before the first published result.
+The audit uses the settlement modules directly. The Round 4 replay above
+covers the transaction path.
+
 ## What is conserved
 
 A message with value 100 and a remaining forwarding fee of 3 holds 103
