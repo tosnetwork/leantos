@@ -11,6 +11,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+import api_stack
 import credit_return
 import meter_cases
 import return_chain
@@ -429,7 +430,7 @@ def main(d):
     os.environ["LEAN_PATH"] = str(d)
     (d / "Machine.lean").write_bytes((HERE / "Machine.lean").read_bytes())
     log = run(d, "lean", "-DwarningAsError=true", "-o", "Machine.olean", "Machine.lean")
-    if b"sorryAx" in log or log.count(b"'Machine.") != 1959:
+    if b"sorryAx" in log or log.count(b"'Machine.") != 2039:
         raise ValueError(log)
     print(log.decode())
     verify_maps(d)
@@ -531,6 +532,7 @@ def main(d):
     if tips is not None and "ELECTOR_VM" in os.environ:
         vm_profiles.audit(d, tips)
         meter_cases.meter_cases(d, binary, tips)
+        api_stack.verify(d, tips, binary)
         credit_return.verify(d, tips, binary)
         return_chain.verify(d, tips, binary)
 

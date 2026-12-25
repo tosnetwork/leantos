@@ -11,6 +11,7 @@ from unittest.mock import patch
 import account_path
 import action_cases
 import address_cases
+import api_stack
 import arg_flow_cases
 import begins_cases
 import bit_store_cases
@@ -213,6 +214,46 @@ def check_credit_returns():
 
 
 check_credit_returns()
+
+
+def check_api_stack():
+    m = api_stack
+    m.validate(m.RECEIPT)
+    for text in ("", m.RECEIPT + "x", m.RECEIPT + "\n" + m.RECEIPT):
+        fails(m.validate, text)
+    for mode, width in ((3, 1), (1, -1), (2, 9)):
+        fails(m.sentinels, mode, width)
+    row = [1, 800, 0, 76, 5, 4, 0, 2041, 0, 0, 0, 0, 0, 0, 0, 32, 1, 0, 0, 0, 0]
+    for pos, value in ((0, 3), (4, 4), (5, 3), (6, -1), (6, 9), (7, 2042), (7, 2045)):
+        tmp = row.copy()
+        tmp[pos] = value
+        fails(m.inspect_fields, " ".join(map(str, tmp)))
+    if m.inspect_fields(" ".join(map(str, row))) != (
+        2041,
+        (0, 0, 0, 0, 800),
+        1,
+        0,
+        76,
+        [0, 0, 0, 32],
+        [],
+        [1, 0, 0, 0, 0],
+    ):
+        raise ValueError("API field order")
+    if len(m.sentinels(2, 0)) != 255 or m.sentinels(1, 2) != ["null", "-41", "42"]:
+        raise ValueError("API stack markers")
+    example = (2041, (0, 0, 0, 0, 800), 1)
+    for rows in (
+        [],
+        [(2041, (10, 0, 0, 0, 0), 1)],
+        [(2041, (0, 0, 0, 0, 0), 0)],
+        [(2041, (0, 0, 0, 0, 799), 2)],
+        [example, example],
+    ):
+        fails(m.check_budget_sets, rows)
+    print("PASS API stacks 18 refusals")
+
+
+check_api_stack()
 
 
 def check_meters():
@@ -2054,7 +2095,7 @@ for group, markers in GROUPS.items():
             ("Machine.DictPrefix", 52),
             ("Machine.Action", 93),
             ("Machine.Child", 103),
-            ("Machine.Digests", 56),
+            ("Machine.Digests", 136),
             ("Machine.PublicOps", 28),
             ("Machine.PairingOps", 28),
             ("Machine.VMExtensions", 28),
