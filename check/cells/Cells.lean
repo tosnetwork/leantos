@@ -14567,3 +14567,360 @@ end Cells.Delta
 #print axioms Cells.Delta.sectionRead
 #print axioms Cells.Delta.packetRead
 #print axioms Cells.Delta.compactAligned
+
+
+namespace Cells.Segment
+open Delta (Bits)
+
+abbrev Row := Nat × Bits
+def width (n : Nat) := if n < 128 then 128+n else (n/8+1)%128
+def lead (w : Nat) := if w ≥ 128 then w%8 else 0
+def count (w : Nat) := if 128 ≤ w then w-128-w%8 else if w=0 then 1024 else 8*w
+
+def front (xs : Bits) := xs.take (lead (width xs.length))
+def mainBits (xs : Bits) :=
+  if xs.length < 128 then xs.drop (xs.length%8)
+  else List.replicate (7-xs.length%8) false ++ true :: xs
+
+def strip : Bits → Option Bits
+  | [] => none
+  | true::xs => some xs
+  | false::xs => strip xs
+
+def decode (w : Nat) (xs ys : Bits) : Option Bits :=
+  if w ≥ 128 then some (xs++ys) else strip ys
+
+variable {n w d : Nat} {xs ys zs : Bits}
+
+theorem range (h : n < 1024) : width n < 256 := by unfold width;split <;> omega
+theorem short : 128 ≤ width n ↔ n < 128 := by unfold width;split <;> omega
+theorem leading : lead (width n) = if n < 128 then n%8 else 0 := by
+  simp only [lead,short]
+  unfold width
+  split <;> omega
+
+theorem size (h : n < 1024) :
+    count (width n) = if n < 128 then n-n%8 else n-n%8+8 := by
+  unfold count width
+  split <;> split <;> first | omega | split <;> omega
+
+theorem splitLength : (front xs).length = lead (width xs.length) := by
+  rw [front,List.length_take,leading]
+  split <;> omega
+
+theorem payloadLength (h : xs.length < 1024) :
+    (mainBits xs).length = count (width xs.length) := by
+  rw [size h,mainBits]
+  split <;> simp <;> omega
+
+theorem unmark (n : Nat) : strip (List.replicate n false ++ true::xs) = some xs := by
+  induction n with
+  | zero => rfl
+  | succ n ih => simp [List.replicate_succ,strip,ih]
+
+theorem noMarker (n : Nat) : strip (List.replicate n false) = none := by
+  induction n with
+  | zero => rfl
+  | succ n ih => simp [List.replicate_succ,strip,ih]
+
+theorem recover : decode (width xs.length) (front xs) (mainBits xs) = some xs := by
+  simp only [decode,short,front,leading,mainBits]
+  split
+  · simp
+  exact unmark _
+
+abbrev Field := Nat × Nat
+def valid (d : Nat) := d/16 ≤ 1 ∧ d%16 ≤ 4
+def Legal (rs : List Row) := ∀ r ∈ rs, valid r.1 ∧ r.2.length < 1024
+def field (r : Row) : Field := (r.1,width r.2.length)
+def prefixes (rs : List Row) := rs.flatMap fun r => front r.2
+def bodies (rs : List Row) := rs.flatMap fun r => mainBits r.2
+def prefixSize (fs : List Field) := (fs.map (fun f => lead f.2)).sum
+def bodySize (fs : List Field) := (fs.map (fun f => count f.2)).sum
+def descriptors (rs : List Row) := rs.flatMap fun r => [r.1,width r.2.length]
+def ranks (fs : List Field) := Delta.sources (fs.map (fun f => f.1%16))
+
+def read : Nat → List Nat → Option (List Field × List Nat)
+  | 0,raw => some ([],raw)
+  | n+1,d::w::raw => do
+    if d/16 > 1 ∨ d%16 > 4 ∨ w ≥ 256 then none else
+    let (rest,bs) ← read n raw
+    return ((d,w)::rest,bs)
+  | _,_ => none
+
+def join : List Field → Bits → Bits → Option (List Row)
+  | [],as,bs => if as.isEmpty && bs.isEmpty then some [] else none
+  | (d,w)::fs,as,bs => do
+    if as.length < lead w ∨ bs.length < count w then none else
+    let x ← decode w (as.take (lead w)) (bs.take (count w))
+    let rs ← join fs (as.drop (lead w)) (bs.drop (count w))
+    return (d,x)::rs
+
+variable {rs : List Row} {fs : List Field} {raw : List Nat}
+theorem parsed (h : Legal rs) :
+    read rs.length (descriptors rs ++ raw) = some (rs.map field,raw) := by
+  induction rs with
+  | nil => rfl
+  | cons r rs ih =>
+    have b := h r (by simp)
+    have k := ih (fun i hi => h i (by simp [hi]))
+    have g := range b.2
+    unfold valid at *
+    simp [read,descriptors,b.1.1,b.1.2,g,field] at k ⊢
+    simp [k]
+
+theorem lengths (h : Legal rs) :
+    (prefixes rs).length = prefixSize (rs.map field) ∧
+    (bodies rs).length = bodySize (rs.map field) := by
+  induction rs with
+  | nil => decide
+  | cons r rs ih =>
+    have b := h r (by simp)
+    obtain ⟨k,l⟩ := ih (fun i hi => h i (by simp [hi]))
+    simp [prefixes,bodies,field,splitLength,payloadLength b.2,prefixSize,bodySize] at k l ⊢
+    exact ⟨k,l⟩
+
+theorem combined (h : Legal rs) :
+    join (rs.map field) (prefixes rs) (bodies rs) = some rs := by
+  induction rs with
+  | nil => rfl
+  | cons r rs ih =>
+    have b := h r (by simp)
+    have k := ih (fun i hi => h i (by simp [hi]))
+    simp only [prefixes,bodies,field,List.map_cons,List.flatMap_cons,join] at k ⊢
+    rw [← splitLength,← payloadLength b.2]
+    simp [recover,k]
+
+theorem exact (h : join fs xs ys = some rs) :
+    xs.length = prefixSize fs ∧ ys.length = bodySize fs ∧ rs.length = fs.length := by
+  induction fs generalizing xs ys rs with
+  | nil =>
+    simp [join] at h
+    simp [prefixSize,bodySize,h]
+  | cons f fs ih =>
+    obtain ⟨d,w⟩ := f
+    rw [join] at h
+    split at h
+    · contradiction
+    obtain ⟨_,_,q⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨_,z,e⟩ := Option.bind_eq_some_iff.mp q
+    cases e
+    have g := ih z
+    simp only [List.length_drop] at g
+    simp [prefixSize,bodySize] at g ⊢
+    omega
+
+def parse (n : Nat) (bs : List Nat) := do
+  let (fields,bytes) ← read n bs
+  let (edges,part,tail) ← Delta.unpack n 0 (ranks fields) (prefixSize fields) (Delta.octets bytes)
+  let rows ← join fields part tail
+  return (rows,edges)
+
+variable {es : List Delta.Edge}
+def wire (rs : List Row) (es : List Delta.Edge) :=
+  Delta.aligned rs.length 0 es (prefixes rs) ++ bodies rs
+
+theorem roundTrip (h : Legal rs) (same : ranks (rs.map field) = Delta.ranks es)
+    (safe : Delta.Safe rs.length es) (bits : Delta.octets raw = wire rs es) :
+    parse rs.length (descriptors rs ++ raw) = some (rs,es) := by
+  simp [parse,parsed h,bits,wire,same,← (lengths h).1,Delta.roundTrip safe,combined h]
+
+theorem aligned (h : Legal rs) : (bodies rs).length % 8 = 0 := by
+  induction rs with
+  | nil => rfl
+  | cons r rs ih =>
+    have b := h r (by simp)
+    have k := ih (fun i hi => h i (by simp [hi]))
+    simp only [bodies,List.flatMap_cons,List.length_append,payloadLength b.2,size b.2] at k ⊢
+    split <;> omega
+
+theorem existsWire (h : Legal rs) : ∃ data, Delta.octets data = wire rs es ∧ Inverse.Bytes data := by
+  have b := Delta.boundary (n:=rs.length) (p:=0) (es:=es) (bs:=prefixes rs)
+  have c := aligned h
+  have d : (wire rs es).length % 8 = 0 := by rw [wire,List.length_append]; omega
+  obtain ⟨data,z⟩ := Delta.collectAll (bs:=wire rs es) (x:=(wire rs es).length/8) (by omega)
+  exact ⟨data,(Delta.toBytes z).1,(Delta.toBytes z).2.1⟩
+
+def packet (data : List Nat) := do
+  let .improved (roots,n,bytes) ← LZ.receive data | none
+  let (rows,edges) ← parse n bytes
+  return (roots,rows,edges)
+
+theorem descriptorSize : (descriptors rs).length = 2*rs.length := by
+  induction rs with
+  | nil => rfl
+  | cons r rs ih =>
+    simp [descriptors] at ih ⊢
+    omega
+
+theorem packetRead {links : List LZ.Link} {tail body roots : List Nat}
+    (h : Legal rs) (same : ranks (rs.map field) = Delta.ranks es)
+    (safe : Delta.Safe rs.length es) (bits : Delta.octets raw = wire rs es)
+    (shape : body = Envelope.headBytes roots rs.length (descriptors rs ++ raw))
+    (validRoots : Envelope.Fits body.length roots rs.length)
+    (limit : body.length ≤ 65536)
+    (ex : LZ.Expansion links [] tail body) :
+    packet (LZ.packet 1 body.length links tail) = some (roots,rs,es) := by
+  have pos : 0 < body.length := by unfold Envelope.Fits at validRoots;omega
+  have head := Envelope.parse validRoots shape
+  have chosen := LZ.chosen 1 (cap:=body.length) (by omega) ex (by omega)
+  simp [packet,chosen,Envelope.accept,limit,pos,head,roundTrip h same safe bits]
+
+theorem outputBound (h : Legal rs) :
+    (prefixes rs).length ≤ 7*rs.length ∧ (bodies rs).length ≤ 1024*rs.length := by
+  induction rs with
+  | nil => exact ⟨Nat.le_refl 0,Nat.le_refl 0⟩
+  | cons r rs ih =>
+    have b := (h r (by simp)).2
+    have k := ih (fun i hi => h i (by simp [hi]))
+    simp only [bodies,prefixes,List.flatMap_cons,List.length_append,List.length_cons,
+      splitLength,leading,payloadLength b,size b] at k ⊢
+    split <;> omega
+
+theorem failed (h : xs.length ≠ prefixSize fs ∨ ys.length ≠ bodySize fs) :
+    join fs xs ys = none := by
+  cases e : join fs xs ys with
+  | none => rfl
+  | some rows => have g := exact e; omega
+
+theorem missing (h : w < 128) :
+    join ((d,w)::fs) xs (List.replicate (count w) false ++ ys) = none := by
+  rw [join]
+  split
+  · rfl
+  simp [decode,Nat.not_le.mpr h,noMarker]
+
+theorem padUnique (k : Nat) (h : strip xs = some ys)
+    (n : xs.length = ys.length + k + 1) :
+    xs = List.replicate k false ++ true::ys := by
+  induction xs generalizing k with
+  | nil => contradiction
+  | cons b xs ih =>
+    cases b with
+    | true =>
+      cases h
+      simp at n
+      rw [show k=0 by omega]
+      rfl
+    | false =>
+      have smaller : ys.length < xs.length := by
+        clear ih n
+        induction xs with
+        | nil => contradiction
+        | cons c tail it =>
+          cases c
+          · have := it h; simp;omega
+          cases h
+          simp
+      rw [List.length_cons] at n
+      cases k with
+      | zero => omega
+      | succ k =>
+        rw [List.replicate_succ,List.cons_append,ih k h (by omega)]
+
+theorem markerShorter (ok : strip xs = some ys) : ys.length < xs.length := by
+  induction xs with
+  | nil => contradiction
+  | cons b xs ih =>
+    cases b
+    · have := ih ok; simp;omega
+    cases ok
+    simp
+
+theorem acceptedLength (bound : w < 256) (a : xs.length = lead w)
+    (b : ys.length = count w) (ok : decode w xs ys = some zs) :
+    zs.length < 1024 := by
+  unfold decode at ok
+  split at ok
+  · cases ok
+    unfold lead at a
+    unfold count at b
+    rw [List.length_append]
+    split at a <;> split at b <;> omega
+  have := markerShorter ok
+  unfold count at b
+  split at b
+  · omega
+  split at b <;> omega
+
+theorem regular (h : join fs xs ys = some rs)
+    (fields : ∀ f ∈ fs, valid f.1 ∧ f.2 < 256) : Legal rs := by
+  induction fs generalizing xs ys rs with
+  | nil =>
+    simp [join] at h
+    simp [Legal,h.2]
+  | cons f fs ih =>
+    obtain ⟨d,w⟩ := f
+    have bound := fields (d,w) (by simp)
+    rw [join] at h
+    split at h
+    · contradiction
+    obtain ⟨x,a,q⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨rows,z,e⟩ := Option.bind_eq_some_iff.mp q
+    cases e
+    have g := ih z (fun i hi => fields _ (by simp [hi]))
+    have size := acceptedLength (w:=w) bound.2 (xs:=xs.take (lead w)) (ys:=ys.take (count w))
+      (by rw [List.length_take]; omega) (by rw [List.length_take]; omega) a
+    intro r mem
+    rcases List.mem_cons.mp mem with eq | tail
+    · subst r
+      exact ⟨bound.1,size⟩
+    exact g _ tail
+
+theorem readValid {tail : List Nat} (h : read n raw = some (fs,tail)) :
+    ∀ f ∈ fs, valid f.1 ∧ f.2 < 256 := by
+  induction n generalizing raw fs with
+  | zero => simp [read] at h; simp [h.1]
+  | succ n ih =>
+    match raw with
+    | [] | [_] => contradiction
+    | d::w::rest =>
+      rw [read] at h
+      split at h
+      · contradiction
+      obtain ⟨⟨ls,bs⟩,q,g⟩ := Option.bind_eq_some_iff.mp h
+      cases g
+      intro r mem
+      rcases List.mem_cons.mp mem with eq | tail
+      · subst r
+        simp [valid]
+        omega
+      exact ih q _ tail
+
+theorem sound (h : parse n raw = some (rs,es)) : Legal rs ∧ Delta.Safe n es := by
+  unfold parse at h
+  obtain ⟨⟨ls,bs⟩,q,g⟩ := Option.bind_eq_some_iff.mp h
+  obtain ⟨⟨edges,part,tail⟩,u,v⟩ := Option.bind_eq_some_iff.mp g
+  obtain ⟨rows,j,e⟩ := Option.bind_eq_some_iff.mp v
+  cases e
+  exact ⟨regular j (readValid q),(Delta.sound u).1⟩
+
+end Cells.Segment
+
+#print axioms Cells.Segment.range
+#print axioms Cells.Segment.short
+#print axioms Cells.Segment.leading
+#print axioms Cells.Segment.size
+#print axioms Cells.Segment.splitLength
+#print axioms Cells.Segment.payloadLength
+#print axioms Cells.Segment.unmark
+#print axioms Cells.Segment.noMarker
+#print axioms Cells.Segment.recover
+#print axioms Cells.Segment.parsed
+#print axioms Cells.Segment.lengths
+#print axioms Cells.Segment.combined
+#print axioms Cells.Segment.exact
+#print axioms Cells.Segment.roundTrip
+#print axioms Cells.Segment.aligned
+#print axioms Cells.Segment.existsWire
+#print axioms Cells.Segment.descriptorSize
+#print axioms Cells.Segment.packetRead
+#print axioms Cells.Segment.outputBound
+#print axioms Cells.Segment.failed
+#print axioms Cells.Segment.missing
+#print axioms Cells.Segment.padUnique
+#print axioms Cells.Segment.markerShorter
+#print axioms Cells.Segment.acceptedLength
+#print axioms Cells.Segment.regular
+#print axioms Cells.Segment.readValid
+#print axioms Cells.Segment.sound

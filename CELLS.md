@@ -634,6 +634,38 @@ of compact fields. Both refuse 99 distinct truncated or out-of-range
 packets. These checks do not generalize the whole improved packet
 proof to arbitrary descriptor types, payloads or previous states.
 
+## Variable payloads in improved packets
+
+[Segment.packetRead](check/cells/Cells.lean) joins LZ4 expansion,
+the improved header, two-byte descriptors, edge flags and deltas,
+alignment and payload extraction. For ordinary and tag-one special
+descriptors it recovers the ordered roots, descriptors, bit strings
+and edges from a block expanding to the specified representation.
+It assumes fitting counts, legal ordered reference slots, a valid
+header and a body of at most 65,536 bytes.
+
+Below 128 bits the initial remainder precedes the graph deltas and
+the remaining whole bytes follow alignment. Longer payloads start
+with up to seven zero bits and a one-bit marker. The zero length
+code denotes a 1,024-bit field including padding and marker.
+Segment.existsWire proves an octet representation exists for the
+combined section. Segment.sound requires forward edges in range and
+bounds each decoded payload to 1,023 bits. The parser requires exact
+section consumption and does not require the shortest length code.
+
+[Replay](check/cells/segments.py) tests every payload length from 0
+through 1,023 and 64 branching cases with repeated children and
+ordinary or library leaves. Lean checks every payload bit and ordered
+edge. Both native readers check root depths and digests computed from
+the corresponding ordinary BOC representation. Each rejects 42
+distinct malformed packets, including missing markers, extra bytes,
+truncation and invalid reference counts.
+
+This is a representation theorem before special-cell admission,
+depth checks and native root construction. Pruned descriptors,
+depth-balance elision, predecessor-dependent reads and the choice
+of topological order remain outside this theorem.
+
 ## Combining child level masks
 
 [Union](check/cells/Cells.lean) takes the bitwise union of the child
@@ -777,7 +809,7 @@ excludes callback interruption, I/O errors and custom metadata budgets.
 
 ## R13 evidence inventory
 
-The [target list](check/cells/paths.tsv) binds 26 review areas to
+The [target list](check/cells/paths.tsv) binds 27 review areas to
 named Lean results and mandatory replay receipts. The CI controls
 check each name, declaration audit and receipt against the live gates.
 This inventory records evidence and its limits. It does not infer
