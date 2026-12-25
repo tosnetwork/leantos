@@ -1,0 +1,253 @@
+"""Independent Lean audit, with an optional check of the built Rattle program."""
+
+import argparse
+import hashlib
+import os
+import re
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from registry import HERE, ROOT, audit, model, require, split, table, verify_registry
+
+MODULES = ("Machine", "Registry", "Segments", "Ordinary", "Blocks", "All", "Audit")
+
+
+def cases(spans):
+    for op, lo, hi, bits in split(spans):
+        for arg in range(lo, hi):
+            n = arg + 1 if op in (17, 86, 87) else 32
+            yield op, arg, n, 1000
+        base = 10 + bits
+        for arg in sorted({lo, hi - 1}):
+            for n in (0, 256):
+                for g in (base - 1, base, base + 4, base + 5, base + 49, base + 50):
+                    yield op, arg, n, g
+
+
+def rows(spans):
+    return [
+        (i, op + 512, n, arg, 0, 0, g)
+        for i, (op, arg, n, g) in enumerate(cases(spans), 1)
+    ]
+
+
+def serialize(rows):
+    return "".join(" ".join(map(str, row)) + "\n" for row in rows).encode()
+
+
+def lean(temp, *args, **opts):
+    return subprocess.run(
+        ["lean", "-j1", "-M1536", "-DwarningAsError=true", *args],
+        env={**os.environ, "LEAN_PATH": str(temp)},
+        cwd=temp,
+        capture_output=True,
+        check=False,
+        timeout=180,
+        **opts,
+    )
+
+
+def compile_all(temp):
+    names = []
+    for name in MODULES:
+        path = temp / (name + ".lean")
+        if name == "Audit":
+            require(len(names) == len(set(names)) == 70, "theorem inventory")
+            path.write_text(
+                "import All\n" + "".join(f"#print axioms {x}\n" for x in names)
+            )
+        if not path.exists():
+            src = (HERE / path.name).read_text()
+            path.write_text(src)
+            for line in src.splitlines():
+                if line.startswith("namespace "):
+                    namespace = line.split()[1]
+                if line.startswith("theorem "):
+                    names.append(namespace + "." + line.split()[1])
+        proc = lean(temp, "-o", name + ".olean", path.name)
+        if proc.returncode:
+            raise RuntimeError(proc.stdout.decode() + proc.stderr.decode())
+        lines = proc.stdout.decode().splitlines()
+        require(
+            not proc.stderr
+            and all(
+                re.fullmatch(
+                    r"'[\w.]*' (?:does not depend on any axioms|depends on axioms: \[(?:propext|Classical.choice|Quot.sound)(?:, (?:propext|Classical.choice|Quot.sound))*\])",
+                    line,
+                )
+                for line in lines
+            ),
+            "unexpected compiler output " + name + repr(lines[:8]),
+        )
+        if name == "Audit":
+            require([x.split("'")[1] for x in lines] == names, "axiom coverage")
+            print("Lean declarations", len(names), "audited")
+
+
+def controls(temp, main, lib, ordinary, ranges):
+    samples = [
+        (main, "self.swap(1,3);", "self.swap(1,2);", "call sequence"),
+        (main, "rotate_left(z+1)", "rotate_left(y+1)", "stack changed"),
+        (main, "self.drop_at(z);", "self.drop_at(y);", "stack changed"),
+        (main, "z..z+y+2", "z..z+y+1", "stack changed"),
+        (main, "if op == 2000 {", "if op == 597 {", "dispatcher shadow"),
+        (main, "op-512,a,b,e", "op-512,b,a,e", "dispatch changed"),
+        (
+            lib,
+            "base + if fault == 0 { 5u8 }",
+            "base + if fault == 0 { 4u8 }",
+            "meter changed",
+        ),
+        (ranges, "6c1000\t1", "6c1100\t1", "range coverage"),
+        (ranges, "547000\t1", "547000\t0", "interval count"),
+    ]
+    for data, before, after, expected in samples:
+        require(before in data, expected + " target")
+        bad = data.replace(before, after, 1)
+        try:
+            if data is ranges:
+                verify_registry(bad)
+            else:
+                audit(
+                    bad if data is main else main, bad if data is lib else lib, ordinary
+                )
+        except ValueError as exc:
+            require(str(exc) == expected, str(exc) + " vs " + expected)
+        else:
+            raise ValueError("accepted " + expected)
+    print("Rejected", len(samples), "source and range mutations")
+    for index in (0x548000, 0x6C0000, 0x6C0F00):
+        op = index >> 16
+        arg = (index & 65535) if op == 84 else (index >> 8) & 255
+        line = f"example : Compound.accepts {op} {arg} = true := by decide +kernel\n"
+        (temp / "Gap.lean").write_text("import All\n" + line)
+        p = lean(temp, "Gap.lean")
+        require(
+            p.returncode == 1
+            and p.stdout.count(b"error:") == 1
+            and b"Gap.lean:2:" in p.stdout
+            and b"false" in p.stdout,
+            "gap witness",
+        )
+    print("Rejected 3 invalid encodings in Lean")
+
+
+# Generated by the Lean model, checked against tvm_replay and both native clients.
+INPUT_SHA256 = "80f71a8c25439f082a30a25469a07ebba3f85ed045743db5321a5f77fec4874c"
+WIRE_SHA256 = "6787d6ee620c63af573f709778a8c46f8a164d79c4bb7ca92140c73e4051fbf4"
+
+
+def verify_wire(stream):
+    digest = hashlib.sha256(stream).hexdigest()
+    require(digest == WIRE_SHA256, "compound replay digest")
+    return digest
+
+
+def verify_inputs(data, spans):
+    require(len(data) == 40899, "compound request count")
+    require(len({r[1:] for r in data}) == len(data), "duplicate requests")
+    primary = [(i - 512, a) for _, i, _, a, _, _, gas in data if gas == 1000]
+    assigned = [(op, a) for op, lo, hi, _ in split(spans) for a in range(lo, hi)]
+    require(primary == assigned, "compound primary coverage")
+    stream = serialize(data)
+    require(hashlib.sha256(stream).hexdigest() == INPUT_SHA256, "compound input digest")
+    return stream
+
+
+def replay(temp, spans, binary, clients):
+    data = rows(spans)
+    stream = verify_inputs(data, spans)
+    # Omitting 0x1002 can leave every result unchanged as both rows fail.
+    require(data[2] == (3, 528, 32, 2, 0, 0, 1000), "negative control target")
+    for arg, reason in ((3, "compound primary coverage"), (2, "compound input digest")):
+        changed = data.copy()
+        changed[2] = (3, 528, 31, arg, 0, 0, 1000)
+        try:
+            verify_inputs(changed, spans)
+        except ValueError as exc:
+            require(str(exc) == reason, str(exc))
+        else:
+            raise ValueError("accepted changed compound inputs")
+    (temp / "Replay.lean").write_bytes((HERE / "Replay.lean").read_bytes())
+    result = lean(temp, "--run", "Replay.lean", input=stream)
+    if result.returncode or result.stderr:
+        raise RuntimeError(result.stdout[-600:].decode() + result.stderr.decode())
+    digest = verify_wire(result.stdout)
+    for changed in (result.stdout[:-1], result.stdout + b"0 0\n"):
+        try:
+            verify_wire(changed)
+        except ValueError as exc:
+            require(str(exc) == "compound replay digest", str(exc))
+        else:
+            raise ValueError("accepted altered replay")
+    if clients:
+        from native import check
+
+        check(temp, clients, data, result.stdout)
+    if binary:
+        actual = hashlib.sha256()
+        for start in range(0, len(data), 160):
+            actual.update(
+                subprocess.check_output(
+                    [binary, *serialize(data[start : start + 160]).decode().split()],
+                    cwd=temp,
+                    timeout=30,
+                )
+            )
+        require(actual.hexdigest() == digest, "Rattle replay")
+    print(
+        "Requests",
+        len(data),
+        "wire",
+        digest,
+        "Rattle",
+        "matched" if binary else "not requested",
+    )
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--driver", type=Path, help="also compare the compiled tvm_replay output"
+    )
+    parser.add_argument(
+        "--clients",
+        type=Path,
+        nargs=2,
+        metavar=("CPP", "RUST"),
+        help="also compare two native VM programs",
+    )
+    opts = parser.parse_args()
+    clients = [p.resolve(strict=True) for p in opts.clients or []]
+    require(len(set(clients)) == len(clients), "duplicate VM")
+    driver = opts.driver.resolve(strict=True) if opts.driver else None
+    ranges = (ROOT / "check/vm/ranges.tsv").read_text()
+    src = (ROOT / "tvm_replay/src/main.rt").read_text()
+    lib = (ROOT / "tvm/src/lib.rt").read_text()
+    ordinary = (HERE / "Ordinary.lean").read_text()
+    spans = verify_registry(ranges)
+    audit(src, lib, ordinary)
+    print(
+        "Checked",
+        len(spans),
+        "intervals,",
+        len(split(spans)),
+        "slices,",
+        sum(h - l for _, l, h, _ in split(spans)),
+        "encodings",
+        flush=True,
+    )
+    with tempfile.TemporaryDirectory() as directory:
+        temp = Path(directory)
+        (temp / "Registry.lean").write_text(table(spans))
+        (temp / "Machine.lean").write_text(model(ROOT))
+        compile_all(temp)
+        controls(temp, src, lib, ordinary, ranges)
+        replay(temp, spans, driver, clients)
+
+
+if __name__ == "__main__":
+    main()
