@@ -638,9 +638,74 @@ def immediate (stdin : IO.FS.Stream) (n : Nat) : IO Unit := do
     IO.println (String.intercalate " " (result.map toString))
   unless (← stdin.getLine).isEmpty do throw (IO.userError "trailing import")
 
+def queueRows (args : List Nat) : IO (QueueDelta.Queue × List Nat) := do
+  let size::low::rest := args | throw (IO.userError "queue header")
+  let mut rows := []
+  let mut rest := rest
+  for _ in [:size] do
+    let route::msg::env::created::enqueued::tail := rest | throw (IO.userError "queue fields")
+    rows := (⟨route,msg,env,created,enqueued⟩ : QueueDelta.Item) :: rows
+    rest := tail
+  return (⟨size,low,rows.reverse⟩,rest)
+
+def queueEdits (q : QueueDelta.Queue) (stop : Nat) : List QueueDelta.Queue := Id.run do
+  let mut bad := [{q with count := q.count+1},{q with minimum := q.minimum+1}]
+  if q.rows.length > 1 then bad := {q with rows := q.rows.reverse} :: bad
+  for (i,k) in q.rows.zipIdx do
+    for changed in [{i with msg := 0},{i with envelope := 0},{i with stored := stop}] do
+      bad := {q with rows := q.rows.set k changed} :: bad
+  return bad
+
+def queueDelta (stdin : IO.FS.Stream) (n : Nat) : IO Unit := do
+  let mut rev : List QueueDelta.Snapshot := []
+  for _ in [:n] do
+    let id::prior::post::start::stop::fields ← parse (← stdin.getLine)
+      | throw (IO.userError "queue candidate")
+    let (a,rest) ← queueRows fields
+    let (b,rest) ← queueRows rest
+    let k::rest := rest | throw (IO.userError "descriptor count")
+    let mut rest := rest
+    let mut notes := []
+    for _ in [:k] do
+      let msg::tag::env::old::route::tail := rest | throw (IO.userError "queue descriptor")
+      notes := (⟨msg,tag,env,old,route⟩ : QueueDelta.Note) :: notes
+      rest := tail
+    let x : QueueDelta.Change := ⟨start,stop,a,b,notes.reverse⟩
+    unless rest.isEmpty && QueueDelta.accept x do throw (IO.userError "queue change")
+    let mut bad := [{x with stop := start}]
+    for q in queueEdits a stop do bad := {x with prior := q} :: bad
+    for q in queueEdits b stop do bad := {x with post := q} :: bad
+    for (d,i) in x.notes.zipIdx do
+      bad := {x with notes := x.notes.eraseIdx i} :: {x with notes := d::x.notes} :: bad
+      let mut edits := [{d with tag := 0},{d with envelope := 0},{d with msg := 0}]
+      if d.tag == 13 then edits := {d with destination := d.destination+1} :: edits
+      if d.tag == 7 then edits := {d with previous := 0} :: edits
+      for e in edits do bad := {x with notes := x.notes.set i e} :: bad
+    if bad.any QueueDelta.accept then throw (IO.userError "changed queue accepted")
+    rev := ⟨id,prior,post,x⟩ :: rev
+    IO.println s!"{(QueueDelta.out x).length} {(QueueDelta.ins x).length} {bad.length}"
+  let plan := rev.reverse
+  unless decide (plan.map QueueDelta.Snapshot.blockId).Nodup do throw (IO.userError "duplicate block")
+  let [count] ← parse (← stdin.getLine) | throw (IO.userError "attempt count")
+  let mut ops := []
+  let mut cursor := 0
+  for _ in [:count] do
+    let [pos,flags,id] ← parse (← stdin.getLine) | throw (IO.userError "queue attempt")
+    let some entry := plan[pos]? | throw (IO.userError "queue position")
+    if flags > 3 then throw (IO.userError "queue flags")
+    let op : QueueDelta.Attempt := ⟨pos,{entry with blockId := id},flags%2 == 1,flags ≥ 2⟩
+    let e := QueueDelta.event plan op
+    let slot := Recovery.emit n cursor e
+    cursor := QueueDelta.advance plan op cursor
+    ops := op :: ops
+    IO.println s!"{cursor} {slot}"
+  unless QueueDelta.receipts plan ops.reverse 0 == plan && cursor == n && (← stdin.getLine).isEmpty do
+    throw (IO.userError "queue trace")
+
 def main (args : List String) : IO Unit := do
   let stdin ← IO.getStdin
   let [n] ← parse (← stdin.getLine) | throw (IO.userError "size")
+  if args == ["queue-delta"] then return ← queueDelta stdin n
   if args == ["immediate"] then return ← immediate stdin n
   if args == ["causal"] then return ← causal stdin n
   if args == ["refunds"] then return ← refunds stdin n

@@ -196,7 +196,7 @@ subscription to untrusted pushes.
 Use the [toolchain](README.md#reproduce), [native source verifiers](BRIDGE.md),
 [fee targets](FEES.md#reproduce), [transaction engines](TRANSFERS.md#reproduce)
 and [pool archive](POOL.md#reproduce). Prepare the six environment paths
-described there plus POOL_SOURCE and [both block tools](BLOCKS.md), [restart tools](RESTART.md) and [elector tools](ELECTOR.md) plus the [CP0 table dumper](TVM.md) and [codec binaries](CELLS.md). Set RECOVERY_TOOLS to the combined directory of [reviewed RocksDB adapters](RECOVERY.md#native-storage) and [native startup fixtures](RECOVERY.md#native-startup). Fetch native main refs first.
+described there plus POOL_SOURCE and [both block tools](BLOCKS.md), [restart tools](RESTART.md) and [elector tools](ELECTOR.md) plus the [CP0 table dumper](TVM.md) and [codec binaries](CELLS.md). Set RECOVERY_TOOLS to the combined directory of [reviewed RocksDB adapters](RECOVERY.md#native-storage) and [native startup fixtures](RECOVERY.md#native-startup), including the Rust offline validator. Set RECOVERY_VALIDATE only when that executable is stored separately. Fetch native main refs first.
 
 ```bash
 # Run from the reviewed RATOS checkout. Supply its full SHA independently.
@@ -641,6 +641,10 @@ and 138 Rattle counter transitions.
 The [outbound queue checks](RECOVERY.md#outbound-queue-admission-and-dispatch)
 require C++17, 64-bit Rust, 38,528 decision rows, 11 native edits,
 eight Rust fixtures, 28,086 scans and 20 Rattle cursor checks.
+The [nonempty queue gate](RECOVERY.md#nonempty-outbound-queues) requires
+15 accepted and 267 rejected native candidates per frozen validator,
+one requeue fixture, 48 cells per codec, 376 rejected edits, 347
+projected cursor checks and 33 ordered snapshots per storage adapter.
 Round 14 reuses CODEC_TOOLS and the frozen
 FEE_TOS Python environment prepared by round 7.
 VM instruction and codec tests retain their own pins. This replay does

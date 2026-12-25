@@ -359,6 +359,78 @@ and serialization. Descriptor fields come from the Python reader.
 The executable Lean check rejects 366 changed queue sizes plus eleven
 field edits, omission and duplication per delivery.
 
+## Nonempty outbound queues
+
+The [queue driver](check/queue_delta.py) uses its own set of native
+candidates. The five accepted families in `44ef2486` include 15
+candidates covering cross-workchain transit, two round trips, and
+short and long dequeues. Two additional families supply 267 refusals.
+The frozen C++ and Rust `validate` entry points receive each full
+context and the served states offline. They must agree with every
+pinned verdict, including `ok_from_utime_ms` on acceptance and
+the exact reason on refusal. These fixtures retain their original
+settings, including `skip_shard_signatures` on three accepted and 72
+rejected inputs. They do not establish signature verification.
+
+The [reader](check/block/queue_inputs.py) binds the supplied previous
+state and the post-state to the level-zero hashes in each update. It
+reads the queue minimum, the recorded 48-bit count and all 352-bit
+keys. Each key must use the route interpolated from the message
+endpoints and the next address, followed by the message hash.
+The fixture family uses regular intermediate addresses and empty
+dispatch dictionaries. The reader extracts the descriptor fields
+needed for queue changes. It leaves broader validity, including the
+dequeue import time and other descriptor augmentations, to the
+native validators.
+
+A separate capacity fixture supplies three dictionaries from the
+C++ collator. It has two entries before and after a transit requeue.
+One entry retains its entire value. The other preserves the message
+and emission time, changes route and envelope and uses the new block
+start as its enqueue time. The Rust validator test scans the same
+two changes. This fixture has no enclosing state root. Its record
+uses the two dictionary roots and the descriptor root as its ID.
+
+| Descriptor | Count | Queue effect |
+| --- | ---: | --- |
+| New export | 10 | Insert at emission time |
+| Transit | 2 | Insert at block start |
+| Immediate dequeue | 14 | Remove on local delivery |
+| Long dequeue | 2 | Remove by envelope |
+| Short dequeue | 5 | Remove by envelope hash and route |
+| Transit requeue | 1 | Remove and insert under a different key |
+
+[Lean](check/recovery/Successor.lean) checks the descriptor cover
+in both directions. Every accepted change has strictly ordered
+keys, unique message IDs per endpoint, a correct minimum, and
+an insertion count minus removal count consistent with the size
+change. No existing key is overwritten. The unchanged subsequence
+is preserved, and the prior queue with the same removed and inserted
+records determines one successor. The driver rejects 376 edits
+across the 16 pairs. Each selected codec checks 48 ordered queue and
+descriptor root cells. The full candidate verdicts use the two
+frozen validators. The main codecs only repeat the cell checks.
+
+The 16 independent inputs are indexed by a test cursor. They come
+from separate snapshots and need no shared ancestry. The store
+begins with each candidate ID, prior root and ordered queue.
+Installation exchanges one pending record for its post-state
+record and advances the cursor atomically. Lean links that step
+to validation, stable publication, reconstruction and duplicate
+suppression. Rattle independently checks the 347 cursor and emitted
+slot decisions after projection. These include 267 rejected IDs,
+16 negative verdicts on otherwise valid IDs, 16 changed IDs,
+16 pre-commit exits, 16 durable commits and 16 stale repeats.
+
+The two storage adapters each perform an uninterrupted run and a
+second run with 32 process exits. They compare all records after
+each exit and after the last duplicate, for 33 ordered observations
+per adapter. Half the durable exits follow synchronous commit and
+half follow the additional flush. The guards, queue encoding and
+ordinal belong to this single-writer test. This establishes recovery
+of the projected records with those RocksDB APIs. It leaves live
+validator restart and cross-database atomicity outside this result.
+
 ## Block value and validator fees
 
 [The balance reader](check/block/flow_inputs.py) reads account totals
@@ -705,7 +777,12 @@ Build with the same frozen sources as the storage adapters. The build
 also needs LLD and the offline Cargo dependencies for the node and its
 library tests. The second build places a copy of the two storage
 adapters in the combined tools directory. The runner checks the hashes
-of all nine inputs, including the Rust durability block and state.
+of all ten inputs, including the Rust durability block, state and the
+offline candidate validator. If you already have the nine original
+files, set `RECOVERY_VALIDATE` to the separately built
+`validate_conformance` executable. The default location is
+`$RECOVERY_TOOLS/validate_conformance`. Both paths require the same
+reviewed digest in [the queue runner](check/queue_delta.py).
 Build paths and linker choices can affect hashes.
 
 ```bash

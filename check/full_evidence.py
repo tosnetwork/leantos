@@ -11,6 +11,7 @@ import causal
 import credit_native
 import footprint
 import immediate
+import queue_delta
 import rebind
 import recovery_archive
 import recovery_boot
@@ -2783,6 +2784,7 @@ GROUPS = {
         recovery_lease.PROFILE,
         recovery_cleanup.PROFILE,
         recovery_queue.PROFILE,
+        queue_delta.MODEL,
         "PASS recovery unsigned fields 2 plus signs 8 refusals",
         "'BalanceFlow.accounting'",
         "'BalanceFlow.conserved'",
@@ -3038,6 +3040,45 @@ GROUPS = {
         "'Immediate.initiation'",
         "'Immediate.descriptorOrder'",
         "'Immediate.publication'",
+        "'QueueDelta.removed'",
+        "'QueueDelta.added'",
+        "'QueueDelta.endpoints'",
+        "'QueueDelta.bindings'",
+        "'QueueDelta.referenced'",
+        "'QueueDelta.deletion'",
+        "'QueueDelta.insertion'",
+        "'QueueDelta.before'",
+        "'QueueDelta.during'",
+        "'QueueDelta.noOverwrite'",
+        "'QueueDelta.counts'",
+        "'QueueDelta.unique'",
+        "'QueueDelta.low'",
+        "'QueueDelta.minimum'",
+        "'QueueDelta.preserved'",
+        "'QueueDelta.balance'",
+        "'QueueDelta.counted'",
+        "'QueueDelta.leftKey'",
+        "'QueueDelta.rightKey'",
+        "'QueueDelta.removedAt'",
+        "'QueueDelta.addedAt'",
+        "'QueueDelta.queued'",
+        "'QueueDelta.dequeued'",
+        "'QueueDelta.requeued'",
+        "'QueueDelta.neutral'",
+        "'QueueDelta.committed'",
+        "'QueueDelta.refused'",
+        "'QueueDelta.unchanged'",
+        "'QueueDelta.publication'",
+        "'QueueDelta.once'",
+        "'QueueDelta.restore'",
+        "'QueueDelta.checkpoint'",
+        "'QueueDelta.ledger'",
+        "'QueueDelta.outstanding'",
+        "'QueueDelta.delivered'",
+        "'QueueDelta.rebuild'",
+        "'QueueDelta.deterministic'",
+        "'QueueDelta.pairIff'",
+        "'QueueDelta.advances'",
         "'Causal.stopped'",
         "'Causal.goodStep'",
         "'Causal.goodPrefix'",
@@ -3522,6 +3563,7 @@ GROUPS = {
         *recovery_cleanup.MARKERS,
         *recovery_queue.MARKERS,
         recovery_queue.NATIVE,
+        *queue_delta.MARKERS,
         storage_marker("TRANSFER_CLI"),
         storage_marker("BLOCK_RUST"),
         "PASS 366 balance transitions 319 links 11 fee returns 2562 edits",
@@ -3714,6 +3756,7 @@ def audit(d):
     rebind.validate(log, paired)
     refusal.validate(log, paired)
     immediate.validate(log, paired)
+    queue_delta.validate(log, paired)
     if check_cpp(log, revisions[-2]):
         compare_transfers(d / "transfer/cpp.jsonl", d / "transfer-main/cpp.jsonl")
     counts = dict(COUNTS)
