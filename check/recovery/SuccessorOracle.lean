@@ -155,10 +155,56 @@ def flows (stdin : IO.FS.Stream) (n : Nat) : IO Unit := do
     IO.println s!"{next.accounts} {next.validators} {ledger.root} {ledger.fees} {BalanceFlow.charges r}"
   unless (← stdin.getLine).isEmpty do throw (IO.userError "trailing flow")
 
+def bounced (xs : List Nat) : IO Refund.Case := do
+  let i::j::k::input::output::body := xs | throw (IO.userError "refund keys")
+  let a::b::v::f::flag::back::lt::a'::b'::v'::f'::flag'::back'::lt'::tail := body
+    | throw (IO.userError "refund messages")
+  let old::post::cells::bits::time::rent::used::gas::nc::nb::keep::rest::rates := tail
+    | throw (IO.userError "refund charges")
+  let bit::cell::limit::flat::price::lump::bp::cp::frac::cmd := rates
+    | throw (IO.userError "refund prices")
+  let block ← candidate cmd
+  let some x := block.txs[i]? | throw (IO.userError "missing sender")
+  let some y := block.txs[j]? | throw (IO.userError "missing failure")
+  let some z := block.txs[k]? | throw (IO.userError "missing receipt")
+  if (evaluate block).code != 0 || y.input != input || z.input != output ||
+      [flag,back,flag',back'] != [1,0,0,1] || rest != f' ||
+      Transfer.RentPrices.due ⟨bit,cell⟩ ⟨cells,bits⟩ time 0 != rent then
+    throw (IO.userError "refund inputs")
+  return ⟨x,y,z,⟨a,b,v,f,true,false⟩,⟨a',b',v',f',false,true⟩,
+    lt,lt',old,post,rent,used,gas,keep,⟨lump,bp,cp,frac⟩,⟨limit,flat,price⟩,⟨nc,nb⟩⟩
+
+def refunds (stdin : IO.FS.Stream) (n : Nat) : IO Unit := do
+  for _ in [:n] do
+    let r ← bounced (← parse (← stdin.getLine))
+    unless Refund.check r do throw (IO.userError "invalid refund")
+    let some o := Transfer.run (Refund.prices r) r.failed.account r.old
+        (.internal r.input) (Refund.observed r) | throw (IO.userError "rejected refund")
+    if o.bounce != .sent || o.out != some r.refund || o.fees != r.failed.fee ||
+        o.balance != r.post || o.owed != 0 then throw (IO.userError "refund result")
+    for bad in [
+      {r with receipt := {r.receipt with prior := 0}},
+      {r with receipt := {r.receipt with outputs := [1]}},
+      {r with failed := {r.failed with aborted := 0}},
+      {r with refund := {r.refund with bounce := true}},
+      {r with refund := {r.refund with dst := r.failed.account}},
+      {r with refund := {r.refund with value := r.refund.value + 1}},
+      {r with refund := {r.refund with fwdFee := r.refund.fwdFee + 1}},
+      {r with sent := r.failed.lt},
+      {r with post := r.post + 1},
+      {r with gas := r.gas + 1},
+      {r with route := {r.route with lump := r.route.lump + 1}},
+      {r with retained := r.retained + 1}
+    ] do
+      if Refund.check bad then throw (IO.userError "accepted changed refund")
+    IO.println s!"{o.balance} {o.rentFee} {o.gasFee} {o.sendFee} {o.fees} {Transfer.heldBy o.out}"
+  unless (← stdin.getLine).isEmpty do throw (IO.userError "trailing refunds")
+
 def main (args : List String) : IO Unit := do
   let stdin ← IO.getStdin
   let [n] ← parse (← stdin.getLine) | throw (IO.userError "size")
   if args == ["causal"] then return ← causal stdin n
+  if args == ["refunds"] then return ← refunds stdin n
   if args == ["flows"] then return ← flows stdin n
   if args == ["roots"] then return ← roots stdin n
   unless args.isEmpty do throw (IO.userError "mode")

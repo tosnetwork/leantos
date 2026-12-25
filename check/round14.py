@@ -16,6 +16,7 @@ import recovery_close
 import recovery_history
 import recovery_receipts
 import recovery_store
+import refund
 import root_update
 import successor
 import value_flow
@@ -413,6 +414,7 @@ def replay(d, tips):
     roots = root_update.project(d, rows, commands, labels)
     typed = causal.project(d, rows, commands, labels)
     balances = value_flow.project(d, rows, commands, labels)
+    refunds = refund.project(d, rows, commands, labels)
     tools = recovery_boot.replay(d)
     recovery_history.replay(d, tools)
     recovery_archive.replay(d, tools)
@@ -432,6 +434,7 @@ def replay(d, tips):
             roots,
             typed,
             balances,
+            refunds,
             binary,
             label,
             digest,

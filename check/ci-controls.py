@@ -56,6 +56,7 @@ import recovery_history
 import recovery_receipts
 import recovery_store
 import ref_flow_cases
+import refund
 import register_cases
 import repeat_cases
 import root_update
@@ -406,6 +407,16 @@ def check_recovery_snapshots():
             ):
                 fails(value_flow.validate, "\n".join(bad), paired)
             value_flow.validate("\n".join(flows), paired)
+            refunds = [refund.marker(*entry) for entry in paired]
+            for bad in (
+                refunds[:-1],
+                refunds + [refunds[-1]],
+                refunds[::-1],
+                [refunds[0].replace("12 accounts", "11 accounts"), *refunds[1:]],
+                [*refunds[:-1], refunds[-1] + "0"],
+            ):
+                fails(refund.validate, "\n".join(bad), paired)
+            refund.validate("\n".join(refunds), paired)
     fails(receipts.publish, "frozen-cpp", frozen[0][1], ["wrong", *checkpoints[1:]])
     print("PASS recovery snapshot manifest controls restored")
 
@@ -1639,6 +1650,7 @@ for group, markers in GROUPS.items():
             ("RootUpdate", 10),
             ("Causal", 15),
             ("BalanceFlow", 12),
+            ("Refund", 11),
         ]:
             prefix = (
                 f"'{namespace}"
