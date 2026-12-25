@@ -8,6 +8,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 import meter_cases
+import return_chain
 import vm_profiles
 from compare import ROOT
 from vm_map import PROOFS
@@ -166,6 +167,7 @@ def receipts(markers, log=None):
             raise ValueError("incomplete VM replay")
         vm_profiles.validate(log)
         meter_cases.validate(log)
+        return_chain.validate(log)
         wanted = set(records)
         actual = [
             s

@@ -69,6 +69,7 @@ import refund
 import refusal
 import register_cases
 import repeat_cases
+import return_chain
 import root_update
 import runvm_cases
 import settlement
@@ -144,6 +145,46 @@ def check_map_catalog():
 
 
 check_map_catalog()
+
+
+def check_returns():
+    m = return_chain
+    receipt = m.RECEIPT
+    m.validate(receipt)
+    for text in ("", receipt + "0", receipt + "\n" + receipt):
+        fails(m.validate, text)
+    row = [(800, b"")]
+    original = "0 1 26 26 0 26 0 25 14 26 1 26"
+    for altered in (
+        "1" + original[1:],
+        original + " 0",
+        original.replace("25 14", "24 14"),
+        original.replace("14 26 1", "14 25 1"),
+        original.replace("25 14", "25 0"),
+        original[:-1],
+        original.replace(" 1 26 ", " 1 27 "),
+        original.replace(" 0 26 0 ", " 0 26 1 "),
+    ):
+        fails(m.collect, row, [altered])
+    if m.collect(row, [original]) != (
+        [(26, b""), (25, b"")],
+        [(0, 26, True, []), (-14, 26, False, ["26"])],
+    ):
+        raise ValueError("return representative")
+    transfer = ((0, 1, ()), 100)
+    block = (25, bytes.fromhex("93db3079d8db3079"))
+    for value in [(0, 80, [7, 9]), (0, 82, [7, 8]), (1, 82, [7, 9])]:
+        fails(m.compose, {transfer: value}, block)
+    for value in [(1, 36, [36]), (14, 36, [18])]:
+        fails(m.compose, {transfer: (0, 82, [7, 9]), ((0, 1, ()), 25): value}, block)
+    if m.compose(
+        {transfer: (0, 82, [7, 9]), ((0, 1, ()), 25): (14, 36, [36])}, block
+    ) != (-14, 36, False, ["36"]):
+        raise ValueError("return entry")
+    print("PASS nested returns 16 refusals")
+
+
+check_returns()
 
 
 def check_meters():
@@ -1928,7 +1969,7 @@ for group, markers in GROUPS.items():
             ("Machine.BitStore", 28),
             ("Machine.SpecialEnd", 38),
             ("Machine.DataPush", 16),
-            ("Machine.Flow", 17),
+            ("Machine.Flow", 66),
             ("Machine.RefFlow", 84),
             ("Machine.ArgFlow", 66),
             ("Machine.ThrowFlow", 14),
