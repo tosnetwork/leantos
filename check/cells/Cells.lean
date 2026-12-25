@@ -6243,3 +6243,514 @@ end Cells.Weight
 #print axioms Cells.Weight.rightEq
 #print axioms Cells.Weight.leftEq
 #print axioms Cells.Weight.stagesEq
+
+
+namespace Cells.Import
+open Visit Reindex
+
+-- Each completed index is prepended, so the wire order reverses
+-- depth-first postorder. Classify equal contents in that order below.
+def dfs (cs : List Record) : Nat → State → Nat → State
+  | 0, s, _ => s
+  | fuel+1, s, i =>
+    if i ∈ s.order then s else
+    let t := (edges cs i).foldl (dfs cs fuel) s
+    allocate {t with done := i :: t.done} i
+
+def walk (cs : List Record) (rs : List Nat) := rs.foldl (dfs cs cs.length) empty
+def post (cs : List Record) (rs : List Nat) :=
+  let xs := (walk cs rs).order
+  (rs.map (slot xs.zipIdx),Visit.rewrite cs xs)
+
+variable {cs ds : List Record} {rs ss xs : List Nat} {s : State} {i j : Nat}
+  {t : Table}
+
+theorem step (v : Depth.Valid cs) (g : Good cs rs s) (hi : i < cs.length)
+    (live : Reach cs rs i) (fuel : Nat) (bound : cs.length ≤ i + fuel) :
+    let t := dfs cs fuel s i
+    Good cs rs t ∧ Grows s t ∧ i ∈ t.order := by
+  induction fuel generalizing i s with
+  | zero => omega
+  | succ fuel ih =>
+    unfold dfs
+    split
+    · exact ⟨g,stay _,by assumption⟩
+    have child := fun j (hj : j ∈ edges cs i) a (ga : Good cs rs a) =>
+      ih ga (Visit.forward v hi hj).2 (.edge live (Visit.listed hi) hj)
+        (by have := (Visit.forward v hi hj).1; omega)
+    have next := fun j hj a ga (_ : Grows s a) =>
+      And.intro (child j hj a ga).1 (child j hj a ga).2.1
+    obtain ⟨gt,l⟩ := batch _ g next
+    have ready := each _ g next (fun b j => j ∈ b.order) (fun e => e.2)
+      (fun j hj b gb _ => (child j hj b gb).2.2)
+    let t := (edges cs i).foldl (dfs cs fuel) s
+    have gd : Good cs rs {t with done := i :: t.done} := by
+      refine ⟨?_,?_,fun j h => List.mem_cons_of_mem _ (gt.finished j h),gt.once,gt.later⟩
+      · intro j hj
+        rcases List.mem_cons.mp hj with rfl|old
+        · exact live
+        exact gt.live _ old
+      intro j hj
+      rcases List.mem_cons.mp hj with rfl|old
+      · exact ready
+      exact gt.children _ old
+    have h := link v gd hi (by simp)
+    exact ⟨h.1,chain (t := {t with done := i :: t.done}) ⟨fun j hj => List.mem_cons_of_mem _ (l.1 j hj),l.2⟩ h.2.1,h.2.2⟩
+
+theorem roots (v : Depth.Valid cs) (r : starts cs rs) :
+    Good cs rs (walk cs rs) ∧ ∀ i ∈ rs, i ∈ (walk cs rs).order := by
+  have e : Good cs rs empty := by constructor <;> simp [empty]
+  have h := fun i (hi : i ∈ rs) a (ga : Good cs rs a) =>
+    step v ga (r _ hi) (.root hi) cs.length (by omega)
+  have next := fun i hi a ga (_ : Grows empty a) => And.intro (h i hi a ga).1 (h i hi a ga).2.1
+  exact ⟨(batch _ e next).1,each _ e next (fun b j => j ∈ b.order) (fun l => l.2)
+    (fun i hi a ga _ => (h i hi a ga).2.2)⟩
+
+theorem domain (v : Depth.Valid cs) (r : starts cs rs) :
+    i ∈ (walk cs rs).order ↔ Reach cs rs i := by
+  obtain ⟨g,root⟩ := roots v r
+  refine ⟨fun h => g.live _ (g.finished _ h),?_⟩
+  intro h
+  induction h with
+  | root h => exact root _ h
+  | edge _ a b ih => exact g.children _ (g.finished _ ih) _ (by simpa [edges,cell,a])
+
+theorem incomingOf (v : Depth.Valid cs) (r : starts cs rs)
+    (seenAll : ∀ i, Reach cs rs i → seen t i = true) (h : Reach cs rs i) :
+    i ∈ incoming cs rs t := by
+  cases h with
+  | root hi => exact List.mem_append_left _ hi
+  | edge parent a b =>
+    exact List.mem_append_right _ (List.mem_flatMap.mpr
+      ⟨_,activeIff.mpr ⟨a,reachBound v r parent,seenAll _ parent⟩,b⟩)
+
+theorem postValid (v : Depth.Valid cs) (p : Depth.Plain cs) (r : starts cs rs)
+    (ne : rs ≠ []) :
+    Valid cs (post cs rs).2 rs (post cs rs).1 (walk cs rs).order.zipIdx := by
+  obtain ⟨g,root⟩ := roots v r
+  refine ⟨ne,v,p,Visit.valid g,Visit.plain v p r g,
+    fun i hi => ⟨r _ hi,seenIff.mpr (root _ hi)⟩,rfl,?_,?_,?_⟩
+  · rintro ⟨c,i⟩ hi seen
+    have mem := seenIff.mp seen
+    have eq : cell cs i = c := by simp [cell,Reindex.listed hi]
+    refine ⟨fun j hj => seenIff.mpr (g.children _ (g.finished _ mem) j ?_),?_⟩
+    · simpa [edges,eq] using hj
+    simpa [eq,post] using Visit.mapped (cs := cs) mem
+  · rintro ⟨c,i⟩ hi
+    have mem := seenIff.mp (activeIff.mp hi).2.2
+    exact incomingOf v r (fun _ h => seenIff.mpr ((domain v r).mpr h))
+      (g.live _ (g.finished _ mem))
+  · rintro ⟨c,i⟩ hi
+    obtain ⟨j,hj,eq,_⟩ := locate g hi
+    have b := reachBound v r (g.live _ (g.finished _ hj))
+    exact List.mem_map.mpr ⟨_,activeIff.mpr ⟨Visit.listed b,b,seenIff.mpr hj⟩,eq⟩
+
+-- An exact structural key keeps both flags and the entire payload.
+-- Child numbers are the representatives already chosen farther right.
+abbrev Keys := Nat → Nat
+def changeRefs (f : Keys) (c : Record) := {c with refs := c.refs.map f}
+def row (cs : List Record) (f : Keys) (i : Nat) := changeRefs f (cell cs i)
+def matchesLater (cs : List Record) (f : Keys) (i j : Nat) :=
+  decide (i < j ∧ row cs f i = row cs f j)
+
+def pick (cs : List Record) (f : Keys) (i : Nat) :=
+  match (List.range cs.length).find? (matchesLater cs f i) with
+  | none => i
+  | some j => f j
+
+def assignKey (cs : List Record) (i : Nat) (f : Keys) :=
+  Weight.put f i (pick cs f i)
+
+def keys (cs : List Record) :=
+  Weight.read (Weight.right cs.length (assignKey cs) (List.range cs.length)
+    (Weight.cache cs.length id))
+
+variable {f : Keys}
+
+theorem unchanged (v : Depth.Valid cs) (hi : i < cs.length) (le : j ≤ i)
+    (f : Keys) (a : Nat) : row cs (Weight.put f j a) i = row cs f i := by
+  have same : (edges cs i).map (Weight.put f j a) = (edges cs i).map f := by
+    refine List.map_congr_left ?_
+    intro k hk
+    have := (Visit.forward v hi hk).1
+    simp [Weight.put,show k ≠ j by omega]
+  unfold edges at same
+  simp [row,changeRefs,same]
+
+theorem pickStable (v : Depth.Valid cs) (hi : i < cs.length) (le : j ≤ i)
+    (f : Keys) (a : Nat) : pick cs (Weight.put f j a) i = pick cs f i := by
+  have same : ∀ xs : List Nat, (∀ k ∈ xs, k < cs.length) →
+      xs.find? (matchesLater cs (Weight.put f j a) i) = xs.find? (matchesLater cs f i) := by
+    intro xs h
+    induction xs with
+    | nil => rfl
+    | cons k xs ih =>
+      have head : matchesLater cs (Weight.put f j a) i k = matchesLater cs f i k := by
+        by_cases e : i < k
+        · simp [matchesLater,unchanged v hi le,unchanged v (h k (by simp)) (by omega : j ≤ k)]
+        simp [matchesLater,e]
+      simp [List.find?_cons,head,ih (fun k hk => h k (by simp [hk]))]
+  unfold pick
+  rw [same _ (fun k hk => List.mem_range.mp hk)]
+  split
+  · rfl
+  rename_i k found
+  have hit := List.find?_some found
+  simp [matchesLater] at hit
+  simp [Weight.put,show k ≠ j by omega]
+
+theorem keyEq (v : Depth.Valid cs) (hi : i < cs.length) : keys cs i = pick cs (keys cs) i := by
+  have aux : ∀ xs : List Nat, xs.Pairwise (· < ·) → i ∈ xs →
+      let g := xs.foldr (assignKey cs) id
+      g i = pick cs g i := by
+    intro xs asc mem
+    induction xs with
+    | nil => contradiction
+    | cons j xs ih =>
+      obtain ⟨ord,rest⟩ := List.pairwise_cons.mp asc
+      have le : j ≤ i := by
+        rcases List.mem_cons.mp mem with rfl|h
+        · exact Nat.le_refl _
+        exact Nat.le_of_lt (ord _ h)
+      let g := xs.foldr (assignKey cs) id
+      change Weight.put g j (pick cs g j) i = pick cs (Weight.put g j (pick cs g j)) i
+      rw [pickStable v hi le]
+      rcases List.mem_cons.mp mem with rfl|h
+      · simp [Weight.put]
+      simpa [Weight.put,show i ≠ j by have := ord _ h;omega] using ih rest h
+  rw [keys,Weight.rightEq,Weight.readCache]
+  exact aux _ List.pairwise_lt_range (List.mem_range.mpr hi)
+
+theorem choice (v : Depth.Valid cs) (hi : i < cs.length) :
+    (keys cs i = i ∧ ∀ j, i < j → j < cs.length → row cs (keys cs) i ≠ row cs (keys cs) j) ∨
+      ∃ j, i < j ∧ j < cs.length ∧ row cs (keys cs) i = row cs (keys cs) j ∧
+        keys cs i = keys cs j := by
+  have eq := keyEq v hi
+  unfold pick at eq
+  split at eq
+  · rename_i none
+    exact Or.inl ⟨eq,fun j h b same => List.find?_eq_none.mp none j (List.mem_range.mpr b)
+      (decide_eq_true ⟨h,same⟩)⟩
+  rename_i j hit
+  have e := List.find?_some hit
+  simp [matchesLater] at e
+  exact Or.inr ⟨j,e.1,List.mem_range.mp (List.mem_of_find?_eq_some hit),e.2,eq⟩
+
+theorem representative {i : Nat} (v : Depth.Valid cs) (hi : i < cs.length) :
+    let k := keys cs i
+    i ≤ k ∧ k < cs.length ∧ keys cs k = k ∧ row cs (keys cs) i = row cs (keys cs) k ∧
+      ∀ j, k < j → j < cs.length → row cs (keys cs) k ≠ row cs (keys cs) j := by
+  rcases choice v hi with ⟨eq,h⟩|⟨j,lt,b,same,eq⟩
+  · simp only [eq]
+    exact ⟨Nat.le_refl _,hi,trivial,trivial,h⟩
+  have h := representative v b
+  rw [eq]
+  exact ⟨Nat.le_trans (Nat.le_of_lt lt) h.1,h.2.1,h.2.2.1,
+    same.trans h.2.2.2.1,h.2.2.2.2⟩
+termination_by cs.length - i
+decreasing_by omega
+
+theorem exactKey (v : Depth.Valid cs) (hi : i < cs.length) (hj : j < cs.length) :
+    keys cs i = keys cs j ↔ row cs (keys cs) i = row cs (keys cs) j := by
+  obtain ⟨_,ai,_,si,mi⟩ := representative v hi
+  obtain ⟨_,aj,_,sj,mj⟩ := representative v hj
+  refine ⟨fun h => by rw [si,sj,h],fun h => ?_⟩
+  have eq := si.symm.trans (h.trans sj)
+  exact Nat.le_antisymm (Nat.le_of_not_gt (fun lt => mj _ lt ai eq.symm))
+    (Nat.le_of_not_gt (fun lt => mi _ lt aj eq))
+
+def kept (cs : List Record) := (List.range cs.length).filter (fun i => keys cs i == i)
+def index (cs : List Record) (i : Nat) := (kept cs).idxOf (keys cs i)
+def table (cs : List Record) := (List.range cs.length).map (fun i => (i,index cs i))
+def compact (cs : List Record) := (kept cs).map (fun i => move (table cs) (cell cs i))
+def merge (cs : List Record) (rs : List Nat) := (rs.map (slot (table cs)),compact cs)
+
+theorem entry (hi : i < cs.length) :
+    seen (table cs) i = true ∧ slot (table cs) i = index cs i := by
+  have aux : ∀ xs : List Nat, i ∈ xs →
+      (xs.map (fun k => (k,index cs k))).lookup i = some (index cs i) := by
+    intro xs mem
+    induction xs with
+    | nil => contradiction
+    | cons k xs ih =>
+      by_cases h : k = i
+      · simp [h]
+      have old := (List.mem_cons.mp mem).resolve_left (Ne.symm h)
+      simp [List.lookup,ih old,show (i == k) = false by simp [Ne.symm h]]
+  simp [table,seen,slot,aux _ (List.mem_range.mpr hi)]
+
+theorem retainedIff : i ∈ kept cs ↔ i < cs.length ∧ keys cs i = i := by simp [kept]
+
+theorem retained (v : Depth.Valid cs) (hi : i < cs.length) : keys cs i ∈ kept cs :=
+  retainedIff.mpr ⟨(representative v hi).2.1,(representative v hi).2.2.1⟩
+
+theorem ascending (cs : List Record) : (kept cs).Pairwise (· < ·) :=
+  List.Pairwise.filter _ List.pairwise_lt_range
+
+theorem before (a : i ∈ kept cs) (b : j ∈ kept cs) (lt : i < j) :
+    (kept cs).idxOf i < (kept cs).idxOf j := by
+  have x := List.idxOf_lt_length_of_mem a
+  have y := List.idxOf_lt_length_of_mem b
+  by_cases e : (kept cs).idxOf i = (kept cs).idxOf j
+  · have bad := congrArg (fun k => (kept cs)[k]?) e
+    simp [List.getElem?_eq_getElem x,List.getElem?_eq_getElem y,List.getElem_idxOf] at bad
+    omega
+  apply Nat.lt_of_not_ge
+  intro le
+  have bad := List.pairwise_iff_getElem.mp (ascending cs) _ _ y x (by omega)
+  rw [List.getElem_idxOf,List.getElem_idxOf] at bad
+  omega
+
+theorem observe (v : Depth.Valid cs) (hi : i < cs.length) :
+    move (table cs) (cell cs i) =
+      changeRefs (fun j => (kept cs).idxOf j) (row cs (keys cs) i) := by
+  have eq : (cell cs i).refs.map (slot (table cs)) =
+      (cell cs i).refs.map ((fun j => (kept cs).idxOf j) ∘ keys cs) := by
+    exact List.map_congr_left (fun _ h => (entry (Visit.forward v hi h).2).2)
+  simp [move,changeRefs,row,List.map_map,eq]
+
+theorem stored (v : Depth.Valid cs) (hi : i < cs.length) :
+    (compact cs)[slot (table cs) i]? = some (move (table cs) (cell cs i)) := by
+  have h := representative v hi
+  rw [(entry hi).2,index,compact,List.getElem?_map,
+    List.getElem?_eq_getElem (List.idxOf_lt_length_of_mem (retained v hi)),
+    List.getElem_idxOf,Option.map_some,observe v hi,observe v h.2.1,h.2.2.2.1]
+
+theorem locate {c : Record} (hc : (c,i) ∈ (compact cs).zipIdx) :
+    ∃ j ∈ kept cs, index cs j = i ∧ c = move (table cs) (cell cs j) := by
+  have atI := Reindex.listed hc
+  rw [compact,List.getElem?_map] at atI
+  obtain ⟨j,hj,rfl⟩ := Option.map_eq_some_iff.mp atI
+  have mem := List.mem_iff_getElem?.mpr ⟨i,hj⟩
+  refine ⟨_,mem,?_,rfl⟩
+  rw [index,(retainedIff.mp mem).2]
+  obtain ⟨bound,rfl⟩ := List.getElem?_eq_some_iff.mp hj
+  have nodup : (kept cs).Nodup := List.Pairwise.imp (fun h => Nat.ne_of_lt h) (ascending cs)
+  exact nodup.idxOf_getElem _ _
+
+theorem valid (v : Depth.Valid cs) : Depth.Valid (compact cs) := by
+  rintro ⟨c,i⟩ hc j hj
+  obtain ⟨k,hk,rfl,rfl⟩ := locate hc
+  obtain ⟨l,hl,rfl⟩ := List.mem_map.mp hj
+  obtain ⟨b,eq⟩ := retainedIff.mp hk
+  obtain ⟨lt,bl⟩ := Visit.forward v b hl
+  have mem := retained v bl
+  simp only [(entry bl).2,index,eq,compact,List.length_map]
+  exact ⟨before hk mem (Nat.lt_of_lt_of_le lt (representative v bl).1),
+    List.idxOf_lt_length_of_mem mem⟩
+
+theorem plain (p : Depth.Plain cs) : Depth.Plain (compact cs) := by
+  intro c hc
+  obtain ⟨i,hi,rfl⟩ := List.mem_map.mp hc
+  exact p (cell cs i) (List.mem_iff_getElem?.mpr ⟨i,Visit.listed (retainedIff.mp hi).1⟩)
+
+theorem mergedExactly (v : Depth.Valid cs) (hi : i < cs.length) (hj : j < cs.length) :
+    slot (table cs) i = slot (table cs) j ↔ row cs (keys cs) i = row cs (keys cs) j := by
+  rw [(entry hi).2,(entry hj).2,←exactKey v hi hj,index,index]
+  refine ⟨fun e => ?_,fun e => by rw [e]⟩
+  have x := List.idxOf_lt_length_of_mem (retained v hi)
+  have y := List.idxOf_lt_length_of_mem (retained v hj)
+  have same := congrArg (fun k => (kept cs)[k]?) e
+  simpa [List.getElem?_eq_getElem x,List.getElem?_eq_getElem y,List.getElem_idxOf] using same
+
+theorem distinct (v : Depth.Valid cs) : (compact cs).Nodup := by
+  have nodup : (kept cs).Nodup := List.Pairwise.imp (fun h => Nat.ne_of_lt h) (ascending cs)
+  rw [compact,List.Nodup,List.pairwise_map]
+  apply List.Pairwise.imp_of_mem _ nodup
+  intro a b ha hb ne e
+  apply ne
+  obtain ⟨ba,fa⟩ := retainedIff.mp ha
+  obtain ⟨bb,fb⟩ := retainedIff.mp hb
+  have children : ∀ x ∈ edges cs a, ∀ y ∈ edges cs b,
+      slot (table cs) x = slot (table cs) y → keys cs x = keys cs y := by
+    intro x hx y hy eq
+    have x' := (Visit.forward v ba hx).2
+    have y' := (Visit.forward v bb hy).2
+    exact (exactKey v x' y').mpr ((mergedExactly v x' y').mp eq)
+  have aux : ∀ xs ys : List Nat, (∀ x ∈ xs, ∀ y ∈ ys,
+      slot (table cs) x = slot (table cs) y → keys cs x = keys cs y) →
+      xs.map (slot (table cs)) = ys.map (slot (table cs)) →
+      xs.map (keys cs) = ys.map (keys cs) := by
+    intro xs
+    induction xs with
+    | nil => intro ys h e; simpa using e
+    | cons i xs ih =>
+      rintro (_|⟨j,ys⟩) h eq
+      · simp at eq
+      simp only [List.map_cons,List.cons.injEq] at eq ⊢
+      exact ⟨h i (by simp) j (by simp) eq.1,
+        ih ys (fun x hx y hy => h x (by simp [hx]) y (by simp [hy])) eq.2⟩
+  have eq : row cs (keys cs) a = row cs (keys cs) b := by
+    simp only [move,Record.mk.injEq] at e
+    simp only [row,changeRefs,Record.mk.injEq]
+    exact ⟨e.1,e.2.1,e.2.2.1,aux _ _ children e.2.2.2⟩
+  simpa [fa,fb] using (exactKey v ba bb).mpr eq
+
+theorem mergeValid (v : Depth.Valid cs) (p : Depth.Plain cs) (r : starts cs rs)
+    (ne : rs ≠ []) (live : ∀ i < cs.length, Reach cs rs i) :
+    Valid cs (compact cs) rs (rs.map (slot (table cs))) (table cs) := by
+  refine ⟨ne,v,p,valid v,plain p,fun i h => ⟨r i h,(entry (r i h)).1⟩,rfl,?_,?_,?_⟩
+  · rintro ⟨c,i⟩ hi _
+    have hc := Reindex.listed hi
+    have b := (List.getElem?_eq_some_iff.mp hc).choose
+    refine ⟨fun j hj => (entry (v _ hi j hj).2).1,?_⟩
+    simpa [cell,hc] using stored v b
+  · rintro ⟨c,i⟩ hi
+    exact incomingOf v r (fun _ h => (entry (reachBound v r h)).1)
+      (live _ (activeIff.mp hi).2.1)
+  · rintro ⟨c,i⟩ hi
+    obtain ⟨j,hj,eq,_⟩ := locate hi
+    have b := (retainedIff.mp hj).1
+    exact List.mem_map.mpr ⟨_,activeIff.mpr ⟨Visit.listed b,b,(entry b).1⟩,
+      (entry b).2.trans eq⟩
+
+def load (cs : List Record) (rs : List Nat) :=
+  let q := post cs rs
+  merge q.2 q.1
+
+theorem loaded (h : Valid cs ds rs ss t) :
+    Valid ds (compact ds) ss (ss.map (slot (table ds))) (table ds) := by
+  have r := Graph.rootedIff.mp (Graph.targetRoots h)
+  exact mergeValid h.dst h.dstPlain r.2 r.1 (fun _ b => noDead h b)
+
+theorem noDuplicates (v : Depth.Valid cs) (p : Depth.Plain cs) (r : starts cs rs)
+    (ne : rs ≠ []) : (load cs rs).2.Nodup := distinct (postValid v p r ne).dst
+
+theorem count (v : Depth.Valid cs) (p : Depth.Plain cs) (r : starts cs rs)
+    (ne : rs ≠ []) : (load cs rs).2.length ≤ cs.length := by
+  have a := postValid v p r ne
+  exact Nat.le_trans (bounded (loaded a)) (bounded a)
+
+theorem rootsEq (v : Depth.Valid cs) (p : Depth.Plain cs) (r : starts cs rs)
+    (ne : rs ≠ []) (hash : Roots.Hash) :
+    rs.map (Depth.value cs hash) = (load cs rs).1.map (Depth.value (load cs rs).2 hash) := by
+  have a := postValid v p r ne
+  exact (Reindex.ordered a hash).trans (Reindex.ordered (loaded a) hash)
+
+-- Compare class membership with an arbitrary supplied identity map.
+-- The premise is local to this table and need not hold for an arbitrary hash.
+def Compatible (cs : List Record) (f : Keys) : Prop :=
+  ∀ i < cs.length, ∀ j < cs.length, f i = f j ↔ row cs f i = row cs f j
+
+theorem structural (v : Depth.Valid cs) : Compatible cs (keys cs) :=
+  fun _ a _ b => exactKey v a b
+
+theorem childrenEq {f g : Keys} {xs ys : List Nat}
+    (same : ∀ x ∈ xs, ∀ y ∈ ys, f x = f y ↔ g x = g y) :
+    xs.map f = ys.map f ↔ xs.map g = ys.map g := by
+  induction xs generalizing ys with
+  | nil => simp
+  | cons x xs ih =>
+    cases ys with
+    | nil => simp
+    | cons y ys =>
+      simp only [List.map_cons,List.cons.injEq]
+      rw [same x (by simp) y (by simp),ih (fun a ha b hb => same a (by simp [ha]) b (by simp [hb]))]
+
+theorem agrees {i j : Nat} (v : Depth.Valid cs) (ok : Compatible cs f)
+    (hi : i < cs.length) (hj : j < cs.length) :
+    f i = f j ↔ keys cs i = keys cs j := by
+  have child : ∀ x ∈ edges cs i, ∀ y ∈ edges cs j, f x = f y ↔ keys cs x = keys cs y := by
+    intro x hx y hy
+    have a := Visit.forward v hi hx
+    have b := Visit.forward v hj hy
+    exact agrees v ok a.2 b.2
+  rw [ok i hi j hj,exactKey v hi hj]
+  have same := childrenEq child
+  unfold edges at same
+  simp only [row,changeRefs,Record.mk.injEq,same]
+termination_by cs.length - i
+decreasing_by omega
+
+theorem classIff (v : Depth.Valid cs) (ok : Compatible cs f)
+    (hi : i < cs.length) (hj : j < cs.length) :
+    slot (table cs) i = slot (table cs) j ↔ f i = f j :=
+  (mergedExactly v hi hj).trans ((exactKey v hi hj).symm.trans (agrees v ok hi hj).symm)
+
+def encode (cs : List Record) (rs : List Nat) (k : Frames.Kind) (crc : Bool) :=
+  let q := load cs rs
+  Visit.encode q.2 q.1 (Weight.labels q.2) k crc
+
+theorem output (v : Depth.Valid cs) (p : Depth.Plain cs) (r : starts cs rs)
+    (ne : rs ≠ []) (k : Frames.Kind) (crc : Bool) (w z : Nat)
+    (f : Frames.fits k w z rs cs) :
+    let q := load cs rs
+    let pair := reorder q.2 q.1 (Weight.labels q.2)
+    let widths := Width.selected k pair.1 pair.2
+    let dst := encode cs rs k crc
+    Inverse.Bytes dst ∧ Frames.read k crc widths.1 widths.2 dst = some pair ∧
+    dst.length ≤ (Frames.write k crc w z rs cs).length := by
+  have h := postValid v p r ne
+  have u := loaded h
+  have start := Graph.rootedIff.mp (Graph.targetRoots u)
+  have g := Frames.transfers u (Frames.transfers h f)
+  have result := Weight.output u.dst u.dstPlain start.2 start.1 k crc w z g
+  have len := Frames.frameBound h k crc w z
+  have mid := Frames.frameBound u k crc w z
+  exact ⟨result.2.1,result.2.2.1,Nat.le_trans result.2.2.2
+    (Nat.le_trans (Nat.le_trans (Nat.le_add_right _ _) mid) (Nat.le_trans (Nat.le_add_right _ _) len))⟩
+
+theorem ordered (v : Depth.Valid cs) (p : Depth.Plain cs) (r : starts cs rs)
+    (ne : rs ≠ []) (k : Frames.Kind) (crc : Bool) (w z : Nat)
+    (f : Frames.fits k w z rs cs) (hash : Roots.Hash) (b : Nat)
+    (yes : Graph.judge rs cs b = some true) :
+    let q := load cs rs
+    let pair := reorder q.2 q.1 (Weight.labels q.2)
+    let widths := Width.selected k pair.1 pair.2
+    Frames.approved k crc widths.1 widths.2 b hash (encode cs rs k crc) =
+      some (rs.map (Depth.value cs hash)) := by
+  have h := postValid v p r ne
+  have u := loaded h
+  have start := Graph.rootedIff.mp (Graph.targetRoots u)
+  have g := Frames.transfers u (Frames.transfers h f)
+  have ok := Graph.preserves u (Graph.preserves h yes)
+  rw [rootsEq v p r ne hash]
+  exact Weight.ordered u.dst u.dstPlain start.2 start.1 k crc w z g hash b ok
+
+-- Materialize both the representative list and the slot table once.
+def prepare (cs : List Record) :=
+  let n := cs.length
+  let f := Weight.right n (assignKey cs) (List.range n) (Weight.cache n id)
+  let xs := (List.range n).filter (fun i => Weight.read f i == i)
+  let t := (List.range n).map (fun i => (i,xs.idxOf (Weight.read f i)))
+  (t,xs.map (fun i => move t (cell cs i)))
+
+theorem prepareEq (cs : List Record) : prepare cs = (table cs,compact cs) := rfl
+
+end Cells.Import
+
+#print axioms Cells.Import.step
+#print axioms Cells.Import.roots
+#print axioms Cells.Import.domain
+#print axioms Cells.Import.incomingOf
+#print axioms Cells.Import.postValid
+#print axioms Cells.Import.unchanged
+#print axioms Cells.Import.pickStable
+#print axioms Cells.Import.keyEq
+#print axioms Cells.Import.choice
+#print axioms Cells.Import.representative
+#print axioms Cells.Import.exactKey
+#print axioms Cells.Import.entry
+#print axioms Cells.Import.retainedIff
+#print axioms Cells.Import.retained
+#print axioms Cells.Import.ascending
+#print axioms Cells.Import.before
+#print axioms Cells.Import.observe
+#print axioms Cells.Import.stored
+#print axioms Cells.Import.locate
+#print axioms Cells.Import.valid
+#print axioms Cells.Import.plain
+#print axioms Cells.Import.mergedExactly
+#print axioms Cells.Import.distinct
+#print axioms Cells.Import.mergeValid
+#print axioms Cells.Import.loaded
+#print axioms Cells.Import.noDuplicates
+#print axioms Cells.Import.count
+#print axioms Cells.Import.rootsEq
+#print axioms Cells.Import.structural
+#print axioms Cells.Import.childrenEq
+#print axioms Cells.Import.agrees
+#print axioms Cells.Import.classIff
+#print axioms Cells.Import.output
+#print axioms Cells.Import.ordered
+#print axioms Cells.Import.prepareEq

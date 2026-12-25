@@ -1,0 +1,53 @@
+use std::collections::HashMap;
+use std::io::{self,BufRead};
+type Result<T> = std::result::Result<T,()>;
+const MAX_REFERENCES_COUNT: usize = 4;
+const CHECK_ABORT_EACH: usize = 0;
+fn check_abort(_: ()) -> Result<()> { Ok(()) }
+macro_rules! fail { ($($args:tt)*) => { return Err(()) } }
+@BOUND@
+struct CellInfoFlags;
+impl CellInfoFlags { const SHOULD_CACHE: u8 = 1; }
+#[derive(Clone)]
+struct Cell { token: usize, children: Vec<std::rc::Rc<Cell>> }
+impl Cell {
+    fn repr_hash(&self) -> &usize { &self.token }
+    fn virtualization(&self) -> usize { 0 }
+    fn clone_references(&self) -> Result<Vec<Self>> {
+        Ok(self.children.iter().map(|c| c.as_ref().clone()).collect())
+    }
+}
+struct CellInfo<T> { cell: T, flags: u8, weight: u8, refs: [u32; 4] }
+impl<T> CellInfo<T> {
+    fn with_cell(cell: T, weight: u8, refs: [u32; 4]) -> Self {
+        Self { cell, flags: 0, weight, refs }
+    }
+}
+#[derive(Default)]
+struct Writer { cells_index: HashMap<usize,u32>, cells: Vec<CellInfo<Cell>>, abort: () }
+impl Writer {
+    fn update_counters(&mut self, _: &Cell) -> Result<()> { Ok(()) }
+@WALK@
+}
+fn main() {
+    for line in io::stdin().lock().lines() {
+        let line = line.unwrap();
+        let mut fields = line.split_whitespace().map(|x| x.parse::<usize>().unwrap());
+        let mut next = || fields.next().unwrap();
+        let roots: Vec<_> = (0..next()).map(|_| next()).collect();
+        let data: Vec<_> = (0..10).map(|_| (next(),(0..next()).map(|_| next()).collect::<Vec<_>>())).collect();
+        let mut rows = Vec::new();
+        for (token,refs) in data.into_iter().rev() {
+            let children = refs.into_iter().map(|i| std::rc::Rc::clone(&rows[9-i])).collect();
+            rows.push(std::rc::Rc::new(Cell {token,children}));
+        }
+        let mut w = Writer::default();
+        for i in roots { print!("{} ", w.arrange_cells(rows[9-i].as_ref().clone()).unwrap()); }
+        for c in w.cells {
+            let n = c.cell.children.len();
+            print!("{} {n} ",c.cell.token);
+            for j in &c.refs[..n] { print!("{j} "); }
+        }
+        println!();
+    }
+}

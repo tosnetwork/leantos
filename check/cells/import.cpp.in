@@ -1,0 +1,83 @@
+// Preloaded ordinary rows. Caller supplies exact content-class tokens.
+#include <algorithm>
+#include <array>
+#include <cassert>
+#include <iostream>
+#include <map>
+#include <vector>
+#define DCHECK assert
+
+struct Row {
+  int token;
+  std::vector<Row *> refs;
+  int get_hash() const { return token; }
+  unsigned size_refs() const { return refs.size(); }
+};
+struct CellSlice {
+  Row *row;
+  unsigned size_refs() { return row->size_refs(); }
+  Row *prefetch_ref(unsigned i) { return row->refs[i]; }
+  struct Loaded { Row *data_cell; };
+  Loaded move_as_loaded_cell() { return {row}; }
+};
+struct Result {
+  int pos;
+  Result(int i) : pos(i) {}
+  bool is_error() { return false; }
+  Result move_as_error() { return *this; }
+  int move_as_ok() { return pos; }
+};
+struct CellInfo {
+  Row *row;
+  unsigned count;
+  std::array<int, 4> refs;
+  bool should_cache = false;
+  unsigned char wt = 0;
+  CellInfo(Row *r, unsigned n, std::array<int, 4> a) : row(r), count(n), refs(a) {}
+};
+struct Writer {
+  std::map<int, int> cells;
+  std::vector<CellInfo> cell_list_;
+  int cell_count = 0, int_refs = 0;
+  Result import_cell(Row *cell, int depth) {
+    assert(depth <= 10);
+@HIT@
+    CellSlice cs{cell};
+@APPEND@
+@WEIGHT@
+@RETURN@
+  }
+};
+int main() {
+  for (int r; std::cin >> r;) {
+    assert(r > 0 && r <= 4);
+    std::vector<int> roots(r);
+    for (int &i : roots) {
+      std::cin >> i;
+      assert(i >= 0 && i < 10);
+    }
+    Row rows[10];
+    for (int i = 0; i < 10; ++i) {
+      int n;
+      std::cin >> rows[i].token >> n;
+      assert(n >= 0 && n <= 4);
+      for (int j = 0; j < n; ++j) {
+        int child;
+        std::cin >> child;
+        assert(child > i && child < 10);
+        rows[i].refs.push_back(&rows[child]);
+      }
+    }
+    Writer w;
+    for (int i : roots) {
+      std::cout << w.import_cell(&rows[i], 0).pos << ' ';
+    }
+    for (auto &c : w.cell_list_) {
+      std::cout << c.row->token << ' ' << c.count << ' ';
+      for (unsigned j = 0; j < c.count; ++j) {
+        std::cout << c.refs[j] << ' ';
+      }
+    }
+    std::cout << '\n';
+  }
+}
