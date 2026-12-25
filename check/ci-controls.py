@@ -1709,7 +1709,7 @@ for group, markers in GROUPS.items():
             ("Machine.DictRead", 32),
             ("Machine.DictWrite", 57),
             ("Machine.DictPrefix", 52),
-            ("Machine.Action", 20),
+            ("Machine.Action", 93),
             ("Machine.Child", 20),
             ("Machine.Digests", 20),
             ("Machine.PublicOps", 20),

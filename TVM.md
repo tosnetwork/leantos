@@ -136,9 +136,32 @@ remaining proof, build and tool provenance records.
   zero, one, two and fifteen-byte reserve amounts, fee estimates
   versus appends and a referenced body. Each receipt is checked against
   an independently serialized action in c5, including mode and reference
-  order. c4 stays empty on success. This uses one action, ordinary cells
-  and fixed prices in the configuration profile. It does not execute the
-  transaction action phase or prove the serializer and digest.
+  order. c4 stays empty on success. Native replay uses one action,
+  ordinary cells and fixed prices in the configuration profile.
+* Lean encodes tag, mode, reserve size, amount and library fields
+  and reads them back under the supplied field widths. The previous
+  c5 chain is the first reference, followed by an optional supplied
+  child. The field bits fit in 296 bits for accepted fixtures. The
+  estimate-only send and its emitting counterpart differ by the
+  500-unit cell creation charge.
+* A second interpreter executes charge, append and COMMIT events.
+  One command agrees with the original exit and gas at every budget.
+  The sequence model assumes supplied operands and cold reads for each
+  command. It charges an implicit return only once. Successful execution
+  builds the newest action first, omitting estimates. A first invalid
+  command prevents later writes. After a paid COMMIT, failure restores
+  the saved chain when no later commit intervenes. These results do
+  not cover native multi-command execution, warm caches, c4 updates,
+  transaction action processing, serialization code or digest values.
+* The guarded interpreter takes a supplied c4 and a non-null chain
+  rooted at an empty c5 cell. Commit requires both levels to be zero
+  and both depths within the inclusive limit. A chain fits exactly
+  when its length and every child depth plus its one-based position
+  from the newest action fit. Admissibility of the complete chain
+  implies admissibility at each earlier checkpoint. In that case
+  guarded execution agrees with the event interpreter for every gas
+  budget. An unpaid COMMIT exhausts gas first. A paid but refused
+  commit stops the projection before any handler or exception fee.
 * [Child calls](check/runvm_cases.py) cover the DB4 and DB50 ranges.
   The 1,894 cases per version include both entry forms at all 512 legal
   modes, out-of-range examples, omitted arguments, parent exhaustion,
@@ -147,7 +170,7 @@ remaining proof, build and tool provenance records.
   THROW 13. The parent retains a sentinel. The child gas returned on
   the stack can exceed the debit to the parent. No recursive execution,
   general continuation, cross-frame cache or arbitrary c7 claim.
-  Each group contributes 20 Lean properties and eight AnTT contracts
+  The two base models each have 20 Lean properties and eight AnTT contracts
   for decisions on the projected inputs. The [decision maps](check/bridge/VMEffects.lean)
   compare these contracts with Machine. Byte decoding and driver
   correspondence remain open.
