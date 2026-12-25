@@ -460,6 +460,14 @@ remaining proof, build and tool provenance records.
   binding, demand and prices. The [Rattle driver](tvm_replay/src/main.rt)
   computes the stack and ordered costs. These contracts exclude the driver,
   arbitrary control data, the initial stack loader and the native VMs.
+* The Lean sequence model also composes SETCONTARGS with no demand
+  constraint until the last binding. It proves preservation of earlier
+  captures, exact remaining prefix and accumulated depth, and permutation
+  of the complete input when JMPX uses all remaining arguments. Copies
+  are charged on the cumulative stack only for nonzero moves. An early
+  shortage stops at the binding. A shortage of remaining arguments
+  after successful binding stops at the jump. For one immediate binding
+  with up to 255 initial values this agrees with the projected program.
 
 * [Catch flow cases](check/catch_cases.py) cover TRY and all 256
   TRYARGS count pairs. Distinct integers identify the caller's saved
@@ -637,13 +645,28 @@ remaining proof, build and tool provenance records.
   and returned suffix in order, along with exit, commit and gas. The cases
   include the 32-entry free stack allowance, moves with no copy, copying
   into a saved stack and late failure when too few results are returned.
-* Twenty Lean properties cover count interpretation, depth, error order,
-  copy costs and execution witnesses. Nine Rattle postconditions check
+* The first twenty Lean properties cover count interpretation, depth,
+  error order, copy costs and execution witnesses. Nine Rattle postconditions check
   counts, literal costs, fault selection, copy costs and surviving slots
   against AnTT. Bytecode construction, driver composition and rendering
   are checked by replay. The projection starts with initial registers
-  and short inline bodies. Arbitrary preloaded continuations, nested
-  calls and exception handlers remain open.
+  and short inline bodies. Arbitrary preloaded continuations, general
+  call graphs and exception handlers remain open.
+* Lean expands the compact prefix, suffix and marker description and
+  checks it against actual stack splitting. It also composes finite
+  CALLXARGS chains with a PUSHINT 7 leaf and a PUSHINT 9 on each
+  resumed caller. A width calculation predicts underflow or final
+  depth independently of values. A successful chain costs 23 gas
+  plus 67 per frame and the outer restore fee for immediate counts.
+  Inner restore fees are zero because both counts fit in four bits.
+* A separate [sequence replay](check/argument_chain.py) compares Lean
+  and both clients on 15,808 call chains of length two through four
+  and 20,928 sequences of two, four or five bindings per version.
+  Every outer call byte and final binding byte appears. Selected
+  programs step gas by one, including restoration across the free
+  copy threshold. The native JSON results must agree and Lean must
+  match exit, gas, commit and integer stack. These additional 73,472
+  calls per client across v16 and v17 do not run in Rattle.
 
 * [Referenced control flow](check/ref_flow_cases.py) covers DB35,
   DB3C–DB3F, E300–E303, E30D–E30F and both 64-encoding groups E380–E3BF

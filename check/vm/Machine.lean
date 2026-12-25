@@ -14721,3 +14721,814 @@ end Machine.Child
 #print axioms Machine.Child.concrete
 #print axioms Machine.Child.splice
 #print axioms Machine.Child.outerSuccess
+
+namespace Machine.ArgFlow
+
+-- Replay encodes a stack by its retained prefix, top suffix and markers.
+-- Check that the compact form restores the same sequence as a frame split.
+abbrev Stack := List Nat
+
+def top (xs : Stack) (n : Nat) := xs.drop (xs.length-n)
+def below (xs : Stack) (n : Nat) := xs.take (xs.length-n)
+def expand (xs : Stack) : List Nat → Stack
+  | a::b::flags => xs.take a ++ top xs b ++ flags
+  | other => other
+
+theorem disjoint (xs : Stack) (n : Nat) : below xs n ++ top xs n = xs := by
+  simp [below,top]
+
+theorem wholeTop (xs : Stack) (n : Nat) (ok : xs.length ≤ n) :
+    top xs n = xs := by simp [top,Nat.sub_eq_zero_of_le ok]
+
+theorem cutDepth (xs : Stack) (n : Nat) :
+    (below xs n).length = xs.length - n ∧ (top xs n).length = min xs.length n := by
+  simp [below,top]
+  omega
+
+theorem keepTop (xs : Stack) (n r : Nat) (ok : r ≤ n) :
+    top (top xs n) r = top xs r := by
+  unfold top
+  simp only [List.length_drop,List.drop_drop]
+  congr 1
+  omega
+
+theorem lastMarker (xs : Stack) (n mark : Nat) :
+    top (xs ++ [mark]) (n+1) = top xs n ++ [mark] := by
+  simp only [top,List.length_append,List.length_cons,List.length_nil]
+  rw [Nat.add_sub_add_right,List.drop_append_of_le_length (Nat.sub_le ..)]
+
+theorem renderedWidth (xs : Stack) (a b : Nat) (ms : Stack) (ok : a + b ≤ xs.length) :
+    (expand xs (a::b::ms)).length = a + b + ms.length := by
+  simp [expand,top]; omega
+
+theorem renderedPrefix (xs : Stack) (a b : Nat) (ms : Stack) (ok : a + b ≤ xs.length) :
+    (expand xs (a::b::ms)).take a = xs.take a := by
+  rw [expand,List.append_assoc]
+  have n : (xs.take a).length = a := by simp; omega
+  exact (congrArg (fun i => ((xs.take a)++(top xs b ++ ms)).take i) n.symm).trans
+    List.take_left
+
+def available (k : Nat) (args : Stack) := if capture k then args else args ++ [7]
+
+def resumeStack (xs : Stack) (k a t : Nat) :=
+  below xs a ++ top (available k (top xs a)) t ++ [9]
+
+def frameCode (n k a t : Nat) :=
+  let markers := if capture k ∨ t = 0 then [9] else [7,9]
+  let suffix := if capture k then t else t-1
+  (n-a)::suffix::markers
+
+theorem returnOrder (xs : Stack) (k a t : Nat) (ok : t ≤ if capture k then a else a+1) :
+    resumeStack xs k a t = expand xs (frameCode xs.length k a t) := by
+  cases h : capture k
+  · cases t with
+    | zero => simp [resumeStack,available,h,top,frameCode,expand,below]
+    | succ t =>
+      simp [h] at ok
+      simp [resumeStack,available,h,lastMarker,keepTop _ _ _ ok,frameCode,expand,below]
+  · simp [h] at ok
+    simp [resumeStack,available,h,keepTop _ _ _ ok,frameCode,expand,below]
+
+theorem noOverlap (xs : Stack) (k a t : Nat) (fit : a ≤ xs.length)
+    (ok : t ≤ if capture k then a else a+1) :
+    xs.length-a + (if capture k then t else t-1) ≤ xs.length := by
+  split at ok <;> split <;> first | omega | contradiction
+
+theorem availableCount (xs : Stack) (k a : Nat) (fit : a ≤ xs.length) :
+    (available k (top xs a)).length = if capture k then a else a+1 := by
+  unfold available
+  split <;> simp [top] <;> omega
+
+theorem decodeDepth (k p r c n : Nat) (ok : fault k p r c n = 0) :
+    count p n ≤ n := by
+  unfold fault at ok
+  repeat' split at ok
+  all_goals omega
+
+theorem successfulCall (k p r c n : Nat) (ok : fault k p r c n = 0)
+    (save : returns k = false) (call : jumps k = false) (target : c ≠ 2)
+    (room : count r (if capture k then count p n else count p n + 1) ≤
+      (if capture k then count p n else count p n + 1)) :
+    (plan k p r c n).1 = 0 ∧ (plan k p r c n).2.2 =
+      frameCode n k (count p n) (count r (if capture k then count p n else count p n + 1)) := by
+  simp [plan,ok,save,call,target,Nat.not_lt.mpr room,frameCode]
+
+theorem lateReject (k p r c n : Nat) (ok : fault k p r c n = 0)
+    (save : returns k = false) (call : jumps k = false) (target : c ≠ 2)
+    (short : count r (if capture k then count p n else count p n + 1) >
+      (if capture k then count p n else count p n + 1)) :
+    (plan k p r c n).1 = 2 ∧ (plan k p r c n).2.2 = [0] := by
+  simp [plan,ok,save,call,target,short]
+
+theorem directOrder (xs : Stack) (k p r c : Nat) (ok : fault k p r c xs.length = 0)
+    (save : returns k = false) (call : jumps k = false) (target : c ≠ 2)
+    (room : count r (available k (top xs (count p xs.length))).length ≤
+      (available k (top xs (count p xs.length))).length) :
+    expand xs (plan k p r c xs.length).2.2 =
+      resumeStack xs k (count p xs.length) (count r (available k (top xs (count p xs.length))).length) := by
+  rw [availableCount _ _ _ (decodeDepth _ _ _ _ _ ok)] at room ⊢
+  rw [(successfulCall _ _ _ _ _ ok save call target room).2,returnOrder _ _ _ _ room]
+
+theorem returnOnly (xs : Stack) (k p r c : Nat) (ok : fault k p r c xs.length = 0)
+    (ret : returns k) :
+    expand xs (plan k p r c xs.length).2.2 = top xs (count p xs.length) := by
+  simp [plan,ok,ret,expand]
+
+theorem jumpOnly (xs : Stack) (k p r c : Nat) (ok : fault k p r c xs.length = 0)
+    (ret : returns k = false) (branch : jumps k ∨ c = 2) :
+    expand xs (plan k p r c xs.length).2.2 = top xs (count p xs.length) ++ [7] := by
+  rcases branch with h|h
+  · simp [plan,ok,ret,h,expand]
+  · subst c; cases j : jumps k <;> simp [plan,ok,ret,expand,j]
+
+theorem earlyAbort (k p r c n : Nat) (bad : fault k p r c n ≠ 0) :
+    plan k p r c n = (fault k p r c n,charges k p r c ++ [50],[0]) := by simp [plan,bad]
+
+theorem exitCounts (k p r c n : Nat) (args : fault k p r c n = 0)
+    (regular : returns k = false) (caller : jumps k = false) (target : c ≠ 2) :
+    (plan k p r c n).1 = 0 ↔ count r (if capture k then count p n else count p n+1)
+      ≤ (if capture k then count p n else count p n+1) := by
+  cases h : capture k <;> simp [plan,args,regular,caller,target,h]
+  all_goals split <;> simp <;> omega
+
+theorem fundedResult (g k p r c n : Nat)
+    (ok : (plan k p r c n).2.1.sum ≤ g) :
+    run g k p r c n = ((plan k p r c n).1,(plan k p r c n).2.1.sum,(plan k p r c n).2.2) := by
+  have price := Builder.spendCovered g 0 (plan k p r c n).2.1 (by simpa)
+  simp [run,price,Nat.not_lt.mpr ok]
+
+theorem spliceBill (xs ys : List Nat) (g n : Nat) (ok : n+xs.sum ≤ g) :
+    Builder.spend g n (xs++ys) = Builder.spend g (n+xs.sum) ys := by
+  induction xs generalizing n with
+  | nil => simp
+  | cons x xs ih =>
+    simp only [List.sum_cons] at ok
+    simp only [List.cons_append,List.sum_cons,Builder.spend]
+    rw [ite_eq_right (by omega),ih _ (by omega),Nat.add_assoc]
+
+theorem firstMissing (g k p r c n : Nat) (a b : List Nat) (e : Nat)
+    (shape : (plan k p r c n).2.1 = a++e::b) (ok : a.sum ≤ g) (low : g < a.sum+e) :
+    run g k p r c n = (14,a.sum+e,[a.sum+e]) := by
+  simp [run,shape,spliceBill _ _ g 0 (by simpa),Builder.spend,low]
+
+theorem covers (xs : List Nat) (g n : Nat) :
+    Builder.spend g n xs ≤ g ↔ n + xs.sum ≤ g := by
+  induction xs generalizing n with
+  | nil => simp [Builder.spend]
+  | cons x xs ih =>
+    rw [Builder.spend,List.sum_cons]
+    split
+    · omega
+    · rw [ih]; omega
+
+theorem budgetExact (g k p r c n : Nat) :
+    (run g k p r c n).2.1 ≤ g ↔ (plan k p r c n).2.1.sum ≤ g := by
+  simp only [run]
+  split <;> simp [covers]
+
+theorem savedStack (xs : Stack) (k p r c g : Nat) (ok : fault k p r c xs.length = 0)
+    (ret : returns k = false) (call : jumps k = false) (target : c ≠ 2)
+    (funded : (plan k p r c xs.length).2.1.sum ≤ g)
+    (success : (run g k p r c xs.length).1 = 0) :
+    let a := count p xs.length
+    let t := count r (available k (top xs a)).length
+    expand xs (run g k p r c xs.length).2.2 = resumeStack xs k a t := by
+  rw [fundedResult _ _ _ _ _ _ funded] at success ⊢
+  apply directOrder _ _ _ _ _ ok ret call target
+  rw [availableCount _ _ _ (decodeDepth _ _ _ _ _ ok)]
+  exact (exitCounts _ _ _ _ _ ok ret call target).mp success
+
+-- Fixed CALLXARGS. Each nested target is supplied inline and resumes
+-- with PUSHINT 9. The innermost target executes PUSHINT 7.
+structure Step where
+  takeN : Nat
+  returnN : Nat
+
+abbrev Plan := Nat × List Nat × Stack
+
+def startCost (a : Step) (n : Nat) := [18,26,entry 0 a.takeN n]
+
+def finish (a : Step) (xs : Stack) (sub : Plan) : Plan :=
+  let prior := below xs a.takeN
+  let before := startCost a xs.length ++ sub.2.1
+  if sub.1 ≠ 0 then (sub.1,before,sub.2.2)
+  else if sub.2.2.length < a.returnN then (2,before++[50],[0])
+  else (0,before++[restore prior.length sub.2.2.length a.returnN,18,5],
+    prior ++ top sub.2.2 a.returnN ++ [9])
+
+def lowerFrame (a : Step) (xs : Stack) (next : Stack → Plan) : Plan :=
+  if xs.length < a.takeN then (2,[18,26,50],[0])
+  else finish a xs (next (top xs a.takeN))
+
+def chain : List Step → Stack → Plan
+  | [], xs => (0,[18,5],xs++[7])
+  | a::as, xs => lowerFrame a xs (chain as)
+
+def measure (g : Nat) (result : Plan) : Nat × Nat × Stack :=
+  let used := Page.charge g 0 result.2.1
+  if g < used then (14,used,[used]) else (result.1,used,result.2.2)
+
+theorem inRange (a : Step) (n : Nat) (p : a.takeN ≤ 15) (r : a.returnN ≤ 15) :
+    fault 0 a.takeN a.returnN 1 n = if n < a.takeN then 2 else 0 := by
+  simp [fault,bad,count,show a.takeN ≠ 259 by omega,show a.takeN ≠ 258 by omega,
+    show a.takeN ≠ 257 by omega,show a.takeN ≠ 256 by omega,show a.takeN ≠ 255 by omega,
+    show a.returnN ≠ 258 by omega,show a.returnN ≠ 257 by omega,show a.returnN ≠ 255 by omega]
+
+theorem enterDepth (a : Step) (xs : Stack) (short : xs.length < a.takeN) (as : List Step) :
+    chain (a::as) xs = (2,[18,26,50],[0]) := by simp [chain,lowerFrame,short]
+
+theorem firstError (a : Step) (xs : Stack) (as : List Step) (ok : a.takeN ≤ xs.length)
+    (bad : (chain as (top xs a.takeN)).1 ≠ 0) :
+    chain (a::as) xs =
+      let sub := chain as (top xs a.takeN)
+      (sub.1,startCost a xs.length ++ sub.2.1,sub.2.2) := by
+  simp [chain,lowerFrame,Nat.not_lt.mpr ok,finish,bad]
+
+theorem resultWidth (a : Step) (xs : Stack) (as : List Step)
+    (ok : (chain (a::as) xs).1 = 0) :
+    (chain (a::as) xs).2.2.length = xs.length-a.takeN + a.returnN + 1 := by
+  rw [chain,lowerFrame] at ok ⊢
+  split
+  · simp_all
+  · simp only [finish] at ok ⊢
+    split
+    · simp_all
+    · split
+      · simp_all
+      · simp only [List.length_append,List.length_cons,List.length_nil,(cutDepth _ _).1,(cutDepth _ _).2]; omega
+
+theorem sameMeter (xs : List Nat) (g n : Nat) :
+    Page.charge g n xs = Builder.spend g n xs := by
+  induction xs generalizing n with
+  | nil => rfl
+  | cons x xs ih => simp [Page.charge,Builder.spend,ih]
+
+theorem rawAgreement (a : Step) (xs : Stack) (p : a.takeN ≤ 15) (r : a.returnN ≤ 15) :
+    chain [a] xs =
+      let out := plan 0 a.takeN a.returnN 1 xs.length
+      (out.1,out.2.1,expand xs out.2.2) := by
+  have ht : a.takeN ≠ 256 := by omega
+  have hr : a.returnN ≠ 256 := by omega
+  simp only [plan,inRange a _ p r,chain,lowerFrame]
+  by_cases short : xs.length < a.takeN
+  · simp [short,charges,expand]
+  have size : (top xs a.takeN ++ [7]).length = a.takeN+1 := by
+    simp [top]; omega
+  have prefixLen : (below xs a.takeN).length = xs.length-a.takeN := (cutDepth ..).1
+  by_cases late : a.takeN+1 < a.returnN
+  · simp [short,finish,size,late,charges,expand,startCost,returns,jumps,capture,count,ht,hr]
+  have rendered := returnOrder xs 0 a.takeN a.returnN (by simp [capture]; omega)
+  simp only [resumeStack,frameCode,available,capture] at rendered
+  simp [short,finish,size,late,charges,startCost,returns,jumps,capture,count,ht,hr,prefixLen] at *
+  exact rendered
+
+theorem measuredAgreement (a : Step) (xs : Stack) (p : a.takeN ≤ 15) (r : a.returnN ≤ 15)
+    (g : Nat) :
+    measure g (chain [a] xs) =
+      let out := run g 0 a.takeN a.returnN 1 xs.length
+      (out.1,out.2.1,expand xs out.2.2) := by
+  rw [rawAgreement _ _ p r]
+  simp only [measure,sameMeter,run]
+  split <;> rfl
+
+theorem childSucceeded (a : Step) (xs : Stack) (as : List Step)
+    (ok : (chain (a::as) xs).1 = 0) :
+    a.takeN ≤ xs.length ∧ (chain as (top xs a.takeN)).1 = 0 ∧
+    a.returnN ≤ (chain as (top xs a.takeN)).2.2.length := by
+  rw [chain,lowerFrame] at ok
+  split at ok
+  · contradiction
+  · simp only [finish] at ok
+    split at ok
+    · contradiction
+    · split at ok
+      · contradiction
+      · omega
+
+theorem collapse (a : Step) (as : List Step) (xs : Stack)
+    (ok : (chain (a::as) xs).1 = 0) :
+    (chain (a::as) xs).2.2 = below xs a.takeN ++ top (chain as (top xs a.takeN)).2.2 a.returnN ++ [9] := by
+  obtain ⟨x,h,y⟩ := childSucceeded _ _ _ ok
+  simp [chain,lowerFrame,Nat.not_lt.mpr x,finish,h,Nat.not_lt.mpr y]
+
+theorem upperPrefix (a : Step) (as : List Step) (xs : Stack)
+    (ok : (chain (a::as) xs).1 = 0) :
+    (chain (a::as) xs).2.2.take (xs.length-a.takeN) = below xs a.takeN := by
+  rw [collapse _ _ _ ok,List.append_assoc]
+  have h := (cutDepth xs a.takeN).1
+  exact (congrArg (fun i => (below xs a.takeN ++
+    (top (chain as (top xs a.takeN)).2.2 a.returnN ++ [9])).take i) h.symm).trans List.take_left
+
+def law : List Step → Nat → Option Nat
+  | [], n => some (n+1)
+  | a::as,n => if n < a.takeN then none else
+    (law as a.takeN).bind fun width =>
+      if width < a.returnN then none else some (n-a.takeN + a.returnN + 1)
+
+theorem sufficient (a : Step) (as : List Step) (xs : Stack)
+    (take : a.takeN ≤ xs.length) (inner : (chain as (top xs a.takeN)).1 = 0)
+    (room : a.returnN ≤ (chain as (top xs a.takeN)).2.2.length) :
+    (chain (a::as) xs).1 = 0 := by
+  simp [chain,lowerFrame,Nat.not_lt.mpr take,finish,inner,Nat.not_lt.mpr room]
+
+theorem lengthLaw (as : List Step) (xs : Stack) (n : Nat) :
+    law as xs.length = some n ↔ (chain as xs).1 = 0 ∧ (chain as xs).2.2.length = n := by
+  induction as generalizing xs n with
+  | nil => simp [law,chain]
+  | cons a as ih =>
+    rw [law]
+    by_cases h : xs.length < a.takeN
+    · simp [enterDepth _ _ h,h]
+    rw [ite_eq_right h]
+    have len : (top xs a.takeN).length = a.takeN := by simp [top]; omega
+    have inductionStep := ih (top xs a.takeN)
+    rw [len] at inductionStep
+    constructor
+    · cases e : law as a.takeN with
+      | none => simp
+      | some k =>
+        obtain ⟨ok,hk⟩ := (inductionStep k).mp e
+        simp only [Option.bind_some]
+        split
+        · simp
+        · intro en
+          have success := sufficient a as xs (by omega) ok (by omega)
+          exact ⟨success,(resultWidth _ _ _ success).trans (Option.some.inj en)⟩
+    · rintro ⟨ok,eq⟩
+      obtain ⟨_,sub,room⟩ := childSucceeded _ _ _ ok
+      rw [(inductionStep _).mpr ⟨sub,rfl⟩,Option.bind_some,ite_eq_right (by omega)]
+      exact congrArg some ((resultWidth _ _ _ ok).symm.trans eq)
+
+theorem successLaw (as : List Step) (xs : Stack) :
+    (chain as xs).1 = 0 ↔ (law as xs.length).isSome := by
+  rw [Option.isSome_iff_exists]
+  simp [lengthLaw]
+
+theorem errorForm (as : List Step) (xs : Stack) :
+    (chain as xs).1 ≠ 0 → (chain as xs).1 = 2 ∧ (chain as xs).2.2 = [0] := by
+  induction as generalizing xs with
+  | nil => simp [chain]
+  | cons a as ih =>
+    by_cases h : xs.length < a.takeN
+    · simp [enterDepth _ _ h]
+    by_cases sub : (chain as (top xs a.takeN)).1 = 0
+    · simp only [chain,lowerFrame,ite_eq_right h,finish,sub]
+      simp
+      split <;> simp
+    · rw [firstError _ _ _ (by omega) sub]
+      exact fun _ => ih _ sub
+
+theorem measuredBudget (g : Nat) (result : Plan) :
+    (measure g result).1 = 14 ↔
+    result.2.1.sum > g ∨ result.1 = 14 := by
+  have ok := covers result.2.1 g 0
+  simp only [measure,sameMeter]
+  split <;> simp <;> omega
+
+theorem depleted (as : List Step) (xs : Stack) (g : Nat) :
+    (measure g (chain as xs)).1 = 14 ↔ g < (chain as xs).2.1.sum := by
+  rw [measuredBudget]
+  have h := errorForm as xs
+  omega
+
+theorem earlyCharge (as : List Step) (xs : Stack) (g : Nat) (p q : List Nat) (cost : Nat)
+    (splitAt : (chain as xs).2.1 = p ++ cost::q) (ok : p.sum ≤ g) (low : g < p.sum+cost) :
+    measure g (chain as xs) = (14,p.sum+cost,[p.sum+cost]) := by
+  simp [measure,sameMeter,splitAt,spliceBill p _ g 0 (by simpa),Builder.spend,low]
+
+theorem successFee (a : Step) (as : List Step) (xs : Stack)
+    (ok : (chain (a::as) xs).1 = 0) :
+    let inner := chain as (top xs a.takeN)
+    (chain (a::as) xs).2.1.sum = 67 + entry 0 a.takeN xs.length +
+      inner.2.1.sum + restore (xs.length-a.takeN) inner.2.2.length a.returnN := by
+  obtain ⟨x,h,y⟩ := childSucceeded _ _ _ ok
+  simp [chain,lowerFrame,Nat.not_lt.mpr x,finish,h,Nat.not_lt.mpr y,
+    (cutDepth xs a.takeN).1,startCost]
+  omega
+
+theorem minimumFee (as : List Step) (xs : Stack) (ok : (chain as xs).1 = 0) :
+    67*as.length + 23 ≤ (chain as xs).2.1.sum := by
+  induction as generalizing xs with
+  | nil => simp [chain]
+  | cons a as ih =>
+    rw [successFee _ _ _ ok,List.length_cons]
+    have prev := ih _ (childSucceeded _ _ _ ok).2.1
+    omega
+
+def tiny (a : Step) := a.takeN ≤ 15 ∧ a.returnN ≤ 15
+
+theorem nestedFee (as : List Step) (xs : Stack) (ok : (chain as xs).1 = 0)
+    (small : xs.length ≤ 15) (compact : ∀ a ∈ as, tiny a) :
+    (chain as xs).2.1.sum = 67*as.length + 23 := by
+  induction as generalizing xs with
+  | nil => simp [chain]
+  | cons a as ih =>
+    obtain ⟨p,r⟩ := compact a (by simp)
+    obtain ⟨x,h,_⟩ := childSucceeded _ _ _ ok
+    have fee := ih _ h (by rw [(cutDepth ..).2]; omega) (fun e he => compact e (by simp [he]))
+    have zero : restore (xs.length-a.takeN) (chain as (top xs a.takeN)).2.2.length a.returnN = 0 := by
+      unfold restore; split <;> omega
+    rw [successFee _ _ _ ok,List.length_cons,freeSplit _ _ _ (by omega),zero]
+    omega
+
+theorem totalFee (a : Step) (as : List Step) (xs : Stack)
+    (ok : (chain (a::as) xs).1 = 0) (compact : ∀ e ∈ a::as, tiny e) :
+    (chain (a::as) xs).2.1.sum =
+      67*(as.length+1) + 23 + restore (xs.length-a.takeN)
+        (chain as (top xs a.takeN)).2.2.length a.returnN := by
+  have p := (compact a (by simp)).1
+  have inner := nestedFee as (top xs a.takeN) (childSucceeded _ _ _ ok).2.1
+    (by rw [(cutDepth ..).2]; omega) (fun e he => compact e (by simp [he]))
+  rw [successFee _ _ _ ok,freeSplit _ _ _ (by omega),inner]
+  omega
+
+theorem chargedLaw (as : List Step) (xs : Stack) (n g : Nat) :
+    (measure g (chain as xs)).1 = 0 ∧ (measure g (chain as xs)).2.2.length = n ↔
+    law as xs.length = some n ∧ (chain as xs).2.1.sum ≤ g := by
+  have h := covers (chain as xs).2.1 g 0
+  rw [lengthLaw]
+  simp only [measure,sameMeter]
+  split <;> simp_all <;> omega
+
+end Machine.ArgFlow
+
+namespace Machine.ClosureFlow
+
+-- Repeated SETCONTARGS, with the demand left open until the last
+-- instruction. The prior captures remain first in the bound stack.
+open ArgFlow (Stack top below Plan)
+
+structure Binding where
+  free : Stack
+  saved : Stack
+
+def extend (s : Binding) (n : Nat) : Binding :=
+  ⟨below s.free n, s.saved ++ top s.free n⟩
+
+def copyPrice (s : Binding) (n : Nat) :=
+  if n = 0 then 0 else spill (s.saved.length+n)
+
+def left (s : Binding) (ns : List Nat) := ns.foldl extend s
+
+theorem noCapture (s : Binding) : extend s 0 = s := by
+  simp [extend,below,top]
+
+theorem savedDepth (s : Binding) (n : Nat) (ok : n ≤ s.free.length) :
+    (extend s n).saved.length = s.saved.length+n := by simp [extend,top]; omega
+
+theorem freeDepth (s : Binding) (ns : List Nat) :
+    (left s ns).free.length = s.free.length - ns.sum := by
+  induction ns generalizing s with
+  | nil => simp [left]
+  | cons n ns ih =>
+    change (left (extend s n) ns).free.length = _
+    rw [ih]
+    simp [extend,below]
+    omega
+
+theorem conserved (s : Binding) (ns : List Nat) :
+    (left s ns).saved.length + (left s ns).free.length = s.saved.length+s.free.length := by
+  induction ns generalizing s with
+  | nil => rfl
+  | cons n ns ih =>
+    change (left (extend s n) ns).saved.length + (left (extend s n) ns).free.length = _
+    rw [ih]
+    simp [extend,top,below]
+    omega
+
+theorem accumulated (s : Binding) (ns : List Nat) (ok : ns.sum ≤ s.free.length) :
+    (left s ns).saved.length = s.saved.length + ns.sum := by
+  have h := conserved s ns
+  rw [freeDepth] at h
+  omega
+
+theorem leftAppend (s : Binding) (a b : List Nat) :
+    left s (a++b) = left (left s a) b := by simp [left]
+
+theorem freePrefix (s : Binding) (ns : List Nat) :
+    (left s ns).free = below s.free ns.sum := by
+  induction ns generalizing s with
+  | nil => simp [left,below]
+  | cons n ns ih =>
+    change (left (extend s n) ns).free = _
+    rw [ih]
+    simp only [extend,below,List.length_take,List.take_take,List.sum_cons]
+    congr 1
+    omega
+
+theorem retainPrior (s : Binding) (ns : List Nat) :
+    (left s ns).saved.take s.saved.length = s.saved := by
+  induction ns generalizing s with
+  | nil => simp [left]
+  | cons n ns ih =>
+    change (left (extend s n) ns).saved.take s.saved.length = _
+    have h := congrArg (List.take s.saved.length) (ih (extend s n))
+    simpa [extend,List.take_take] using h
+
+theorem appendGroup (s : Binding) (ns : List Nat) (n : Nat) :
+    (left s (ns++[n])).saved =
+      (left s ns).saved ++ top (below s.free ns.sum) n := by
+  rw [leftAppend,← freePrefix s ns]
+  rfl
+
+theorem noLoss (s : Binding) (ns : List Nat) :
+    ((left s ns).free ++ (left s ns).saved).Perm (s.free ++ s.saved) := by
+  induction ns generalizing s with
+  | nil => exact List.Perm.refl _
+  | cons n ns ih =>
+    apply (ih (extend s n)).trans
+    simp only [extend]
+    have moved := (List.perm_append_comm (l₁ := s.saved) (l₂ := top s.free n)).append_left (below s.free n)
+    rw [← List.append_assoc _ (top s.free n) s.saved,ArgFlow.disjoint] at moved
+    exact moved
+
+def needMore (r : Nat) (s : Binding) := if r = 256 then s.free.length else r
+def jumpFee (s : Binding) (x : Nat) :=
+  if s.saved.isEmpty && x == s.free.length then 0 else spill (s.saved.length + x)
+
+def terminal (r : Nat) (s : Binding) : Plan :=
+  let extra := needMore r s
+  if s.free.length < extra then (2,[18,50],[0])
+  else (0,[18,jumpFee s extra,18,5],s.saved ++ top s.free extra ++ [7])
+
+def prepend (charges : List Nat) (out : Plan) : Plan :=
+  (out.1,charges++out.2.1,out.2.2)
+
+def binds : List Nat → Nat → Binding → Plan
+  | [],r,s => terminal r s
+  | n::ns,r,s =>
+    if s.free.length < n then (2,[26,50],[0])
+    else prepend [26,copyPrice s n] (binds ns r (extend s n))
+
+def program (ns : List Nat) (r : Nat) (xs : Stack) :=
+  prepend [18] (binds ns r ⟨xs,[]⟩)
+
+theorem movedPrice (s : Binding) (n : Nat) (ok : n ≤ s.free.length) (pos : n ≠ 0) :
+    copyPrice s n = spill (extend s n).saved.length := by simp [copyPrice,pos,savedDepth _ _ ok]
+
+theorem zeroPrice (s : Binding) : copyPrice s 0 = 0 := by simp [copyPrice]
+
+theorem preservesBound (xs : Stack) (a b : Nat) :
+    (extend ⟨xs,[]⟩ a).saved ++ top (extend ⟨xs,[]⟩ a).free b = bound xs a b := by
+  simp [extend,bound,top,below]
+
+theorem extraGuard (r : Nat) (s : Binding) :
+    (terminal r s).1 = 0 ↔ r = 256 ∨ r ≤ s.free.length := by
+  by_cases h : r = 256
+  · simp [terminal,needMore,h]
+  simp only [terminal,needMore,h,ite_false]
+  repeat' first | split | solve | simp <;> omega
+
+theorem admits (ns : List Nat) (r : Nat) (s : Binding) :
+    (binds ns r s).1 = 0 ↔ ns.sum ≤ s.free.length ∧
+      (r = 256 ∨ ns.sum+r ≤ s.free.length) := by
+  induction ns generalizing s with
+  | nil => simp [binds,extraGuard]
+  | cons n ns ih =>
+    rw [binds,List.sum_cons]
+    split
+    · simp; omega
+    · simp only [prepend,ih,extend,below,List.length_take]
+      omega
+
+def bindingPrices : List Nat → Binding → List Nat
+  | [], _ => []
+  | a::as,s => 26 :: copyPrice s a :: bindingPrices as (extend s a)
+
+theorem priced (ns : List Nat) (r : Nat) (s : Binding) (fits : ns.sum ≤ s.free.length) :
+    binds ns r s = prepend (bindingPrices ns s) (terminal r (left s ns)) := by
+  induction ns generalizing s with
+  | nil => simp [binds,prepend,bindingPrices,left]
+  | cons a as ih =>
+    simp only [List.sum_cons] at fits
+    have next : as.sum ≤ (extend s a).free.length := by
+      simp [extend,below]; omega
+    simp [binds,Nat.not_lt.mpr (show a ≤ s.free.length by omega),ih _ next,
+      prepend,bindingPrices,left]
+
+theorem glue (xs ys : List Nat) (s : Binding) :
+    bindingPrices (xs++ys) s = bindingPrices xs s ++ bindingPrices ys (left s xs) := by
+  induction xs generalizing s with
+  | nil => rfl
+  | cons a as ih => simp [bindingPrices,ih,left]
+
+theorem splitPrices (xs ys : List Nat) (r : Nat) (s : Binding)
+    (fits : xs.sum ≤ s.free.length) :
+    binds (xs++ys) r s = prepend (bindingPrices xs s) (binds ys r (left s xs)) := by
+  induction xs generalizing s with
+  | nil => simp [prepend,bindingPrices,left]
+  | cons a as ih =>
+    simp only [List.sum_cons] at fits
+    have next : as.sum ≤ (extend s a).free.length := by
+      simp [extend,below]; omega
+    simp [binds,Nat.not_lt.mpr (show a ≤ s.free.length by omega),ih _ next,
+      prepend,bindingPrices,left]
+
+theorem firstShort (xs ys : List Nat) (r n : Nat) (s : Binding) (fits : xs.sum ≤ s.free.length)
+    (over : s.free.length < xs.sum+n) :
+    binds (xs++n::ys) r s = (2,bindingPrices xs s ++ [26,50],[0]) := by
+  rw [splitPrices _ _ _ _ fits]
+  have low : (left s xs).free.length < n := by rw [freeDepth]; omega
+  simp [binds,low,prepend]
+
+theorem lastShort (xs : List Nat) (r : Nat) (s : Binding) (fits : xs.sum ≤ s.free.length)
+    (over : s.free.length < xs.sum+r) (exactCount : r ≠ 256) :
+    binds xs r s = (2,bindingPrices xs s ++ [18,50],[0]) := by
+  rw [priced _ _ _ fits]
+  have low : (left s xs).free.length < r := by rw [freeDepth]; omega
+  simp [terminal,prepend,needMore,exactCount,low]
+
+theorem output (xs : List Nat) (r : Nat) (s : Binding) (ok : (binds xs r s).1 = 0) :
+    (binds xs r s).2.2 = (left s xs).saved ++
+      top (left s xs).free (needMore r (left s xs)) ++ [7] := by
+  have fits := ((admits ..).mp ok).1
+  rw [priced _ _ _ fits] at ok ⊢
+  simp only [prepend,terminal] at ok ⊢
+  split <;> simp_all
+
+theorem whole (xs : List Nat) (s : Binding) (fits : xs.sum ≤ s.free.length) :
+    (binds xs 256 s).2.2.Perm (s.free ++ s.saved ++ [7]) := by
+  have ok := (admits xs 256 s).mpr ⟨fits,Or.inl rfl⟩
+  rw [output _ _ _ ok]
+  simp only [needMore,ite_true,ArgFlow.wholeTop _ _ (Nat.le_refl _)]
+  exact (List.perm_append_comm.trans (noLoss s xs)).append_right _
+
+theorem copyUnbound (xs : Stack) (p : Nat) : copyPrice ⟨xs,[]⟩ p = spill p := by
+  unfold copyPrice
+  split <;> simp_all [spill]
+
+theorem freshJump (xs : Stack) (p x : Nat) (ok : p ≤ xs.length) :
+    jumpFee (extend ⟨xs,[]⟩ p) x = if p = 0 ∧ x = xs.length then 0 else spill (p+x) := by
+  have w := savedDepth ⟨xs,[]⟩ p ok
+  have h : (extend ⟨xs,[]⟩ p).saved.isEmpty = true ↔ p = 0 := by
+    rw [List.isEmpty_iff,← List.length_eq_zero_iff,w]
+    simp
+  have v := (ArgFlow.cutDepth xs p).1
+  simp only [jumpFee,Bool.and_eq_true,h,beq_iff_eq,w,List.length_nil,Nat.zero_add]
+  by_cases eq : p = 0 <;> simp [eq,extend,below]
+
+theorem sameDemand (xs : Stack) (p r : Nat) :
+    needMore r (extend ⟨xs,[]⟩ p) = need p r 0 xs.length := by
+  simp [needMore,need,extend,below]
+
+theorem freshEntry (n p r : Nat) (hp : p ≤ 255) (hr : r ≤ 256) :
+    entry 0 p r 0 n = if n < p then 2 else 0 := by
+  rw [entry, (operandOK r 256 (by decide)).mpr hr, (operandOK p 255 (by decide)).mpr hp]
+  simp [show p ≠ 259 by omega]
+
+theorem immediate (n p r : Nat) (hp : p ≤ 15) (hr : r ≤ 256) (hn : n ≤ 255) :
+    program [p] r (CatchFlow.stack n) = execute 0 p r 0 n := by
+  let xs := CatchFlow.stack n
+  have len : xs.length = n := by simp [xs,CatchFlow.stack]
+  change program [p] r xs = _
+  rw [execute,freshEntry _ _ _ (by omega) hr]
+  have pre : setup 0 p r 0 n = [18,26] := by
+    change List.replicate (n-255) 34 ++ [18] ++ [] ++ [26] = _
+    have eq (x : Nat) (zero : x = 0) : List.replicate x (34 : Nat) ++ [18] ++ [] ++ [26] = [18,26] := by subst x; rfl
+    exact eq (n-255) (Nat.sub_eq_zero_of_le hn)
+  rw [pre]
+  by_cases low : n < p
+  · simp [program,binds,len,low,prepend]
+  have paid : p ≤ xs.length := by omega
+  have extra := sameDemand xs p r
+  rw [len] at extra
+  have rem : (extend ⟨xs,[]⟩ p).free.length = n-p := by rw [← len]; exact (ArgFlow.cutDepth ..).1
+  simp [program,binds,len,low,prepend,terminal,copyUnbound,rem,extra,returning,
+    freshJump _ _ _ paid,preservesBound]
+  split <;> rfl
+
+theorem immediateRun (n p r g : Nat) (hp : p ≤ 15) (hr : r ≤ 256) (hn : n ≤ 255) :
+    ArgFlow.measure g (program [p] r (CatchFlow.stack n)) = run 0 p r 0 n g := by
+  rw [immediate _ _ _ hp hr hn]
+  rfl
+
+theorem monotonePrice (s : Binding) (ns : List Nat) (m : Nat) :
+    copyPrice s m ≤ copyPrice (left s ns) m := by
+  have h := freeDepth s ns
+  have k := conserved s ns
+  unfold copyPrice spill
+  split <;> omega
+
+theorem lastCopy (s : Binding) (ns : List Nat) (n : Nat) (ok : ns.sum ≤ s.free.length)
+    (pos : n ≠ 0) :
+    (bindingPrices (ns++[n]) s).sum =
+      (bindingPrices ns s).sum + 26 + (s.saved.length+ns.sum+n-32) := by
+  simp [glue,bindingPrices,copyPrice,pos,accumulated _ _ ok,spill]
+  omega
+
+theorem cheapBinds (s : Binding) (ns : List Nat) (small : s.saved.length + ns.sum ≤ 32) :
+    (bindingPrices ns s).sum = 26 * ns.length := by
+  induction ns generalizing s with
+  | nil => rfl
+  | cons n ns ih =>
+    rw [List.sum_cons] at small
+    have h : copyPrice s n = 0 := by unfold copyPrice spill; split <;> omega
+    have b : (extend s n).saved.length + ns.sum ≤ 32 := by simp [extend,top]; omega
+    simp [bindingPrices,h,ih _ b]; omega
+
+theorem smallPrices (ns : List Nat) (xs : Stack) (r : Nat) (small : xs.length ≤ 32)
+    (ok : (program ns r xs).1 = 0) :
+    (program ns r xs).2.1.sum = 59 + 26 * ns.length := by
+  let s : Binding := ⟨xs,[]⟩
+  change (binds ns r s).1 = 0 at ok
+  have facts := (admits ..).mp ok
+  have width : s.saved.length + s.free.length ≤ 32 := by simpa [s]
+  have ready : needMore r (left s ns) ≤ (left s ns).free.length := by
+    unfold needMore;rw [freeDepth];split <;> omega
+  have free : jumpFee (left s ns) (needMore r (left s ns)) = 0 := by
+    have keep := conserved s ns
+    unfold jumpFee spill; split <;> omega
+  change (prepend [18] (binds ns r s)).2.1.sum = _
+  simp [priced _ _ _ facts.1,prepend,terminal,Nat.not_lt.mpr ready,free,
+    cheapBinds s ns (by omega)]
+  omega
+
+theorem noCopies (ns : List Nat) (s : Binding) (zero : ∀ x ∈ ns, x = 0) : left s ns = s := by
+  induction ns generalizing s with
+  | nil => rfl
+  | cons n ns ih =>
+    change left (extend s n) ns = _
+    rw [zero n (by simp),noCapture]
+    exact ih _ (fun e he => zero e (by simp [he]))
+
+end Machine.ClosureFlow
+
+#print axioms Machine.ArgFlow.disjoint
+#print axioms Machine.ArgFlow.wholeTop
+#print axioms Machine.ArgFlow.cutDepth
+#print axioms Machine.ArgFlow.keepTop
+#print axioms Machine.ArgFlow.lastMarker
+#print axioms Machine.ArgFlow.renderedWidth
+#print axioms Machine.ArgFlow.renderedPrefix
+#print axioms Machine.ArgFlow.returnOrder
+#print axioms Machine.ArgFlow.noOverlap
+#print axioms Machine.ArgFlow.availableCount
+#print axioms Machine.ArgFlow.decodeDepth
+#print axioms Machine.ArgFlow.successfulCall
+#print axioms Machine.ArgFlow.lateReject
+#print axioms Machine.ArgFlow.directOrder
+#print axioms Machine.ArgFlow.returnOnly
+#print axioms Machine.ArgFlow.jumpOnly
+#print axioms Machine.ArgFlow.earlyAbort
+#print axioms Machine.ArgFlow.exitCounts
+#print axioms Machine.ArgFlow.fundedResult
+#print axioms Machine.ArgFlow.spliceBill
+#print axioms Machine.ArgFlow.firstMissing
+#print axioms Machine.ArgFlow.covers
+#print axioms Machine.ArgFlow.budgetExact
+#print axioms Machine.ArgFlow.savedStack
+#print axioms Machine.ArgFlow.inRange
+#print axioms Machine.ArgFlow.enterDepth
+#print axioms Machine.ArgFlow.firstError
+#print axioms Machine.ArgFlow.resultWidth
+#print axioms Machine.ArgFlow.sameMeter
+#print axioms Machine.ArgFlow.rawAgreement
+#print axioms Machine.ArgFlow.measuredAgreement
+#print axioms Machine.ArgFlow.childSucceeded
+#print axioms Machine.ArgFlow.collapse
+#print axioms Machine.ArgFlow.upperPrefix
+#print axioms Machine.ArgFlow.sufficient
+#print axioms Machine.ArgFlow.lengthLaw
+#print axioms Machine.ArgFlow.successLaw
+#print axioms Machine.ArgFlow.errorForm
+#print axioms Machine.ArgFlow.measuredBudget
+#print axioms Machine.ArgFlow.depleted
+#print axioms Machine.ArgFlow.earlyCharge
+#print axioms Machine.ArgFlow.successFee
+#print axioms Machine.ArgFlow.minimumFee
+#print axioms Machine.ArgFlow.nestedFee
+#print axioms Machine.ArgFlow.totalFee
+#print axioms Machine.ArgFlow.chargedLaw
+#print axioms Machine.ClosureFlow.noCapture
+#print axioms Machine.ClosureFlow.savedDepth
+#print axioms Machine.ClosureFlow.freeDepth
+#print axioms Machine.ClosureFlow.conserved
+#print axioms Machine.ClosureFlow.accumulated
+#print axioms Machine.ClosureFlow.leftAppend
+#print axioms Machine.ClosureFlow.freePrefix
+#print axioms Machine.ClosureFlow.retainPrior
+#print axioms Machine.ClosureFlow.appendGroup
+#print axioms Machine.ClosureFlow.noLoss
+#print axioms Machine.ClosureFlow.movedPrice
+#print axioms Machine.ClosureFlow.zeroPrice
+#print axioms Machine.ClosureFlow.preservesBound
+#print axioms Machine.ClosureFlow.extraGuard
+#print axioms Machine.ClosureFlow.admits
+#print axioms Machine.ClosureFlow.priced
+#print axioms Machine.ClosureFlow.glue
+#print axioms Machine.ClosureFlow.splitPrices
+#print axioms Machine.ClosureFlow.firstShort
+#print axioms Machine.ClosureFlow.lastShort
+#print axioms Machine.ClosureFlow.output
+#print axioms Machine.ClosureFlow.whole
+#print axioms Machine.ClosureFlow.copyUnbound
+#print axioms Machine.ClosureFlow.freshJump
+#print axioms Machine.ClosureFlow.sameDemand
+#print axioms Machine.ClosureFlow.freshEntry
+#print axioms Machine.ClosureFlow.immediate
+#print axioms Machine.ClosureFlow.immediateRun
+#print axioms Machine.ClosureFlow.monotonePrice
+#print axioms Machine.ClosureFlow.lastCopy
+#print axioms Machine.ClosureFlow.cheapBinds
+#print axioms Machine.ClosureFlow.smallPrices
+#print axioms Machine.ClosureFlow.noCopies
