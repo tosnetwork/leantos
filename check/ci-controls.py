@@ -1525,6 +1525,7 @@ for group, markers in GROUPS.items():
         for mark in (
             *readers.MARKERS,
             *payload.MARKERS,
+            "PASS early 5406 hits 2118 cache flags 2 additional edits rejected and restored",
             "PASS import 384 graphs 240 shortened 4608 native calls per engine 4 edits rejected and restored",
             "PASS weight 384 graphs 106 reordered 768 native calls per engine 4 edits rejected and restored",
             "PASS visit 768 tables 10 layouts 4 edits rejected and restored",
@@ -1611,6 +1612,7 @@ for group, markers in GROUPS.items():
             ("Cells.Visit", 25),
             ("Cells.Weight", 33),
             ("Cells.Import", 35),
+            ("Cells.Early", 36),
             ("DecisionMap.cellPayload", 6),
             ("Recovery.Archive", 15),
             ("Recovery.Joint", 17),

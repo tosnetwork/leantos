@@ -6754,3 +6754,557 @@ end Cells.Import
 #print axioms Cells.Import.output
 #print axioms Cells.Import.ordered
 #print axioms Cells.Import.prepareEq
+
+
+namespace Cells.Early
+open Visit Reindex
+
+-- The keys are names for structural classes. The order contains the
+-- first completions, reversed. The hit list records every early return.
+structure Memo where
+  order : List Nat
+  hits : List Nat
+
+def empty : Memo := ⟨[],[]⟩
+
+def walk (cs : List Record) (f : Nat → Nat) : Nat → Memo → Nat → Memo
+  | 0, s, _ => s
+  | fuel+1, s, i =>
+    if f i ∈ s.order then ⟨s.order,f i :: s.hits⟩ else
+    let t := (edges cs i).foldl (walk cs f fuel) s
+    ⟨f i :: t.order,t.hits⟩
+
+def run (cs : List Record) (rs : List Nat) (f : Nat → Nat) :=
+  rs.foldl (walk cs f cs.length) empty
+
+def add (i : Nat) (xs : List Nat) := if i ∈ xs then xs else i :: xs
+def project (f : Nat → Nat) (xs : List Nat) := (xs.map f).foldr add []
+
+def calls (s : Memo) (k : Nat) := s.order.count k + s.hits.count k
+def children (ds : List Record) (s : Memo) (k : Nat) :=
+  (s.order.flatMap (edges ds)).count k
+
+structure Closed (ds : List Record) (s : Memo) : Prop where
+  once : s.order.Nodup
+  down : ∀ i ∈ s.order, ∀ j ∈ edges ds i, j ∈ s.order
+  hit : ∀ i ∈ s.hits, i ∈ s.order
+
+structure Change (ds : List Record) (s t : Memo) (xs : List Nat) : Prop where
+  good : Closed ds t
+  more : ∀ i ∈ s.order, i ∈ t.order
+  used : ∀ i ∈ xs, i ∈ t.order
+  new : ∀ i ∈ t.order, i ∈ s.order ∨ ∃ j ∈ xs, j ≤ i
+  count : ∀ k, calls t k + children ds s k = calls s k + children ds t k + xs.count k
+
+variable {cs ds es : List Record} {rs ss xs ys : List Nat} {s t u : Memo}
+  {i j : Nat} {f : Nat → Nat} {a : State} {tab : Table}
+
+theorem addMem : i ∈ add j xs ↔ i = j ∨ i ∈ xs := by
+  unfold add
+  split <;> simp_all <;> grind
+
+theorem memProject : i ∈ project f xs ↔ i ∈ xs.map f := by
+  unfold project
+  induction xs with
+  | nil => simp
+  | cons x xs ih => simp only [List.map_cons,List.foldr_cons,addMem,ih,List.mem_cons]
+
+theorem nothing (g : Closed ds s) : Change ds s s [] :=
+  ⟨g,fun _ h => h,by simp,fun _ h => Or.inl h,by simp⟩
+
+theorem join (h : Change ds s t xs) (k : Change ds t u ys) :
+    Change ds s u (xs ++ ys) := by
+  refine ⟨k.good,fun i hi => k.more i (h.more i hi),?_,?_,?_⟩
+  · intro i hi
+    exact (List.mem_append.mp hi).elim (fun a => k.more _ (h.used _ a)) (k.used i)
+  · intro i hi
+    rcases k.new _ hi with old|⟨j,hj,le⟩
+    · rcases h.new _ old with a|⟨j,hj,le⟩
+      · exact Or.inl a
+      exact Or.inr ⟨_,List.mem_append_left _ hj,le⟩
+    exact Or.inr ⟨_,List.mem_append_right _ hj,le⟩
+  intro i
+  rw [List.count_append]
+  have := h.count i
+  have := k.count i
+  omega
+
+theorem early (g : Closed ds s) (hit : i ∈ s.order) :
+    Change ds s ⟨s.order,i :: s.hits⟩ [i] := by
+  refine ⟨⟨g.once,g.down,?_⟩,fun _ h => h,?_,fun _ h => Or.inl h,?_⟩
+  · intro j hj
+    rcases List.mem_cons.mp hj with rfl|old
+    · exact hit
+    exact g.hit _ old
+  · simpa using hit
+  intro k
+  simp only [calls,children,List.count_cons,List.count_nil]
+  omega
+
+theorem insert (_g : Closed ds s) (fresh : i ∉ s.order)
+    (later : ∀ j ∈ edges ds i, i < j) (h : Change ds s t (edges ds i)) :
+    Change ds s ⟨i :: t.order,t.hits⟩ [i] := by
+  have absent : i ∉ t.order := by
+    intro hi
+    rcases h.new i hi with old|⟨j,hj,le⟩
+    · exact fresh old
+    have := later _ hj
+    omega
+  refine ⟨⟨List.nodup_cons.mpr ⟨absent,h.good.once⟩,?_,
+    fun k hk => List.mem_cons_of_mem _ (h.good.hit _ hk)⟩,
+    fun k hk => List.mem_cons_of_mem _ (h.more _ hk),by simp,?_,?_⟩
+  · intro k hk j hj
+    apply List.mem_cons_of_mem
+    rcases List.mem_cons.mp hk with rfl|old
+    · exact h.used j hj
+    exact h.good.down _ old j hj
+  · intro k hk
+    rcases List.mem_cons.mp hk with rfl|old
+    · exact Or.inr ⟨_,by simp,Nat.le_refl _⟩
+    rcases h.new _ old with a|⟨j,hj,le⟩
+    · exact Or.inl a
+    exact Or.inr ⟨i,by simp,Nat.le_trans (Nat.le_of_lt (later j hj)) le⟩
+  intro k
+  have eq := h.count k
+  simp only [calls,children,List.count_cons,List.count_nil,List.flatMap_cons,List.count_append] at *
+  omega
+
+-- Project source indices to class names. A class's outgoing labels are
+-- independent of the occurrence used to reach it.
+structure Plan (cs ds : List Record) (rs : List Nat) (f : Nat → Nat) : Prop where
+  valid : Depth.Valid cs
+  roots : starts cs rs
+  link : ∀ i, Reach cs rs i → edges ds (f i) = (edges cs i).map f
+  later : ∀ i, Reach cs rs i → ∀ j ∈ edges ds (f i), f i < j
+
+def Sim (cs ds : List Record) (f : Nat → Nat) (n : Nat) (xs : List Nat) :=
+  ∀ (s : Memo) (a : State), Closed ds s → s.order = project f a.order →
+    let t := xs.foldl (walk cs f n) s
+    let b := xs.foldl (Import.dfs cs n) a
+    Change ds s t (xs.map f) ∧ t.order = project f b.order ∧
+      ((∀ i ∈ xs, f i ∈ s.order) → t.order = s.order)
+
+variable {n : Nat}
+
+theorem batch (each : ∀ i ∈ xs, Sim cs ds f n [i]) : Sim cs ds f n xs := by
+  induction xs with
+  | nil =>
+    intro s a g eq
+    exact ⟨nothing g,eq,fun _ => rfl⟩
+  | cons i xs ih =>
+    intro s a g eq
+    obtain ⟨h,e,k⟩ := each i (by simp) s a g eq
+    obtain ⟨t,p,r⟩ := ih (fun j hj => each j (by simp [hj])) _ _ h.good e
+    refine ⟨join h t,p,fun seen => ?_⟩
+    exact (r (fun j hj => h.more _ (seen j (by simp [hj])))).trans (k
+      (fun j hj => seen j (by simp at hj; simp [hj])))
+
+theorem sync (h : Plan cs ds rs f) (live : Reach cs rs i) (n : Nat)
+    (bound : cs.length ≤ i + n) : Sim cs ds f n [i] := by
+  have hi := reachBound h.valid h.roots live
+  induction n generalizing i with
+  | zero => omega
+  | succ n ih =>
+    intro s a g eq
+    have child : Sim cs ds f n (edges cs i) := by
+      apply batch
+      intro j hj
+      have b := Visit.forward h.valid hi hj
+      exact ih (.edge live (Visit.listed hi) hj) (by omega) b.2
+    obtain ⟨step,same,noop⟩ := child s a g eq
+    let t := (edges cs i).foldl (walk cs f n) s
+    let b := (edges cs i).foldl (Import.dfs cs n) a
+    have contains : ∀ j ∈ a.order, f j ∈ s.order := fun j hj => by
+      rw [eq,memProject]
+      exact List.mem_map_of_mem hj
+    simp only [List.foldl_cons,List.foldl_nil,List.map_cons,List.map_nil,walk,Import.dfs]
+    by_cases hit : f i ∈ s.order
+    · rw [ite_eq_left hit]
+      refine ⟨early g hit,?_,fun _ => rfl⟩
+      by_cases old : i ∈ a.order
+      · rw [ite_eq_left old]; exact eq
+      rw [ite_eq_right old]
+      have frozen := noop (fun j hj => g.down _ hit _ (by
+        rw [h.link i live]; exact List.mem_map_of_mem hj))
+      change s.order = project f (allocate {b with done := i :: b.done} i).order
+      have back : project f b.order = s.order := same.symm.trans frozen
+      unfold allocate
+      split
+      · exact back.symm
+      change s.order = add (f i) (project f b.order)
+      rw [back,add,ite_eq_left hit]
+    have fresh : i ∉ a.order := fun old => hit (contains i old)
+    rw [ite_eq_right hit,ite_eq_right fresh]
+    rw [← h.link i live] at step
+    have growth := insert g hit (h.later i live) step
+    refine ⟨growth,?_,fun seen => False.elim (hit (seen i (by simp)))⟩
+    change f i :: t.order = project f (allocate {b with done := i :: b.done} i).order
+    have new : f i ∉ t.order := (List.nodup_cons.mp growth.good.once).1
+    have skip : i ∉ b.order := fun mem => new (same.symm ▸ memProject.mpr (List.mem_map_of_mem mem))
+    unfold allocate
+    rw [ite_eq_right skip]
+    change f i :: t.order = add (f i) (project f b.order)
+    rw [←same,add,ite_eq_right new]
+
+theorem simulated (h : Plan cs ds rs f) :
+    Change ds empty (run cs rs f) (rs.map f) ∧
+      (run cs rs f).order = project f (Import.walk cs rs).order := by
+  have all : Sim cs ds f cs.length rs := batch (fun i hi => sync h (.root hi) _ (by omega))
+  have g : Closed ds empty := by constructor <;> simp [empty]
+  have out := all empty Visit.empty g rfl
+  exact ⟨out.1,out.2.1⟩
+
+theorem mapped (h : Valid cs ds rs ss tab) (live : Reach cs rs i) :
+    edges ds (slot tab i) = (edges cs i).map (slot tab) := by
+  obtain ⟨c,a,b,_⟩ := assigned h (Reindex.retained h live)
+  simp [edges,cell,a,b,move]
+
+def code (cs : List Record) (rs : List Nat) :=
+  slot (Import.table (Import.post cs rs).2) ∘ slot (Import.walk cs rs).order.zipIdx
+
+theorem plan (v : Depth.Valid cs) (p : Depth.Plain cs) (r : starts cs rs)
+    (ne : rs ≠ []) : Plan cs (Import.load cs rs).2 rs (code cs rs) := by
+  have a := Import.postValid v p r ne
+  have b := Import.loaded a
+  refine ⟨v,r,?_,?_⟩
+  · intro i hi
+    have eq := mapped b (Reindex.mapped a hi)
+    rw [mapped a hi,List.map_map] at eq
+    exact eq
+  intro i hi j hj
+  have bound := reachBound b.dst (Graph.rootedIff.mp (Graph.targetRoots b)).2 (Reindex.mapped b (Reindex.mapped a hi))
+  exact (Visit.forward b.dst bound hj).1
+
+theorem record (v : Depth.Valid cs) (p : Depth.Plain cs) (r : starts cs rs)
+    (ne : rs ≠ []) (live : Reach cs rs i) :
+    (Import.load cs rs).2[code cs rs i]? =
+      some (Import.changeRefs (code cs rs) (Visit.cell cs i)) := by
+  have a := Import.postValid v p r ne
+  have b := Import.loaded a
+  obtain ⟨x,xi,y,_⟩ := assigned a (Reindex.retained a live)
+  obtain ⟨z,zi,w,_⟩ := assigned b (Reindex.retained b (Reindex.mapped a live))
+  rw [y] at zi
+  obtain rfl := Option.some.inj zi
+  simpa [Import.load,Import.merge,code,Import.changeRefs,move,Visit.cell,xi,List.map_map] using w
+
+theorem rangeMap (xs : List Nat) (nd : xs.Nodup) :
+    xs.map (slot xs.zipIdx) = List.range xs.length := by
+  apply List.ext_getElem (by simp)
+  intro i h _
+  have e : i < xs.length := by simpa using h
+  simp [Visit.position (List.getElem_mem e),nd.idxOf_getElem]
+
+theorem firstPass (v : Depth.Valid cs) (r : starts cs rs) :
+    project (code cs rs) (Import.walk cs rs).order =
+    project (slot (Import.table (Import.post cs rs).2)) (List.range (Import.post cs rs).2.length) := by
+  unfold project code
+  rw [←List.map_map,rangeMap _ (Import.roots v r).1.once]
+  simp [Import.post,Visit.rewrite]
+
+theorem slotEq (v : Depth.Valid cs) (bi : i < cs.length) (bj : j < cs.length) :
+    slot (Import.table cs) i = slot (Import.table cs) j ↔ Import.keys cs i = Import.keys cs j :=
+  (Import.mergedExactly v bi bj).trans (Import.exactKey v bi bj).symm
+
+theorem survivor (v : Depth.Valid cs) (xs : List Nat)
+    (asc : xs.Pairwise (· < ·)) (bound : ∀ i ∈ xs, i < cs.length)
+    (incl : ∀ i ∈ xs, Import.keys cs i ∈ xs) :
+    project (slot (Import.table cs)) xs =
+      (xs.filter (fun i => Import.keys cs i == i)).map (slot (Import.table cs)) := by
+  induction xs with
+  | nil => rfl
+  | cons i xs ih =>
+    let f := slot (Import.table cs)
+    obtain ⟨order,rest⟩ := List.pairwise_cons.mp asc
+    have b := bound i (by simp)
+    have bs := fun j (hj : j ∈ xs) => bound j (by simp [hj])
+    have sub : ∀ j ∈ xs, Import.keys cs j ∈ xs := by
+      intro j hj
+      have h := (Import.representative v (bs j hj)).1
+      have := order j hj
+      exact (List.mem_cons.mp (incl j (by simp [hj]))).resolve_left (by omega)
+    have eq := ih rest bs sub
+    have addEq : project f (i::xs) = add (f i) (project f xs) := rfl
+    rw [addEq,List.filter_cons]
+    by_cases same : Import.keys cs i = i
+    · have absent : f i ∉ project f xs := by
+        intro present
+        obtain ⟨j,hj,e⟩ := List.mem_map.mp (memProject.mp present)
+        have bad := (slotEq v (bs j hj) b).mp e
+        have := order j hj
+        have := (Import.representative v (bs j hj)).1
+        omega
+      simp only [same,beq_self_eq_true,ite_true,List.map_cons,add,ite_eq_right absent]
+      rw [eq]
+    have hit : f i ∈ project f xs := by
+      have a := Import.representative v b
+      exact memProject.mpr (List.mem_map.mpr ⟨_,(List.mem_cons.mp (incl i (by simp))).resolve_left same,
+        (slotEq v a.2.1 b).mpr a.2.2.1⟩)
+    rw [add,ite_eq_left hit,eq]
+    simp [same]
+
+theorem slots (_v : Depth.Valid cs) : (Import.kept cs).map (slot (Import.table cs)) =
+    List.range (Import.compact cs).length := by
+  have nd : (Import.kept cs).Nodup :=
+    List.Pairwise.imp (fun h => Nat.ne_of_lt h) (Import.ascending cs)
+  rw [Import.compact,List.length_map,←rangeMap _ nd]
+  apply List.map_congr_left
+  intro i hi
+  obtain ⟨b,e⟩ := Import.retainedIff.mp hi
+  rw [(Import.entry b).2,Import.index,e,Visit.position hi]
+
+theorem secondPass (v : Depth.Valid cs) :
+    project (slot (Import.table cs)) (List.range cs.length) = List.range (Import.compact cs).length :=
+  (survivor v _ List.pairwise_lt_range (fun _ hi => List.mem_range.mp hi)
+    (fun _ hi => List.mem_range.mpr (Import.representative v (List.mem_range.mp hi)).2.1)).trans
+    (slots v)
+
+theorem sameOrder (v : Depth.Valid cs) (p : Depth.Plain cs) (r : starts cs rs)
+    (ne : rs ≠ []) :
+    (run cs rs (code cs rs)).order = List.range (Import.load cs rs).2.length :=
+  (simulated (plan v p r ne)).2.trans
+    ((firstPass v r).trans (secondPass (Import.postValid v p r ne).dst))
+
+theorem rootSlots (cs : List Record) (rs : List Nat) :
+    rs.map (code cs rs) = (Import.load cs rs).1 := by
+  simp [code,Import.load,Import.merge,Import.post]
+
+theorem allEdges (ds : List Record) :
+    (List.range ds.length).flatMap (edges ds) = ds.flatMap Record.refs := by
+  have e : (List.range ds.length).map (cell ds) = ds := by
+    apply List.ext_getElem (by simp)
+    intro i _ b
+    simp [cell,b]
+  calc
+    _ = ((List.range ds.length).map (cell ds)).flatMap Record.refs := by
+      rw [List.flatMap_map];rfl
+    _ = _ := by rw [e]
+
+def uses (rs : List Nat) (cs : List Record) := rs ++ cs.flatMap Record.refs
+
+theorem occurrences (v : Depth.Valid cs) (p : Depth.Plain cs) (r : starts cs rs)
+    (ne : rs ≠ []) (i : Nat) :
+    let q := Import.load cs rs
+    calls (run cs rs (code cs rs)) i = (uses q.1 q.2).count i := by
+  have eq := (simulated (plan v p r ne)).1.count i
+  simp only [children,rootSlots,sameOrder v p r ne,allEdges] at eq
+  simpa [uses,Nat.add_comm,empty,calls] using eq
+
+theorem one (hi : i < n) : (List.range n).count i = 1 := by
+  induction n with
+  | zero => omega
+  | succ n ih =>
+    rw [List.range_succ,List.count_append]
+    by_cases e : i = n
+    · subst i
+      simp [List.count_eq_zero_of_not_mem (show n ∉ List.range n by simp)]
+    simp [ih (by omega),Ne.symm e]
+
+theorem hitIff (v : Depth.Valid cs) (p : Depth.Plain cs) (r : starts cs rs)
+    (ne : rs ≠ []) (i : Nat) :
+    let q := Import.load cs rs
+    i ∈ (run cs rs (code cs rs)).hits ↔ (uses q.1 q.2).count i > 1 := by
+  dsimp only
+  rw [←occurrences v p r ne i,calls,sameOrder v p r ne]
+  by_cases b : i < (Import.load cs rs).2.length
+  · rw [one b,← List.count_pos_iff]
+    omega
+  have absent : i ∉ (run cs rs (code cs rs)).hits := by
+    intro h
+    have mem := (simulated (plan v p r ne)).1.good.hit i h
+    rw [sameOrder v p r ne,List.mem_range] at mem
+    contradiction
+  rw [List.count_eq_zero_of_not_mem absent,
+    List.count_eq_zero_of_not_mem (show i ∉ List.range (Import.load cs rs).2.length by simpa using b)]
+  simp [absent]
+
+-- Reranking may move a row, but all occurrences follow its slot.
+theorem permutation (h : Valid cs ds rs ss tab) (zero : Nat → Bool) :
+    (Visit.run ds ss zero).order.Perm (List.range ds.length) := by
+  have start := (Graph.rootedIff.mp (Graph.targetRoots h)).2
+  apply (List.perm_ext_iff_of_nodup (Visit.rootPass h.dst start zero).1.once List.nodup_range).mpr
+  intro i
+  rw [Visit.exactDomain h.dst start,List.mem_range]
+  exact ⟨reachBound h.dst start,noDead h⟩
+
+theorem slotUnique (hi : i ∈ xs) (hj : j ∈ xs) :
+    slot xs.zipIdx i = slot xs.zipIdx j ↔ i = j := by
+  rw [Visit.position hi,Visit.position hj]
+  refine ⟨fun eq => ?_,fun eq => by rw [eq]⟩
+  have h := congrArg (fun k => xs[k]?) eq
+  have x := List.idxOf_lt_length_of_mem hi
+  have y := List.idxOf_lt_length_of_mem hj
+  simpa [List.getElem?_eq_getElem x,List.getElem?_eq_getElem y,List.getElem_idxOf] using h
+
+theorem countMap (hi : i ∈ xs) (sub : ∀ j ∈ ys, j ∈ xs) :
+    (ys.map (slot xs.zipIdx)).count (slot xs.zipIdx i) = ys.count i := by
+  induction ys with
+  | nil => rfl
+  | cons j ys ih =>
+    simp only [List.map_cons,List.count_cons,beq_iff_eq,slotUnique (sub j (by simp)) hi,
+      ih (fun k hk => sub k (by simp [hk]))]
+
+theorem occurrenceBound (v : Depth.Valid cs) (r : starts cs rs) (hi : i ∈ uses rs cs) :
+    i < cs.length := by
+  rcases List.mem_append.mp hi with root|edge
+  · exact r i root
+  obtain ⟨c,hc,h⟩ := List.mem_flatMap.mp edge
+  obtain ⟨j,e⟩ := List.mem_iff_getElem?.mp hc
+  exact (v _ (Depth.listed e) i h).2
+
+theorem reranked (h : Valid cs ds rs ss tab) (zero : Nat → Bool) (hi : i < ds.length) :
+    let xs := (Visit.run ds ss zero).order
+    let q := Visit.reorder ds ss zero
+    (uses q.1 q.2).count (slot xs.zipIdx i) = (uses ss ds).count i := by
+  let xs := (Visit.run ds ss zero).order
+  have perm := permutation h zero
+  have mem : ∀ j, j ∈ xs ↔ j < ds.length := fun _ => perm.mem_iff.trans List.mem_range
+  have start := (Graph.rootedIff.mp (Graph.targetRoots h)).2
+  have eq := countMap (ys := uses ss ds) ((mem i).mpr hi)
+    (fun j hj => (mem j).mpr (occurrenceBound h.dst start hj))
+  have same := (perm.flatMap_right (edges ds)).map (slot xs.zipIdx)
+  rw [allEdges,List.map_flatMap] at same
+  dsimp only [uses,Visit.reorder,Visit.rewrite]
+  unfold uses at eq
+  rw [List.map_append,List.count_append] at eq
+  rw [List.count_append,List.flatMap_map]
+  exact (congrArg (_ + ·) (same.count_eq (slot xs.zipIdx i))).trans eq
+
+theorem entryAt (xs : List Nat) (cs : List Record) (w i base j : Nat)
+    (bound : j < cs.length) :
+    ∃ value, (Cache.entries w xs i base cs)[j]? = some value ∧
+      (value % 2 = 1 ↔ xs.count (i+j) > 1) := by
+  induction cs generalizing i base j with
+  | nil => contradiction
+  | cons c cs ih =>
+    cases j with
+    | zero =>
+      rw [Cache.entries,List.getElem?_cons_zero]
+      exact ⟨_,rfl,(Cache.entryFields _ _).2⟩
+    | succ j =>
+      rw [Cache.entries,List.getElem?_cons_succ,show i + j.succ = i+1+j by omega]
+      exact ih _ _ j (by simpa using bound)
+
+theorem finalBit (v : Depth.Valid cs) (p : Depth.Plain cs) (r : starts cs rs)
+    (ne : rs ≠ []) (w : Nat) (hi : i < (Import.load cs rs).2.length) :
+    let q := Import.load cs rs
+    let zero := Weight.labels q.2
+    let xs := (Visit.run q.2 q.1 zero).order
+    let out := Visit.reorder q.2 q.1 zero
+    ∃ value, (Cache.table w out.1 out.2)[slot xs.zipIdx i]? = some value ∧
+      (value % 2 = 1 ↔ i ∈ (run cs rs (code cs rs)).hits) := by
+  let q := Import.load cs rs
+  let zero := Weight.labels q.2
+  let xs := (Visit.run q.2 q.1 zero).order
+  let out := Visit.reorder q.2 q.1 zero
+  have h := Import.loaded (Import.postValid v p r ne)
+  have mem : i ∈ xs := (permutation h zero).mem_iff.mpr (List.mem_range.mpr hi)
+  have bound : slot xs.zipIdx i < out.2.length := by
+    rw [Visit.position mem]
+    simpa [out,Visit.reorder,Visit.rewrite,xs] using List.idxOf_lt_length_of_mem mem
+  obtain ⟨value,atRow,bit⟩ := entryAt (uses out.1 out.2) out.2 w 0 0 _ bound
+  have counts : (uses out.1 out.2).count (slot xs.zipIdx i) = (uses q.1 q.2).count i :=
+    reranked h zero hi
+  rw [Nat.zero_add,counts] at bit
+  exact ⟨_,atRow,bit.trans (hitIff v p r ne i).symm⟩
+
+-- Renaming the class identifiers has no effect on the algorithm.
+def rename (token : Nat → Nat) (s : Memo) :=
+  Memo.mk (s.order.map token) (s.hits.map token)
+
+variable {token : Nat → Nat}
+
+theorem nameMem (inj : Function.Injective token) :
+    token i ∈ xs.map token ↔ i ∈ xs := by
+  constructor
+  · intro mem
+    obtain ⟨j,h,e⟩ := List.mem_map.mp mem
+    exact inj e ▸ h
+  exact List.mem_map_of_mem
+
+theorem stepNames (inj : Function.Injective token) (n : Nat) (cs : List Record)
+    (f : Nat → Nat) (s : Memo) (i : Nat) :
+    walk cs (token ∘ f) n (rename token s) i = rename token (walk cs f n s i) := by
+  induction n generalizing s i with
+  | zero => rfl
+  | succ n ih =>
+    have all : ∀ xs : List Nat, ∀ a : Memo,
+        xs.foldl (walk cs (token ∘ f) n) (rename token a) =
+        rename token (xs.foldl (walk cs f n) a) := by
+      intro xs
+      induction xs with
+      | nil => intro _;rfl
+      | cons j xs ind => intro a;rw [List.foldl_cons,List.foldl_cons,ih,ind]
+    rw [walk,walk]
+    have mem : (token ∘ f) i ∈ (rename token s).order ↔ f i ∈ s.order := nameMem inj
+    simp only [mem]
+    split
+    · rfl
+    rw [all]
+    rfl
+
+theorem renamed (inj : Function.Injective token) (cs : List Record) (rs : List Nat)
+    (f : Nat → Nat) :
+    run cs rs (token ∘ f) = rename token (run cs rs f) := by
+  have aux : ∀ xs : List Nat, ∀ a : Memo,
+      xs.foldl (walk cs (token ∘ f) cs.length) (rename token a) =
+      rename token (xs.foldl (walk cs f cs.length) a) := by
+    intro xs
+    induction xs with
+    | nil => intro _;rfl
+    | cons j xs ih => intro a;rw [List.foldl_cons,List.foldl_cons,stepNames inj,ih]
+  exact aux rs empty
+
+theorem names (v : Depth.Valid cs) (p : Depth.Plain cs) (r : starts cs rs)
+    (ne : rs ≠ []) (inj : Function.Injective token) :
+    (run cs rs (token ∘ code cs rs)).order = (List.range (Import.load cs rs).2.length).map token := by
+  rw [renamed inj,rename,sameOrder v p r ne]
+
+theorem flags (v : Depth.Valid cs) (p : Depth.Plain cs) (r : starts cs rs)
+    (ne : rs ≠ []) (w : Nat) (inj : Function.Injective token)
+    (hi : i < (Import.load cs rs).2.length) :
+    let q := Import.load cs rs
+    let zero := Weight.labels q.2
+    let xs := (Visit.run q.2 q.1 zero).order
+    let out := Visit.reorder q.2 q.1 zero
+    ∃ value, (Cache.table w out.1 out.2)[slot xs.zipIdx i]? = some value ∧
+      (value % 2 = 1 ↔ token i ∈ (run cs rs (token ∘ code cs rs)).hits) := by
+  rw [renamed inj]
+  simpa only [rename,nameMem inj] using finalBit v p r ne w hi
+end Cells.Early
+
+#print axioms Cells.Early.addMem
+#print axioms Cells.Early.memProject
+#print axioms Cells.Early.nothing
+#print axioms Cells.Early.join
+#print axioms Cells.Early.early
+#print axioms Cells.Early.insert
+#print axioms Cells.Early.batch
+#print axioms Cells.Early.sync
+#print axioms Cells.Early.simulated
+#print axioms Cells.Early.mapped
+#print axioms Cells.Early.plan
+#print axioms Cells.Early.record
+#print axioms Cells.Early.rangeMap
+#print axioms Cells.Early.firstPass
+#print axioms Cells.Early.slotEq
+#print axioms Cells.Early.survivor
+#print axioms Cells.Early.slots
+#print axioms Cells.Early.secondPass
+#print axioms Cells.Early.sameOrder
+#print axioms Cells.Early.rootSlots
+#print axioms Cells.Early.allEdges
+#print axioms Cells.Early.occurrences
+#print axioms Cells.Early.one
+#print axioms Cells.Early.hitIff
+#print axioms Cells.Early.permutation
+#print axioms Cells.Early.slotUnique
+#print axioms Cells.Early.countMap
+#print axioms Cells.Early.occurrenceBound
+#print axioms Cells.Early.reranked
+#print axioms Cells.Early.entryAt
+#print axioms Cells.Early.finalBit
+#print axioms Cells.Early.nameMem
+#print axioms Cells.Early.stepNames
+#print axioms Cells.Early.renamed
+#print axioms Cells.Early.names
+#print axioms Cells.Early.flags

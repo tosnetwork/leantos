@@ -804,22 +804,43 @@ source yields a readable output no larger than its own encoding. The
 ordered observations of an admitted source are preserved for every
 deterministic digest function.
 
-[Replay](check/cells/imports.py) compares 384 ten-row inputs with
-an independent Python traversal that reuses a known identity before
-descending. Compiled client excerpts receive the same exact structural
-tokens. They must reproduce every root slot, token and child slot in
-allocation order. Four edits change memo hits, child order or stored
-references. The adapters model ordinary loaded cells, successful reads,
-budgets and counters. They omit virtual cells, import failures and cache
-flag observations. Full codecs separately check both input and output
-in six modes for 4,608 calls per engine. The cases include partial bytes,
-equal subgraphs with distinct indices, repeated roots and dead rows.
-240 graphs shrink and 144 have an unreachable content class.
+[Cells.Early](check/cells/Cells.lean) models a lookup before descent.
+On a hit the traversal skips the entire subtree. On a miss it imports
+the children and then records the identity. For the same graph and root
+conditions, the resulting reverse allocation order equals the compact
+table order above. Any injective renaming of the compact slots preserves
+the order and the sequence of hits under that renaming.
 
-Native equality is checked on these examples. The general proof does
-not verify native hash implementations, the native early return
-optimization or resource limits. The executable structural search
-scans later rows for each candidate and is intended for small fixtures.
+Each compact row is allocated once. Each invocation comes from a root
+or an edge of an allocated row, including repeated edges. Thus a row
+gets a hit exactly when the compact graph uses it more than once. The
+weight traversal permutes all compact rows and maps all occurrences
+to their new slots. The low bit of the corresponding cache index entry
+therefore records exactly whether the original identity had a hit.
+This concerns the mathematical entry. Its encoding requires a fitting
+width as in the frame proofs above.
+
+[Replay](check/cells/imports.py) compares 384 ten-row inputs with
+an independent Python traversal. It compares the Lean order and
+5,406 hits, then checks the complete cache index after reranking.
+Compiled client excerpts receive the same exact structural tokens.
+They must reproduce every root slot, token, cache flag and child slot in
+allocation order. In all, 2,118 rows carry the flag. Four edits change
+memo hit results, child order or stored references. Two more suppress
+the cache flag, once per client. The adapters model ordinary loaded
+cells, initially clear cache flags, successful reads, budgets and
+counters. They omit virtual cells and import failures.
+
+Full codecs separately check both input and output in six modes for
+4,608 calls per engine. The cases include partial bytes, equal subgraphs
+with distinct indices, repeated roots and dead rows. 240 graphs shrink
+and 144 have an unreachable content class.
+
+Native equality is checked on these examples. The general proof covers
+the Lean traversal with structural identities. It does not verify native
+hash implementations, the native code or resource limits. The executable
+structural search scans later rows for each candidate and is intended
+for small fixtures.
 
 ## Storage and compressed reads
 
