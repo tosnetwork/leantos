@@ -1,0 +1,58 @@
+use std::io::{self, BufRead};
+type Result<T> = std::result::Result<T, String>;
+macro_rules! fail { ($($args:tt)*) => { return Err(format!($($args)*)) } }
+macro_rules! error { ($($args:tt)*) => { format!($($args)*) } }
+const CHECK_ABORT_EACH: usize = 0;
+fn check_abort(_: ()) -> Result<()> { Ok(()) }
+struct Budget;
+impl Budget { fn workspace(&self, _: usize) -> Result<()> { Ok(()) } }
+
+@STATUS@
+
+struct Row {
+    refs: Vec<u32>,
+    weight: u8,
+    revisiting_status: i32,
+    new_cell_index: i32,
+}
+impl Row {
+    fn refs_count(&self) -> usize { self.refs.len() }
+@ARRANGED@
+}
+struct Writer {
+    cells: Vec<Row>,
+    roots_indexes_rev: Vec<usize>,
+    budget: Option<&'static Budget>,
+    abort: (),
+}
+impl Writer {
+    fn budget_step(&self) -> Result<()> { Ok(()) }
+@WALK@
+}
+
+fn main() {
+    for line in io::stdin().lock().lines() {
+        let line = line.unwrap();
+        let mut values = line.split_whitespace().map(|s| s.parse::<usize>().unwrap());
+        let mut next = || values.next().unwrap();
+        let (n, r, mask) = (next(), next(), next());
+        assert_eq!(n, 7);
+        let roots_indexes_rev = (0..r).map(|_| next()).collect();
+        let cells = (0..n).map(|i| Row {
+            refs: (0..next()).map(|_| next() as u32).collect(),
+            weight: u8::from(mask & (1 << i) == 0),
+            revisiting_status: REVISITING_NEW,
+            new_cell_index: -1,
+        }).collect();
+        let mut b = Writer { cells, roots_indexes_rev, budget: None, abort: () };
+        b.rearrange_cells().unwrap();
+        for j in b.roots_indexes_rev { print!("{} ", n - 1 - j); }
+        for c in b.cells.iter().rev() {
+            let id = c.new_cell_index as usize;
+            let refs = &b.cells[id].refs;
+            print!("{id} {} ", refs.len());
+            for j in refs { print!("{} ", n - 1 - *j as usize); }
+        }
+        println!();
+    }
+}
