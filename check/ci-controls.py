@@ -77,6 +77,7 @@ import slice_replay
 import special_end_cases
 import state_roots
 import store_cases
+import stored_tree
 import successor
 import throw_flow_cases
 import tree_history
@@ -469,6 +470,31 @@ def check_recovery_snapshots():
         ):
             fails(tree_history.validate, "\n".join(bad), engines)
         tree_history.validate("\n".join(histories), engines)
+        stored = [stored_tree.marker(*engine) for engine in engines]
+        for bad in (
+            stored[:-1],
+            stored + [stored[-1]],
+            [stored[1], stored[0], *stored[2:]],
+            [stored[0].replace(frozen[0][1], frozen[1][1]), *stored[1:]],
+            [stored[0].replace("319 links", "318 links"), *stored[1:]],
+            [*stored[:-1], stored[-1] + "0"],
+        ):
+            fails(stored_tree.validate, "\n".join(bad), engines)
+        stored_tree.validate("\n".join(stored), engines)
+        frames = ["abcd", "efgh"]
+        for bad in [
+            {"done": "-1"},
+            {"done": "3"},
+            {"done": "1"},
+            {"done": "1", "tree.0": "abc"},
+            {"done": "1", "tree.0": "abce"},
+            {"done": "1", "tree.0": "abcd", "tree.1": "efgh"},
+        ]:
+            fails(stored_tree.checkpoint, bad, frames)
+        if stored_tree.checkpoint(
+            {"done": "2", "tree.0": "abcd", "tree.1": "efgh"}, frames
+        ) != ({"done": "2"}, frames):
+            raise ValueError("stored tree control")
         with patch.object(root_update, "tree", return_value=key):
             updates = [
                 root_update.marker(
@@ -1874,6 +1900,7 @@ for group, markers in GROUPS.items():
             *recovery_queue.MARKERS,
             recovery_queue.NATIVE,
             *queue_delta.MARKERS,
+            *stored_tree.MARKERS,
         ):
             fails(validate, group, data.replace(mark, ""))
         for tool in recovery_store.TOOLS:
@@ -2003,6 +2030,7 @@ for group, markers in GROUPS.items():
             ("Outbound", 35),
             ("Immediate", 15),
             ("QueueDelta", 39),
+            ("StoredTree", 21),
         ]:
             prefix = (
                 f"'{namespace}"

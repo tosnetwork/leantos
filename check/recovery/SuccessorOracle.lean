@@ -382,48 +382,8 @@ def checkRebuild (trees : Array Rebind.Tree) (table : StateRoots.Table) (prior :
     throw (IO.userError "different state submission")
   return next
 
-def history (stdin : IO.FS.Stream) (trees : Array Rebind.Tree)
-    (rows : List (StateRoots.Slots × Candidate × RootUpdate.Evidence)) : IO Unit := do
-  let mut entries := []
-  for (slots,b,e) in rows do
-    let some p := trees[slots.previous]? | throw (IO.userError "image previous")
-    let some a := trees[slots.old]? | throw (IO.userError "image old")
-    let some t := trees[slots.post]? | throw (IO.userError "image post")
-    entries := (⟨b,e,p,a,t⟩ : History.Entry) :: entries
-  let plan := entries.reverse
-  let mut s := History.empty 0
-  repeat
-    let line ← stdin.getLine
-    if line.isEmpty then break
-    match ← parse line with
-    | [0,i,d] =>
-      if d > 1 then throw (IO.userError "tree durability")
-      let some entry := plan[i]? | throw (IO.userError "image index")
-      if !entry.candidate.first && i == s.store.q.done && d == 1 then
-        let wrong := {s with tree := some (changePayload entry.previous)}
-        if History.anchored wrong entry ||
-            decide ((History.persist plan wrong i true).store ≠ wrong.store) then
-          throw (IO.userError "wrong tree advanced")
-      s := History.update plan s (.store i (d == 1))
-    | [1,i,m,d] =>
-      if d > 1 then throw (IO.userError "claim durability")
-      s := History.update plan s (.acknowledge i m (d == 1))
-    | [2] =>
-      let reopened := History.restore plan 0 s.store.q.done s.store.q.box.claimed.length
-      if reopened.tree != s.tree || decide (reopened.store ≠ s.store) then
-        throw (IO.userError "tree restoration")
-      s := reopened
-    | _ => throw (IO.userError "history action")
-    let q := s.store.q.box
-    let some tree := s.tree | throw (IO.userError "missing image")
-    let node := Rebind.root tree
-    if s.store.ledger.root != node.hash then throw (IO.userError "image hash")
-    let header := [node.hash,node.depth,s.store.q.done,s.store.ledger.fees,
-      s.store.ledger.applied.length,q.published.length,q.claimed.length]
-    let fields := header ++ s.store.ledger.applied ++ q.claimed ++ q.pending
-    IO.println (String.intercalate " " (fields.map toString))
-
-def stateRoots (stdin : IO.FS.Stream) (n : Nat) (trace : Bool) : IO Unit := do
+def readTable (stdin : IO.FS.Stream) (n : Nat) (trace : Bool) :
+    IO (StateRoots.Table × Array Rebind.Tree) := do
   let mut table : StateRoots.Table := #[]
   let mut trees : Array Rebind.Tree := #[]
   for _ in [:n] do
@@ -448,6 +408,74 @@ def stateRoots (stdin : IO.FS.Stream) (n : Nat) (trace : Bool) : IO Unit := do
                 else Rebind.Tree.ordinary r c.odd c.payload children
     trees := trees.push node
     table := table.push (StateRoots.observed r)
+  return (table,trees)
+
+def history (stdin : IO.FS.Stream) (trees : Array Rebind.Tree)
+    (rows : List (StateRoots.Slots × Candidate × RootUpdate.Evidence)) : IO Unit := do
+  let mut entries := []
+  for (slots,b,e) in rows do
+    let some p := trees[slots.previous]? | throw (IO.userError "image previous")
+    let some a := trees[slots.old]? | throw (IO.userError "image old")
+    let some t := trees[slots.post]? | throw (IO.userError "image post")
+    entries := (⟨b,e,p,a,t⟩ : History.Entry) :: entries
+  let plan := entries.reverse
+  let [count] ← parse (← stdin.getLine) | throw (IO.userError "stored table count")
+  let (_,decoded) ← readTable stdin count true
+  let mut slots : Array (String × StoredTree.Slot) := #[]
+  for entry in plan do
+    let [idx] ← parse (← stdin.getLine) | throw (IO.userError "stored tree index")
+    let some tree := decoded[idx]? | throw (IO.userError "stored tree absent")
+    let want := (← stdin.getLine).trimAscii.toString
+    let actual := (← stdin.getLine).trimAscii.toString
+    unless want == actual && !actual.isEmpty && History.build entry == some tree do
+      throw (IO.userError "stored tree mismatch")
+    slots := slots.push (want,⟨actual,tree⟩)
+  let mut s := History.empty 0
+  repeat
+    let line ← stdin.getLine
+    if line.isEmpty then break
+    match ← parse line with
+    | [0,i,d] =>
+      if d > 1 then throw (IO.userError "tree durability")
+      let some entry := plan[i]? | throw (IO.userError "image index")
+      if !entry.candidate.first && i == s.store.q.done && d == 1 then
+        let wrong := {s with tree := some (changePayload entry.previous)}
+        if History.anchored wrong entry ||
+            decide ((History.persist plan wrong i true).store ≠ wrong.store) then
+          throw (IO.userError "wrong tree advanced")
+      if entry.candidate.first then
+        s := History.update plan s (.store i (d == 1))
+      else
+        let some (want,slot) := slots[i-1]? | throw (IO.userError "prior proof")
+        if i == s.store.q.done && d == 1 then
+          for bad in [none,some {slot with text := (slot.text.dropEnd 4).toString},
+              some {slot with tree := changePayload slot.tree}] do
+            let refused := StoredTree.submit s want bad plan i true
+            if refused.tree != s.tree || decide (refused.store ≠ s.store) then
+              throw (IO.userError "bad predecessor advanced")
+        s := StoredTree.submit s want (some slot) plan i (d == 1)
+    | [1,i,m,d] =>
+      if d > 1 then throw (IO.userError "claim durability")
+      s := History.update plan s (.acknowledge i m (d == 1))
+    | [2] =>
+      let some (want,slot) := slots[s.store.q.done-1]? | throw (IO.userError "reopen slot")
+      let some reopened := StoredTree.reopen want (some slot) plan 0 s.store.q.done
+        s.store.q.box.claimed.length | throw (IO.userError "reopen failed")
+      if reopened.tree != s.tree || decide (reopened.store ≠ s.store) then
+        throw (IO.userError "tree restoration")
+      s := reopened
+    | _ => throw (IO.userError "history action")
+    let q := s.store.q.box
+    let some tree := s.tree | throw (IO.userError "missing image")
+    let node := Rebind.root tree
+    if s.store.ledger.root != node.hash then throw (IO.userError "image hash")
+    let header := [node.hash,node.depth,s.store.q.done,s.store.ledger.fees,
+      s.store.ledger.applied.length,q.published.length,q.claimed.length]
+    let fields := header ++ s.store.ledger.applied ++ q.claimed ++ q.pending
+    IO.println (String.intercalate " " (fields.map toString))
+
+def stateRoots (stdin : IO.FS.Stream) (n : Nat) (trace : Bool) : IO Unit := do
+  let (table,trees) ← readTable stdin n trace
   let [count] ← parse (← stdin.getLine) | throw (IO.userError "update count")
   let mut cases := []
   for _ in [:count] do

@@ -3976,3 +3976,244 @@ end QueueDelta
 #print axioms QueueDelta.deterministic
 #print axioms QueueDelta.pairIff
 #print axioms QueueDelta.advances
+
+namespace StoredTree
+open History Rebind
+
+-- Each slot pairs the exact serialized proof text with a decoded tree.
+-- Byte decoding and the commitment to the expected text are external.
+structure Slot where
+  text : String
+  tree : Tree
+
+variable (s : Image) (wanted : String) (slot : Option Slot) (t : Tree)
+
+def read : Option Tree :=
+  match slot with
+  | none => none
+  | some record => if record.text == wanted then some record.tree else none
+
+def load : Option Image := do
+  let prior ← read wanted slot
+  let current ← s.tree
+  if same current prior then some ⟨s.store,some prior⟩ else none
+
+theorem readIff :
+    read wanted slot = some t ↔ slot = some ⟨wanted,t⟩ := by
+  cases slot with
+  | none => simp [read]
+  | some record =>
+    cases record
+    simp [read]
+
+theorem loaded (u : Image) :
+    load s wanted slot = some u ↔
+      u = s ∧ ∃ prior, s.tree = some prior ∧ slot = some ⟨wanted,prior⟩ := by
+  cases s with
+  | mk store q =>
+    cases q with
+    | none => simp [load]
+    | some current =>
+      cases h : read wanted slot with
+      | none =>
+        simp [load,h]
+        intro _ eq
+        rw [(readIff wanted slot current).mpr eq] at h
+        contradiction
+      | some prior =>
+        have eq := (readIff wanted slot prior).mp h
+        simp [load,read,identical,eq]
+        grind
+
+theorem missing : load s wanted none = none := by simp [load,read]
+
+theorem changedText (data : String) (bad : data ≠ wanted) :
+    load s wanted (some ⟨data,t⟩) = none := by simp [load,read,bad]
+
+theorem shortened (data : String) (short : data.length < wanted.length) :
+    load s wanted (some ⟨data,t⟩) = none :=
+  changedText s wanted t data (by intro h;rw [h] at short;omega)
+
+theorem wrong (bad : s.tree ≠ some t) :
+    load s wanted (some ⟨wanted,t⟩) = none := by
+  cases h : load s wanted (some ⟨wanted,t⟩) with
+  | none => rfl
+  | some u =>
+    obtain ⟨_,a,b,c⟩ := (loaded _ _ _ _).mp h
+    simp at c
+    grind
+
+theorem restored (ok : s.tree = some t) :
+    load s wanted (some ⟨wanted,t⟩) = some s := by
+  rw [loaded]
+  exact ⟨rfl,t,ok,rfl⟩
+
+variable (plan : Plan) (i : Nat) (e : Entry) (durable : Bool)
+
+def submit : Image :=
+  match plan[i]? with
+  | none => s
+  | some row =>
+    if row.candidate.first then persist plan s i durable
+    else match load s wanted slot with
+      | none => s
+      | some loadedImage =>
+        match loadedImage.tree with
+        | none => s
+        | some prior =>
+          let actual := {row with previous := prior}
+          if same prior row.previous then
+            let u := attempt plan loadedImage i actual durable
+            if u.q.done != loadedImage.store.q.done then ⟨u,build actual⟩ else s
+          else s
+
+theorem withheld (pos : plan[i]? = some e) (cont : ¬e.candidate.first)
+    (bad : load s wanted slot = none) :
+    submit s wanted slot plan i durable = s := by simp [submit,pos,cont,bad]
+
+theorem refusedInput (pos : plan[i]? = some e) (cont : ¬e.candidate.first)
+    (bad : read wanted slot ≠ some e.previous) :
+    submit s wanted slot plan i durable = s := by
+  cases h : load s wanted slot with
+  | none => exact withheld s wanted slot plan i e durable pos cont h
+  | some u =>
+    obtain ⟨rfl,a,b,c⟩ := (loaded _ _ _ _).mp h
+    have ne : a ≠ e.previous := by
+      intro eq
+      exact bad (eq ▸ (readIff wanted slot a).mpr c)
+    simp [submit,pos,cont,h,b,identical,ne]
+
+theorem agrees (ok : load s wanted slot = some s) :
+    submit s wanted slot plan i durable = persist plan s i durable := by
+  obtain ⟨_,a,b,_⟩ := (loaded _ _ _ _).mp ok
+  cases pos : plan[i]? with
+  | none => simp [submit,persist,pos]
+  | some row =>
+    by_cases first : row.candidate.first
+    · simp [submit,pos,first]
+    by_cases eq : a = row.previous
+    · subst a
+      simp [submit,persist,pos,first,ok,b,identical,anchored]
+    · have brokenState : s.tree ≠ some row.previous := by simp [b,eq]
+      rw [broken plan s i row durable pos first brokenState]
+      simp [submit,pos,first,ok,b,identical,eq]
+
+theorem projects :
+    submit s wanted slot plan i durable = s ∨
+      submit s wanted slot plan i durable = persist plan s i durable := by
+  cases pos : plan[i]? with
+  | none => exact .inl (by simp [submit,pos])
+  | some row =>
+    by_cases first : row.candidate.first
+    · exact .inr (by simp [submit,pos,first])
+    cases h : load s wanted slot with
+    | none => exact .inl (withheld s wanted slot plan i row durable pos first h)
+    | some u =>
+      have eq := ((loaded _ _ _ _).mp h).1
+      subst u
+      exact .inr (agrees s wanted slot plan i durable h)
+
+
+theorem preserved (origin : Nat) (ok : valid plan origin s) :
+    valid plan origin (submit s wanted slot plan i durable) := by
+  rcases projects s wanted slot plan i durable with h|h
+  · rwa [h]
+  · rw [h]
+    exact kept plan s i durable origin ok
+
+theorem uncommitted (bad : i ≠ s.store.q.done ∨ ¬durable) :
+    submit s wanted slot plan i durable = s := by
+  rcases projects s wanted slot plan i durable with h|h
+  · exact h
+  exact h.trans (refused plan s i durable bad)
+
+variable (changed : submit s wanted slot plan i durable ≠ s)
+include changed
+
+theorem published :
+    submit s wanted slot plan i durable = persist plan s i durable ∧
+      persist plan s i durable ≠ s := by
+  have h := (projects s wanted slot plan i durable).resolve_left changed
+  exact ⟨h,fun eq => changed (h.trans eq)⟩
+
+theorem required (pos : plan[i]? = some e) (cont : ¬e.candidate.first) :
+    slot = some ⟨wanted,e.previous⟩ ∧ s.tree = some e.previous := by
+  have src := (readIff wanted slot e.previous).mp (by
+    apply Classical.byContradiction
+    exact fun bad => changed (refusedInput s wanted slot plan i e durable pos cont bad))
+  have h := (published s wanted slot plan i durable changed).2
+  exact ⟨src,by
+    apply Classical.byContradiction
+    exact fun bad => h (broken plan s i e durable pos cont bad)⟩
+
+theorem position : i = s.store.q.done ∧ durable := by
+  obtain ⟨row,_,_,ne,_⟩ := History.changed plan s i durable
+    (published s wanted slot plan i durable changed).2
+  exact (History.position plan s i row durable ne).2
+
+theorem successor (pos : plan[i]? = some e) (data : Cells.Inverse.Bytes e.evidence.data) :
+    let post := submit s wanted slot plan i durable
+    ∃ t, post.tree = some t ∧ build e = some t ∧ post.store.ledger.root = (root t).hash := by
+  obtain ⟨eq,h⟩ := published s wanted slot plan i durable changed
+  rw [eq]
+  exact (History.installed plan s i e durable pos h data).2
+
+theorem effects (pos : plan[i]? = some e) (ok : s.store.q.box.valid) :
+    let store := (submit s wanted slot plan i durable).store
+    store.ledger = Successor.extend s.store.ledger e.candidate ∧
+      store.q.box.claimed = s.store.q.box.claimed ∧
+      store.q.box.pending = s.store.q.box.pending ++ (Successor.evaluate e.candidate).sent := by
+  obtain ⟨eq,h⟩ := published s wanted slot plan i durable changed
+  rw [eq]
+  exact History.enqueued plan s i e durable pos ok h
+
+theorem duplicate (xs : List History.Action) (again : Option Slot) (data : String) :
+    let post := finish plan (submit s wanted slot plan i durable) xs
+    submit post data again plan i true = post := by
+  obtain ⟨eq,h⟩ := published s wanted slot plan i durable changed
+  rw [eq]
+  rcases projects (finish plan (persist plan s i durable) xs) data again plan i true with a|a
+  · exact a
+  exact a.trans (History.once plan s i durable xs true h)
+
+omit changed
+
+def reopen (origin done sent : Nat) :=
+  load (History.restore plan origin done sent) wanted slot
+
+theorem reopenIff (origin : Nat) (ok : valid plan origin s) :
+    reopen wanted slot plan origin s.store.q.done s.store.q.box.claimed.length = some s ↔
+      ∃ prior, s.tree = some prior ∧ slot = some ⟨wanted,prior⟩ := by
+  rw [reopen,History.restored plan s origin ok,loaded]
+  simp
+
+theorem resume (origin : Nat) (xs ys : List History.Action) (u : Image)
+    (ok : let post := finish plan (empty origin) xs
+      reopen wanted slot plan origin post.store.q.done post.store.q.box.claimed.length = some u) :
+    finish plan u ys = finish plan (empty origin) (xs++ys) := by
+  dsimp only [reopen] at ok
+  rw [((loaded _ _ _ _).mp ok).1]
+  exact History.restart plan origin xs ys
+
+end StoredTree
+#print axioms StoredTree.readIff
+#print axioms StoredTree.loaded
+#print axioms StoredTree.missing
+#print axioms StoredTree.changedText
+#print axioms StoredTree.shortened
+#print axioms StoredTree.wrong
+#print axioms StoredTree.restored
+#print axioms StoredTree.withheld
+#print axioms StoredTree.refusedInput
+#print axioms StoredTree.agrees
+#print axioms StoredTree.projects
+#print axioms StoredTree.preserved
+#print axioms StoredTree.uncommitted
+#print axioms StoredTree.published
+#print axioms StoredTree.required
+#print axioms StoredTree.position
+#print axioms StoredTree.successor
+#print axioms StoredTree.effects
+#print axioms StoredTree.duplicate
+#print axioms StoredTree.reopenIff
+#print axioms StoredTree.resume

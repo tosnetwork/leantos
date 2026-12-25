@@ -96,8 +96,9 @@ Review every new build before replacing an approved digest.
 The [C++](check/recovery/store.cpp) and [Rust](check/recovery/store.rs)
 adapters take batches from a single offline writer. Each batch tests
 key values before applying its puts and deletions. A block requires the
-current position, previous root within its segment, pending block ID,
-current fees and output count, and absence of each transaction hash.
+current position, previous root and proof within its segment, pending
+block ID, current fees and output count, and absence of each transaction
+hash and the new proof slot.
 Publishing appends outputs numbered in receipt order. A separate batch
 claims only the next output with the exact ID and records the claim at
 that ordinal. These 112 claims record test receipts. The guards, schema
@@ -114,7 +115,8 @@ the tentative output or block uncommitted. Subsequent commits append
 more outputs while older ones remain pending. Delayed block deliveries,
 wrong IDs, gaps, old ordinals and empty-queue requests must fail. Both
 final stores must match exactly, including 112 claims, all account
-and transaction hashes, the state root and 635046055 in total fees.
+and transaction hashes, the 366 proof slots, the state root and
+635046055 in total fees.
 Seven on-disk changes to progress, root, fees, a transaction, the
 acknowledgment cursor, a claimed ID and pending membership must be
 detected individually. The test restores the original data.
@@ -133,8 +135,10 @@ change the position check and ID equality.
 ### Per-executor evidence
 
 Each RocksDB reader emits sorted UTF-8 keys and values separated by a
-tab and terminated by LF. The [snapshot checker](check/recovery_receipts.py)
-hashes every row in that order after checking the exact expected store.
+tab and terminated by LF. The [proof reader](check/stored_tree.py)
+checks the exact proof slots for the committed prefix and removes them
+from the snapshot projection. The [snapshot checker](check/recovery_receipts.py)
+hashes all remaining rows in that order after the exact store check.
 Each receipt identifies the frozen or reviewed executable by label and
 SHA-256 and records the stage, row count, block cursor, fees, published
 and claimed counts, and dump digest. The eleven expected snapshots
@@ -154,8 +158,9 @@ The full evidence audit resolves the expected executors from the
 recorded revisions. It requires exactly eleven ordered receipts per
 executor, so the two frozen engines alone cannot satisfy a review
 requiring newer builds. When both reviewed engines are selected this
-gives 44 receipts. Each final dump has 1,059 rows and must equal the
-continuous dump, including after the last stale acknowledgment.
+gives 44 receipts. Each final store has 1,059 snapshot rows and 366
+proof rows. Both groups must equal the corresponding continuous rows
+even after the last stale acknowledgment.
 These digests represent the harness's logical key-value state. They
 exclude physical database files and their layout.
 
@@ -719,10 +724,45 @@ matches the ledger. For two runs with the same block and claim cursors
 the complete images agree. Restoring before any suffix yields the same
 image as uninterrupted execution.
 
-This composition reconstructs the last tree from the fixed update
-plan. The database stores the published root and earlier receipt
-projection. It does not persist or reload the full modeled tree.
-Crash consistency for native lazy-loading stores remains open.
+## State proof readback
+
+Each [RocksDB adapter](check/recovery_store.py) writes the complete
+serialized proof for each of the 366 reconstructed trees in the
+same synchronous batch as the new cursor, ledger and outbox effects.
+The next write checks both the absence of its own slot and, within
+a segment, the exact bytes of the prior slot. At the first block cut,
+three separate edits remove the predecessor, shorten it or replace it
+with an equal-length proof for another state. The write must skip,
+the cold reader must refuse the damaged record and the repaired
+store must match all keys.
+At the three block restarts the native executor takes its first
+previous state from the reopened database.
+
+After reopening the final store, the [reader](check/block/stored_inputs.py)
+decodes each persisted proof. On all 319 links it matches the old
+update against the preceding decoded state and reconstructs the exact
+next proof. The original previous-state field is discarded.
+[Native replay](check/stored_tree.py) takes this prior state as its
+input and checks every result field. Substituting the post-state
+instead must yield a previous-state mismatch on all 319 links.
+The 47 segment starts retain their supplied starting states.
+
+The [Lean driver](check/recovery/SuccessorOracle.lean) reconstructs
+the 366 readbacks from 15,365 projected records. It checks the proof
+texts and structural trees, uses the loaded tree in each linked update
+and tests absent, short and changed slots. The 21 StoredTree results
+prove the read and restore conditions, refusal without mutation,
+agreement with the fixed plan, effects of a successful publication,
+duplicate suppression and resumption after a checkpoint. They assume
+a faithful external decoder and expected proof text. The serialized
+form includes opaque pruned branches.
+
+Eight separate frozen Rust fixtures cover a cold persistent state
+file, snapshot identity, floor custody and re-pinning, unpublished
+bootstrap recovery, a stale floor, interrupted adoption and garbage
+collection order. These fixtures and the isolated synchronous stores
+exercise process restarts. Full node startup on these 366 frames,
+power failures and arbitrary lazy-store recovery remain open.
 
 ## Refusal order from projected fields
 

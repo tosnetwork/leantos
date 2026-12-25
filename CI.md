@@ -629,6 +629,11 @@ state proofs per codec.
 The [tree history](RECOVERY.md#restarting-the-reconstructed-tree)
 requires 506 ordered observations per executor, including ten model
 restores and 319 predecessor checks with changed payloads.
+The [persistent tree checks](RECOVERY.md#state-proof-readback)
+require the exact 366 proof frames, 319 successful and 319 rejected
+native continuations, three interrupted retries using database inputs
+and three damaged predecessor guards per executor. Eight frozen Rust
+fixtures separately exercise stored state identity and cleanup floors.
 The [refusal checker](RECOVERY.md#refusal-order-from-projected-fields)
 requires 26 rejected contexts, four accepted controls, 240 extra cases
 and 164 cell results for each paired codec.

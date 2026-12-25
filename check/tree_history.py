@@ -45,7 +45,7 @@ def project(rows, updates, actions, snapshots):
     return ("\n".join(records) + "\n").encode(), expected
 
 
-def replay(d, rows, updates, wire, actions, snapshots):
+def replay(d, rows, updates, wire, actions, snapshots, stored):
     records, expected = project(rows, updates, actions, snapshots)
     data = wire + records
     actual = subprocess.check_output(
@@ -57,7 +57,7 @@ def replay(d, rows, updates, wire, actions, snapshots):
             "history",
         ],
         cwd=d,
-        input=data,
+        input=wire + stored + records,
     )
     for i, (line, want) in enumerate(zip(actual.splitlines(), expected, strict=True)):
         if list(map(int, line.split())) != want:

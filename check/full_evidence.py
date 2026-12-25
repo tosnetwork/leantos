@@ -27,6 +27,7 @@ import refusal
 import root_update
 import settlement
 import state_roots
+import stored_tree
 import successor
 import tree_history
 import value_flow
@@ -3188,6 +3189,27 @@ GROUPS = {
         "'QueueDelta.deterministic'",
         "'QueueDelta.pairIff'",
         "'QueueDelta.advances'",
+        "'StoredTree.readIff'",
+        "'StoredTree.loaded'",
+        "'StoredTree.missing'",
+        "'StoredTree.changedText'",
+        "'StoredTree.shortened'",
+        "'StoredTree.wrong'",
+        "'StoredTree.restored'",
+        "'StoredTree.withheld'",
+        "'StoredTree.refusedInput'",
+        "'StoredTree.agrees'",
+        "'StoredTree.projects'",
+        "'StoredTree.preserved'",
+        "'StoredTree.uncommitted'",
+        "'StoredTree.published'",
+        "'StoredTree.required'",
+        "'StoredTree.position'",
+        "'StoredTree.successor'",
+        "'StoredTree.effects'",
+        "'StoredTree.duplicate'",
+        "'StoredTree.reopenIff'",
+        "'StoredTree.resume'",
         "'Causal.stopped'",
         "'Causal.goodStep'",
         "'Causal.goodPrefix'",
@@ -3675,6 +3697,7 @@ GROUPS = {
         *recovery_queue.MARKERS,
         recovery_queue.NATIVE,
         *queue_delta.MARKERS,
+        *stored_tree.MARKERS,
         storage_marker("TRANSFER_CLI"),
         storage_marker("BLOCK_RUST"),
         "PASS 366 balance transitions 319 links 11 fee returns 2562 edits",
@@ -3852,6 +3875,7 @@ def audit(d):
     recovery_receipts.validate(log, engines)
     successor.validate(log, engines)
     tree_history.validate(log, engines)
+    stored_tree.validate(log, engines)
     root_update.validate(log, engines, revisions[-1])
     paired = [
         (label, sha, root_update.codec(label, sha, revisions[-1]))

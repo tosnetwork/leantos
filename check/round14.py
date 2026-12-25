@@ -29,6 +29,7 @@ import refusal
 import root_update
 import settlement
 import state_roots
+import stored_tree
 import successor
 import tree_history
 import value_flow
@@ -439,6 +440,7 @@ def replay(d, tips):
     dictionaries = settlement.project(d, labels, groups, flows)
     subtrees = footprint.project(d, labels, groups)
     tools = recovery_boot.replay(d)
+    stored_tree.native(d, tools)
     recovery_history.replay(d, tools)
     recovery_archive.replay(d, tools)
     recovery_close.replay(d, tools)
@@ -451,12 +453,13 @@ def replay(d, tips):
         binary = Path(os.environ[name])
         pinned(binary, digest)
         recover(d / f"journal-{label}", rows, binary)
-        snapshots, actions, history, refused = recovery_store.replay(
-            d / f"db-{label}", rows, binary, name, commands, labels
+        snapshots, actions, history, refused, stored = recovery_store.replay(
+            d / f"db-{label}", rows, binary, name, commands, labels, rebuilt
         )
         recovery_receipts.publish(label, digest, snapshots)
         print(successor.marker(label, digest), flush=True)
-        tree_history.replay(d, rows, updates, wire, actions, history)
+        tree_history.replay(d, rows, updates, wire, actions, history, stored)
+        print(stored_tree.marker(label, digest), flush=True)
         print(tree_history.marker(label, digest), flush=True)
         root_update.check(
             d,
