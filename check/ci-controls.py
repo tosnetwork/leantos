@@ -2062,6 +2062,9 @@ for group, markers in GROUPS.items():
         for tool in recovery_store.TOOLS:
             fails(validate, group, data.replace(recovery_store.marker(tool), ""))
     if group == "proofs":
+        # Native Lean reports may surround a marker with other text.
+        name = next(mark for mark in markers if mark.startswith("'"))
+        validate(group, data.replace(name, f"{name} depends on axioms: [propext]"))
         for marker in (
             "PASS whole frames 1152 reindexings 25 refusals 4 cache boundaries",
             "Refuted shared payload edit in AnTT and Lean",
