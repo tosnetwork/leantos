@@ -1,0 +1,28 @@
+use std::io::{self, BufRead, Cursor, Read, Seek, SeekFrom};
+@CAPACITY@
+struct Header {
+    cells_count: usize,
+}
+fn main() -> io::Result<()> {
+    for line in io::stdin().lock().lines() {
+        let line = line?;
+        let mut nums = line.split_whitespace().map(|x| x.parse::<u64>().unwrap());
+        let cells_start = nums.next().unwrap();
+        let offsets: Vec<_> = nums.scan(0, |sum, n| {
+            *sum += n;
+            Some(*sum)
+        }).collect();
+        let header = Header {cells_count: offsets.len()};
+        let size = cells_start + offsets.last().unwrap() + 4;
+        let data: Vec<u8> = (0..size).map(|i| ((i*17 + i/251) % 256) as u8).collect();
+        let mut src = Cursor::new(&data);
+@WINDOW@
+@LOOP@
+@READ@
+            assert_eq!(span, &data[cell_start as usize..cell_end as usize]);
+            println!("{} {} {} {} {} {}", cell_start, cell_end, window_start, window_end,
+                cell_start - window_start, cell_end - window_start);
+        }
+    }
+    Ok(())
+}

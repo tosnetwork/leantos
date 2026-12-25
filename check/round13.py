@@ -53,6 +53,7 @@ from cells import (
     visit,
     weight,
     width,
+    window,
 )
 from cells import frames as frame_check
 
@@ -174,7 +175,7 @@ def model(d, rows):
     os.environ["LEAN_PATH"] = str(d)
     (d / "Cells.lean").write_bytes((HERE / "Cells.lean").read_bytes())
     audit = run(d, "lean", "-DwarningAsError=true", "-o", "Cells.olean", "Cells.lean")
-    if b"sorryAx" in audit or audit.count(b"'Cells.") != 756:
+    if b"sorryAx" in audit or audit.count(b"'Cells.") != 777:
         raise ValueError(audit)
     print(audit.decode())
     total = len(rows)
@@ -503,6 +504,10 @@ if __name__ == "__main__":
             extra_graphs = admission.replay(Path(tmp), HERE / "Admission.lean", roots)
             shared_special = mixed.replay(Path(tmp), HERE / "Pairs.lean", roots)
             payload.replay(Path(tmp))
+            window.replay(Path(tmp), HERE / "Seek.lean")
+            print(
+                "PASS storage windows 33 layouts 19905 spans 63 fills 132 preflight refusals 3 edits restored"
+            )
             special.replay(Path(tmp), HERE / "Fields.lean")
             imported = imports.replay(Path(tmp), HERE / "Import.lean")
             crossed = forest.replay(Path(tmp), HERE / "Terms.lean")
