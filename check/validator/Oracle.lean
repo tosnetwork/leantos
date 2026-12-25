@@ -1,6 +1,6 @@
 import Rules
 
-open RATOS
+open LEANTOS
 
 def main : IO Unit := do
   let input ← IO.getStdin

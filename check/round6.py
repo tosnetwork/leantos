@@ -174,7 +174,7 @@ def replay(d, tos, rtos):
             run(d, driver, *" ".join(lines[i : i + 200]).split())
             for i in range(0, len(lines), 200)
         )
-        compare("RATOS " + name, output, expected)
+        compare("LEANTOS " + name, output, expected)
         print(name, len(rows), "PASS", hashlib.sha256(data + oracle).hexdigest())
 
 

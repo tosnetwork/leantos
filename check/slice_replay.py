@@ -52,7 +52,7 @@ def replay(
     print("PASS slice", plural, len(cases))
     if not native:
         return expected
-    rust = Path(os.environ["RATOS_MAIN_TOOLS"]) / TREE / "conformance"
+    rust = Path(os.environ["LEANTOS_MAIN_TOOLS"]) / TREE / "conformance"
     if hashlib.sha256(rust.read_bytes()).hexdigest() != VM:
         raise ValueError(rust)
     for v in (16, 17):
@@ -80,7 +80,7 @@ def replay(
 
 def reproduce(d, all_rows, known, expected, request, check_gap):
     """Replay open differences separately from strict equality comparisons."""
-    rust = Path(os.environ["RATOS_MAIN_TOOLS"]) / TREE / "conformance"
+    rust = Path(os.environ["LEANTOS_MAIN_TOOLS"]) / TREE / "conformance"
     if hashlib.sha256(rust.read_bytes()).hexdigest() != VM:
         raise ValueError(rust)
     for v in (16, 17):

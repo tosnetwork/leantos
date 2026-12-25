@@ -3,7 +3,7 @@ import Simplex.Release
 
 open Simplex
 
-namespace RATOS
+namespace LEANTOS
 
 /-- Conflict classification independent of the mutable slot index. -/
 def incompatible [DecidableEq H] (a b : SlotVote H) : Bool :=
@@ -98,11 +98,11 @@ theorem release_safe {D S : Type} [DecidableEq D] {conflict : D → D → Prop}
     n.stored d = some s ∧ ∀ t, n.released d t → s = t :=
   ⟨Release.released_is_stored h hr, fun _ ht => Release.released_once h hr ht⟩
 
-end RATOS
+end LEANTOS
 
-#print axioms RATOS.conflict_iff
-#print axioms RATOS.ready_iff
-#print axioms RATOS.parent_zero
-#print axioms RATOS.guards
-#print axioms RATOS.release_safe
-#print axioms RATOS.gates
+#print axioms LEANTOS.conflict_iff
+#print axioms LEANTOS.ready_iff
+#print axioms LEANTOS.parent_zero
+#print axioms LEANTOS.guards
+#print axioms LEANTOS.release_safe
+#print axioms LEANTOS.gates

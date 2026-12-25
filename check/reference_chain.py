@@ -109,7 +109,7 @@ def reference_chains(d):
         raise ValueError("reference outcomes")
     if any(s != 0 for s, *_ in expected[:18859]):
         raise ValueError("unexpected high-budget refusal")
-    rust = Path(os.environ["RATOS_MAIN_TOOLS"]) / TREE / "conformance"
+    rust = Path(os.environ["LEANTOS_MAIN_TOOLS"]) / TREE / "conformance"
     if hashlib.sha256(rust.read_bytes()).hexdigest() != VM:
         raise ValueError(rust)
     for v in (16, 17):

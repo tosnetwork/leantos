@@ -28,7 +28,7 @@ against the current Rattle sources, proof manifests and decision tables.
 The full suite also requires the inventory receipt and the separate
 kernel checks. A successful inventory alone establishes coverage only.
 
-For the complete result look for **ratos/full on the exact commit**.
+For the complete result look for **leantos/full on the exact commit**.
 The other statuses report Lean, Rattle/AnTT proofs, C++/Rust comparisons
 and negative controls. Missing, pending or failed full status means
 verification is incomplete, even when the hosted job passed.
@@ -40,7 +40,7 @@ it only on `main`. For an existing pull request with no run, use
 commit against the pull request head before counting the result.
 
 The controlled suite also requires the [slice window VM](TVM.md#reproduce)
-under RATOS_MAIN_TOOLS. It checks the executable digest and compares
+under LEANTOS_MAIN_TOOLS. It checks the executable digest and compares
 22,520 window, 18,232 prefix, 8,902 read, 38,264 slice load and 47,148 integer load
 results per client. Builder space checks add 62,674 comparisons and
 builder stores add 48,912. Integer stores add 73,168 and inline stores
@@ -218,7 +218,7 @@ and [pool archive](POOL.md#reproduce). Prepare the six environment paths
 described there plus POOL_SOURCE and [both block tools](BLOCKS.md), [restart tools](RESTART.md) and [elector tools](ELECTOR.md) plus the [CP0 table dumper](TVM.md) and [codec binaries](CELLS.md). Set RECOVERY_TOOLS to the combined directory of [reviewed RocksDB adapters](RECOVERY.md#native-storage) and [native startup fixtures](RECOVERY.md#native-startup), including the Rust offline validator. Set RECOVERY_VALIDATE only when that executable is stored separately. Fetch native main refs first.
 
 ```bash
-# Run from the reviewed RATOS checkout. Supply its full SHA independently.
+# Run from the reviewed LEANTOS checkout. Supply its full SHA independently.
 check/ci-full.sh "$APPROVED_SHA" "$NEW_DIRECTORY"
 ```
 
@@ -272,7 +272,7 @@ documentation, source pin, Kani harness and generated rule. The transfer
 inputs included by the examples are unchanged. The tree b407024d reuses
 the reviewed 03b6288e tools. Its combination ed793283 with 190ae69f
 reuses the latter's width-corrected tools. Place the existing binaries
-under the new full tree names in RATOS_MAIN_TOOLS and CODEC_TOOLS.
+under the new full tree names in LEANTOS_MAIN_TOOLS and CODEC_TOOLS.
 Check the same hashes for all three tools and retain the 1,984 historical
 width differences only for the old reader. Neither change authorizes a
 different node implementation.
@@ -600,7 +600,7 @@ within the row. The other changes in the row affect proofs and their
 workflow. All twenty-four trees share transfer definitions, case files and
 generated rules.
 
-| TOS source | Build directory under `$RATOS_MAIN_TOOLS` | Other eligible trees (abbreviated) |
+| TOS source | Build directory under `$LEANTOS_MAIN_TOOLS` | Other eligible trees (abbreviated) |
 |---|---|---|
 | Integrated send at cea0b0ad | `4f3de5f22944951002d7ed47c5b0878ff4d79bc9` | publication 9f9ce031, entry 0871288c, trial 0197d2db |
 | Publication at 21637339 with the gas readers from abae576e | `a1e2acdb4474326448e66e673a0425509f8066aa` | entry 8a527622, trial d764eeef, storage 34f79ab6, completion f0d8dd55, layout 3611ceb8, builder 22dd8f3e, bit writer 9ee780fe, bit copy 025c8ad4, slice view c8f6d47e, data cell e4ce74cd |
@@ -726,7 +726,7 @@ and rerun transfers, pool admission, overlapping payments, restarts and
 block replay with the reviewed main executors. The runner checks both
 main refs before and after the suite. It rejects unlisted trees, binary
 drift and missing second-run receipts. Native replay at a newer tree
-requires RATOS_MAIN_TOOLS with a directory named by its full Git tree.
+requires LEANTOS_MAIN_TOOLS with a directory named by its full Git tree.
 The approved hashes are in check/executor-builds.json. Build each tree
 in a clean checkout with
 
@@ -751,7 +751,7 @@ The C++ loader checks the selected executable and both libraries.
 The second Rust VM was built from ce2b5d61 with
 `cargo build --release --locked -p rtos_vm --example conformance`.
 Retain `target/release/examples/conformance` under
-`$RATOS_MAIN_TOOLS/62d1f112d2238f95b84e258e5fd40767204e8db7/`.
+`$LEANTOS_MAIN_TOOLS/62d1f112d2238f95b84e258e5fd40767204e8db7/`.
 The checker pins its digest and requires the selected source tree to
 match that build outside `formal/` and `.github/workflows/formal.yml`.
 It also accepts the exact [whole-buffer codec tree](#whole-buffer-codec-on-the-entry-revision)

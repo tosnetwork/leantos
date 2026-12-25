@@ -1,13 +1,13 @@
-# RATOS
+# LEANTOS
 
-PR [![Pull request CI](https://github.com/tosnetwork/ratos/actions/workflows/ci.yml/badge.svg?event=pull_request)](https://github.com/tosnetwork/ratos/actions/workflows/ci.yml?query=event%3Apull_request)
-· main [![Native quorum on main](https://github.com/tosnetwork/ratos/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/tosnetwork/ratos/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush)
+PR [![Pull request CI](https://github.com/tosnetwork/leantos/actions/workflows/ci.yml/badge.svg?event=pull_request)](https://github.com/tosnetwork/leantos/actions/workflows/ci.yml?query=event%3Apull_request)
+· main [![Native quorum on main](https://github.com/tosnetwork/leantos/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/tosnetwork/leantos/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush)
 [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue)](LICENSE)
 
 An independent Rattle reference implementation of selected TOS protocol rules.
 It covers quorum weight, selected Simplex validator decisions, fee arithmetic,
 ordinary transfers, shielded pool accounting and weighted certificate checks.
-RATOS does not join a network,
+LEANTOS does not join a network,
 hold validator keys, or link into the [TOS](https://github.com/tosnetwork/tos)
 or [RTOS](https://github.com/tosnetwork/rtos) clients.
 
@@ -115,14 +115,14 @@ four-way cases and 367 model-only fault and availability cases.
 
 GitHub Actions checks the nineteen Lean modules, failure controls and the
 pinned Lean, C++ and Rust quorum comparison. [Full verification](CI.md)
-requires the separate `ratos/full` commit status from the trusted coordinator.
+requires the separate `leantos/full` commit status from the trusted coordinator.
 Run the full checks below to include Rattle and the AnTT proofs.
 
 Use x86-64 Linux with AVX2. Build in a trusted, isolated environment with
 private caches. Put four repositories side by side. From their parent directory:
 
 ```bash
-git clone https://github.com/tosnetwork/ratos.git
+git clone https://github.com/tosnetwork/leantos.git
 git clone https://github.com/tosnetwork/rattle.git
 git -C rattle checkout --detach 3237c1496bb7566637d2bacf51c67d8c984d4e56
 git clone https://github.com/tosnetwork/tos.git
@@ -144,7 +144,7 @@ The bootstrap can take hours. Run it once in a fresh toolchain checkout.
 (cd rattle/antt && rustup target add x86_64-unknown-linux-musl)
 (cd rattle/rattle && ./bootstrap.sh)
 (cd rattle/rattle && echo hello | bazel run --define checked=off //tests/programs/cat)
-cd ratos
+cd leantos
 ./check/verify.sh
 ```
 
@@ -158,7 +158,7 @@ git -C ../rtos fetch origin main
 
 For diagnostics, `./check/antt.sh` checks the natural-number lemmas only.
 `python3 check/compare.py --native-only` needs no Rattle and deliberately
-skips RATOS. Neither command alone verifies the Rattle implementation.
+skips LEANTOS. Neither command alone verifies the Rattle implementation.
 
 ## Quorum comparison
 

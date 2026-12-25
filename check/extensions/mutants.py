@@ -36,7 +36,7 @@ def reject(fn, clause, status, log):
 def main():
     base = Path(__file__).resolve().parents[2]
     subprocess.run(["bash", "check/toolchain.sh"], cwd=base, check=True)
-    with tempfile.TemporaryDirectory(dir=base, prefix="ratos_mutant_") as folder:
+    with tempfile.TemporaryDirectory(dir=base, prefix="leantos_mutant_") as folder:
         dest = Path(folder) / "relay"
         shutil.copytree(base / "relay", dest)
         target = dest / "src/lib.rt"

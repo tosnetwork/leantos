@@ -59,7 +59,7 @@ use fee-bearing blocks with outputs in segment 39. Each reopen checks
 the exact durable prefix, transaction and account hashes in order,
 and the remaining queue. Duplicate deliveries and
 gaps leave both unchanged. Checkpoint observations determine the trace
-replayed by Lean and RATOS, with intermediate positions inferred from
+replayed by Lean and LEANTOS, with intermediate positions inferred from
 the verified prefix. Five additional database edits must be detected
 and rolled back, including missing transaction rows and a changed
 account hash. The model also runs 2,330 transition cases covering

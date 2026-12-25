@@ -1,4 +1,4 @@
-"""Round 2. Build exact native rule excerpts, Lean models and replay RATOS."""
+"""Round 2. Build exact native rule excerpts, Lean models and replay LEANTOS."""
 
 import argparse
 import hashlib
@@ -197,8 +197,8 @@ def replay(d, args, tos, rtos):
     for i in range(0, len(keys), 512):
         argv = wire({k: rows[k] for k in keys[i : i + 512]}).decode().split()
         output += run(d, driver, *argv)
-    compare("RATOS", output, expected)
-    print("RATOS", len(expected), "PASS", hashlib.sha256(output).hexdigest())
+    compare("LEANTOS", output, expected)
+    print("LEANTOS", len(expected), "PASS", hashlib.sha256(output).hexdigest())
 
 
 def main():

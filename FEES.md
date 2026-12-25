@@ -37,7 +37,7 @@ these domains, including machine arithmetic and preconditions at calls.
   below 2^96, so the duration product fits u128. Gas uses one u64 product.
 - The driver prints a row ID, the wide amount, first share (zero outside
   forwarding) and the checked view. Only the last field reserves 2^64 for
-  overflow. This diagnostic is specific to RATOS. It does not prescribe
+  overflow. This diagnostic is specific to LEANTOS. It does not prescribe
   client behavior or change the protocol's coin range.
 
 [Seven decision maps](BRIDGE.md#function-inventory) check the shared
@@ -76,7 +76,7 @@ duplicate and extra IDs before the real run.
 
 ## Reproduce
 
-Follow the [toolchain instructions](README.md#reproduce). From RATOS, the
+Follow the [toolchain instructions](README.md#reproduce). From LEANTOS, the
 following runs the complete suite. The native checks require clean client
 checkouts at the pins below, initialized TOS submodules, Clang, CMake,
 Ninja, the client build dependencies and the Rust toolchain pinned by RTOS.

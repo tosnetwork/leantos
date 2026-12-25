@@ -1,7 +1,7 @@
 import Transfer
 
 open Transfer
-namespace RATOS
+namespace LEANTOS
 
 -- Incoming forwarding fees leave transit, but are not spendable credit.
 theorem post {p : Prices A} (hp : p.Sane) {self : A} {b : Nat} {m : Inbound A}
@@ -38,10 +38,10 @@ theorem path [DecidableEq A] {p : A → Prices A} (hp : ∀ a, (p a).Sane)
     (h : Net.Path p names start finish) :
     finish.total names = start.total names := h.conserves hp unique
 
-end RATOS
-#print axioms RATOS.post
-#print axioms RATOS.rent_order
-#print axioms RATOS.sent
-#print axioms RATOS.bounce
-#print axioms RATOS.path
+end LEANTOS
+#print axioms LEANTOS.post
+#print axioms LEANTOS.rent_order
+#print axioms LEANTOS.sent
+#print axioms LEANTOS.bounce
+#print axioms LEANTOS.path
 #print axioms Transfer.Net.Path.settled

@@ -1483,7 +1483,7 @@ TRANSFER_CLI. For native slice operations build the conformance example in an
 RTOS checkout at 8db0f1bb66b7f867266a2f994a56fef40ca97a48 with
 `CC=clang CXX=clang++ cargo build --release --locked -p rtos_vm --example conformance`.
 Place the reviewed executable at
-`$RATOS_MAIN_TOOLS/ebf3863464e4dc1a63bab9ef06ea2c3bae2c5df9/conformance`.
+`$LEANTOS_MAIN_TOOLS/ebf3863464e4dc1a63bab9ef06ea2c3bae2c5df9/conformance`.
 The expected SHA-256 is
 `2a8bc571a73739d7c1d5fb78eaa70f5faf1d2cb161847721b645464a828f6991`.
 As for the other native pins, a different build requires separate review.

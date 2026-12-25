@@ -10,7 +10,7 @@ from slice_replay import replay
 from store_cases import digest
 
 # Public min_pk fixtures produced with blst 0.3.16 and the VM POP domain.
-# Two signers sign b"ratos"; OTHER uses b"client" for the second signer.
+# Two signers sign b"leantos"; OTHER uses b"client" for the second signer.
 COMBINED = bytes.fromhex(
     "9094bf66400cdd99308ab4bf4400b4543c369dc5eb183a891d2499eae280a92bdea3c039acf4a0e1dcd7f8161649a741"
 )
@@ -58,7 +58,7 @@ def request(row, v):
     op = (0, 1, 2, 3, *range(16, 25), *range(32, 41), 48, 49)[k]
     raw = bytes([249, 48, op])
     data = []
-    msg = sl(b"ratos" if t != 1 else b"client!")
+    msg = sl(b"leantos" if t != 1 else b"client!")
     if k == 0:
         data = [sl(PK), msg, sl(SIG)]
     elif k == 1:

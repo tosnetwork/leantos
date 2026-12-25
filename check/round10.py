@@ -52,10 +52,12 @@ def model(d, tos):
 
 
 def execute(d, cmd, code=0, first=False):
-    env = {k: v for k, v in os.environ.items() if not k.startswith(("RTOS_", "RATOS_"))}
+    env = {
+        k: v for k, v in os.environ.items() if not k.startswith(("RTOS_", "LEANTOS_"))
+    }
     env["TMPDIR"] = str(d)
     if first:
-        env["RATOS_FIRST"] = "1"
+        env["LEANTOS_FIRST"] = "1"
     result = subprocess.run(
         cmd,
         check=False,
@@ -76,7 +78,7 @@ def cpp(d, tools, expected):
     for _ in range(2):
         log = execute(d, [tools["restart"]])
         if (
-            "RATOS recovered 1 retry 1 refused 1" not in log
+            "LEANTOS recovered 1 retry 1 refused 1" not in log
             or expected[5] != 3
             or expected[4] != 1
         ):

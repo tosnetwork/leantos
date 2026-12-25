@@ -2,7 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 check/toolchain.sh
-sandbox=$(mktemp -d ratos_mutant_XXXXXXXX)
+sandbox=$(mktemp -d leantos_mutant_XXXXXXXX)
 trap 'rm -rf -- "$sandbox"' EXIT
 cp -R fees "$sandbox/"
 build() {
