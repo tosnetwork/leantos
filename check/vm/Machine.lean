@@ -12238,3 +12238,857 @@ end Machine.DictPrefix
 #print axioms Machine.Page.threshold
 #print axioms Machine.Page.firstUnpaid
 #print axioms Machine.Page.status
+
+namespace Machine.DataSize
+
+-- The input supplies stable identifiers for representations. A slice
+-- places only its references in the initial work list.
+structure Graph where
+  edges : Nat → List Nat
+  width : Nat → Nat
+
+inductive Reach (G : Graph) (roots : List Nat) : Nat → Prop where
+  | root (v : Nat) (inside : v ∈ roots) : Reach G roots v
+  | child {u v : Nat} (prior : Reach G roots u) (edge : v ∈ G.edges u) : Reach G roots v
+
+def scan (G : Graph) : Nat → List Nat → List Nat → List Nat
+  | 0, seen, _ => seen
+  | _+1, seen, [] => seen
+  | k+1, seen, x::xs =>
+    if x ∈ seen then scan G k seen xs
+    else scan G k (x::seen) (G.edges x ++ xs)
+
+def marked (seen todo : List Nat) (v : Nat) := v ∈ seen ∨ v ∈ todo
+
+structure Inv (G : Graph) (roots seen todo : List Nat) : Prop where
+  nodup : seen.Nodup
+  sound : ∀ v, marked seen todo v → Reach G roots v
+  start : ∀ v ∈ roots, marked seen todo v
+  links : ∀ v ∈ seen, ∀ u ∈ G.edges v, marked seen todo u
+
+variable {G : Graph} {roots seen todo : List Nat} {x : Nat}
+
+theorem beginScan (G : Graph) (roots : List Nat) : Inv G roots [] roots where
+  nodup := by simp
+  sound v h := .root v (by simpa [marked] using h)
+  start _ h := Or.inr h
+  links := by simp
+
+theorem skipSeen (h : Inv G roots seen (x::todo)) (old : x ∈ seen) :
+    Inv G roots seen todo := by
+  have same (v : Nat) : marked seen (x::todo) v ↔ marked seen todo v := by
+    simp [marked]
+    grind
+  exact ⟨h.nodup,fun v hv => h.sound v ((same v).mpr hv),
+    fun v hv => (same v).mp (h.start v hv),fun v hv u hu => (same u).mp (h.links v hv u hu)⟩
+
+theorem visit (h : Inv G roots seen (x::todo)) (new : x ∉ seen) :
+    Inv G roots (x::seen) (G.edges x ++ todo) := by
+  have hx := h.sound x (Or.inr (by simp))
+  have step (v : Nat) : marked (x::seen) (G.edges x ++ todo) v ↔
+      marked seen (x::todo) v ∨ v ∈ G.edges x := by simp [marked];grind
+  refine ⟨List.nodup_cons.mpr ⟨new,h.nodup⟩,?_,?_,?_⟩
+  · intro v hv
+    exact ((step v).mp hv).elim (h.sound v) (fun edge => .child hx edge)
+  · intro v hv
+    exact (step v).mpr (Or.inl (h.start v hv))
+  · intro v hv u hu
+    rw [step]
+    rcases List.mem_cons.mp hv with rfl|old
+    · exact Or.inr hu
+    · exact Or.inl (h.links v old u hu)
+
+theorem done (h : Inv G roots seen []) (v : Nat) :
+    v ∈ seen ↔ Reach G roots v := by
+  refine ⟨fun hv => h.sound v (Or.inl hv),?_⟩
+  intro reach
+  induction reach with
+  | root v hv => simpa [marked] using h.start v hv
+  | child prior edge ih => simpa [marked] using h.links _ ih _ edge
+
+structure FiniteGraph (G : Graph) (roots all : List Nat) : Prop where
+  covers : ∀ v, Reach G roots v → v ∈ all
+  bounded : ∀ v, Reach G roots v → (G.edges v).length ≤ 4
+
+variable {all : List Nat}
+
+theorem progress (f : FiniteGraph G roots all) (h : Inv G roots seen (x::todo))
+    (new : x ∉ seen) : seen.length < all.length := by
+  have a := visit h new
+  have sub : x::seen ⊆ all := fun _ hv => f.covers _ (a.sound _ (Or.inl hv))
+  have b := List.Nodup.length_le_of_subset a.nodup sub
+  simp at b;omega
+
+theorem completeScan (f : FiniteGraph G roots all) (h : Inv G roots seen todo) (k : Nat)
+    (fuel : todo.length + 4*(all.length-seen.length) ≤ k) :
+    Inv G roots (scan G k seen todo) [] := by
+  induction k generalizing seen todo with
+  | zero =>
+    have eq : todo = [] := List.length_eq_zero_iff.mp (by omega)
+    subst todo;exact h
+  | succ k ih =>
+    cases todo with
+    | nil => exact h
+    | cons x xs =>
+      simp only [List.length_cons] at fuel
+      rw [scan]
+      split
+      next old => exact ih (skipSeen h old) (by omega)
+      next new =>
+        have limit := f.bounded x (h.sound x (Or.inr (by simp)))
+        have room := progress f h new
+        apply ih (visit h new)
+        rw [List.length_append,List.length_cons]
+        omega
+
+def measure (G : Graph) (roots all : List Nat) :=
+  scan G (roots.length + 4*all.length) [] roots
+
+theorem finishes (f : FiniteGraph G roots all) : Inv G roots (measure G roots all) [] :=
+  completeScan f (beginScan _ _) _ (by simp)
+
+theorem once (f : FiniteGraph G roots all) : (measure G roots all).Nodup := (finishes f).nodup
+
+theorem reached (f : FiniteGraph G roots all) (v : Nat) :
+    v ∈ measure G roots all ↔ Reach G roots v := done (finishes f) _
+
+theorem exactNodes (f : FiniteGraph G roots all) (ids : List Nat) (nd : ids.Nodup)
+    (valid : ∀ v, v ∈ ids ↔ Reach G roots v) : (measure G roots all).Perm ids :=
+  List.perm_ext_iff_of_nodup (once f) nd |>.mpr (fun v => (reached f v).trans (valid v).symm)
+
+def totals (G : Graph) (ids : List Nat) :=
+  (ids.length,(ids.map G.width).sum,(ids.map (fun v => (G.edges v).length)).sum)
+
+theorem reorder (G : Graph) {xs ys : List Nat} (p : xs.Perm ys) :
+    totals G xs = totals G ys := by
+  unfold totals
+  rw [p.length_eq,(p.map G.width).sum_nat,(p.map (fun v => (G.edges v).length)).sum_nat]
+
+theorem changeRoots {other keys : List Nat} (f : FiniteGraph G roots all)
+    (f' : FiniteGraph G other keys) (same : ∀ i, i ∈ roots ↔ i ∈ other) :
+    totals G (measure G roots all) = totals G (measure G other keys) := by
+  apply reorder
+  apply exactNodes f _ (once f')
+  intro i
+  rw [reached f']
+  constructor
+  · intro h
+    induction h with
+    | root x hx => exact .root _ ((same x).mpr hx)
+    | child _ edge ih => exact .child ih edge
+  · intro h
+    induction h with
+    | root x hx => exact .root _ ((same x).mp hx)
+    | child _ edge ih => exact .child ih edge
+
+-- Witness identifiers. Every one-bit branch points to the same tail.
+def witness (d : Nat) : Graph :=
+  ⟨fun i => if i < d then if i+1 < d then [i+1] else [] else [0],
+    fun i => if i < d then 0 else 1⟩
+
+def indices (s d : Nat) := List.range d ++ (branches s d).eraseDups
+
+def shape (s d : Nat) := (s = 0 ↔ d = 0) ∧ (s = 5 → 4 ≤ d)
+
+theorem index (s d i : Nat) : i ∈ indices s d ↔ i < d ∨ i ∈ branches s d := by
+  simp [indices]
+
+theorem high (s d i : Nat) (h : i ∈ branches s d) : i = d ∨ i = d+1 := by
+  unfold branches at h
+  repeat' first | split at h | (simp at h <;> omega)
+
+theorem splitDistinct (s d : Nat) : (branches s d).eraseDups.Nodup := by
+  unfold branches
+  split
+  · simp [List.eraseDups,List.eraseDupsBy,List.eraseDupsBy.loop]
+  · split
+    · simp [List.eraseDups,List.eraseDupsBy,List.eraseDupsBy.loop]
+    · split <;> simp [List.eraseDups,List.eraseDupsBy,List.eraseDupsBy.loop,show (d+1 == d) = false by simp,show (d == d+1) = false by simp]
+
+theorem uniqueIndices (s d : Nat) : (indices s d).Nodup := by
+  rw [indices,List.nodup_append]
+  refine ⟨List.nodup_range,splitDistinct _ _,?_⟩
+  intro a ha b hb
+  have := high _ _ _ (List.mem_eraseDups.mp hb)
+  rw [List.mem_range] at ha
+  omega
+
+theorem rootIndex (s d i : Nat) (ok : shape s d) (h : i ∈ rootRefs s d) :
+    i ∈ indices s d := by
+  rw [index]
+  unfold shape at ok
+  unfold rootRefs at h
+  split at h
+  · simp [List.mem_replicate] at h
+    omega
+  · split at h
+    · simp at h;omega
+    · exact Or.inr h
+
+theorem childIndex (s d i j : Nat) (ok : shape s d) (h : i ∈ indices s d)
+    (edge : j ∈ (witness d).edges i) : j ∈ indices s d := by
+  rw [index] at h ⊢
+  left
+  simp only [witness] at edge
+  split at edge
+  · split at edge <;> simp at edge <;> omega
+  · simp at edge
+    by_cases hs : s = 0
+    · simp [hs,branches] at h;omega
+    · unfold shape at ok;omega
+
+theorem finite (s d : Nat) (ok : shape s d) :
+    FiniteGraph (witness d) (rootRefs s d) (indices s d) where
+  covers i h := by
+    induction h with
+    | root i hi => exact rootIndex _ _ _ ok hi
+    | child _ edge ih => exact childIndex _ _ _ _ ok ih edge
+  bounded v _ := by simp [witness];split <;> first | decide | split <;> simp
+
+theorem firstTail (s d : Nat) (ok : shape s d) (pos : 0 < d) :
+    Reach (witness d) (rootRefs s d) 0 := by
+  by_cases small : s < 6
+  · apply Reach.root
+    have n : s ≠ 0 := fun h => Nat.ne_of_gt pos (ok.1.mp h)
+    by_cases few : s < 5
+    · simp [rootRefs,few,n]
+    · simp [rootRefs,show s = 5 by omega]
+  · have hb : d ∈ rootRefs s d := by
+      simp only [rootRefs,branches]
+      split <;> first | omega | split
+      all_goals repeat' first | split | omega | simp
+    exact .child (.root _ hb) (by simp [witness])
+
+theorem inTail (s d i : Nat) (ok : shape s d) (h : i < d) :
+    Reach (witness d) (rootRefs s d) i := by
+  induction i with
+  | zero => exact firstTail _ _ ok h
+  | succ i ih => exact .child (ih (by omega)) (by simp [witness,h,show i < d by omega])
+
+theorem accessible (s d i : Nat) (ok : shape s d) (h : i ∈ indices s d) :
+    Reach (witness d) (rootRefs s d) i := by
+  rw [index] at h
+  cases h with
+  | inl h => exact inTail _ _ _ ok h
+  | inr h =>
+    apply Reach.root
+    have hs : ¬s < 6 := by intro lo;simp [branches,lo] at h
+    simp [rootRefs,show ¬s < 5 by omega,show s ≠ 5 by omega,h]
+
+theorem traversed (s d : Nat) (ok : shape s d) :
+    (measure (witness d) (rootRefs s d) (indices s d)).Perm (indices s d) :=
+  exactNodes (finite _ _ ok) _ (uniqueIndices _ _)
+    (fun i => ⟨accessible _ _ _ ok,(finite _ _ ok).covers i⟩)
+
+theorem constantSum (f : Nat → Nat) (xs : List Nat) (c : Nat)
+    (h : ∀ x ∈ xs, f x = c) : (xs.map f).sum = xs.length * c := by
+  rw [List.map_eq_replicate_iff.mpr h,List.sum_replicate_nat]
+
+def degree (d i : Nat) := ((witness d).edges i).length
+
+theorem tailEdges (d : Nat) :
+    ((List.range d).map (degree d)).sum = d-1 := by
+  cases d with
+  | zero => rfl
+  | succ d =>
+    rw [List.range_succ,List.map_append,List.sum_append]
+    have h (i : Nat) (inside : i ∈ List.range d) : degree (d+1) i = 1 := by
+      have hi := List.mem_range.mp inside
+      simp [degree,witness,hi,show i < d+1 by omega]
+    rw [constantSum _ _ _ h]
+    simp [degree,witness]
+
+theorem witnessTotals (s d : Nat) :
+    totals (witness d) (indices s d) =
+      (d+distinct s d,distinct s d,d-1+distinct s d) := by
+  have a (i : Nat) (hi : i ∈ List.range d) : (witness d).width i = 0 := by
+    simp [witness,List.mem_range.mp hi]
+  have b (i : Nat) (hi : i ∈ (branches s d).eraseDups) : (witness d).width i = 1 := by
+    have := high _ _ _ (List.mem_eraseDups.mp hi)
+    simp [witness,show ¬i < d by omega]
+  have c (i : Nat) (hi : i ∈ (branches s d).eraseDups) : degree d i = 1 := by
+    have := high _ _ _ (List.mem_eraseDups.mp hi)
+    simp [degree,witness,show ¬i < d by omega]
+  simp only [totals,indices,List.length_append,List.length_range,List.map_append,List.sum_append]
+  have e : (fun v => ((witness d).edges v).length) = degree d := rfl
+  rw [e]
+  rw [constantSum _ _ _ a,constantSum _ _ _ b,tailEdges,constantSum _ _ _ c]
+  simp [distinct]
+
+def seenIds (s d : Nat) := measure (witness d) (rootRefs s d) (indices s d)
+
+theorem rootFresh (s d : Nat) (ok : shape s d) : d+2 ∉ seenIds s d := by
+  rw [seenIds,(traversed s d ok).mem_iff,index]
+  intro h
+  cases h with
+  | inl bad => omega
+  | inr branch => have := high _ _ _ branch;omega
+
+def observation (t s w d : Nat) :=
+  if t = 1 then (0,0,0)
+  else
+    let (n,b,r) := totals (witness d) (seenIds s d)
+    (n + (if t = 3 then 1 else 0),w+b,(rootRefs s d).length+r)
+
+theorem agrees (t s w d : Nat) (ok : shape s d) :
+    observation t s w d = (cells t s d,bits t s w d,refs t s d) := by
+  simp only [observation,seenIds,reorder _ (traversed s d ok),witnessTotals,cells,bits,refs]
+  split <;> first | rfl | simp [Nat.add_assoc,Nat.add_comm,Nat.add_left_comm]
+
+theorem workBound (s d : Nat) :
+    (rootRefs s d).length + 4*(indices s d).length ≤ 4+4*(d+2) := by
+  have r : (rootRefs s d).length ≤ 4 := by
+    unfold rootRefs branches
+    repeat' first | split | (simp <;> omega)
+  have k : distinct s d ≤ 2 := by
+    by_cases lo : s < 6
+    · rw [ordinary _ _ lo];decide
+    by_cases a : s = 8
+    · rw [a,equalChildren];decide
+    by_cases b : s = 7
+    · rw [b,repeatedChildren];decide
+    have eq : branches s d = branches 6 d := by simp [branches,lo,a,b]
+    unfold distinct;rw [eq];exact Nat.le_of_eq (differentChildren d)
+  simp only [indices,List.length_append,List.length_range]
+  unfold distinct at k
+  omega
+
+-- The limit consumes a token only on first sight of a representation.
+-- On a miss with no tokens left, stop before adding the unpaid node.
+def limited (G : Graph) (cap : Nat) : Nat → List Nat → List Nat → Bool × List Nat
+  | 0, seen, _ => (true,seen)
+  | _+1, seen, [] => (true,seen)
+  | k+1, seen, x::xs =>
+    if x ∈ seen then limited G cap k seen xs
+    else if seen.length = cap then (false,seen)
+    else limited G cap k (x::seen) (G.edges x ++ xs)
+
+theorem extension (G : Graph) (k : Nat) (seen todo : List Nat) :
+    ∃ added, scan G k seen todo = added ++ seen := by
+  induction k generalizing seen todo with
+  | zero => exact ⟨[],rfl⟩
+  | succ k ih =>
+    cases todo with
+    | nil => exact ⟨[],rfl⟩
+    | cons x xs =>
+      rw [scan]
+      split
+      · exact ih _ _
+      · obtain ⟨a,h⟩ := ih (x::seen) (G.edges x ++ xs)
+        exact ⟨a++[x],by simp [h]⟩
+
+theorem stop (G : Graph) (k cap : Nat) (seen todo : List Nat) (ok : seen.length ≤ cap) :
+    let full := scan G k seen todo
+    let out := limited G cap k seen todo
+    out = (decide (full.length ≤ cap),full.drop (full.length-cap)) := by
+  induction k generalizing seen todo with
+  | zero => simp [scan,limited,ok,Nat.sub_eq_zero_of_le ok]
+  | succ k ih =>
+    cases todo with
+    | nil => simp [scan,limited,ok,Nat.sub_eq_zero_of_le ok]
+    | cons x xs =>
+      simp only [scan,limited]
+      split
+      · exact ih _ _ ok
+      · split
+        next eq =>
+          obtain ⟨a,h⟩ := extension G k (x::seen) (G.edges x ++ xs)
+          rw [h]
+          have s : (a ++ x::seen).length - cap = a.length+1 := by simp;omega
+          have gt : ¬(a ++ x::seen).length ≤ cap := by omega
+          rw [s,decide_eq_false gt,List.drop_append]
+          simp [List.drop_eq_nil_of_le]
+        next diff => exact ih _ _ (by simp;omega)
+
+def boundedScan (G : Graph) (roots all : List Nat) (cap : Nat) :=
+  limited G cap (roots.length + 4*all.length) [] roots
+
+theorem limitedResult (G : Graph) (roots all : List Nat) (cap : Nat) :
+    let full := measure G roots all
+    boundedScan G roots all cap = (decide (full.length ≤ cap),full.drop (full.length-cap)) :=
+  stop G _ cap [] roots (by simp)
+
+theorem conservedFuel (f : FiniteGraph G roots all) (cap : Nat) :
+    let out := boundedScan G roots all cap
+    out.2.Nodup ∧ (∀ i ∈ out.2, Reach G roots i) ∧
+      out.2.length = min cap (measure G roots all).length := by
+  rw [limitedResult]
+  refine ⟨(once f).drop,fun i hi => (reached f i).mp (List.mem_of_mem_drop hi),?_⟩
+  simp only [List.length_drop];omega
+
+def budget (n x : Nat) := if x = 40 then n else x
+
+-- The root of a cell consumes one token. The slice itself consumes none.
+def charged (t s d x : Nat) :=
+  let cap := budget (cells t s d) x
+  let own := if t = 3 then 1 else 0
+  let res := boundedScan (witness d) (rootRefs s d) (indices s d) (cap-own)
+  if t = 1 then (true,0) else (decide (own ≤ cap) && res.1,min cap own + res.2.length)
+
+theorem charges (t s d x : Nat) (ok : shape s d) :
+    let n := cells t s d
+    charged t s d x = (decide (visits n x = n),visits n x) := by
+  have l : (measure (witness d) (rootRefs s d) (indices s d)).length = d + distinct s d :=
+    (traversed s d ok).length_eq.trans (by simp [indices,distinct])
+  simp only [charged,limitedResult,List.length_drop,l,cells,visits,budget]
+  by_cases a : t = 1 <;> by_cases b : t = 3 <;> by_cases c : x = 40 <;> simp [a,b,c] <;> try omega
+  constructor
+  · apply Bool.eq_iff_iff.mpr;simp;omega
+  · omega
+
+def countScan (op t s w d x : Nat) :=
+  let (ok,k) := charged t s d x
+  let (n,b,r) := observation t s w d
+  let fault := entry op t x
+  let pre := if x = 44 then [26,26] else [26]
+  let loads := pre ++ List.replicate k 100
+  if fault ≠ 0 then (fault,pre++[50],[0])
+  else if ok then (0,loads++[5],[n,b,r] ++ if op%2 = 0 then [1] else [])
+  else if op%2 = 0 then (0,loads++[5],[0]) else (8,loads++[50],[0])
+
+theorem correspondence (op t s w d x : Nat) (valid : shape s d) :
+    countScan op t s w d x = execute op t s w d x := by
+  have h := bounded (cells t s d) x
+  simp only [countScan,charges t s d x valid,agrees t s w d valid,execute]
+  by_cases ok : visits (cells t s d) x = cells t s d
+  · simp [ok]
+  · simp [ok,show visits (cells t s d) x < cells t s d by omega]
+
+theorem modelBill (op t s w d x : Nat) (accepted : entry op t x = 0) :
+    (execute op t s w d x).2.1.sum =
+      26 + 100*visits (cells t s d) x +
+      (if visits (cells t s d) x < cells t s d ∧ op%2 ≠ 0 then 50 else 5) := by
+  have h : x ≠ 44 := by
+    intro eq;subst x
+    unfold entry at accepted
+    repeat' first | omega | split at accepted
+  simp [execute,h,accepted]
+  repeat' first | omega | split | simp [List.sum_replicate_nat,Nat.mul_comm]
+
+theorem affordable (op t s w d x g : Nat) :
+    (run op t s w d x g).1 = 0 ↔
+      (execute op t s w d x).1 = 0 ∧ (execute op t s w d x).2.1.sum ≤ g := by
+  simp only [run,gt_iff_lt,Page.threshold]
+  split <;> simp_all
+
+theorem overBudget (op t s w d x g : Nat)
+    (low : g < (execute op t s w d x).2.1.sum) :
+    ∃ a c b, (execute op t s w d x).2.1 = a++c::b ∧ a.sum ≤ g ∧
+      g < a.sum+c ∧ run op t s w d x g = (14,a.sum+c,[a.sum+c]) := by
+  obtain ⟨a,c,b,seq,ok,over,eq⟩ := Page.firstUnpaid _ _ low
+  exact ⟨a,c,b,seq,ok,over,by simp [run,eq,over]⟩
+
+theorem validResult (op t s w d x g : Nat) (valid : shape s d)
+    (ready : entry op t x = 0) (enough : (charged t s d x).1 = true)
+    (funded : 31 + 100*(charged t s d x).2 ≤ g) :
+    let (n,b,r) := observation t s w d
+    run op t s w d x g =
+      (0,31+100*n,[n,b,r] ++ if op%2 = 0 then [1] else []) := by
+  rw [charges t s d x valid] at enough funded
+  simp only [decide_eq_true_eq] at enough
+  rw [agrees _ _ _ _ valid]
+  simp only [enough] at funded
+  have bill := modelBill op t s w d x ready
+  simp [enough] at bill
+  have paid := Builder.spendCovered g 0 (execute op t s w d x).2.1 (by omega)
+  simp only [bill,Nat.zero_add] at paid
+  unfold run
+  simp only [Page.builderSpend,paid]
+  simp [execute,ready,enough]
+  split <;> simp <;> omega
+
+theorem monotoneCap (G : Graph) (roots all : List Nat) (a b : Nat) (order : a ≤ b) :
+    let left := (boundedScan G roots all a).2
+    let right := (boundedScan G roots all b).2
+    left = right.drop (right.length-left.length) := by
+  simp only [limitedResult,List.length_drop,List.drop_drop]
+  congr 1;omega
+
+theorem exactLimit (f : FiniteGraph G roots all) (ids : List Nat) (nd : ids.Nodup)
+    (valid : ∀ v, v ∈ ids ↔ Reach G roots v) (cap : Nat) :
+    (boundedScan G roots all cap).1 = true ↔ ids.length ≤ cap := by
+  simp [limitedResult,(exactNodes f _ nd valid).length_eq]
+
+theorem completeTotals (f : FiniteGraph G roots all) (ids : List Nat) (nd : ids.Nodup)
+    (valid : ∀ v, v ∈ ids ↔ Reach G roots v) (cap : Nat) (ok : ids.length ≤ cap) :
+    totals G (boundedScan G roots all cap).2 = totals G ids := by
+  have p := exactNodes f _ nd valid
+  simp [limitedResult,p.length_eq,Nat.sub_eq_zero_of_le ok,reorder G p]
+
+theorem firstMiss (G : Graph) (roots all : List Nat) (cap : Nat)
+    (hit : (boundedScan G roots all cap).1 = false) :
+    ∃ i, i ∉ (boundedScan G roots all cap).2 ∧
+      (boundedScan G roots all (cap+1)).2 = i :: (boundedScan G roots all cap).2 := by
+  have unique (k : Nat) (xs ys : List Nat) (nd : xs.Nodup) : (scan G k xs ys).Nodup := by
+    induction k generalizing xs ys with
+    | zero => exact nd
+    | succ k ih =>
+      cases ys with
+      | nil => exact nd
+      | cons v vs =>
+        rw [scan];split
+        · exact ih _ _ nd
+        next h => exact ih _ _ (List.nodup_cons.mpr ⟨h,nd⟩)
+  have nd : (measure G roots all).Nodup := unique _ [] _ (by simp)
+  rw [limitedResult] at hit ⊢
+  simp only [decide_eq_false_iff_not] at hit
+  rw [limitedResult]
+  have step := monotoneCap G roots all cap (cap+1) (by omega)
+  simp only [limitedResult,List.length_drop] at step
+  generalize measure G roots all = xs at *
+  have nonempty : (xs.drop (xs.length-(cap+1))).length = cap+1 := by
+    rw [List.length_drop];omega
+  have one : xs.length-(xs.length-(cap+1))-(xs.length-(xs.length-cap)) = 1 := by omega
+  rw [one] at step
+  have nd' : (xs.drop (xs.length-(cap+1))).Nodup := nd.drop
+  cases e : xs.drop (xs.length-(cap+1)) with
+  | nil => rw [e,List.length_nil] at nonempty;omega
+  | cons x ys =>
+    rw [e] at step nd'
+    exact ⟨x,by rw [step];exact (List.nodup_cons.mp nd').1,by rw [step];rfl⟩
+
+end Machine.DataSize
+
+namespace Machine.Metadata
+
+open DataSize
+
+theorem maxIff (ds : List Nat) (n : Nat) :
+    sliceDepth ds ≤ n ↔ ∀ d ∈ ds, d < n :=
+  ⟨fun h d hd => Nat.lt_of_lt_of_le (dominates ds d hd) h,depthBound ds n⟩
+
+theorem sameChildren (xs ys : List Nat) (same : ∀ x, x ∈ xs ↔ x ∈ ys) :
+    sliceDepth xs = sliceDepth ys := by
+  apply Nat.le_antisymm
+  · exact depthBound _ _ (fun d h => dominates ys d ((same d).mp h))
+  · exact depthBound _ _ (fun d h => dominates xs d ((same d).mpr h))
+
+theorem atMaximum (ds : List Nat) (pos : 0 < sliceDepth ds) :
+    ∃ d ∈ ds, sliceDepth ds = d+1 := by
+  induction ds with
+  | nil => contradiction
+  | cons x xs ih =>
+    rw [sliceDepth] at pos ⊢
+    by_cases small : sliceDepth xs ≤ x+1
+    · exact ⟨x,by simp,by omega⟩
+    · obtain ⟨v,hv,eq⟩ := ih (by omega)
+      exact ⟨v,List.mem_cons_of_mem _ hv,by omega⟩
+
+def Height (G : Graph) (h : Nat → Nat) :=
+  ∀ v, h v = sliceDepth ((G.edges v).map h)
+
+inductive Path (G : Graph) : Nat → Nat → Prop where
+  | here (v : Nat) : Path G v 0
+  | move {v u n : Nat} (link : u ∈ G.edges v) (tail : Path G u n) : Path G v (n+1)
+
+variable {G : Graph} {h : Nat → Nat} {u v n : Nat}
+
+theorem drops (ok : Height G h) (link : u ∈ G.edges v) : h u < h v := by
+  rw [ok v]
+  exact dominates _ _ (List.mem_map_of_mem link)
+
+theorem boundedPath (ok : Height G h) (path : Path G v n) : n ≤ h v := by
+  induction path with
+  | here => exact Nat.zero_le _
+  | move link _ ih => exact Nat.succ_le_of_lt (Nat.lt_of_le_of_lt ih (drops ok link))
+
+theorem longest (ok : Height G h) (v : Nat) : Path G v (h v) := by
+  generalize eq : h v = k
+  induction k generalizing v with
+  | zero => exact .here _
+  | succ k ih =>
+    have size := (ok v).symm.trans eq
+    obtain ⟨d,hd,a⟩ := atMaximum _ (show 0 < sliceDepth ((G.edges v).map h) by omega)
+    obtain ⟨u,link,b⟩ := List.mem_map.mp hd
+    exact .move link (ih u (by omega))
+
+theorem uniqueHeight {f : Nat → Nat} (a : Height G h) (b : Height G f) :
+    h = f := by
+  funext v
+  exact Nat.le_antisymm (boundedPath b (longest a v)) (boundedPath a (longest b v))
+
+theorem childDepth (ok : Height G h) (v m : Nat) (xs : List Nat) :
+    step 0x64 2 0 m ((G.edges v).map h) xs = (0,[h v]) := by rw [ok v];rfl
+
+theorem chainHeight (d : Nat) (pos : 0 < d) :
+    Height (witness d) (fun i => if i < d then d-i-1 else d) := by
+  intro v
+  simp only [witness]
+  by_cases hv : v < d
+  · by_cases tail : v+1 < d <;> simp [hv,tail,sliceDepth] <;> omega
+  · simp [hv,pos,sliceDepth];omega
+
+theorem exactDepth (s d : Nat) (ok : shape s d) :
+    sliceDepth ((rootRefs s d).map (fun i => if i < d then d-i-1 else d)) =
+      d + if 6 ≤ s then 1 else 0 := by
+  by_cases small : s < 6
+  · by_cases fixed : s = 5
+    · have low := ok.2 fixed
+      simp [rootRefs,fixed,sliceDepth,show 0 < d by omega,show 1 < d by omega,
+        show 2 < d by omega,show 3 < d by omega]
+      omega
+    · have a : s < 5 := by omega
+      by_cases z : s = 0
+      · simp [rootRefs,z,ok.1.mp z,sliceDepth]
+      · have h : 0 < d := by have := ok.1;omega
+        have eq := sameChildren ((rootRefs s d).map (fun i => if i < d then d-i-1 else d))
+          [d-1] (by intro i;simp [rootRefs,a,z,h])
+        rw [eq]
+        simp [sliceDepth,show ¬6 ≤ s by omega]
+        omega
+  · have b := Nat.le_of_not_lt small
+    have eq := sameChildren ((rootRefs s d).map (fun i => if i < d then d-i-1 else d)) [d]
+      (by
+        intro i
+        simp [rootRefs,branches,show ¬s < 5 by omega,show s ≠ 5 by omega,small]
+        split <;> first | (simp; omega) | (split <;> simp [show ¬d+1 < d by omega] <;> omega))
+    rw [eq];simp [sliceDepth,b]
+
+-- A slot carries one depth token and exactly 32 supplied digest tokens.
+structure Slot where
+  depth : Nat
+  bytes : List Nat
+  size : bytes.length = 32
+
+def table : List Slot → List Nat
+  | [] => []
+  | a::as => a.depth :: a.bytes ++ table as
+
+theorem tableLength (xs : List Slot) : (table xs).length = 33*xs.length := by
+  induction xs with
+  | nil => rfl
+  | cons a as ih => simp [table,a.size,ih];omega
+
+theorem slotOffset (xs : List Slot) (i : Nat) :
+    (table xs).drop (33*i) = table (xs.drop i) := by
+  induction i generalizing xs with
+  | zero => simp
+  | succ i ih =>
+    cases xs with
+    | nil => simp [table]
+    | cons a as =>
+      rw [table,List.drop_append]
+      have l : (a.depth::a.bytes).length = 33 := by simp [a.size]
+      rw [l,List.drop_eq_nil_of_le (by omega),List.nil_append,show 33*(i+1)-33 = 33*i by omega,ih]
+      rfl
+
+theorem slotRead (xs : List Slot) (i : Nat) (ok : i < xs.length) :
+    let suffix := (table xs).drop (33*i)
+    suffix.take 1 = [xs[i].depth] ∧ (suffix.drop 1).take 32 = xs[i].bytes := by
+  rw [slotOffset,List.drop_eq_getElem_cons ok,table]
+  simp [List.take_append_of_le_length,(xs[i]).size]
+
+theorem inside (m i : Nat) (hi : i ≤ 3) (xs : List Slot) (len : xs.length = rank m 3+1) :
+    rank m i < xs.length := by have := rankMonotone m i 3 hi;omega
+
+theorem dynamicDepth (m i : Nat) (hi : i ≤ 3) (xs : List Slot) (len : xs.length = rank m 3+1)
+    (ds : List Nat) : step 0x71 3 (i+3) m ds (table xs) =
+      (0,[(xs[rank m i]'(inside m i hi xs len)).depth]) := by
+  have h := (slotRead xs _ (inside m i hi xs len)).1
+  simp [step,Capacity.arg,show ¬i+3 < 3 by omega,show ¬i+3 > 3+3 by omega,h]
+
+theorem dynamicHash (m i : Nat) (hi : i ≤ 3) (xs : List Slot) (len : xs.length = rank m 3+1)
+    (ds : List Nat) : step 0x70 3 (i+3) m ds (table xs) =
+      (0,(xs[rank m i]'(inside m i hi xs len)).bytes) := by
+  have h := (slotRead xs _ (inside m i hi xs len)).2
+  rw [List.drop_drop] at h
+  simp [step,Capacity.arg,show ¬i+3 < 3 by omega,show ¬i+3 > 3+3 by omega,h]
+
+theorem immediateDepth (m i : Nat) (hi : i ≤ 3) (xs : List Slot) (len : xs.length = rank m 3+1)
+    (ds : List Nat) : step (0x6c+i) 3 0 m ds (table xs) =
+      (0,[(xs[rank m i]'(inside m i hi xs len)).depth]) := by
+  rw [← depthIndex _ _ _ _ (by omega),dynamicDepth m i hi xs len]
+
+theorem immediateHash (m i : Nat) (hi : i ≤ 3) (xs : List Slot) (len : xs.length = rank m 3+1)
+    (ds : List Nat) : step (0x68+i) 3 0 m ds (table xs) =
+      (0,(xs[rank m i]'(inside m i hi xs len)).bytes) := by
+  rw [← hashIndex _ _ _ _ (by omega),dynamicHash m i hi xs len]
+
+theorem lastDepth (m : Nat) (xs : List Slot) (len : xs.length = rank m 3+1)
+    (ds : List Nat) : step 0x65 3 0 m ds (table xs) =
+      (0,[(xs[rank m 3]'(inside m 3 (by decide) xs len)).depth]) :=
+  dynamicDepth m 3 (by decide) xs len ds
+
+theorem gapIff (m : Nat) (hm : m < 8) :
+    level m ≠ rank m 3 ↔ m = 2 ∨ m = 4 ∨ m = 5 ∨ m = 6 := by
+  have a : m=0 ∨ m=1 ∨ m=2 ∨ m=3 ∨ m=4 ∨ m=5 ∨ m=6 ∨ m=7 := by omega
+  rcases a with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl <;> decide
+
+theorem sameSlot (m i j : Nat) (lo : i ≤ j) :
+    rank m i = rank m j ↔ ∀ k, i ≤ k → k < j → m.testBit k = false := by
+  induction lo with
+  | refl => simp;omega
+  | @step j lo ih =>
+    rw [rankStep]
+    have mono := rankMonotone m _ _ lo
+    cases b : m.testBit j <;> simp only [Bool.false_eq_true,↓reduceIte,Nat.add_zero] <;> grind
+
+end Machine.Metadata
+
+namespace Machine.OpenCell
+
+-- Supplied child values model identity only. Opening one reference
+-- leaves the remaining list in order and preserves the bit cursor.
+def remove (bits : Nat) (refs : List α) :=
+  match refs with
+  | [] => none
+  | first::rest => some (bits,rest,first)
+
+theorem removeIff (b out : Nat) (rs tail : List α) (x : α) :
+    remove b rs = some (out,tail,x) ↔ b = out ∧ rs = x::tail := by
+  cases rs <;> simp [remove] <;> grind
+
+theorem countRef (b out : Nat) (rs tail : List α) (x : α) (ok : remove b rs = some (out,tail,x)) :
+    step 0xd5 2 b rs.length false = (true,0,[2,Int.ofNat out,Int.ofNat (tail.length+1),1,3]) := by
+  obtain ⟨rfl,rfl⟩ := (removeIff ..).mp ok
+  rfl
+
+theorem emptyRef (b : Nat) (rs : List α) :
+    step 0xd5 2 b rs.length false = (false,9,[]) ↔ remove b rs = none := by
+  cases rs <;> simp [remove,noChild,childOrder]
+
+theorem finished (b : Nat) (rs : List α) :
+    step 0xd1 2 b rs.length false = (false,0,[]) ↔ b = 0 ∧ rs = [] := by
+  simp [ends]
+
+theorem needsLoad (k tag b r : Nat) (e : Bool) :
+    (step k tag b r e).1 =
+      (if k = 0xd1 then false
+       else if k = 0xd5 then decide (tag = 2 ∧ 0 < r) else decide (tag = 3)) := by
+  unfold step
+  repeat' first | rfl | split | (simp_all <;> omega)
+
+def loaded (base : Nat) (load : Bool) := if load then base+100 else base
+
+theorem afterBase (base g f : Nat) (load : Bool) (xs : List Int) (paid : base ≤ g) :
+    run base g (load,f,xs) =
+      let cost := loaded base load
+      let total := cost + if f = 0 then 5 else 50
+      if g < cost then (14,cost,[Int.ofNat cost])
+      else if g < total then (14,total,[Int.ofNat total])
+      else if f = 0 then (0,total,xs) else (f,total,if f = 14 then [Int.ofNat total] else [0]) := by
+  cases load <;> by_cases h : f = 0 <;> simp [run,loaded,Literal.run,Nat.not_lt.mpr paid,h]
+  all_goals repeat' first | rfl | split | omega
+
+theorem success (base g f : Nat) (load : Bool) (xs : List Int) :
+    (run base g (load,f,xs)).1 = 0 ↔ f = 0 ∧ loaded base load + 5 ≤ g := by
+  by_cases low : g < base
+  · rw [baseShort _ _ _ low]
+    unfold loaded
+    split <;> simp <;> omega
+  rw [afterBase _ _ _ _ _ (by omega)]
+  dsimp only
+  repeat' first | omega | split | simp_all
+
+theorem completion (base g : Nat) (load : Bool) (xs : List Int)
+    (ok : loaded base load + 5 ≤ g) :
+    run base g (load,0,xs) = (0,loaded base load+5,xs) := by
+  have paid : base ≤ loaded base load := by unfold loaded;split <;> omega
+  rw [afterBase _ _ _ _ _ (by omega)]
+  simp [show ¬g < loaded base load by omega,Nat.not_lt.mpr ok]
+
+theorem late (base g f : Nat) (load : Bool) (xs : List Int)
+    (ok : loaded base load ≤ g) (bad : g < loaded base load + if f = 0 then 5 else 50) :
+    let total := loaded base load + if f = 0 then 5 else 50
+    run base g (load,f,xs) = (14,total,[Int.ofNat total]) := by
+  have paid : base ≤ loaded base load := by unfold loaded;split <;> omega
+  rw [afterBase _ _ _ _ _ (by omega)]
+  simp [Nat.not_lt.mpr ok,bad]
+
+theorem noLoadType (k t b r : Nat) (e : Bool) (h : t ≠ 0)
+    (bad : if k = 0xd1 ∨ k = 0xd5 then t ≠ 2 else t ≠ 3) :
+    step k t b r e = (false,7,[]) := by
+  split at bad <;> simp_all [step]
+
+theorem exoticReturn (base g b r : Nat) (ok : base+105 ≤ g) :
+    run base g (step 0x39 3 b r true) = (0,base+105,[2,Int.ofNat b,Int.ofNat r,0,-1]) := by
+  rw [specialSlice,completion _ _ _ _ ok]
+  rfl
+
+theorem quietRefusal (base g b r : Nat) (ok : base+105 ≤ g) :
+    run base g (step 0x3b 3 b r true) = (0,base+105,[0]) :=
+  quietGas base g ok
+
+theorem strictRefusal (base g b r : Nat) (ok : base+150 ≤ g) :
+    run base g (step 0x3a 3 b r true) = (9,base+150,[0]) :=
+  strictGas base g ok
+
+end Machine.OpenCell
+
+#print axioms Machine.DataSize.beginScan
+#print axioms Machine.DataSize.skipSeen
+#print axioms Machine.DataSize.visit
+#print axioms Machine.DataSize.done
+#print axioms Machine.DataSize.progress
+#print axioms Machine.DataSize.completeScan
+#print axioms Machine.DataSize.finishes
+#print axioms Machine.DataSize.once
+#print axioms Machine.DataSize.reached
+#print axioms Machine.DataSize.exactNodes
+#print axioms Machine.DataSize.reorder
+#print axioms Machine.DataSize.changeRoots
+#print axioms Machine.DataSize.index
+#print axioms Machine.DataSize.high
+#print axioms Machine.DataSize.splitDistinct
+#print axioms Machine.DataSize.uniqueIndices
+#print axioms Machine.DataSize.rootIndex
+#print axioms Machine.DataSize.childIndex
+#print axioms Machine.DataSize.finite
+#print axioms Machine.DataSize.firstTail
+#print axioms Machine.DataSize.inTail
+#print axioms Machine.DataSize.accessible
+#print axioms Machine.DataSize.traversed
+#print axioms Machine.DataSize.constantSum
+#print axioms Machine.DataSize.tailEdges
+#print axioms Machine.DataSize.witnessTotals
+#print axioms Machine.DataSize.rootFresh
+#print axioms Machine.DataSize.agrees
+#print axioms Machine.DataSize.workBound
+#print axioms Machine.DataSize.extension
+#print axioms Machine.DataSize.stop
+#print axioms Machine.DataSize.limitedResult
+#print axioms Machine.DataSize.conservedFuel
+#print axioms Machine.DataSize.charges
+#print axioms Machine.DataSize.correspondence
+#print axioms Machine.DataSize.modelBill
+#print axioms Machine.DataSize.affordable
+#print axioms Machine.DataSize.overBudget
+#print axioms Machine.DataSize.validResult
+#print axioms Machine.DataSize.monotoneCap
+#print axioms Machine.DataSize.exactLimit
+#print axioms Machine.DataSize.completeTotals
+#print axioms Machine.DataSize.firstMiss
+#print axioms Machine.Metadata.maxIff
+#print axioms Machine.Metadata.sameChildren
+#print axioms Machine.Metadata.atMaximum
+#print axioms Machine.Metadata.drops
+#print axioms Machine.Metadata.boundedPath
+#print axioms Machine.Metadata.longest
+#print axioms Machine.Metadata.uniqueHeight
+#print axioms Machine.Metadata.childDepth
+#print axioms Machine.Metadata.chainHeight
+#print axioms Machine.Metadata.exactDepth
+#print axioms Machine.Metadata.tableLength
+#print axioms Machine.Metadata.slotOffset
+#print axioms Machine.Metadata.slotRead
+#print axioms Machine.Metadata.inside
+#print axioms Machine.Metadata.dynamicDepth
+#print axioms Machine.Metadata.dynamicHash
+#print axioms Machine.Metadata.immediateDepth
+#print axioms Machine.Metadata.immediateHash
+#print axioms Machine.Metadata.lastDepth
+#print axioms Machine.Metadata.gapIff
+#print axioms Machine.Metadata.sameSlot
+#print axioms Machine.OpenCell.removeIff
+#print axioms Machine.OpenCell.countRef
+#print axioms Machine.OpenCell.emptyRef
+#print axioms Machine.OpenCell.finished
+#print axioms Machine.OpenCell.needsLoad
+#print axioms Machine.OpenCell.afterBase
+#print axioms Machine.OpenCell.success
+#print axioms Machine.OpenCell.completion
+#print axioms Machine.OpenCell.late
+#print axioms Machine.OpenCell.noLoadType
+#print axioms Machine.OpenCell.exoticReturn
+#print axioms Machine.OpenCell.quietRefusal
+#print axioms Machine.OpenCell.strictRefusal
