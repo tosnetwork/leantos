@@ -23,10 +23,12 @@ The default check uses only files from this checkout, the Python standard librar
 - The harness checks the axiom reports for 70 declarations. It expects nine targeted edits of source fragments or registry metadata to fail for their stated reason, then checks that the Lean kernel rejects three excluded encodings.
 - Executable Lean replay covers one request per encoding plus 972 depth and charge probes at the endpoints of each slice. Every Rattle row is checked using the complete output digest when the program is supplied. The native comparison checks versions 16 and 17, including commitment, full stack, steps and C4/C5. At target depth 256 it starts with 255 tags and executes PUSHINT 0 first. `Compound.prepared` accounts for the extra 18 gas, including the gas payload on exhaustion. The adapter also accounts for one additional step.
 
-Every run checks the full wire digest and rejects a truncated or extended
-transcript. When intentionally changing the cases or semantics, compare
+Every run checks that the primary requests cover each assigned encoding
+exactly once in registry order. It checks the full input and output digests
+and rejects a truncated or extended transcript. Two input controls replace
+an encoding or change the depth while preserving the request count. When intentionally changing the cases or semantics, compare
 the new transcript against the compiled Rattle driver and both native
-clients before replacing WIRE_SHA256. Keep the expected count in sync
+clients before updating INPUT_SHA256 or WIRE_SHA256. Keep the expected count in sync
 with the case generator and the CI documentation.
 
 ## Trust boundary and maintenance
