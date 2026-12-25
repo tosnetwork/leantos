@@ -47,6 +47,7 @@ from cells import (
     readers,
     reindex,
     special,
+    states,
     visit,
     weight,
     width,
@@ -171,7 +172,7 @@ def model(d, rows):
     os.environ["LEAN_PATH"] = str(d)
     (d / "Cells.lean").write_bytes((HERE / "Cells.lean").read_bytes())
     audit = run(d, "lean", "-DwarningAsError=true", "-o", "Cells.olean", "Cells.lean")
-    if b"sorryAx" in audit or audit.count(b"'Cells.") != 676:
+    if b"sorryAx" in audit or audit.count(b"'Cells.") != 702:
         raise ValueError(audit)
     print(audit.decode())
     total = len(rows)
@@ -283,6 +284,15 @@ def native(d, rows, refs, weighted, imported, crossed, extra_graphs, shared_spec
     ]
     if len(extra) != 128:
         raise ValueError("cache mode coverage")
+    snapshots = None
+    if "BLOCK_LOG" in os.environ:
+        import state_roots
+
+        snapshots = states.replay(
+            d, HERE / "StateGraphs.lean", roots, state_roots.inventory()[0]
+        )
+    else:
+        print("SKIPPED state subgraphs")
     trials = rows + extra
     config = json.loads((HERE / "tools.json").read_text())
     tools = Path(os.environ["CODEC_TOOLS"])
@@ -398,7 +408,13 @@ def native(d, rows, refs, weighted, imported, crossed, extra_graphs, shared_spec
         frame_check.native(d, binary, crossed, roots, sha)
         admission.native(d, binary, extra_graphs, pin in OLD_MERKLE_READERS)
         mixed.native(d, binary, shared_special, pin in OLD_MERKLE_READERS)
+        if snapshots is not None:
+            admission.check_native(d, binary, snapshots, False)
         print("PASS codec", binary, pin)
+    if snapshots is not None:
+        print(
+            "PASS state graphs 1403 shared subgraphs 247171 rows 67096 repeated references 1391 reordered"
+        )
     print(
         "PASS weight 384 graphs 106 reordered 768 native calls per engine 4 edits rejected and restored"
     )

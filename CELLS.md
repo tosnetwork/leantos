@@ -365,6 +365,45 @@ are predicted for these shapes only. The general proof guarantees
 preservation under the stated relation, without choosing a canonical
 order for arbitrary mixed graphs.
 
+## Canonical order on projected state subgraphs
+
+[Cells.Index](check/cells/Cells.lean) gives an alternative implementation
+of the ordinary graph encoder. If the child-first traversal produces
+distinct records in reverse postorder, every structural representative
+is its own slot. The proof shows that merging then leaves all rows,
+references and root occurrences unchanged. A duplicate triggers the
+existing structural merger. An array holds the current traversal weights
+and retains a fallback function for reads outside the array. Lean proves
+that each update and all three passes implement the existing weight
+functions, including the ordered treatment of repeated references.
+
+For every forward ordinary table with nonempty in-range roots the two
+encoders produce the same bytes. With a fitting envelope the output
+reads back as the canonical table. Successful level-zero decoding of
+the source implies identical ordered observations after encoding.
+When all source rows are reachable, the equality includes refusals.
+
+[The state replay](check/cells/states.py) uses the pinned R14 projection
+of 366 block contexts. Among 25,926 structurally interned records,
+9,153 root subgraphs contain ordinary cells throughout. All 1,403 that
+encounter at least one repeated reference are retained. Each is emitted
+as a single-root plain frame in descending original slot order, preserving
+child order and payloads. These frames reconstruct subgraphs from the
+state projection. They need not have the byte order of the original
+block. Row counts overlap across subgraphs.
+
+The resulting corpus spans 247,171 rows, 67,096 repeated references
+and up to 288 rows per graph. Encoding changed 1,391 frames.
+The Lean driver checks the ordinary,
+forward, rooted and distinct postorder conditions. Python recomputes
+the original and reordered root depth and digest, checks them against
+the state record and pins the ordered transcript. Each selected native
+codec must agree on the root digest, canonical flag and digest of the
+predicted serialization. No inference about arbitrary native ordering,
+higher masks or the contents of pruned branches follows. This replay
+requires both the native tools and BLOCK_LOG. The private evidence
+gate rejects a missing receipt.
+
 ## Stored root metadata
 
 Cells.Stored extends the compact profile to a single level-zero root

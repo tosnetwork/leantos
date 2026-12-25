@@ -81,7 +81,7 @@ def verify(out, records, states):
             raise ValueError(("state publication", i))
 
 
-def project(d, inputs):
+def inventory():
     raw = run(
         Path(os.environ["FEE_TOS"]),
         "uv",
@@ -94,7 +94,11 @@ def project(d, inputs):
     )
     if hashlib.sha256(raw).hexdigest() != FIELDS:
         raise ValueError("state records")
-    records, states, proofs = json.loads(raw)
+    return json.loads(raw)
+
+
+def project(d, inputs):
+    records, states, proofs = inventory()
     data = prepare(inputs, records, states, proofs)
     out = subprocess.check_output(
         [
