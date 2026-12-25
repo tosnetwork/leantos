@@ -4,6 +4,12 @@ GitHub Actions checks the nineteen Lean modules, comparator failure controls
 and native quorum on both events. This public job needs only the pinned
 sources and Lean distribution. It has read-only permissions.
 
+The hosted [compound stack audit](check/compound/README.md) separately
+checks 70 Lean declarations and a pinned transcript for 40,899 requests.
+It runs on the repository checkout before the nineteen-module check.
+Rattle executable and native stack comparisons are available locally
+through the audit's optional arguments.
+
 Hosted controls check the [function inventory](BRIDGE.md#function-inventory)
 against the current Rattle sources, proof manifests and decision tables.
 The full suite also requires the inventory receipt and the separate

@@ -40,6 +40,8 @@ jobs:
           mkdir lean
           tar --zstd -xf lean-4.37.1-linux.tar.zst -C lean --strip-components=1
           echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
+      - name: Audit all 29 compound stack intervals and their Lean replay
+        run: python3 -IB check/compound/run.py
       - name: Run evidence failure controls
         run: python3 check/ci-controls.py
       - name: Compare C++ and Rust with Lean
@@ -63,5 +65,5 @@ jobs:
           python3 "$RUNNER_TEMP/ratos/check/ci-lean.py"
       - name: Report hosted scope
         run: |
-          echo 'Hosted checks cover all nineteen Lean modules, native quorum and evidence controls.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Hosted checks cover all nineteen Lean modules, the compound stack audit, native quorum and evidence controls.' >> "$GITHUB_STEP_SUMMARY"
           echo 'Full verification requires the separate ratos/full status on this SHA.' >> "$GITHUB_STEP_SUMMARY"
