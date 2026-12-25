@@ -615,6 +615,47 @@ plan. The database stores the published root and earlier receipt
 projection. It does not persist or reload the full modeled tree.
 Crash consistency for native lazy-loading stores remains open.
 
+## Refusal order from projected fields
+
+The [negative reader](check/block/refusal_inputs.py) receives the 26
+rejected contexts without their reason labels. It locates the four
+accepted controls by workchain and sequence number and requires an
+identical block header. It reads the level-zero observations on the
+old side, the pruned pairs on the new side, the predecessor hash,
+masterchain inputs, visibility of the history entry for sequence zero,
+account path visibility, transaction times and transaction hashes.
+
+The [Lean model](check/recovery/Successor.lean) and the
+[independent replay](check/refusal.py) choose the first failed check.
+The order matters when more than one check would fail.
+
+| First failure | Cases |
+|---|---:|
+| Missing update observations | 8 |
+| Mismatched predecessor hash | 4 |
+| Missing master context or wrong master state | 2 |
+| Configuration needs a pruned history path | 3 |
+| Pruned account path | 1 |
+| Transaction time or logical time | 4 |
+| Transaction differs from the accepted execution | 4 |
+
+The eight failed updates have 72 missing hash and depth pairs in
+total. Four reversed updates also fail the predecessor comparison.
+Transaction checks follow the accepted block's account and transaction
+order. A changed time takes precedence over a changed transaction hash.
+The four unmodified controls must pass. Each paired codec checks 164
+cells or proof wrappers. The driver checks eight additional cases for
+each context and control.
+
+Eighteen Lean results connect update coverage to the earlier rebuilding
+proof, characterize the first failed transaction and show that refusal
+preserves the entire tree, ledger and queue before any subsequent
+actions. The input projection supplies cell visibility and execution
+results. In particular the fee edits use the transaction hash from
+the accepted control at the same position. This checker does not run
+the VM. It covers the seven classes in these fixtures and leaves
+other decoding, configuration and execution failures open.
+
 ## Native startup
 
 The [startup checks](check/recovery_boot.py) run two different production

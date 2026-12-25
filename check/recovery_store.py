@@ -379,4 +379,4 @@ def replay(d, rows, engine, name, commands, labels):
     )
     mutations(path, tool, final)
     print(marker(name), flush=True)
-    return snapshots, actions, history
+    return snapshots, actions, history, refused

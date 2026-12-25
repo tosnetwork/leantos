@@ -17,6 +17,7 @@ import recovery_close
 import recovery_history
 import recovery_receipts
 import refund
+import refusal
 import root_update
 import settlement
 import state_roots
@@ -2418,6 +2419,24 @@ GROUPS = {
         "'History.exposedRoot'",
         "'History.resumed'",
         "'History.partition'",
+        "'Refusal.absent'",
+        "'Refusal.covered'",
+        "'Refusal.rebuilt'",
+        "'Refusal.accepted'",
+        "'Refusal.pruned'",
+        "'Refusal.wrongTime'",
+        "'Refusal.mismatch'",
+        "'Refusal.through'",
+        "'Refusal.append'",
+        "'Refusal.first'",
+        "'Refusal.rejectedUpdate'",
+        "'Refusal.rejectedPrevious'",
+        "'Refusal.rejectedMaster'",
+        "'Refusal.rejectedHistory'",
+        "'Refusal.conditions'",
+        "'Refusal.refused'",
+        "'Refusal.kept'",
+        "'Refusal.retry'",
         "'Causal.stopped'",
         "'Causal.goodStep'",
         "'Causal.goodPrefix'",
@@ -2884,6 +2903,7 @@ GROUPS = {
         "PASS 491 existing leaves 6 insertions 1329 matching subtrees 1398 edits",
         "PASS 23228 ordinary records 2698 pruned anchors 1098 state slots 52950 edits",
         "PASS 2940 restored branches 1132 retained anchors 319 structural links 1098 edits",
+        "PASS 26 projected refusals 4 controls 72 missing anchors 240 edits",
         "PASS 79 local 356 cross-block links 112 deliveries 55 receiver-first 659 edits",
         "PASS 366 root updates 319 state links 2196 rejected edits",
         "PASS recovery 366 blocks 47 segments 576 transactions 112 messages 6 cuts per engine",
@@ -3060,6 +3080,7 @@ def audit(d):
     footprint.validate(log, paired)
     state_roots.validate(log, paired)
     rebind.validate(log, paired)
+    refusal.validate(log, paired)
     if check_cpp(log, revisions[-2]):
         compare_transfers(d / "transfer/cpp.jsonl", d / "transfer-main/cpp.jsonl")
     counts = dict(COUNTS)

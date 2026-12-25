@@ -42,7 +42,7 @@ def model(d):
         raise ValueError(cells)
     for name, src, count in (
         ("Block", ROOT / "check/block/Block.lean", 5),
-        ("Successor", HERE / "Successor.lean", 173),
+        ("Successor", HERE / "Successor.lean", 191),
     ):
         proof = run(
             ROOT, "lean", "-DwarningAsError=true", "-o", d / f"{name}.olean", src
@@ -55,7 +55,7 @@ def model(d):
     print(proof.decode(), flush=True)
 
 
-def refusals(engine, commands):
+def negative():
     fixture = Path(os.environ["FEE_TOS"]) / "test/conformance/vectors/block/fixtures"
     blobs = json.loads((fixture / "rel02-negative.blobs.json").read_text())
     cases = list(
@@ -78,6 +78,11 @@ def refusals(engine, commands):
         != "3ccc5d8bdf97f69ad38a0dd8efc2365fc64da159df5d5f7059241df4fc2463e6"
     ):
         raise ValueError("negative block corpus")
+    return cases, data
+
+
+def refusals(engine, commands):
+    cases, data = negative()
     raw = subprocess.check_output([engine, "block"], input=data)
     reasons = [
         "state_update_invalid",

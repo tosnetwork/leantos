@@ -20,6 +20,7 @@ import recovery_history
 import recovery_receipts
 import recovery_store
 import refund
+import refusal
 import root_update
 import settlement
 import state_roots
@@ -420,6 +421,7 @@ def replay(d, tips):
     roots, updates = root_update.project(d, rows, commands, labels)
     anchors, wire = state_roots.project(d, updates)
     rebuilt = rebind.project(rows, updates)
+    diagnosis = refusal.project(d)
     typed = causal.project(d, rows, commands, labels)
     balances, flows = value_flow.project(d, rows, commands, labels)
     refunds = refund.project(d, rows, commands, labels)
@@ -435,7 +437,7 @@ def replay(d, tips):
         binary = Path(os.environ[name])
         pinned(binary, digest)
         recover(d / f"journal-{label}", rows, binary)
-        snapshots, actions, history = recovery_store.replay(
+        snapshots, actions, history, refused = recovery_store.replay(
             d / f"db-{label}", rows, binary, name, commands, labels
         )
         recovery_receipts.publish(label, digest, snapshots)
@@ -453,6 +455,7 @@ def replay(d, tips):
             subtrees,
             anchors,
             rebuilt,
+            (*diagnosis, refused),
             binary,
             label,
             digest,

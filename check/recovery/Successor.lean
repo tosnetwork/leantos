@@ -2321,3 +2321,164 @@ end History
 #print axioms History.exposedRoot
 #print axioms History.resumed
 #print axioms History.partition
+
+namespace Refusal
+open RootUpdate
+
+structure Transaction where
+  available : Bool
+  timestamp : Nat
+  lt : Nat
+  observed : Nat
+  executed : Nat
+
+structure Input where
+  known : List Root
+  needed : List Root
+  previous : Nat
+  before : Nat
+  master : Nat
+  declared : Nat
+  actual : Nat
+  history : Bool
+  timestamp : Nat
+  start : Nat
+  transactions : List Transaction
+
+def missing (x : Input) := x.needed.filter fun r => !x.known.contains r
+
+def masterOK (x : Input) := x.master == 0 || (x.master == 2 && x.declared == x.actual)
+
+def inspect (x : Input) (t : Transaction) : Nat :=
+  if !t.available then 7
+  else if t.timestamp != x.timestamp || t.lt - t.lt % 1000000 != x.start then 4
+  else if t.observed != t.executed then 3 else 0
+
+def scan (x : Input) : List Transaction → Nat
+  | [] => 0
+  | t::ts => if inspect x t = 0 then scan x ts else inspect x t
+
+def reason (x : Input) : Nat :=
+  if !(missing x).isEmpty then 1
+  else if x.previous != x.before then 2
+  else if !masterOK x then 6
+  else if !x.history then 5
+  else scan x x.transactions
+
+variable (x : Input) (t : Transaction) (ts : List Transaction)
+
+theorem absent (r : Root) : r ∈ missing x ↔ r ∈ x.needed ∧ r ∉ x.known := by
+  simp [missing]
+
+theorem covered : missing x = [] ↔ x.needed ⊆ x.known := by
+  constructor
+  · intro empty r h
+    apply Classical.byContradiction; intro no
+    have bad := (absent x r).mpr ⟨h,no⟩
+    simp [empty] at bad
+  · intro ok
+    cases h : missing x with
+    | nil => rfl
+    | cons r rs =>
+      obtain ⟨m,n⟩ := (absent x r).mp (by simp [h])
+      exact False.elim (n (ok m))
+
+theorem rebuilt (p a b : Rebind.Tree) (old : List Rebind.Tree)
+    (bound : Rebind.bindOld p a = some old)
+    (need : x.needed = Rebind.exposed b) (known : Rebind.exposed a ⊆ x.known)
+    (ok : (Rebind.apply p a b).isSome) : missing x = [] := by
+  rw [covered,need]
+  exact List.Subset.trans ((Rebind.exactScope bound).mp ok) known
+
+theorem accepted :
+    inspect x t = 0 ↔ t.available ∧ t.timestamp = x.timestamp ∧
+      t.lt - t.lt % 1000000 = x.start ∧ t.observed = t.executed := by
+  simp [inspect]
+  grind
+
+theorem pruned (h : ¬t.available) : inspect x t = 7 := by simp [inspect,h]
+
+theorem wrongTime (h : t.available) (bad : t.timestamp ≠ x.timestamp ∨
+    t.lt - t.lt % 1000000 ≠ x.start) : inspect x t = 4 := by
+  simp [inspect,h,bad]
+
+theorem mismatch (h : t.available) (eq : t.timestamp = x.timestamp)
+    (aligned : t.lt - t.lt % 1000000 = x.start) (diff : t.observed ≠ t.executed) :
+    inspect x t = 3 := by simp [inspect,h,eq,aligned,diff]
+
+theorem through : scan x ts = 0 ↔ ∀ tx ∈ ts, inspect x tx = 0 := by
+  induction ts with
+  | nil => simp [scan]
+  | cons y ys ih => by_cases e : inspect x y = 0 <;> simp [scan,e,ih]
+
+theorem append (us : List Transaction) :
+    scan x (ts++us) = if scan x ts = 0 then scan x us else scan x ts := by
+  induction ts with
+  | nil => simp [scan]
+  | cons y ys ih => by_cases e : inspect x y = 0 <;> simp [scan,e,ih]
+
+theorem first (us : List Transaction) (prior : scan x ts = 0) (bad : inspect x t ≠ 0) :
+    scan x (ts++t::us) = inspect x t := by rw [append];simp [prior,scan,bad]
+
+theorem rejectedUpdate : reason x = 1 ↔ ¬ x.needed ⊆ x.known := by
+  have h : scan x x.transactions ≠ 1 := by
+    generalize x.transactions = ts
+    induction ts with
+    | nil => simp [scan]
+    | cons t ts ih => simp [scan,inspect];grind
+  simp [reason,covered]
+  grind
+
+theorem rejectedPrevious (ok : x.needed ⊆ x.known) (bad : x.previous ≠ x.before) :
+    reason x = 2 := by simp [reason,(covered x).mpr ok,bad]
+
+theorem rejectedMaster (ok : x.needed ⊆ x.known) (link : x.previous = x.before)
+    (bad : ¬masterOK x) : reason x = 6 := by simp [reason,(covered x).mpr ok,link,bad]
+
+theorem rejectedHistory (ok : x.needed ⊆ x.known) (link : x.previous = x.before)
+    (m : masterOK x) (bad : ¬x.history) : reason x = 5 := by
+  simp [reason,(covered x).mpr ok,link,m,bad]
+
+theorem conditions :
+    reason x = 0 ↔ x.needed ⊆ x.known ∧ x.previous = x.before ∧ masterOK x ∧
+      x.history ∧ ∀ tx ∈ x.transactions, inspect x tx = 0 := by
+  simp [reason,covered,←through]
+  grind
+
+def submit (plan : History.Plan) (s : History.Image) (i : Nat) (d : Bool) :=
+  if reason x = 0 then History.persist plan s i d else s
+
+variable (plan : History.Plan) (s : History.Image) (i : Nat) (d : Bool)
+
+theorem refused (bad : reason x ≠ 0) : submit x plan s i d = s := by simp [submit,bad]
+
+theorem kept (origin : Nat) (h : History.valid plan origin s) :
+    History.valid plan origin (submit x plan s i d) := by
+  unfold submit
+  split
+  · exact History.kept _ _ _ _ _ h
+  · exact h
+
+theorem retry (bad : reason x ≠ 0) (rest : List History.Action) :
+    History.finish plan (submit x plan s i d) rest = History.finish plan s rest := by
+  rw [refused _ _ _ _ _ bad]
+
+end Refusal
+#print axioms Refusal.absent
+#print axioms Refusal.covered
+#print axioms Refusal.rebuilt
+#print axioms Refusal.accepted
+#print axioms Refusal.pruned
+#print axioms Refusal.wrongTime
+#print axioms Refusal.mismatch
+#print axioms Refusal.through
+#print axioms Refusal.append
+#print axioms Refusal.first
+#print axioms Refusal.rejectedUpdate
+#print axioms Refusal.rejectedPrevious
+#print axioms Refusal.rejectedMaster
+#print axioms Refusal.rejectedHistory
+#print axioms Refusal.conditions
+#print axioms Refusal.refused
+#print axioms Refusal.kept
+#print axioms Refusal.retry
