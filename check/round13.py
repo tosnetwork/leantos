@@ -47,6 +47,7 @@ from cells import (
     layered_graph,
     levels,
     mixed,
+    normalize,
     payload,
     reached,
     readers,
@@ -180,7 +181,7 @@ def model(d, rows):
     os.environ["LEAN_PATH"] = str(d)
     (d / "Cells.lean").write_bytes((HERE / "Cells.lean").read_bytes())
     audit = run(d, "lean", "-DwarningAsError=true", "-o", "Cells.olean", "Cells.lean")
-    if b"sorryAx" in audit or audit.count(b"'Cells.") != 896:
+    if b"sorryAx" in audit or audit.count(b"'Cells.") != 940:
         raise ValueError(audit)
     print(audit.decode())
     total = len(rows)
@@ -293,6 +294,7 @@ def native(d, rows, refs, weighted, imported, crossed, extra_graphs, shared_spec
     if len(extra) != 128:
         raise ValueError("cache mode coverage")
     complete = layered_graph.replay(d, HERE / "Combined.lean")
+    sorted_rows = normalize.replay(d, HERE / "Sorted.lean")
     joined = unions.replay(d, HERE / "Masks.lean")
     layered = levels.replay(d, HERE / "Layers.lean")
     snapshots = None
@@ -422,6 +424,7 @@ def native(d, rows, refs, weighted, imported, crossed, extra_graphs, shared_spec
         if snapshots is not None:
             admission.check_native(d, binary, snapshots, False)
         layered_graph.native(d, binary, pin, complete)
+        normalize.native(d, binary, pin, sorted_rows)
         admission.native(d, binary, joined, False)
         admission.native(d, binary, layered, False)
         print("PASS codec", binary, pin)
@@ -436,6 +439,10 @@ def native(d, rows, refs, weighted, imported, crossed, extra_graphs, shared_spec
     admission.storage(d, [row[:5] for row in complete])
     print(
         "PASS layered graphs 518 frames 336 accepted 182 damaged fields 2688 compressed decodes"
+    )
+    normalize.storage(d, sorted_rows)
+    print(
+        "PASS mixed order 560 frames 140 canonical outputs 1680 ordered roots 4480 compressed decodes"
     )
     admission.storage(d, joined)
     print(

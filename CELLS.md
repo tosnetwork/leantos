@@ -629,9 +629,50 @@ Rust pins listed in `OLD_PRUNED` reject 168 otherwise valid inputs
 carrying a marked pruned cell. The replay checks those refusals
 separately. The correction in 817db5ca matches the C++ size rule.
 
+## Canonical order for mixed-level frames
+
+[Normal](check/cells/Cells.lean) uses the ordinary graph sorter with a
+synthetic label. The label preserves the level mask, special bit, odd
+bit and payload. It omits the stored table after the reader has checked
+it. Synthetic labels are never passed to the byte writer. The ordered
+children, including repetitions, participate in the structural key.
+
+The proof connects each accepted row with the observations of its
+ordered children. Equal expanded subtrees then have the same complete
+level table, by induction on forward references. Every target row has
+a source witness because the canonical graph is reachable. This
+allows the target to merge duplicates and drop unreachable input
+rows while preserving the entire ordered root list. A second
+normalization leaves the result unchanged.
+
+For an accepted generic byte frame, `Normal.source` recovers the size
+and layout constraints. Each output record without metadata uses at
+most 146 bytes with four four-byte references. The record count cannot
+grow. Both the ordinary and cache offsets fit the selected widths.
+`Normal.replay` changes output mode, reopens the result using the
+opposite level traversal and preserves all root observations.
+`Normal.exactBytes` equates structural equality of the ordered forest
+with equality of the canonical bytes at a fixed output mode. No
+inference about input equality follows from equality of digests alone.
+
+[The driver](check/cells/normalize.py) compares all seven branch masks
+with a second, different mask. Two layouts use split or shared physical
+children. Two metadata choices multiply these into four inputs per
+output. Repeated references also exercise the traversal weight limit.
+Each group uses three roots, including equivalent or repeated slots.
+The tests permute the roots and switch indexing, CRC and cache bits.
+Python checks all ordered root hashes and depths. The native codec
+receipts must match the digest of the Lean output bytes on the original
+and normalized frames. Historical Rust pins reject 280 originals with
+marked pruned cells and must accept every normalized output.
+The replay checks the fixed digest interface on these inputs. Native
+content interning and the structural proof use different identities,
+so their agreement for arbitrary byte inputs remains conditional on
+equal identity decisions.
+
 ## R13 evidence inventory
 
-The [target list](check/cells/paths.tsv) binds 22 review areas to
+The [target list](check/cells/paths.tsv) binds 23 review areas to
 named Lean results and mandatory replay receipts. The CI controls
 check each name, declaration audit and receipt against the live gates.
 This inventory records evidence and its limits. It does not infer
@@ -640,9 +681,7 @@ production equivalence from the presence of a test.
 The general mixed-frame model assumes bytes, exact consumption, the
 specified widths and a common digest function. It leaves out permissive
 trailing data, virtual cells, state-dependent compression, callback
-interruptions and storage faults. General weight-based normalization
-of arbitrary mixed graphs is still separate from the ordinary graph
-proof. Native coverage of mixed canonical bytes, decompression and
+interruptions and storage faults. Native coverage of mixed canonical bytes, decompression and
 reader variants is finite. A proof for every legal LZ4 match sequence
 and every native I/O path remains open.
 

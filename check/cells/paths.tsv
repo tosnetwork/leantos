@@ -21,3 +21,4 @@ Reachability	Reached.prepared Reached.firstAbsent	native	PASS reach bitmap	Bitma
 Stateless envelopes	Envelope.invert Envelope.improvedBound	native	PASS stateless envelopes	Literal final sequence
 Compressed edges	Direct.admission Direct.protocol	native	PASS compressed Merkle	Direct Merkle shape
 Interoperability	Layered.rootInfo Union.agreement	native	PASS compressed roots	Finite producers and consumers only
+Mixed canonicalization	Normal.exactBytes Normal.outputLegal Normal.replay Normal.verified	native	PASS mixed order	Complete generic frames with zero-level roots and a common digest interface

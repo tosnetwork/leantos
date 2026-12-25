@@ -12386,3 +12386,734 @@ end Cells.Layered
 #print axioms Cells.Layered.accepted
 #print axioms Cells.Layered.suffix
 #print axioms Cells.Layered.rejectStored
+
+
+namespace Cells.Normal
+open Roots (Hash)
+open Cells.Union (Child)
+open Layered (Item Wire project step build lookup)
+open Visit (cell edges starts)
+open Forest (term Good)
+
+-- This label is used for sorting only. No length or byte restriction is
+-- imposed on the synthetic key. Metadata is checked on the input path.
+def key (x : Item) : Record :=
+  let c := x.1
+  ⟨false,c.odd,x.2.1::c.special.toNat::c.payload,c.refs⟩
+
+def restore (k : Record) : Item :=
+  let m := k.payload.headD 0
+  let s := k.payload[1]?.getD 0
+  (⟨s == 1,k.odd,k.payload.drop 2,k.refs⟩,m,[])
+
+def execute (hash : Hash) (limit : Nat) (k : Record) (links : List Child) := do
+  let c ← project (restore k)
+  step hash false limit c links
+
+def Evaluated (hash : Hash) (limit : Nat) (cs : List Record) (xs : List Child) :=
+  xs.length = cs.length ∧ ∀ i, i < cs.length →
+    execute hash limit (cell cs i) (lookup xs (edges cs i)) = xs[i]?
+
+variable {hash : Hash} {limit i j : Nat} {cs ds : List Record} {rs ss : List Nat}
+  {xs ys : List Child} {items : List Item} {ws : List Wire} {x : Item} {a b : Record}
+  {row : Wire} {y : Child}
+
+theorem restoreKey (x : Item) : restore (key x) = (x.1,x.2.1,[]) := by
+  rcases x with ⟨⟨s,o,p,r⟩,m,z⟩
+  cases s <;> rfl
+
+theorem remap (x : Item) (h : project x = some row) (refs : List Nat) (bytes : List Nat) :
+    project ({x.1 with refs := refs},x.2.1,bytes) = some {row with refs := refs,stored := bytes} ∧
+    row.refs = x.1.refs := by
+  rcases x with ⟨⟨s,o,p,r⟩,m,z⟩
+  simp only [project,Graph.complete] at *
+  split at h
+  · contradiction
+  rename_i no
+  rw [ite_eq_right no]
+  split at h
+  · simp_all;subst row;simp
+  split at h
+  · contradiction
+  split at h <;> simp_all <;> subst row <;> simp
+
+theorem unmark (ok : step hash false limit row xs = some y) (refs : List Nat) :
+    step hash false limit {row with refs := refs,stored := []} xs = some y := by
+  rcases row with ⟨k,m,b,p,r,s⟩
+  unfold step at *
+  split at ok
+  · rename_i h
+    dsimp only at ok
+    split at ok
+    · rename_i checks
+      cases ok
+      simp only [Bool.and_eq_true] at checks
+      split
+      · dsimp only
+        split
+        · rfl
+        rename_i bad
+        exact False.elim (bad (by simp only [Bool.and_eq_true];exact ⟨⟨checks.1.1,rfl⟩,checks.2⟩))
+      rename_i bad
+      exact False.elim (bad h)
+    contradiction
+  contradiction
+
+theorem rowStep (p : project x = some row) (s : step hash false limit row xs = some y) :
+    execute hash limit (key x) xs = some y := by
+  obtain ⟨a,_⟩ := remap x p x.1.refs []
+  simp only [execute,restoreKey,a]
+  exact unmark s _
+
+theorem projectAt (p : items.mapM project = some ws) :
+    ws.length = items.length ∧
+    ∀ (i : Nat) x, items[i]? = some x → ∃ w, ws[i]? = some w ∧ project x = some w := by
+  induction items generalizing ws with
+  | nil => simp at p; simp [p]
+  | cons a items ih =>
+    rw [List.mapM_cons] at p
+    obtain ⟨k,e,h⟩ := Option.bind_eq_some_iff.mp p
+    obtain ⟨tail,q,b⟩ := Option.bind_eq_some_iff.mp h
+    cases b
+    obtain ⟨len,rel⟩ := ih q
+    refine ⟨by simp [len],?_⟩
+    intro i x hx
+    cases i with
+    | zero =>
+      simp at hx
+      subst x
+      exact ⟨k,rfl,e⟩
+    | succ i => exact rel i x hx
+
+theorem keyed (p : items.mapM project = some ws) (h : build hash false limit 0 ws = some xs) :
+    Depth.Valid (items.map key) ∧ Evaluated hash limit (items.map key) xs := by
+  have len := (projectAt p).1
+  constructor
+  · rintro ⟨a,i⟩ ha j hj
+    have t : (items.map key)[i]? = some a := List.mem_zipIdx_iff_getElem?.mp ha
+    rw [List.getElem?_map] at t
+    obtain ⟨x,hx,rfl⟩ := Option.map_eq_some_iff.mp t
+    obtain ⟨w,hw,q⟩ := (projectAt p).2 i x hx
+    have edges := (remap x q [] []).2
+    have r := (Layered.exactSlot h hw).1 j (by rw [edges];exact hj)
+    simpa [len] using r
+  refine ⟨by simp [Layered.size h,len],?_⟩
+  intro i hi
+  have t := Visit.listed hi
+  rw [List.getElem?_map] at t
+  obtain ⟨x,hx,v⟩ := Option.map_eq_some_iff.mp t
+  obtain ⟨w,hw,q⟩ := (projectAt p).2 i x hx
+  have edges := (remap x q [] []).2
+  have a := (Layered.exactSlot h hw).2
+  rw [edges] at a
+  have l : i < xs.length := by simpa [Layered.size h,len] using hi
+  rw [List.getElem?_eq_getElem l] at a ⊢
+  rw [Visit.edges,← v]
+  exact rowStep q a
+
+theorem sameExecution (odd : a.odd = b.odd) (label : a.payload = b.payload)
+    (ok : execute hash limit a xs = some y) :
+    execute hash limit b xs = some y := by
+  obtain ⟨w,p,s⟩ := Option.bind_eq_some_iff.mp ok
+  have change : restore b = ({(restore a).1 with refs := b.refs},(restore a).2.1,[]) := by
+    simp [restore,odd,label]
+  rw [execute,change,(remap _ p b.refs []).1]
+  exact unmark s _
+
+def view (xs : List Child) (i : Nat) := xs[i]?.getD (0,[])
+
+theorem atSlot (h : Evaluated hash limit cs xs) (hi : i < cs.length) :
+    execute hash limit (cell cs i) (lookup xs (edges cs i)) = some (view xs i) := by
+  have t : i < xs.length := by rwa [h.1]
+  simp [h.2 i hi,view,t]
+
+theorem single {i j : Nat} (v : Depth.Valid cs) (w : Depth.Valid ds)
+    (src : Evaluated hash limit cs xs) (dst : Evaluated hash limit ds ys)
+    (a : i < cs.length) (b : j < ds.length) (e : term cs i = term ds j) :
+    view xs i = view ys j := by
+  obtain ⟨_,odd,label,t⟩ := Forest.parts v w a b e
+  have same : lookup xs (edges cs i) = lookup ys (edges ds j) := by
+    apply Mixed.lift t
+    intro k hk l hl pair
+    obtain ⟨lt,bk⟩ := Visit.forward v a hk
+    exact single v w src dst bk (Visit.forward w b hl).2 pair
+  have z := sameExecution odd label (atSlot src a)
+  rw [same,atSlot dst b] at z
+  exact (Option.some.inj z).symm
+termination_by cs.length - i
+decreasing_by omega
+
+theorem transport (v : Depth.Valid cs) (w : Depth.Valid ds) (src : Evaluated hash limit cs xs)
+    (h : Mixed.Covers cs ds) : ∃ ys, Evaluated hash limit ds ys := by
+  classical
+  let pick := fun j => if hj : j < ds.length then (h j hj).choose else 0
+  have found (j : Nat) (hj : j < ds.length) :
+      pick j < cs.length ∧ term cs (pick j) = term ds j := by
+    simpa [pick,hj] using (h j hj).choose_spec
+  let ys := (List.range ds.length).map fun j => view xs (pick j)
+  have entry (j : Nat) (hj : j < ds.length) : ys[j]? = some (view xs (pick j)) := by
+    simp [ys,hj]
+  refine ⟨ys,by simp [ys],?_⟩
+  intro j hj
+  obtain ⟨hi,e⟩ := found j hj
+  obtain ⟨_,odd,label,t⟩ := Forest.parts v w hi hj e
+  have same : lookup xs (edges cs (pick j)) = lookup ys (edges ds j) := by
+    apply Mixed.lift t
+    intro a ha b hb eq
+    have bound := (Visit.forward w hj hb).2
+    obtain ⟨bi,matchTerm⟩ := found b bound
+    have one := single v v src src (Visit.forward v hi ha).2 bi (eq.trans matchTerm.symm)
+    rw [entry b bound]
+    exact one
+  rw [entry j hj,← same]
+  exact sameExecution odd label (atSlot src hi)
+
+theorem observations (a : Good cs rs) (b : Good ds ss)
+    (src : Evaluated hash limit cs xs) (dst : Evaluated hash limit ds ys)
+    (eq : Forest.roots cs rs = Forest.roots ds ss) : lookup xs rs = lookup ys ss := by
+  apply Mixed.lift eq
+  intro i hi j hj e
+  exact single a.valid b.valid src dst (a.starts i hi) (b.starts j hj) e
+
+theorem link (v : Depth.Valid cs) (eq : xs.length = cs.length) (hi : i < cs.length) :
+    Layered.children (i+1) (xs.drop (i+1)) (edges cs i) = some (lookup xs (edges cs i)) := by
+  rw [Layered.linkIff]
+  constructor
+  · intro j hj
+    obtain ⟨lt,z⟩ := Visit.forward v hi hj
+    rw [List.length_drop,eq]
+    omega
+  unfold lookup
+  apply List.map_congr_left
+  intro j hj
+  have lt := (Visit.forward v hi hj).1
+  rw [List.getElem?_drop,Nat.add_sub_of_le lt]
+
+
+theorem recovered {i : Nat} (v : Depth.Valid cs) (q : Evaluated hash limit cs xs) :
+    ∃ ws, ((cs.drop i).map restore).mapM project = some ws ∧
+      build hash false limit i ws = some (xs.drop i) := by
+  by_cases h : i < cs.length
+  · obtain ⟨tail,p,e⟩ := recovered (i:=i+1) v q
+    obtain ⟨row,pr,stepOk⟩ := Option.bind_eq_some_iff.mp (atSlot q h)
+    have ref := (remap _ pr [] []).2
+    have enough : i < xs.length := by rwa [q.1]
+    have here : cs[i] = cell cs i := by simp [cell,h]
+    refine ⟨row::tail,?_,?_⟩
+    · rw [List.drop_eq_getElem_cons h,here,List.map_cons,List.mapM_cons]
+      simp only [p,pr];rfl
+    · rw [List.drop_eq_getElem_cons enough,build,e,ref]
+      change (do let ys ← some (xs.drop (i+1))
+                 let links ← Layered.children (i+1) ys (edges cs i)
+                 let x ← step hash false limit row links
+                 pure (x::ys)) = _
+      simp [link v q.1 h,stepOk,view,enough]
+  have le : xs.length ≤ i := by rw [q.1]; omega
+  exact ⟨[],by simp [List.drop_eq_nil_of_le (Nat.le_of_not_lt h)],
+    by simp [build,List.drop_eq_nil_of_le le]⟩
+termination_by cs.length-i
+decreasing_by omega
+
+def read (hash : Hash) (limit : Nat) (items : List Item) (rs : List Nat) := do
+  let rows ← items.mapM project
+  Layered.roots hash false limit rows rs
+
+theorem successful (ok : read hash limit items rs = some ys) :
+    Good (items.map key) rs ∧ ∃ xs, Evaluated hash limit (items.map key) xs ∧
+      ys = lookup xs rs ∧ (∀ y ∈ ys, y.1 = 0) := by
+  obtain ⟨rows,p,e⟩ := Option.bind_eq_some_iff.mp ok
+  obtain ⟨table,b,h,bound,ne,low⟩ := Layered.rootInfo e
+  obtain ⟨v,q⟩ := keyed p b
+  refine ⟨⟨v,?_,?_,ne⟩,table,q,h,low⟩
+  · intro c hc
+    obtain ⟨x,_,rfl⟩ := List.mem_map.mp hc
+    rfl
+  intro i hi
+  simpa [(projectAt p).1] using bound i hi
+
+theorem target (h : Good ds ss) (q : Evaluated hash limit ds xs)
+    (e : ys = lookup xs ss) (low : ∀ y ∈ ys, y.1 = 0) :
+    read hash limit (ds.map restore) ss = some ys := by
+  obtain ⟨rows,p,b⟩ := recovered (i:=0) h.valid q
+  have links : Layered.children 0 xs ss = some ys := by
+    simp [Layered.linkIff,q.1,e,lookup]
+    exact h.starts
+  have m : ys.all (fun x => x.1 == 0) = true :=
+    List.all_eq_true.mpr fun x hx => beq_iff_eq.mpr (low x hx)
+  simp only [List.drop_zero] at p b
+  simp [read,p,Layered.roots,b,links,m,h.nonempty]
+
+theorem transfer (ok : read hash limit items rs = some ys)
+    (good : Good ds ss) (live : Mixed.Live ds ss)
+    (eq : Forest.roots (items.map key) rs = Forest.roots ds ss) :
+    read hash limit (ds.map restore) ss = some ys := by
+  obtain ⟨a,xs,src,e,low⟩ := successful ok
+  have cov := Mixed.coverage a.valid good.valid a.starts good.starts eq live
+  obtain ⟨zs,dst⟩ := transport a.valid good.valid src cov
+  exact target good dst (e.trans (observations a good src dst eq)) low
+
+def normalize (items : List Item) (rs : List Nat) :=
+  let (indices,records) := Fixed.canonical (items.map key) rs
+  (indices,records.map restore)
+
+theorem preserved (ok : read hash limit items rs = some ys) :
+    read hash limit (normalize items rs).2 (normalize items rs).1 = some ys := by
+  have h := (successful ok).1
+  obtain ⟨a,l⟩ := Index.active h
+  exact transfer ok a l (Forest.canonical h)
+
+theorem restored (p : key x = a) (q : b.special = false) (e : a.payload = b.payload) :
+    key (restore b) = b := by
+  rcases x with ⟨⟨s,o,u,r⟩,m,z⟩
+  subst a
+  rcases b with ⟨t,l,k,d⟩
+  simp only [key] at e
+  simp only at q
+  subst k
+  subst t
+  cases s <;> rfl
+
+theorem recoverKeys (h : Good (items.map key) rs) (g : Good ds ss)
+    (e : Forest.roots (items.map key) rs = Forest.roots ds ss)
+    (l : Mixed.Live ds ss) : (ds.map restore).map key = ds := by
+  have cv := Mixed.coverage h.valid g.valid h.starts g.starts e l
+  apply List.ext_getElem
+  · simp
+  intro j _ hj
+  obtain ⟨i,hi,t⟩ := cv j hj
+  obtain ⟨_,_,p,_⟩ := Forest.parts h.valid g.valid hi hj t
+  have m := Visit.listed hi
+  rw [List.getElem?_map] at m
+  obtain ⟨x,_,z⟩ := Option.map_eq_some_iff.mp m
+  have q := g.plain _ (List.mem_of_getElem? (Visit.listed hj))
+  have a := restored z q p
+  simpa [cell,hj] using a
+
+theorem canonicalKeys (h : Good (items.map key) rs) :
+    (normalize items rs).2.map key = (Fixed.canonical (items.map key) rs).2 := by
+  obtain ⟨a,l⟩ := Index.active h
+  exact recoverKeys h a (Forest.canonical h) l
+
+theorem trees (h : Good (items.map key) rs) :
+    Forest.roots (items.map key) rs =
+    Forest.roots ((normalize items rs).2.map key) (normalize items rs).1 := by
+  rw [canonicalKeys h]
+  exact Forest.canonical h
+
+variable {other : List Item}
+
+theorem same (a : Good (items.map key) rs) (b : Good (other.map key) ss) :
+    Forest.roots (items.map key) rs = Forest.roots (other.map key) ss ↔
+      normalize items rs = normalize other ss := by
+  constructor
+  · intro h
+    simp only [normalize,(Forest.sameTable a b).mp h]
+  intro h
+  rw [trees a,trees b,h]
+
+theorem twice (h : Good (items.map key) rs) :
+    normalize (normalize items rs).2 (normalize items rs).1 = normalize items rs := by
+  have again : Good ((normalize items rs).2.map key) (normalize items rs).1 := by
+    rw [canonicalKeys h]
+    exact (Index.active h).1
+  exact (same again h).mp (trees h).symm
+
+def width (rs : List Nat) (items : List Item) :=
+  Width.digits (max items.length rs.length)
+
+def scale (cache : Bool) (n : Nat) := if cache then 2*n else n
+def lengthOf (cache : Bool) (rs : List Nat) (items : List Item) :=
+  scale cache (items.flatMap (Layered.wire (width rs items))).length
+def offset (cache : Bool) (rs : List Nat) (items : List Item) :=
+  Width.digits (lengthOf cache rs items)
+
+def emit (idx crc cache : Bool) (rs : List Nat) (items : List Item) :=
+  Layered.frame idx crc cache (width rs items) (offset cache rs items) rs items
+
+def encode (idx crc cache : Bool) (items : List Item) (rs : List Nat) :=
+  let (starts,table) := normalize items rs
+  emit idx crc cache starts table
+
+variable {idx crc cache : Bool} {w z : Nat}
+
+theorem capacity (cache : Bool) (w : Nat) (refs : List Nat) (pos i : Nat) (items : List Item)
+    (z : Nat) (p : 0 < z)
+    (h : scale cache (pos + (items.flatMap (Layered.wire w)).length) < 256^z) :
+    ∀ x ∈ Layered.entries cache w refs i pos items, x < 256^z := by
+  induction items generalizing pos i with
+  | nil => simp [Layered.entries]
+  | cons a rest ih =>
+    rw [Layered.entries,List.forall_mem_cons]
+    rw [List.flatMap_cons,List.length_append,← Nat.add_assoc] at h
+    refine ⟨?_,ih _ _ h⟩
+    cases cache with
+    | false => simp only [scale,Bool.false_eq_true,ite_false] at *; omega
+    | true =>
+      cases z with
+      | zero => omega
+      | succ z =>
+        simp only [scale,ite_true,Nat.pow_succ] at *
+        cases decide (refs.count i > 1) <;> simp <;> omega
+
+structure Legal (cache : Bool) (rs : List Nat) (items : List Item) : Prop where
+  count : max items.length rs.length < 256^4
+  area : lengthOf cache rs items < 256^8
+  payload : ∀ x ∈ items, x.1.valid ∧ x.2.1 < 8 ∧ x.2.2 = []
+
+theorem fits (a : Good (items.map key) rs) (h : Legal cache rs items) :
+    Layered.fits (width rs items) (offset cache rs items) rs items := by
+  have nz := List.length_pos_iff.mpr a.nonempty
+  have ref := Nat.max_lt.mp (Width.fit (max items.length rs.length))
+  have starts : ∀ j ∈ rs,j < items.length := by simpa [Visit.starts] using a.starts
+  have nonempty : 0 < items.length := by
+    obtain ⟨j,hj⟩ := List.exists_mem_of_ne_nil rs a.nonempty
+    exact Nat.zero_lt_of_lt (starts j hj)
+  have body := Layered.minSize (width rs items) items
+  have pos : 0 < lengthOf cache rs items := by
+    unfold lengthOf scale
+    split <;> omega
+  have area : (items.flatMap (Layered.wire (width rs items))).length <
+      256^(offset cache rs items) := by
+    have b := Width.fit (lengthOf cache rs items)
+    unfold offset
+    exact Nat.lt_of_le_of_lt (by unfold lengthOf scale; split <;> omega) b
+  refine ⟨Width.positive (by omega),(Width.capacity _ _).mpr h.count,
+    Width.positive pos,(Width.capacity _ _).mpr h.area,ref.1,ref.2,area,?_,?_⟩
+  · intro j hj
+    exact Nat.lt_trans (starts j hj) ref.1
+  intro x hx
+  obtain ⟨v,b,c⟩ := h.payload x hx
+  refine ⟨⟨v,?_⟩,b,Or.inl c⟩
+  intro j hj
+  obtain ⟨i,hi,eq⟩ := List.mem_iff_getElem.mp hx
+  have listed : (items.map key)[i]? = some (key x) := by simp [hi,eq]
+  have out := a.valid _ (Depth.listed listed) j hj
+  simp at out
+  exact Nat.lt_trans out.2 ref.1
+
+theorem smaller (a : Good cs rs) :
+    (Fixed.canonical cs rs).2.length ≤ cs.length := by
+  have loaded := Import.loaded (Forest.initial a)
+  obtain ⟨ne,r⟩ := Graph.rootedIff.mp (Graph.targetRoots loaded)
+  have h := Visit.certificate loaded.dst loaded.dstPlain r ne
+    (Weight.labels (Import.load cs rs).2)
+  exact Nat.le_trans (Reindex.bounded h)
+    (Nat.le_trans (Reindex.bounded loaded) (Reindex.bounded (Forest.initial a)))
+
+def Proper (x : Item) := x.1.valid ∧ x.2.1 < 8 ∧ x.2.2 = []
+
+theorem payload {x : Item} (h : x.1.valid) (m : x.2.1 < 8)
+    (o : (key x).odd = b.odd) (p : (key x).payload = b.payload)
+    (n : (key x).refs.length = b.refs.length) : Proper (restore b) := by
+  have r : x.1.refs.length = b.refs.length := n
+  simp only [Proper,restore,← o,← p,key,List.drop_succ_cons,List.drop_zero,List.headD_cons]
+  simpa [Record.valid,r,m] using h
+
+theorem outputRows (a : Good (items.map key) rs) (g : Good ds ss)
+    (eq : Forest.roots (items.map key) rs = Forest.roots ds ss)
+    (l : Mixed.Live ds ss) (fit : Layered.fits w z rs items) :
+    ∀ x ∈ ds.map restore, Proper x := by
+  intro y hy
+  obtain ⟨row,hrow,rfl⟩ := List.mem_map.mp hy
+  obtain ⟨j,hj,rfl⟩ := List.mem_iff_getElem.mp hrow
+  obtain ⟨i,hi,t⟩ := Mixed.coverage a.valid g.valid a.starts g.starts eq l j hj
+  obtain ⟨_,o,p,k⟩ := Forest.parts a.valid g.valid hi hj t
+  have h := Visit.listed hi
+  rw [List.getElem?_map] at h
+  obtain ⟨x,hx,b⟩ := Option.map_eq_some_iff.mp h
+  have u := fit.2.2.2.2.2.2.2.2 _ (List.mem_of_getElem? hx)
+  have n := Mixed.arity k
+  unfold edges at n
+  rw [← b] at o p n
+  simpa [cell,hj] using payload u.1.1 u.2.1 o p n
+
+theorem total (w : Nat) (h : w ≤ 4) (q : ∀ x ∈ items, Proper x) :
+    (items.flatMap (Layered.wire w)).length ≤ items.length*146 := by
+  induction items with
+  | nil => simp
+  | cons x tail ih =>
+    obtain ⟨⟨r,_,d,_⟩,_,s⟩ := q x (by simp)
+    have bits : x.1.odd.toNat ≤ 1 := by cases x.1.odd <;> decide
+    have refs := Nat.mul_le_mul r h
+    specialize ih (fun y a => q y (by simp [a]))
+    rw [List.flatMap_cons,List.length_append,List.length_cons]
+    have e : (Layered.wire w x).length = x.1.payload.length + x.1.refs.length*w + 2 := by
+      simp [Layered.wire,s,Frames.manyLength]
+    omega
+
+theorem outputLegal (a : Good (items.map key) rs) (fit : Layered.fits w z rs items) :
+    Legal cache (normalize items rs).1 (normalize items rs).2 := by
+  obtain ⟨g,l⟩ := Index.active a
+  have eq := Forest.canonical a
+  have proper : ∀ x ∈ (normalize items rs).2, Proper x := outputRows a g eq l fit
+  have size : (normalize items rs).2.length ≤ items.length := by
+    simpa [normalize] using smaller a
+  have arity : rs.length = (normalize items rs).1.length := Mixed.arity eq
+  have upper : max (normalize items rs).2.length (normalize items rs).1.length < 256^4 := by
+    have q := Width.capacity items.length w |>.mpr fit.2.2.2.2.1
+    have r := Width.capacity rs.length w |>.mpr fit.2.2.2.2.2.1
+    have b := fit.2.1
+    rw [Nat.max_lt]
+    constructor
+    · exact Nat.lt_of_le_of_lt size ((Width.capacity _ 4).mp (by omega))
+    rw [← arity]
+    exact (Width.capacity _ 4).mp (by omega)
+  refine ⟨upper,?_,proper⟩
+  have volume := total _ ((Width.capacity _ _).mpr upper) proper
+  unfold lengthOf scale width
+  split <;> omega
+
+theorem available (a : Good (items.map key) rs) :
+    Good ((normalize items rs).2.map key) (normalize items rs).1 := by
+  rw [canonicalKeys a]
+  exact (Index.active a).1
+
+theorem encoded (src : Layered.fits w z rs items) (ok : read hash limit items rs = some ys)
+    (mode : cache = true → idx = true) :
+    let q := normalize items rs
+    Layered.load hash true limit idx crc cache (width q.1 q.2) (offset cache q.1 q.2)
+      (encode idx crc cache items rs) = some ys := by
+  have g := (successful ok).1
+  have f := fits (available g) (outputLegal (cache:=cache) g src)
+  obtain ⟨ws,p,b⟩ := Option.bind_eq_some_iff.mp (preserved ok)
+  dsimp only
+  rw [← Layered.fullAgreement]
+  refine (Layered.accepted (crc:=crc) f mode ?_ p).trans b
+  intro _
+  apply capacity _ _ _ _ _ _ _ f.2.2.1
+  rw [Nat.zero_add]
+  exact Width.fit _
+
+theorem exact (src : Layered.fits w z rs items) (ok : read hash limit items rs = some ys) :
+    let q := normalize items rs
+    Layered.parse idx crc cache (width q.1 q.2) (offset cache q.1 q.2)
+      (encode idx crc cache items rs) = some q := by
+  have a := (successful ok).1
+  exact Layered.roundtrip _ _ _ _ _ _ _ (fits (available a) (outputLegal a src))
+
+theorem head (idx crc cache : Bool) (rs : List Nat) (items : List Item) :
+    let raw := emit idx crc cache rs items
+    (raw[4]?,raw[5]?) = (some (Frame.flag idx crc (width rs items)+cache.toNat*32),
+      some (offset cache rs items)) := by
+  cases idx <;> cases crc <;> cases cache <;> rfl
+
+theorem counts (e : emit idx crc cache rs items = emit idx crc cache ss other) :
+    width rs items = width ss other ∧ offset cache rs items = offset cache ss other := by
+  have h := congrArg (fun raw => (raw[4]?,raw[5]?)) e
+  rw [head,head] at h
+  simpa [Frame.flag] using h
+
+variable {u l : Nat} {zs : List Child}
+
+theorem exactBytes (idx crc cache : Bool) (a : Layered.fits w z rs items)
+    (b : Layered.fits u l ss other) (x : read hash limit items rs = some ys)
+    (y : read hash limit other ss = some zs) :
+    Forest.roots (items.map key) rs = Forest.roots (other.map key) ss ↔
+      encode idx crc cache items rs = encode idx crc cache other ss := by
+  rw [same (successful x).1 (successful y).1]
+  constructor
+  · intro e
+    simp only [encode,e]
+  intro e
+  obtain ⟨p,q⟩ := counts (items:=(normalize items rs).2) (rs:=(normalize items rs).1)
+    (other:=(normalize other ss).2) (ss:=(normalize other ss).1) e
+  have h := exact (idx:=idx) (crc:=crc) (cache:=cache) a x
+  dsimp only at h
+  rw [e,p,q,exact b y] at h
+  exact (Option.some.inj h).symm
+
+theorem repeatBytes (idx crc cache : Bool) (ok : read hash limit items rs = some ys) :
+    encode idx crc cache (normalize items rs).2 (normalize items rs).1 =
+      encode idx crc cache items rs := by
+  simp only [encode,twice (successful ok).1]
+
+-- Keep the executable path on the proved materialized key and weight tables.
+def fast (items : List Item) (rs : List Nat) :=
+  let (roots,ordered) := Import.post (items.map key) rs
+  let (t,cs) := Import.prepare ordered
+  let (_,_,weights) := Weight.stages cs
+  let (ss,table) := Visit.reorder cs (roots.map (Reindex.slot t)) (fun i => weights i == 0)
+  (ss,table.map restore)
+
+theorem fastEq : fast items rs = normalize items rs := by
+  simp only [fast,normalize,Fixed.canonical,Import.prepareEq,Weight.stagesEq,Import.load,Import.merge]
+  rfl
+
+def fastBytes (idx crc cache : Bool) (items : List Item) (rs : List Nat) :=
+  let (starts,table) := fast items rs
+  emit idx crc cache starts table
+
+theorem verified : fastBytes idx crc cache items rs = encode idx crc cache items rs := by
+  simp only [fastBytes,fastEq,encode]
+
+open Inverse (Bytes Widths dropBytes wordRead listRead)
+variable {n : Nat} {bs rest : List Nat}
+
+theorem recordRead (data : Bytes bs) (ok : Layered.read w bs = some (x,rest)) :
+    Layered.valid w x ∧ bs.length = (Layered.wire w x).length + rest.length ∧ Bytes rest := by
+  match bs with
+  | [] | [_] => simp [Layered.read] at ok
+  | a::b::tail =>
+    rw [Layered.read] at ok
+    dsimp only at ok
+    generalize nDef : (if a%32 < 16 then 0 else Layered.width (a/32)) = n at ok
+    split at ok
+    · contradiction
+    rename_i h
+    obtain ⟨⟨c,t⟩,q,e⟩ := Option.bind_eq_some_iff.mp ok
+    cases e
+    have bytes : Bytes (a%16::b::tail.drop n) := by
+      have y := data b (by simp)
+      have suffix : Bytes tail := dropBytes data 2
+      simpa [Bytes,y,show a%16 < 256 by omega] using
+        (show Bytes (tail.drop n) from dropBytes suffix n)
+    obtain ⟨valid,eq,bound⟩ := Inverse.recordRead bytes q
+    have len := congrArg List.length eq
+    simp only [List.length_cons,List.length_drop,List.length_append,Wide.wire] at len
+    have ht : (tail.take n).length = n := by rw [List.length_take];omega
+    refine ⟨⟨valid,by dsimp only; omega,?_⟩,?_,bound⟩
+    · dsimp only
+      split at nDef
+      · simp [← nDef]
+      exact Or.inr (ht.trans nDef.symm)
+    simp only [Layered.wire,List.length_cons,List.length_append,ht]
+    omega
+
+theorem scanRead (data : Bytes bs) (ok : Layered.scan w n bs = some (items,rest)) :
+    items.length = n ∧ (∀ c ∈ items, Layered.valid w c) ∧ bs.length = (items.flatMap (Layered.wire w)).length + rest.length ∧ Bytes rest := by
+  induction n generalizing items bs with
+  | zero =>
+    simp [Layered.scan] at ok
+    obtain ⟨rfl,rfl⟩ := ok
+    simpa using data
+  | succ n ih =>
+    rw [Layered.scan] at ok
+    obtain ⟨⟨a,t⟩,ha,ok⟩ := Option.bind_eq_some_iff.mp ok
+    obtain ⟨⟨as,u⟩,hu,ok⟩ := Option.bind_eq_some_iff.mp ok
+    simp at ok
+    obtain ⟨rfl,rfl⟩ := ok
+    obtain ⟨bound,eq,bytes⟩ := recordRead data ha
+    obtain ⟨len,all,eq',bytes'⟩ := ih bytes hu
+    simp only [List.length_cons,List.flatMap_cons,List.length_append,eq,eq',len,List.forall_mem_cons,bound,bytes',Nat.add_assoc]
+    simp
+    exact fun a m bs h => all (a,m,bs) h
+
+theorem candidateFit {idx : Bool} (data : Bytes bs) (widths : Widths w z)
+    (ok : Layered.candidate idx w z bs = some (rs,items)) : Layered.fits w z rs items := by
+  unfold Layered.candidate at ok
+  obtain ⟨⟨n,b1⟩,h1,ok⟩ := Option.bind_eq_some_iff.mp ok
+  obtain ⟨⟨r,b2⟩,h2,ok⟩ := Option.bind_eq_some_iff.mp ok
+  obtain ⟨⟨a,b3⟩,h3,ok⟩ := Option.bind_eq_some_iff.mp ok
+  obtain ⟨⟨size,b4⟩,h4,ok⟩ := Option.bind_eq_some_iff.mp ok
+  dsimp only at ok
+  split at ok
+  · contradiction
+  obtain ⟨⟨roots,b5⟩,h5,ok⟩ := Option.bind_eq_some_iff.mp ok
+  dsimp only at ok
+  generalize (if idx then n*z else 0) = skip at ok
+  split at ok
+  · contradiction
+  obtain ⟨⟨cells,last⟩,h6,ok⟩ := Option.bind_eq_some_iff.mp ok
+  dsimp only at ok
+  split at ok
+  next length =>
+    simp at ok
+    obtain ⟨rfl,rfl⟩ := ok
+    obtain ⟨nf,_,d1⟩ := wordRead (dropBytes data 6) h1
+    obtain ⟨rf,_,d2⟩ := wordRead d1 h2
+    obtain ⟨_,_,d3⟩ := wordRead d2 h3
+    obtain ⟨sf,_,d4⟩ := wordRead d3 h4
+    obtain ⟨rl,rv,_,d5⟩ := listRead d4 h5
+    obtain ⟨nl,nv,e6,_⟩ := scanRead (dropBytes d5 _) h6
+    rw [e6] at length
+    obtain ⟨p,q,s,t⟩ := widths
+    exact ⟨p,q,s,t,by omega,by omega,by omega,rv,nv⟩
+  · contradiction
+
+theorem source {back : Bool} (data : Bytes bs)
+    (ok : Layered.load hash back limit idx crc cache w z bs = some ys) :
+    ∃ rs items, Layered.parse idx crc cache w z bs = some (rs,items) ∧
+      Layered.fits w z rs items ∧ read hash limit items rs = some ys := by
+  have h : Layered.load hash false limit idx crc cache w z bs = some ys := by
+    cases back
+    · exact ok
+    rw [Layered.fullAgreement]
+    exact ok
+  obtain ⟨⟨roots,table⟩,p,e⟩ := Option.bind_eq_some_iff.mp h
+  dsimp only at e
+  split at e
+  · contradiction
+  rename_i guard
+  have widths : Widths w z := by
+    simp at guard
+    unfold Widths
+    omega
+  refine ⟨roots,table,p,?_,e⟩
+  unfold Layered.parse at p
+  split at p
+  · rename_i roots' items' q
+    split at p
+    · cases p
+      exact candidateFit data widths q
+    contradiction
+  contradiction
+
+theorem replay {back : Bool} {outIdx outCrc outCache : Bool} (data : Bytes bs)
+    (ok : Layered.load hash back limit idx crc cache w z bs = some ys)
+    (mode : outCache = true → outIdx = true) :
+    ∃ rs items, Layered.parse idx crc cache w z bs = some (rs,items) ∧
+      let q := normalize items rs
+      Layered.load hash true limit outIdx outCrc outCache (width q.1 q.2)
+        (offset outCache q.1 q.2) (fastBytes outIdx outCrc outCache items rs) = some ys ∧
+      fastBytes outIdx outCrc outCache q.2 q.1 = fastBytes outIdx outCrc outCache items rs := by
+  obtain ⟨starts,table,p,f,g⟩ := source data ok
+  refine ⟨starts,table,p,?_⟩
+  simp only [verified]
+  exact ⟨encoded f g mode,repeatBytes _ _ _ g⟩
+
+end Cells.Normal
+
+#print axioms Cells.Normal.restoreKey
+#print axioms Cells.Normal.remap
+#print axioms Cells.Normal.unmark
+#print axioms Cells.Normal.rowStep
+#print axioms Cells.Normal.projectAt
+#print axioms Cells.Normal.keyed
+#print axioms Cells.Normal.sameExecution
+#print axioms Cells.Normal.atSlot
+#print axioms Cells.Normal.single
+#print axioms Cells.Normal.transport
+#print axioms Cells.Normal.observations
+#print axioms Cells.Normal.link
+#print axioms Cells.Normal.recovered
+#print axioms Cells.Normal.successful
+#print axioms Cells.Normal.target
+#print axioms Cells.Normal.transfer
+#print axioms Cells.Normal.preserved
+#print axioms Cells.Normal.restored
+#print axioms Cells.Normal.recoverKeys
+#print axioms Cells.Normal.canonicalKeys
+#print axioms Cells.Normal.trees
+#print axioms Cells.Normal.same
+#print axioms Cells.Normal.twice
+#print axioms Cells.Normal.capacity
+#print axioms Cells.Normal.fits
+#print axioms Cells.Normal.smaller
+#print axioms Cells.Normal.payload
+#print axioms Cells.Normal.outputRows
+#print axioms Cells.Normal.total
+#print axioms Cells.Normal.outputLegal
+#print axioms Cells.Normal.available
+#print axioms Cells.Normal.encoded
+#print axioms Cells.Normal.exact
+#print axioms Cells.Normal.head
+#print axioms Cells.Normal.counts
+#print axioms Cells.Normal.exactBytes
+#print axioms Cells.Normal.repeatBytes
+#print axioms Cells.Normal.fastEq
+#print axioms Cells.Normal.verified
+#print axioms Cells.Normal.recordRead
+#print axioms Cells.Normal.scanRead
+#print axioms Cells.Normal.candidateFit
+#print axioms Cells.Normal.source
+#print axioms Cells.Normal.replay
