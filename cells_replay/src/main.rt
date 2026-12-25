@@ -47,12 +47,16 @@ fn decode(bytes: &[u32], observations: &[u32]) -> Option<Vec<u32>> {
     let roots = word(bytes,6+w,w) as usize;
     if count == 0 || cells::root_count(legacy,roots as u32) == 0 || word(bytes,6+2*w,w) != 0 { return None; }
     let size = word(bytes,6+3*w,z);
+    // The wire minimum discounts one reference even for multiple roots.
+    // A positive u32 count and w <= 4 keep both operations within u64.
+    let minimum = count as u64 * (2 + w as u64) - w as u64;
+    if size < minimum { return None; }
     let explicit = if legacy { 0 } else { roots };
     let mut at = header+explicit*w;
     let index_start = at;
     if indexed { at += count as usize*z; }
     let start = at;
-    if at > body_end || size != (body_end-at) as u64 || count as u64 > size/2 { return None; }
+    if at > body_end || size != (body_end-at) as u64 { return None; }
     let mut out = vec![bytes[0],bytes[1],bytes[2],bytes[3],bytes[4],z as u32];
     emit(&mut out,count as u64,w);
     emit(&mut out,roots as u64,w);

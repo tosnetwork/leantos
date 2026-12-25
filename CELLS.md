@@ -43,6 +43,35 @@ of the longest incoming path. Four change parity, the length of the
 longest partial byte, the final mask or the refusal value. Each edit must fail its named postcondition before the
 original implementation builds again.
 
+## Minimum cell data in a complete frame
+
+The [Rattle driver](cells_replay/src/main.rt) and [Lean oracle](check/cells/Oracle.lean)
+check the declared cell-data size before processing records. For a positive
+count `n` and reference width `w`, the minimum is `2*n + (n-1)*w` bytes.
+Every record needs two descriptor bytes. The header rule discounts one
+reference even when several roots are listed. Root indices, the offset
+table and the checksum do not contribute to the declared size. This is a
+necessary length condition. The parsers still check actual references,
+consumption of the body and the zero absent count.
+
+The six `Cells.Minimum` results relate this formula to `n*(2+w)-w`,
+bound the product and subtraction for a positive 32-bit count and widths
+through four, and show that it subsumes the two-descriptor-byte check.
+The header theorem reads the four big-endian fields before any suffix.
+The driver comparison covers the executable decision. The standalone
+record round trips retain their existing domain.
+
+The [boundary cases](check/cells/minimum.py) use two roots with either
+two cells and no edge or three cells and one edge. Each of the 32 width
+pairs and six framing modes has one case a byte short, one at the bound
+and one a byte above it for each shape. Both replay tools reject all
+384 short frames and reproduce the remaining 768 byte for byte. The native
+gate checks ordered replies including both root hashes and the digest of
+the normalized bytes. Eleven historical Rust binary digests, including
+the frozen reader at `44ef2486`, admit all 384 short frames. Their
+transcript is pinned separately. Readers with any other digest must
+match the C++ transcript.
+
 ## Structural depth
 
 The harness takes at most 65,535 bytes. It checks forward links,
@@ -809,7 +838,7 @@ excludes callback interruption, I/O errors and custom metadata budgets.
 
 ## R13 evidence inventory
 
-The [target list](check/cells/paths.tsv) binds 27 review areas to
+The [target list](check/cells/paths.tsv) binds 28 review areas to
 named Lean results and mandatory replay receipts. The CI controls
 check each name, declaration audit and receipt against the live gates.
 This inventory records evidence and its limits. It does not infer

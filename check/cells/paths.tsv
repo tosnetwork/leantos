@@ -1,5 +1,6 @@
 target	Lean	gate	replay	remaining boundary
 Byte framing	Inverse.frameIff Inverse.cacheIff Legacy.decodeFrame	proofs	PASS whole frames	Generic complete frames and legacy rules have separate inverses
+Minimum cell data	Minimum.native Minimum.checked Minimum.encoded Minimum.twoRoots	native	PASS native body minimum	Declared body size only, with two-root complete frames in replay
 Payload	Payload.reconstructed Payload.refusedRecord	proofs	PASS Rattle payload decisions	Ordinary descriptors and completion bits
 Width	Width.canonical Width.preserved	native	PASS width counters	Historical repeated-root widths retained separately
 Depth	Depth.acceptedDepth Depth.sentinel	proofs	PASS graph admission	Ordinary graph height and reader limits

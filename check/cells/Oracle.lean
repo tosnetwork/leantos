@@ -24,6 +24,9 @@ def main : IO Unit := do
     if fields.head? == some 258 || fields.head? == some 259 || fields.head? == some 260 then
       let raw := fields.drop 1
       if raw.length > 65535 || raw.any (· > 255) then throw (IO.userError "profile")
+      if !Minimum.header raw then
+        IO.println "256"
+        continue
       let op := if fields.head? == some 258 then Order.canonical
         else if fields.head? == some 259 then Sharing.canonical else Chains.canonical
       let accepted := op raw
@@ -51,6 +54,9 @@ def main : IO Unit := do
     let table := fields.drop (bytes.length+1)
     if table.any (· > 255) then throw (IO.userError "observation")
     if bytes.length > 65535 || bytes.any (· > 255) then throw (IO.userError "profile")
+    if !Minimum.header bytes then
+      IO.println "256"
+      continue
     if let some plain := Stored.stripRoot (table.take 34) bytes then
       -- A second marked record needs the general reader below.
       if let some cs := unpack plain then

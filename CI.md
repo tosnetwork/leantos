@@ -258,6 +258,14 @@ Check the same hashes for all three tools and retain the 1,984 historical
 width differences only for the old reader. Neither change authorizes a
 different node implementation.
 
+The [minimum cell-data check](CELLS.md#minimum-cell-data-in-a-complete-frame)
+adds 1,152 complete frames to round 13. The proof receipt requires exact
+Rattle and Lean output for each case. The native receipt follows the
+ordered transcript check for each pinned codec. Only the historical
+digests listed in `check/cells/minimum.py` use the former length rule.
+Hosted controls reject incorrect boundary results, missing or extra
+rows, changed order and missing evidence for either gate.
+
 The RTOS BOC reader at 3de95d49 requires rebuilt executors and codec.
 Its tree 4d487516 and the combined tree fc684c2c with 9caeffea share
 the three binaries only after comparing the six formal-only files above.

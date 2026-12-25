@@ -104,7 +104,7 @@ from full_evidence import (
     validate,
 )
 
-from cells import paths, payload, readers
+from cells import minimum, paths, payload, readers
 
 
 def fails(fn, *args):
@@ -1998,6 +1998,28 @@ with tempfile.TemporaryDirectory() as d:
     fails(count_rows, p, 1)
     p.write_text('{"key":1}\n')
     count_rows(p, 1)
+
+
+def check_minimum():
+    rows = minimum.inventory()
+    lines = [
+        b"256" if delta < 0 else b" ".join(str(x).encode() for x in raw)
+        for raw, delta in rows
+    ]
+    # Compare both boundary errors and reject missing, duplicate or reordered results.
+    fails(
+        minimum.verify,
+        rows,
+        [b" ".join(str(x).encode() for x in rows[0][0]), *lines[1:]],
+    )
+    fails(minimum.verify, rows, [lines[0], b"256", *lines[2:]])
+    fails(minimum.verify, rows, lines[:-1])
+    fails(minimum.verify, rows, [*lines, lines[-1]])
+    fails(minimum.verify, rows, [lines[0], lines[2], lines[1], *lines[3:]])
+    minimum.verify(rows, lines)
+
+
+check_minimum()
 paths.check(GROUPS)
 for group, markers in GROUPS.items():
     data = "Exit status: 0\n" + "\n".join(markers) + "\n" + "Rejected edit\n" * 391
@@ -2019,6 +2041,7 @@ for group, markers in GROUPS.items():
             "PASS improved payloads 1024 lengths 64 branching cases 1088 accepted 42 refused per reader",
             "PASS improved edges 1732 field and packet checks 89 ordered graphs 99 refusals per reader",
             "PASS LZ4 blocks 4680 emitted 2316 matches 2308 overlaps 136 baseline and 10 improved successes 104 refusals per reader",
+            minimum.NATIVE,
             "PASS input boundaries 156 frames 90 memory 108 stream 18 strict 1118 size checks 4 edits restored",
             "PASS mixed order 560 frames 140 canonical outputs 1680 ordered roots 4480 compressed decodes",
             "PASS layered graphs 518 frames 336 accepted 182 damaged fields 2688 compressed decodes",
@@ -2066,6 +2089,7 @@ for group, markers in GROUPS.items():
         name = next(mark for mark in markers if mark.startswith("'"))
         validate(group, data.replace(name, f"{name} depends on axioms: [propext]"))
         for marker in (
+            minimum.MODEL,
             "PASS whole frames 1152 reindexings 25 refusals 4 cache boundaries",
             "Refuted shared payload edit in AnTT and Lean",
             "PASS Rattle payload decisions 65536 inputs and 768 ordinary frames",
@@ -2143,6 +2167,7 @@ for group, markers in GROUPS.items():
             ("Cells.Chains", 26),
             ("Cells.Depth", 30),
             ("Cells.Reindex", 30),
+            ("Cells.Minimum", 6),
             ("Cells.Inverse", 15),
             ("Cells.Graph", 24),
             ("Cells.Payload", 20),
