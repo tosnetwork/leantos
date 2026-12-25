@@ -119,10 +119,47 @@ def causal (stdin : IO.FS.Stream) (n : Nat) : IO Unit := do
     IO.println s!"{localCount} {priorCount} {forward} {backward} {unmatched} {external} {missing}"
   unless (← stdin.getLine).isEmpty do throw (IO.userError "trailing account events")
 
+def flowRecord (xs : List Nat) : IO BalanceFlow.Record := do
+  let a::v::a'::v'::old::post::received::sent::fees::other::recovered::created::minted::
+      returned::forwarded::body := xs | throw (IO.userError "missing value flow")
+  let b ← candidate body
+  return ⟨⟨a,v⟩,⟨a',v'⟩,old,post,received,sent,fees,other,recovered,created,minted,returned,forwarded,b⟩
+
+def flows (stdin : IO.FS.Stream) (n : Nat) : IO Unit := do
+  let mut state := none
+  let mut ledger := (initial 0).ledger
+  for _ in [:n] do
+    let r ← flowRecord (← parse (← stdin.getLine))
+    if r.block.first then
+      state := some r.old
+      ledger := (initial r.block.old).ledger
+    if (evaluate r.block).code != 0 || r.block.old != ledger.root then
+      throw (IO.userError "unlinked block")
+    for bad in [
+      {r with old := {r.old with accounts := r.old.accounts + 1}},
+      {r with post := {r.post with validators := r.post.validators + 1}},
+      {r with collected := r.collected + 1},
+      {r with returned := r.returned + 1},
+      {r with forwarded := r.forwarded + 1},
+      {r with minted := r.minted + 1}
+    ] do
+      if (BalanceFlow.step state bad).isSome then throw (IO.userError "accepted changed flow")
+    if (BalanceFlow.step (some {r.old with validators := r.old.validators + 1}) r).isSome then
+      throw (IO.userError "accepted different state")
+    let some next := BalanceFlow.step state r | throw (IO.userError "value flow mismatch")
+    let before := ledger.fees
+    ledger := publish ledger r.block
+    if ledger.fees + r.forwarded + r.created + r.importedFees != before + r.collected then
+      throw (IO.userError "published charge")
+    state := some next
+    IO.println s!"{next.accounts} {next.validators} {ledger.root} {ledger.fees} {BalanceFlow.charges r}"
+  unless (← stdin.getLine).isEmpty do throw (IO.userError "trailing flow")
+
 def main (args : List String) : IO Unit := do
   let stdin ← IO.getStdin
   let [n] ← parse (← stdin.getLine) | throw (IO.userError "size")
   if args == ["causal"] then return ← causal stdin n
+  if args == ["flows"] then return ← flows stdin n
   if args == ["roots"] then return ← roots stdin n
   unless args.isEmpty do throw (IO.userError "mode")
   let mut blocks := []

@@ -66,6 +66,7 @@ import special_end_cases
 import store_cases
 import successor
 import throw_flow_cases
+import value_flow
 import var_cases
 import vm_catalog
 import vm_map
@@ -395,6 +396,16 @@ def check_recovery_snapshots():
             ):
                 fails(causal.validate, "\n".join(bad), paired)
             causal.validate("\n".join(cells), paired)
+            flows = [value_flow.marker(*entry) for entry in paired]
+            for bad in (
+                flows[:-1],
+                flows + [flows[-1]],
+                flows[::-1],
+                [flows[0].replace("11 returns", "10 returns"), *flows[1:]],
+                [*flows[:-1], flows[-1] + "0"],
+            ):
+                fails(value_flow.validate, "\n".join(bad), paired)
+            value_flow.validate("\n".join(flows), paired)
     fails(receipts.publish, "frozen-cpp", frozen[0][1], ["wrong", *checkpoints[1:]])
     print("PASS recovery snapshot manifest controls restored")
 
@@ -1620,6 +1631,7 @@ for group, markers in GROUPS.items():
             ("Successor", 20),
             ("RootUpdate", 10),
             ("Causal", 15),
+            ("BalanceFlow", 12),
         ]:
             prefix = (
                 f"'{namespace}"

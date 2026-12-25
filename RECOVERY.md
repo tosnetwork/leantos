@@ -319,8 +319,55 @@ Each selected native codec checks the types and root identities of
 inputs and 112 outputs. Both decoder verdict fields and the ordered
 serialization digests must match the pinned transcript. The proof
 uses fields projected from these authenticated cells. It does not
-reconstruct the eleven missing origins or establish general
-inter-block delivery, balance conservation or remote acknowledgment.
+establish general inter-block delivery or remote acknowledgment.
+The fee-return check below identifies the eleven remaining inputs.
+
+## Block value and validator fees
+
+[The balance reader](check/block/flow_inputs.py) reads account totals
+and validator fee reserves from the third reference of both unsplit
+state children in each update. It also reads the nine-field
+`ValueFlow`, ordered transaction fees and forwarding fees of internal
+inputs. All 366 updates expose both balance records. The replay checks
+that each of the 319 adjacent pairs inside a fixture segment agrees
+on both totals.
+
+The eleven internal inputs without a transaction sender are
+masterchain fee returns. For each one the reader follows
+`McBlockExtra.recover_create_msg` to its immediate input descriptor
+and envelope. Both message ID and receiving transaction ID must agree
+with the unmatched input. Its value must equal the recovered amount.
+The check includes the zero source on the masterchain, destination
+workchain, flags, forwarding fees, creation time and logical time.
+It assumes the approved configuration, recipient selection and routing
+already checked by the production boundary.
+
+The [Lean model](check/recovery/Successor.lean) checks the block flow
+equation, opening and closing account totals, validator reserve
+movement and the decomposition of collected fees. It derives these
+relations for successful blocks and sums them over uninterrupted
+segments.
+
+* Closing accounts plus exports, transaction fees and incoming
+  forwarding fees equal opening accounts plus imports, minted funds
+  and fee returns.
+* The validator reserve increases by collected fees and decreases
+  by fee returns. Collected fees include imported fees, creation
+  fees, transaction fees and incoming forwarding fees.
+* Combined account and reserve totals, plus exports, equal the
+  opening combined total plus imports, imported fees, creation fees
+  and minted funds. A fee return moves funds between the two totals.
+
+[Replay](check/value_flow.py) compares the observed fee movement to
+actual publication of the projected transactions. Seven altered
+fields or opening states per block must be rejected. Each codec
+checks root identities and serialization digests of 366 flow cells,
+732 balance cells and eleven fee return descriptors. These are generic
+cell checks. The field projections come from the pinned fixture
+decoder. This evidence covers the native currency in the original
+value flow format only. It excludes burns, extra currencies, split
+and merge transactions, unobserved state and a general production
+equivalence proof.
 
 ## Native startup
 
