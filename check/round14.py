@@ -21,6 +21,7 @@ import recovery_store
 import refund
 import root_update
 import settlement
+import state_roots
 import successor
 import value_flow
 from compare import ROOT, controls, run
@@ -414,7 +415,8 @@ def recover(db, rows, engine):
 def replay(d, tips):
     rows, sizes, commands, labels = corpus(Path(os.environ["BLOCK_LOG"]))
     model(d, sizes)
-    roots = root_update.project(d, rows, commands, labels)
+    roots, updates = root_update.project(d, rows, commands, labels)
+    anchors = state_roots.project(d, updates)
     typed = causal.project(d, rows, commands, labels)
     balances, flows = value_flow.project(d, rows, commands, labels)
     refunds = refund.project(d, rows, commands, labels)
@@ -444,6 +446,7 @@ def replay(d, tips):
             accounts,
             dictionaries,
             subtrees,
+            anchors,
             binary,
             label,
             digest,

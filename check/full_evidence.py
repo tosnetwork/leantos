@@ -18,6 +18,7 @@ import recovery_receipts
 import refund
 import root_update
 import settlement
+import state_roots
 import successor
 import value_flow
 import vm_catalog
@@ -2087,6 +2088,21 @@ GROUPS = {
         "'Footprint.retained'",
         "'Footprint.selected'",
         "'Footprint.introduced'",
+        "'StateRoots.fits'",
+        "'StateRoots.sparse'",
+        "'StateRoots.earlier'",
+        "'StateRoots.ordinary'",
+        "'StateRoots.hashUnique'",
+        "'StateRoots.anchorUnique'",
+        "'StateRoots.same'",
+        "'StateRoots.append'",
+        "'StateRoots.head'",
+        "'StateRoots.unique'",
+        "'StateRoots.result'",
+        "'StateRoots.rejected'",
+        "'StateRoots.preserved'",
+        "'StateRoots.installed'",
+        "'StateRoots.published'",
         "'Causal.stopped'",
         "'Causal.goodStep'",
         "'Causal.goodPrefix'",
@@ -2548,6 +2564,7 @@ GROUPS = {
         "PASS 497 account paths 6 absent 576 postings 3976 edits",
         "PASS 366 closed blocks 144 empty 112 deliveries 11 returns 1908 edits",
         "PASS 491 existing leaves 6 insertions 1329 matching subtrees 1398 edits",
+        "PASS 23228 ordinary records 2698 pruned anchors 1098 state slots 52950 edits",
         "PASS 79 local 356 cross-block links 112 deliveries 55 receiver-first 659 edits",
         "PASS 366 root updates 319 state links 2196 rejected edits",
         "PASS recovery 366 blocks 47 segments 576 transactions 112 messages 6 cuts per engine",
@@ -2721,6 +2738,7 @@ def audit(d):
     account_path.validate(log, paired)
     settlement.validate(log, paired)
     footprint.validate(log, paired)
+    state_roots.validate(log, paired)
     if check_cpp(log, revisions[-2]):
         compare_transfers(d / "transfer/cpp.jsonl", d / "transfer-main/cpp.jsonl")
     counts = dict(COUNTS)

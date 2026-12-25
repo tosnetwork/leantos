@@ -69,8 +69,10 @@ link back to their original senders through terminal refunds.
 to their opening and closing dictionary entries. [Settlement](RECOVERY.md#settlement-of-closed-blocks)
 reconciles those paths with the aggregate balances and internal message
 values in each block. [Unaffected account lookups](RECOVERY.md#unaffected-account-lookups)
-are checked against the paired compressed dictionary paths. Equivalence
-of the full production transition remains M3.
+are checked against the paired compressed dictionary paths. A separate
+[state table](RECOVERY.md#state-roots-from-child-observations) connects
+ordinary records and pruned observations to the published root.
+Equivalence of the full production transition remains M3.
 
 ## Reproduce
 

@@ -508,6 +508,40 @@ shared interpretation of opaque subtrees. Equality of two commitments
 alone does not prove byte equality or uniqueness of the underlying
 contents.
 
+## State roots from child observations
+
+The [state reader](check/block/state_inputs.py) follows the previous
+state and both children of the serialized update for all 366 blocks.
+It interns cells by kind, bit length, payload and ordered child indices.
+A reused structure must yield the same hash and depth. The resulting
+child-first table has 23,228 ordinary records and 2,698 mask-one pruned
+branches. Each of the 1,098 selected slots must match its corresponding
+hash and depth from the [update check](#state-update-bytes-and-roots).
+
+For an ordinary record the [Lean driver](check/recovery/SuccessorOracle.lean)
+checks the reference bounds and depth and emits the level-zero byte
+sequence using the [cell model](check/cells/Cells.lean). The
+[caller](check/state_roots.py) independently assembles the descriptors,
+payload, ordered child depths and child hashes, compares every byte and
+runs SHA-256 on the emitted sequence. A pruned branch contributes its
+stored pair. Its payload must contain exactly the tag, mask, 32-byte
+hash and two-byte depth. Each paired native codec checks a proof wrapper
+for every distinct pruned branch.
+
+The [fifteen Lean results](check/recovery/Successor.lean) include
+uniqueness of the observation table for a fixed digest function and
+ordered record list. An ordinary observation uses only earlier entries.
+An unmatched slot leaves the state unchanged. When submission changes
+the state, the previous and old observations agree and the selected
+post-state entry contains the published root. The replay rejects a
+changed depth and a changed tag or forward reference for each record,
+plus each of the three missing slots per block, for 52,950 edits.
+
+These statements start from the projected records. They assume the
+external digest operation and the stored observations for missing
+subtrees. They leave the native state decoder, higher levels and the
+derivation of the complete new state from transaction execution open.
+
 ## Native startup
 
 The [startup checks](check/recovery_boot.py) run two different production

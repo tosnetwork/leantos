@@ -616,6 +616,9 @@ The [settlement transcript](RECOVERY.md#settlement-of-closed-blocks)
 adds 732 account dictionary root observations per codec.
 The [paired dictionary traversal](RECOVERY.md#unaffected-account-lookups)
 adds 2,658 subtree observations per codec.
+The [state table](RECOVERY.md#state-roots-from-child-observations)
+checks 23,228 ordinary records, 1,098 state slots and an additional
+2,698 pruned branch observations per codec.
 Round 14 reuses CODEC_TOOLS and the frozen
 FEE_TOS Python environment prepared by round 7.
 VM instruction and codec tests retain their own pins. This replay does

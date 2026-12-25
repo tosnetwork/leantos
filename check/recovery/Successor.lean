@@ -1476,3 +1476,201 @@ end Footprint
 #print axioms Footprint.retained
 #print axioms Footprint.selected
 #print axioms Footprint.introduced
+
+namespace StateRoots
+open RootUpdate Cells Cells.Roots Successor
+
+abbrev Table := Array Observation
+def observed (r : Root) : Observation := (r.depth,Wide.emit 32 r.hash)
+abbrev sized (r : Root) := r.hash < 256^32 ∧ r.depth ≤ 1024
+
+-- A mask-one pruned branch exposes one hash and depth at level zero.
+def anchor (r : Root) := [1,1] ++ Wide.emit 32 r.hash ++ Wide.emit 2 r.depth
+
+def valid (xs : Table) (c : Record) (r : Root) :=
+  decide (sized r) &&
+    if c.special then decide (c.odd = false ∧ c.refs = [] ∧ c.payload = anchor r)
+    else c.refs.all (· < xs.size) && decide ((Admit.inputAt xs c).1 = r.depth)
+
+def check (f : Hash) (xs : Table) (c : Record) (r : Root) :=
+  valid xs c r && (c.special || decide (f (Admit.inputAt xs c).2 = Wide.emit 32 r.hash))
+
+def build (f : Hash) (xs : Table) : List (Record × Root) → Option Table
+  | [] => some xs
+  | (c,r)::tail =>
+    if check f xs c r then build f (xs.push (observed r)) tail else none
+
+variable {f : Hash} {xs ys zs : Table} {c : Record} {r s : Root} {rows more : List (Record × Root)}
+
+theorem fits (ok : valid xs c r) : sized r :=
+  by
+    simp only [valid,Bool.and_eq_true,decide_eq_true_eq] at ok
+    exact ok.1
+
+theorem sparse (ok : valid xs c r) (kind : c.special = true) :
+    c.odd = false ∧ c.refs = [] ∧ c.payload = anchor r := by
+  simp only [valid,kind,ite_true,Bool.and_eq_true,decide_eq_true_eq] at ok
+  exact ok.2
+
+theorem earlier (ok : valid xs c r) (kind : c.special = false) :
+    (∀ i ∈ c.refs, i < xs.size) ∧ (Admit.inputAt xs c).1 = r.depth := by
+  simp only [valid,kind,Bool.false_eq_true,ite_false,Bool.and_eq_true,decide_eq_true_eq,List.all_eq_true] at ok
+  simpa using ok.2
+
+theorem ordinary (ok : check f xs c r) (kind : c.special = false) :
+    observed r = combine f c (c.refs.map fun i => xs[i]?.getD (0,[])) := by
+  simp only [check,Bool.and_eq_true] at ok
+  have ⟨v,h⟩ := ok
+  have q := (earlier v kind).2
+  simp only [kind,Bool.false_or,decide_eq_true_eq] at h
+  simp only [Admit.inputAt,Admit.ordinary _ _ kind] at h q
+  exact Prod.ext q.symm h.symm
+
+theorem hashUnique (r s : Root) (a : sized r) (b : sized s)
+    (eq : Wide.emit 32 r.hash = Wide.emit 32 s.hash) : r.hash = s.hash := by
+  have x := Wide.word 32 r.hash a.1 []
+  rw [eq,Wide.word 32 s.hash b.1] at x
+  exact (congrArg Prod.fst (Option.some.inj x)).symm
+
+theorem anchorUnique (r s : Root) (a : sized r) (b : sized s)
+    (eq : anchor r = anchor s) : r = s := by
+  simp only [anchor,List.cons_append,List.nil_append,List.cons.injEq,true_and] at eq
+  have x := Wide.word 32 r.hash a.1 (Wide.emit 2 r.depth)
+  rw [eq,Wide.word 32 s.hash b.1] at x
+  have u := Option.some.inj x
+  have d := Wide.word 2 r.depth (by have := a.2;omega) []
+  have depths : Wide.emit 2 s.depth = Wide.emit 2 r.depth := congrArg Prod.snd u
+  rw [← depths] at d
+  have e := Wide.word 2 s.depth (by have := b.2;omega) []
+  have v : s.depth = r.depth := by simp_all
+  cases r;cases s;simp_all
+
+theorem same (ok : check f xs c r) (ok' : check f xs c s) : r = s := by
+  have validRow : ∀ q, check f xs c q → valid xs c q := by
+    intro q p
+    simp only [check,Bool.and_eq_true] at p
+    exact p.1
+  have v := validRow r ok
+  have w := validRow s ok'
+  cases h : c.special with
+  | true =>
+    exact anchorUnique _ _ (fits v) (fits w) ((sparse v h).2.2.symm.trans (sparse w h).2.2)
+  | false =>
+    have eq : observed r = observed s := (ordinary ok h).trans (ordinary ok' h).symm
+    simp only [observed,Prod.mk.injEq] at eq
+    have a := hashUnique _ _ (fits v) (fits w) eq.2
+    cases r;cases s;simp only [Root.mk.injEq];exact ⟨a,eq.1⟩
+
+theorem append (f : Hash) (xs : Table) (rows more : List (Record × Root)) :
+    build f xs (rows++more) = (build f xs rows).bind (fun t => build f t more) := by
+  induction rows generalizing xs with
+  | nil => rfl
+  | cons row rs ih =>
+    obtain ⟨c,r⟩ := row
+    rw [List.cons_append,build,build]
+    split
+    · exact ih _
+    · rfl
+
+theorem head (ok : build f xs ((c,r)::rows) = some ys) :
+    check f xs c r ∧ build f (xs.push (observed r)) rows = some ys := by
+  rw [build] at ok
+  split at ok
+  · exact ⟨by assumption,ok⟩
+  · contradiction
+
+theorem unique (a : build f xs rows = some ys) (b : build f xs more = some zs)
+    (records : rows.map Prod.fst = more.map Prod.fst) : rows = more ∧ ys = zs := by
+  induction rows generalizing xs more with
+  | nil =>
+    have empty : more = [] := by simpa using records.symm
+    simp [empty,build] at a b
+    exact ⟨empty.symm,a.symm.trans b⟩
+  | cons row rows ih =>
+    obtain ⟨u,h⟩ := row
+    cases more with
+    | nil => contradiction
+    | cons pair rest =>
+      obtain ⟨v,k⟩ := pair
+      simp only [List.map_cons,List.cons.injEq] at records
+      obtain ⟨rfl,eq⟩ := records
+      have ⟨p,q⟩ := head a
+      have ⟨t,l⟩ := head b
+      have := same p t
+      subst k
+      obtain ⟨rel,last⟩ := ih q l eq
+      exact ⟨by rw [rel],last⟩
+
+theorem result (ok : build f xs rows = some ys) :
+    ys.toList = xs.toList ++ rows.map (fun p => observed p.2) := by
+  induction rows generalizing xs with
+  | nil => simp [build] at ok; simp [ok]
+  | cons row rows ih =>
+    obtain ⟨c,r⟩ := row
+    simp [ih (head ok).2]
+
+structure Slots where
+  previous : Nat
+  old : Nat
+  post : Nat
+
+def linked (xs : Table) (slots : Slots) (e : Evidence) :=
+  decide (xs[slots.previous]? = some (observed e.prev) ∧
+    xs[slots.old]? = some (observed e.children.old) ∧
+    xs[slots.post]? = some (observed e.children.post))
+
+def submit (xs : Table) (slots : Slots) (chain : List Candidate) (state : State)
+    (pos : Nat) (b : Candidate) (e : Evidence) (durable : Bool) : State :=
+  if linked xs slots e then RootUpdate.submit chain state pos b e durable else state
+
+variable (indices : Slots) (chain : List Candidate) (st : State) (i : Nat) (b : Candidate) (e : Evidence) (d : Bool)
+
+theorem rejected (bad : ¬linked xs indices e) : submit xs indices chain st i b e d = st := by
+  simp [submit,bad]
+
+theorem preserved (root : Nat) (ok : Successor.valid chain root st) :
+    Successor.valid chain root (submit xs indices chain st i b e d) := by
+  unfold submit
+  split
+  · exact RootUpdate.preserved _ _ _ _ _ _ _ ok
+  · exact ok
+
+theorem installed (data : Inverse.Bytes e.data)
+    (changed : submit xs indices chain st i b e d ≠ st) :
+    xs[indices.previous]? = xs[indices.old]? ∧
+    xs[indices.post]? = some (e.children.post.depth,
+      Wide.emit 32 (submit xs indices chain st i b e d).ledger.root) := by
+  have h : linked xs indices e := by
+    apply Classical.byContradiction
+    exact fun no => changed (rejected _ _ _ _ _ _ _ no)
+  simp only [submit,h,ite_true] at changed ⊢
+  have ⟨_,prev,_,published⟩ := RootUpdate.installed chain st i b e d data changed
+  simp only [linked,decide_eq_true_eq] at h
+  rw [h.1,h.2.1,h.2.2,prev,published]
+  exact ⟨rfl,rfl⟩
+
+theorem published (run : build f #[] rows = some xs) (data : Inverse.Bytes e.data)
+    (changed : submit xs indices chain st i b e d ≠ st) :
+    (rows.map (fun p => observed p.2))[indices.post]? = some (e.children.post.depth,
+      Wide.emit 32 (submit xs indices chain st i b e d).ledger.root) := by
+  have eq := result run
+  simp only [List.nil_append] at eq
+  rw [← eq,Array.getElem?_toList]
+  exact (installed _ _ _ _ _ _ _ data changed).2
+
+end StateRoots
+#print axioms StateRoots.fits
+#print axioms StateRoots.sparse
+#print axioms StateRoots.earlier
+#print axioms StateRoots.ordinary
+#print axioms StateRoots.hashUnique
+#print axioms StateRoots.anchorUnique
+#print axioms StateRoots.same
+#print axioms StateRoots.append
+#print axioms StateRoots.head
+#print axioms StateRoots.unique
+#print axioms StateRoots.result
+#print axioms StateRoots.rejected
+#print axioms StateRoots.preserved
+#print axioms StateRoots.installed
+#print axioms StateRoots.published
