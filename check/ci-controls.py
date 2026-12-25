@@ -1534,6 +1534,7 @@ for group, markers in GROUPS.items():
             ("Machine.Checkpoint", 20),
             ("Machine.Nested", 22),
             ("Machine.Credit", 34),
+            ("Machine.Arithmetic", 35),
             ("Machine.RepeatPair", 20),
             ("Cells.MarkedCache", 8),
             ("Cells.MarkedLegacy", 8),

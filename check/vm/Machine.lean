@@ -6543,3 +6543,393 @@ end Machine.RepeatPair
 #print axioms Machine.RepeatPair.double
 #print axioms Machine.RepeatPair.early
 #print axioms Machine.RepeatPair.maximum
+
+namespace Machine.Arithmetic
+
+-- Little-endian mathematical presentation of the byte loops. An exhausted
+-- source reads as zero. With full inputs only the accumulator is shortened.
+def value : List Int → Int
+  | [] => 0
+  | a :: s => a + 256 * value s
+
+def legal (s : List Int) := ∀ a ∈ s, 0 ≤ a ∧ a < 256
+
+def row (a : Int) : List Int → List Int → Int → List Int
+  | _, [], _ => []
+  | b, z :: zs, c =>
+    let t := a * b.headD 0 + z + c
+    (t % 256) :: row a b.tail zs (t / 256)
+
+-- Keep the first output byte and continue with the shifted accumulator.
+-- A fresh source is scanned from its start for each multiplier byte.
+def product : List Int → List Int → List Int → List Int
+  | [], _, z => z
+  | _ :: _, _, [] => []
+  | a :: xs, y, z :: zs =>
+    let t := a * y.headD 0 + z
+    (t % 256) :: product xs y (row a y.tail zs (t / 256))
+
+variable {x y z : List Int} {a b c : Int}
+
+theorem headTail (h : legal x) :
+    (0 ≤ x.headD 0 ∧ x.headD 0 < 256) ∧ legal x.tail := by
+  cases x <;> simp [legal] at * <;> exact h
+
+theorem digitBound (h : 0 ≤ a ∧ a < 256) (j : 0 ≤ b ∧ b < 256)
+    (k : 0 ≤ c ∧ c < 256) (d : Int) (e : 0 ≤ d ∧ d < 256) :
+    0 ≤ a*b+c+d ∧ a*b+c+d < 65536 ∧ 0 ≤ (a*b+c+d)/256 ∧ (a*b+c+d)/256 < 256 := by
+  have := Int.mul_nonneg h.1 j.1
+  have := Int.mul_le_mul_of_nonneg_right (show a ≤ 255 by omega) j.1
+  omega
+
+theorem rowLegal (h : 0 ≤ a ∧ a < 256) (j : legal y) (k : legal z)
+    (l : 0 ≤ c ∧ c < 256) : legal (row a y z c) := by
+  induction z generalizing y c with
+  | nil => simp [row,legal]
+  | cons d ds ih =>
+    obtain ⟨hd,hds⟩ := headTail k
+    have := digitBound h (headTail j).1 hd _ l
+    rw [row]
+    have htail := ih (headTail j).2 hds this.2.2
+    simp only [legal,List.mem_cons,forall_eq_or_imp] at htail ⊢
+    exact ⟨by omega,htail⟩
+
+theorem splitValue (x : List Int) : value x = x.headD 0 + 256 * value x.tail := by
+  cases x <;> simp [value]
+
+theorem rowValue (a c : Int) (y z : List Int) :
+    ∃ k : Int, a * value y + value z + c = value (row a y z c) + k * 256^z.length := by
+  induction z generalizing y c with
+  | nil => exact ⟨a * value y + c,by simp [value,row]⟩
+  | cons d ds ih =>
+    obtain ⟨k,hk⟩ := ih ((a*y.headD 0+d+c)/256) y.tail
+    refine ⟨k,?_⟩
+    simp only [row,value,List.length_cons,Int.pow_succ]
+    have := Int.emod_add_mul_ediv (a*y.headD 0+d+c) 256
+    have := splitValue y
+    grind
+
+theorem rowLength (a c : Int) (y z : List Int) :
+    (row a y z c).length = z.length := by
+  induction z generalizing y c with
+  | nil => simp [row]
+  | cons _ _ ih => simp [row,ih]
+
+-- The discarded high carry is always a multiple of the modulus.
+theorem productValue (x y z : List Int) :
+    ∃ k : Int, value x * value y + value z = value (product x y z) + k * 256^z.length := by
+  induction x generalizing z with
+  | nil => exact ⟨0, by simp [product,value]⟩
+  | cons a xs ih =>
+    cases z with
+    | nil => exact ⟨value (a::xs) * value y, by simp [value,product]⟩
+    | cons d ds =>
+      let c := (a*y.headD 0+d)/256
+      obtain ⟨m,hm⟩ := rowValue a c y.tail ds
+      obtain ⟨n,hn⟩ := ih (row a y.tail ds c)
+      rw [rowLength] at hn
+      refine ⟨m+n,?_⟩
+      simp only [value,product,List.length_cons,Int.pow_succ]
+      have := Int.emod_add_mul_ediv (a*y.headD 0+d) 256
+      have := splitValue y
+      grind
+
+theorem productLength (x y z : List Int) : (product x y z).length = z.length := by
+  induction x generalizing z with
+  | nil => rfl
+  | cons _ _ ih => cases z <;> simp [product,ih,rowLength]
+
+theorem productLegal (h : legal x) (j : legal y) (k : legal z) : legal (product x y z) := by
+  induction x generalizing z with
+  | nil => exact k
+  | cons a xs ih =>
+    cases z with
+    | nil => simp [legal,product]
+    | cons d ds =>
+      have ha : 0 ≤ a ∧ a < 256 := (headTail h).1
+      have hd : 0 ≤ d ∧ d < 256 := (headTail k).1
+      have := digitBound ha (headTail j).1 hd 0 (by decide)
+      rw [product]
+      have htail := ih (headTail h).2 (rowLegal ha (headTail j).2 (headTail k).2
+        (c := (a*y.headD 0+d)/256) (by omega))
+      simp only [legal,List.mem_cons,forall_eq_or_imp] at htail ⊢
+      exact ⟨by omega,htail⟩
+
+theorem range (h : legal x) : 0 ≤ value x ∧ value x < 256^x.length := by
+  induction x with
+  | nil => simp [value]
+  | cons a xs ih =>
+    have := ih (headTail h).2
+    have ha : 0 ≤ a ∧ a < 256 := (headTail h).1
+    rw [value,List.length_cons,Int.pow_succ]
+    omega
+
+theorem foldValue (x y : List Int) : value (x ++ y) = value x + 256^x.length * value y := by
+  induction x with
+  | nil => simp [value]
+  | cons _ _ ih =>
+    simp only [List.cons_append,value,ih,List.length_cons,Int.pow_succ]
+    grind
+
+theorem fill (n : Nat) (a : Int) : 255 * value (List.replicate n a) = (256^n - 1) * a := by
+  induction n with
+  | zero => simp [value]
+  | succ _ ih =>
+    rw [List.replicate_succ,value, Int.pow_succ]
+    grind
+
+theorem injectiveDigits (h : legal x) (j : legal y) (l : x.length = y.length)
+    (e : value x = value y) : x = y := by
+  induction x generalizing y with
+  | nil => cases y <;> simp_all
+  | cons a xs ih =>
+    cases y with
+    | nil => simp at l
+    | cons b ys =>
+      have ha : 0 ≤ a ∧ a < 256 := (headTail h).1
+      have hb : 0 ≤ b ∧ b < 256 := (headTail j).1
+      simp only [value] at e
+      exact List.cons.injEq .. |>.mpr ⟨by omega,ih (headTail h).2 (headTail j).2
+        (Nat.succ.inj l) (by omega)⟩
+
+def uniform (s : List Int) : Prop := (∀ b ∈ s, b = 0) ∨ (∀ b ∈ s, b = 255)
+
+theorem highBytes (h : legal y) :
+    uniform y ↔ value y = 0 ∨ value y = 256^y.length - 1 := by
+  have aux (a : Int) (ha : a = 0 ∨ a = 255) :
+      (∀ b ∈ y, b = a) ↔ value y = value (List.replicate y.length a) := by
+    constructor
+    · intro hh
+      exact congrArg value (List.eq_replicate_of_mem hh)
+    · intro hh
+      have ok : legal (List.replicate y.length a) := by
+        intro u hu
+        have := (List.mem_replicate.mp hu).2
+        omega
+      have eq := injectiveDigits h ok (by simp) hh
+      intro u hu
+      rw [eq] at hu
+      exact (List.mem_replicate.mp hu).2
+  rw [uniform,aux 0 (by decide),aux 255 (by decide)]
+  have := fill y.length 0
+  have := fill y.length 255
+  omega
+
+def represents (x : List Int) (n : Int) :=
+  legal x ∧ x.length = 65 ∧ value x = n % 256^65
+
+theorem fitsLoop {n : Int} (w : represents x n) (h : -(2^512) ≤ n ∧ n ≤ 2^512) :
+    uniform (x.drop 32) ↔ -(2^256) ≤ n ∧ n < 2^256 := by
+  obtain ⟨hx,len,val⟩ := w
+  have h1 : legal (x.take 32) := fun a ha => hx a (List.mem_of_mem_take ha)
+  have h2 : legal (x.drop 32) := fun a ha => hx a (List.mem_of_mem_drop ha)
+  have b := range h1
+  have split := foldValue (x.take 32) (x.drop 32)
+  rw [List.take_append_drop,List.length_take,len] at split
+  rw [List.length_take,len] at b
+  rw [highBytes h2,List.length_drop,len]
+  change 0 ≤ value (x.take 32) ∧ value (x.take 32) < 256^32 at b
+  change value x = value (x.take 32) + 256^32 * value (x.drop 32) at split
+  change value (x.drop 32) = 0 ∨ value (x.drop 32) = 256^33 - 1 ↔ _
+  omega
+
+theorem residue {n t k : Int} (h : legal x) (l : x.length = 65)
+    (eq : t = value x + k * 256^65) (e : t % 256^65 = n % 256^65) : represents x n := by
+  have b := range h
+  rw [l] at b
+  rw [eq,Int.add_mul_emod_self_right,Int.emod_eq_of_lt b.1 b.2] at e
+  exact ⟨h,l,e⟩
+
+def blank := List.replicate 65 (0 : Int)
+
+theorem blankValue : represents blank 0 := by
+  have := fill 65 0
+  refine ⟨?_, List.length_replicate, ?_⟩
+  · intro i hi
+    rw [(List.mem_replicate.mp hi).2]
+    decide
+  · unfold blank
+    omega
+
+theorem addLoop (u : represents x a) (v : represents y b) :
+    represents (row 1 x y 0) (a + b) := by
+  obtain ⟨k,hk⟩ := rowValue 1 0 x y
+  rw [v.2.1] at hk
+  refine residue (rowLegal (by decide) u.1 v.1 (by decide))
+    (by rw [rowLength,v.2.1]) hk ?_
+  rw [Int.one_mul,Int.add_zero,u.2.2,v.2.2,←Int.add_emod]
+
+theorem multiplyLoop (u : represents x a) (v : represents y b) :
+    represents (product x y blank) (a * b) := by
+  obtain ⟨k,hk⟩ := productValue x y blank
+  rw [blankValue.2.1] at hk
+  refine residue (productLegal u.1 v.1 blankValue.1)
+    (by rw [productLength,blankValue.2.1]) hk ?_
+  rw [blankValue.2.2,Int.zero_emod,Int.add_zero,u.2.2,v.2.2,←Int.mul_emod]
+
+def flip (x : List Int) := x.map (fun a => 255-a)
+
+theorem complement (x : List Int) :
+    value (flip x) + value x + 1 = 256^x.length := by
+  induction x with
+  | nil => simp [flip,value]
+  | cons a xs ih =>
+    simp only [flip,List.map_cons,value,List.length_cons,Int.pow_succ] at *
+    omega
+
+-- The zero multiplier contributes zero, leaving 255 - byte + carry.
+def minus (x : List Int) := row 0 [] (flip x) 1
+
+theorem negateLoop (u : represents x a) : represents (minus x) (-a) := by
+  have ok : legal (flip x) := by
+    intro i hi
+    obtain ⟨j,hj,rfl⟩ := List.mem_map.mp hi
+    have := u.1 _ hj
+    omega
+  have len : (flip x).length = 65 := by simp [flip,u.2.1]
+  obtain ⟨k,hk⟩ := rowValue 0 1 [] (flip x)
+  rw [len] at hk
+  refine residue (rowLegal (by decide) (by simp [legal]) ok (by decide))
+    (by rw [minus,rowLength,len]) hk ?_
+  have t := complement x
+  rw [u.2.1,u.2.2] at t
+  omega
+
+def binaryDigits (op : Nat) (x y : List Int) :=
+  if op = 8 then product x y blank
+  else row 1 (if op = 2 then minus x else x) (if op = 1 then minus y else y) 0
+
+theorem binaryLoop (u : represents x a) (v : represents y b) (op imm : Nat)
+    (ok : op ≤ 2 ∨ op = 8) : represents (binaryDigits op x y) (eval op imm a b) := by
+  have : op = 0 ∨ op = 1 ∨ op = 2 ∨ op = 8 := by omega
+  rcases this with rfl|rfl|rfl|rfl
+  · exact addLoop u v
+  · simpa [binaryDigits,eval,Int.sub_eq_add_neg] using addLoop u (negateLoop v)
+  · simpa [binaryDigits,eval,Int.sub_eq_add_neg,Int.add_comm] using addLoop (negateLoop u) v
+  · exact multiplyLoop u v
+
+theorem binaryBound (ha : -(2^256) ≤ a ∧ a < 2^256)
+    (hb : -(2^256) ≤ b ∧ b < 2^256) (op imm : Nat) (ok : op ≤ 2 ∨ op = 8) :
+    -(2^512) ≤ eval op imm a b ∧ eval op imm a b ≤ 2^512 := by
+  have : op = 0 ∨ op = 1 ∨ op = 2 ∨ op = 8 := by omega
+  rcases this with rfl|rfl|rfl|rfl <;> simp only [eval] <;> try omega
+  by_cases pos : 0 ≤ b
+  · have := Int.mul_le_mul_of_nonneg_right ha.1 pos
+    have := Int.mul_le_mul_of_nonneg_right (Int.le_of_lt ha.2) pos
+    omega
+  · have := Int.mul_le_mul_of_nonneg_right ha.1 (Int.neg_nonneg.mpr (Int.le_of_not_le pos))
+    have := Int.mul_le_mul_of_nonneg_right (Int.le_of_lt ha.2) (Int.neg_nonneg.mpr (Int.le_of_not_le pos))
+    simp only [Int.mul_neg] at *
+    omega
+
+theorem extend (s : Int) (h : legal x) (l : x.length = 32) (ok : s = 0 ∨ s = 255) :
+    represents (x ++ List.replicate 33 s) (if s = 0 then value x else value x - 2^256) := by
+  have b := range h
+  rw [l] at b
+  refine ⟨?_,by simp [l],?_⟩
+  · intro i hi
+    rcases List.mem_append.mp hi with hi|hi
+    · exact h i hi
+    · have := (List.mem_replicate.mp hi).2
+      omega
+  · rw [foldValue,l]
+    have := fill 33 s
+    split <;> omega
+
+def instant (k : Nat) : List Int := k :: List.replicate 64 (if k ≤ 127 then 0 else 255)
+
+theorem extendImmediate (k : Nat) (hk : k < 256) :
+    represents (instant k) (Literal.signed k 128) := by
+  refine ⟨?_,by simp [instant],?_⟩
+  · intro i hi
+    rcases List.mem_cons.mp hi with rfl|hi
+    · omega
+    · have := (List.mem_replicate.mp hi).2
+      split at this <;> omega
+  · rw [instant,value,Literal.signed]
+    have := fill 64 (if k ≤ 127 then 0 else 255)
+    split at this <;> split <;> split <;> omega
+
+def digits (op imm : Nat) (x y : List Int) :=
+  if op ≤ 2 ∨ op = 8 then binaryDigits op x y
+  else
+    let k := if op = 3 then 0 else if op = 4 then 1 else if op = 5 then 255 else imm
+    if op = 7 then product y (instant k) blank
+    else row 1 (if op = 3 then minus y else y) (instant k) 0
+
+theorem digitsValue (u : represents x a) (v : represents y b) (op imm : Nat)
+    (ok : op ≤ 8) (byte : imm < 256) :
+    represents (digits op imm x y) (eval op imm a b) := by
+  by_cases bin : op ≤ 2 ∨ op = 8
+  · rw [digits,ite_eq_left bin]
+    exact binaryLoop u v op imm bin
+  have : op = 3 ∨ op = 4 ∨ op = 5 ∨ op = 6 ∨ op = 7 := by omega
+  rcases this with rfl|rfl|rfl|rfl|rfl
+  · simpa [digits,eval,Literal.signed] using addLoop (negateLoop v) (extendImmediate 0 (by decide))
+  · exact addLoop v (extendImmediate 1 (by decide))
+  · exact addLoop v (extendImmediate 255 (by decide))
+  · exact addLoop v (extendImmediate imm byte)
+  · exact multiplyLoop v (extendImmediate imm byte)
+
+theorem digitsBound (ha : -(2^256) ≤ a ∧ a < 2^256)
+    (hb : -(2^256) ≤ b ∧ b < 2^256) (op imm : Nat) (ok : op ≤ 8) (byte : imm < 256) :
+    -(2^512) ≤ eval op imm a b ∧ eval op imm a b ≤ 2^512 := by
+  by_cases bin : op ≤ 2 ∨ op = 8
+  · exact binaryBound ha hb op imm bin
+  have := Literal.signedRange imm 128 byte
+  have ord : op = 3 ∨ op = 4 ∨ op = 5 ∨ op = 6 ∨ op = 7 := by omega
+  rcases ord with rfl|rfl|rfl|rfl|rfl <;> simp only [eval] <;> try omega
+  exact binaryBound hb (b := Literal.signed imm 128) (by omega) 8 0 (by decide)
+
+def readSigned (x : List Int) := if value x < 2^519 then value x else value x - 2^520
+
+theorem decoded (u : represents x a) (h : -(2^512) ≤ a ∧ a ≤ 2^512) :
+    readSigned x = a := by
+  rw [readSigned,u.2.2]
+  split <;> omega
+
+open scoped Classical in
+theorem observed (u : represents x a) (v : represents y b)
+    (ha : -(2^256) ≤ a ∧ a < 2^256) (hb : -(2^256) ≤ b ∧ b < 2^256)
+    (op imm : Nat) (ok : op ≤ 8) (byte : imm < 256) (quiet : Bool) :
+    let out := digits op imm x y
+    (if uniform (out.drop 32) then (0,some (readSigned out))
+      else (if quiet then 0 else 4,none)) = step op imm 3 3 a b quiet := by
+  have w := digitsValue u v op imm ok byte
+  have h := digitsBound ha hb op imm ok byte
+  dsimp only
+  rw [decoded w h]
+  simp only [step,result,Literal.push,fitsLoop w h]
+  cases quiet <;> simp <;> split <;> rfl
+
+end Machine.Arithmetic
+
+#print axioms Machine.Arithmetic.headTail
+#print axioms Machine.Arithmetic.digitBound
+#print axioms Machine.Arithmetic.rowLegal
+#print axioms Machine.Arithmetic.splitValue
+#print axioms Machine.Arithmetic.rowValue
+#print axioms Machine.Arithmetic.rowLength
+#print axioms Machine.Arithmetic.productValue
+#print axioms Machine.Arithmetic.productLength
+#print axioms Machine.Arithmetic.productLegal
+#print axioms Machine.Arithmetic.range
+#print axioms Machine.Arithmetic.foldValue
+#print axioms Machine.Arithmetic.fill
+#print axioms Machine.Arithmetic.injectiveDigits
+#print axioms Machine.Arithmetic.highBytes
+#print axioms Machine.Arithmetic.fitsLoop
+#print axioms Machine.Arithmetic.residue
+#print axioms Machine.Arithmetic.blankValue
+#print axioms Machine.Arithmetic.addLoop
+#print axioms Machine.Arithmetic.multiplyLoop
+#print axioms Machine.Arithmetic.complement
+#print axioms Machine.Arithmetic.negateLoop
+#print axioms Machine.Arithmetic.binaryLoop
+#print axioms Machine.Arithmetic.binaryBound
+#print axioms Machine.Arithmetic.extend
+#print axioms Machine.Arithmetic.extendImmediate
+#print axioms Machine.Arithmetic.digitsValue
+#print axioms Machine.Arithmetic.digitsBound
+#print axioms Machine.Arithmetic.decoded
+#print axioms Machine.Arithmetic.observed

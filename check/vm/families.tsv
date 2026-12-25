@@ -6,7 +6,7 @@ Compound	compound stack projection	29	exchange,meter	round12	compound	encoded st
 Dynamic	dynamic stack up to 255 inputs	11	operand,room	round12	dynamic	initial stack up to 255	deeper initial stacks
 Tuples	null and tuple tags	34	tuple_meter,tuple_width	tuple_cases	tuple	flat and selected nested tuples	arbitrary nesting and sharing
 Literal	integer literals	8	padding,long_fault	literal_cases	literal	fixed long payload patterns	general long payloads
-Arithmetic	signed arithmetic	18	limb,arithmetic_fault	arithmetic_cases	signed integer operations	signed boundary examples	all 257-bit operands
+Arithmetic	signed arithmetic	18	limb,arithmetic_fault	arithmetic_cases	signed integer operations	signed boundary examples	compiled loop correspondence and general metering
 Comparison	signed comparison and NaN	26	refine,predicate	arithmetic_cases	signed integer operations	signed and NaN witnesses	all 257-bit operands
 Bits	bit logic and width	20	fits_width,size_fault	arithmetic_cases	signed integer operations	signed boundary examples	all 257-bit operands
 Shift	shifts and powers	10	shift_fits,distance_fault	arithmetic_cases	signed integer operations	power and distance boundaries	all 257-bit operands
