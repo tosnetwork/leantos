@@ -13117,3 +13117,345 @@ end Cells.Normal
 #print axioms Cells.Normal.candidateFit
 #print axioms Cells.Normal.source
 #print axioms Cells.Normal.replay
+
+
+namespace Cells.Boundary
+open Layered (Item frame fits)
+open Wide (consume word)
+
+inductive Reader where
+  | memory
+  | stream
+  | storage
+  deriving DecidableEq
+
+def declared (idx crc : Bool) (w z : Nat) (bs : List Nat) : Option Nat := do
+  let (n,xs) ← consume w (bs.drop 6)
+  let (r,ys) ← consume w xs
+  let (_,zs) ← consume w ys
+  let (size,_) ← consume z zs
+  return 6+w+w+w+z+r*w+(if idx then n*z else 0)+size+(if crc then 4 else 0)
+
+def enough (k : Reader) (n size : Nat) :=
+  if k == .storage then n == size else decide (n ≤ size)
+
+def crcOk (bs : List Nat) :=
+  let plain := bs.take (bs.length-4)
+  bs.drop (bs.length-4) == Frame.checksum plain
+
+def repair (bs : List Nat) :=
+  let plain := bs.take (bs.length-4)
+  plain ++ Frame.checksum plain
+
+def isolate (k : Reader) (idx crc : Bool) (w z : Nat) (bs : List Nat) : Option (List Nat) := do
+  let n ← declared idx crc w z bs
+  if !enough k n bs.length then none else
+  let first := bs.take n
+  if !crc then some first else
+  if crcOk (if k == .memory then bs else first) then some (repair first) else none
+
+variable {xs bs tail : List Nat} {idx crc cache : Bool} {w z : Nat}
+  {rs : List Nat} {items : List Item} {k : Reader}
+
+theorem checksum (xs : List Nat) : crcOk (xs ++ Frame.checksum xs) := by
+  simp [crcOk,Frames.checksumLength]
+
+theorem fixed (xs : List Nat) : repair (xs ++ Frame.checksum xs) = xs ++ Frame.checksum xs := by
+  simp [repair,Frames.checksumLength]
+
+theorem extent (idx crc cache : Bool) (fit : fits w z rs items) (tail : List Nat) :
+    declared idx crc w z (frame idx crc cache w z rs items ++ tail) =
+      some (frame idx crc cache w z rs items).length := by
+  obtain ⟨_,_,_,_,n,r,size,_⟩ := fit
+  have zero : 0 < 256 ^ w := Nat.pow_pos (by decide)
+  cases crc <;> cases idx <;>
+    simp only [declared,frame,Bool.false_eq_true,ite_true,ite_false,List.cons_append,
+      List.nil_append,List.append_assoc,List.drop_succ_cons,List.drop_zero,
+      word _ _ n,
+      List.length_append,List.length_cons,Frames.manyLength,
+      Frame.emitLength,Layered.indexLength,Frames.checksumLength] <;>
+    simp [-List.length_flatMap,pure,word _ _ r,word _ _ zero,word _ _ size] <;> omega
+
+theorem enoughIff (k : Reader) (n m : Nat) :
+    enough k n m = true ↔ n ≤ m ∧ (k = .storage → n = m) := by
+  cases k <;> simp [enough] <;> omega
+
+theorem stream (fit : fits w z rs items) (tail : List Nat) :
+    isolate .stream idx crc w z (frame idx crc cache w z rs items ++ tail) =
+      some (frame idx crc cache w z rs items) := by
+  rw [isolate,extent idx crc cache fit tail]
+  cases crc
+  · simp [enough]
+  have h := checksum
+  have a : crcOk (frame idx true cache w z rs items) := h _
+  have b : repair (frame idx true cache w z rs items) = frame idx true cache w z rs items := fixed _
+  simp [enough,a,b]
+
+theorem storage (fit : fits w z rs items) (tail : List Nat) :
+    isolate .storage idx crc w z (frame idx crc cache w z rs items ++ tail) =
+      if tail = [] then some (frame idx crc cache w z rs items) else none := by
+  rw [isolate,extent idx crc cache fit tail]
+  cases crc
+  · simp [enough]
+  have a : crcOk (frame idx true cache w z rs items) := checksum _
+  have b : repair (frame idx true cache w z rs items) = frame idx true cache w z rs items := fixed _
+  simp [enough,a,b]
+
+theorem memory (fit : fits w z rs items) (tail : List Nat) :
+    let first := frame idx crc cache w z rs items
+    isolate .memory idx crc w z (first ++ tail) =
+      if !crc || crcOk (first ++ tail) then some first else none := by
+  dsimp only
+  rw [isolate,extent idx crc cache fit tail]
+  cases crc
+  · simp [enough]
+  have b : repair (frame idx true cache w z rs items) = frame idx true cache w z rs items := fixed _
+  simp [enough,b] <;> omega
+
+def load (hash : Roots.Hash) (limit : Nat) (k : Reader) (idx crc cache : Bool) (w z : Nat)
+    (bs : List Nat) :=
+  (isolate k idx crc w z bs).bind (Layered.load hash false limit idx crc cache w z)
+
+variable {hash : Roots.Hash} {limit : Nat} {ys : List Cells.Union.Child}
+
+theorem short (decl : declared idx crc w z bs = some n) (lt : bs.length < n) :
+    isolate k idx crc w z bs = none := by
+  have h : enough k n bs.length = false := by
+    rw [Bool.eq_false_iff]
+    intro bad
+    exact Nat.not_le_of_lt lt ((enoughIff _ _ _).mp bad).1
+  simp [isolate,decl,h]
+
+theorem shortHeader (h : declared idx crc w z bs = none) :
+    load hash limit k idx crc cache w z bs = none := by simp [load,isolate,h]
+
+theorem exactBuffer (fit : fits w z rs items) (k : Reader) :
+    let first := frame idx crc cache w z rs items
+    isolate k idx crc w z first = some first := by
+  dsimp only
+  cases k
+  · have h := memory (idx:=idx) (crc:=crc) (cache:=cache) fit []
+    cases crc
+    · simpa using h
+    have ok : crcOk (frame idx true cache w z rs items) := checksum _
+    simpa [ok] using h
+  · simpa using stream (idx:=idx) (crc:=crc) (cache:=cache) fit []
+  · simpa using storage (idx:=idx) (crc:=crc) (cache:=cache) fit []
+
+theorem reopen (data : Inverse.Bytes bs)
+    (ok : Layered.load hash false limit idx crc cache w z bs = some ys) :
+    load hash limit k idx crc cache w z bs = some ys := by
+  obtain ⟨_,_,p,f,_⟩ := Normal.source data ok
+  obtain rfl := Layered.exactFrame _ _ _ _ _ _ _ _ p
+  rw [load,exactBuffer f k]
+  exact ok
+
+theorem sequential (data : Inverse.Bytes bs)
+    (ok : Layered.load hash false limit idx crc cache w z bs = some ys) :
+    load hash limit .stream idx crc cache w z (bs ++ tail) = some ys ∧
+    declared idx crc w z (bs ++ tail) = some bs.length ∧ (bs ++ tail).drop bs.length = tail := by
+  obtain ⟨_,_,p,f,_⟩ := Normal.source data ok
+  obtain rfl := Layered.exactFrame _ _ _ _ _ _ _ _ p
+  rw [load,stream f]
+  exact ⟨ok,extent _ _ _ f tail,List.drop_left⟩
+
+theorem strict (data : Inverse.Bytes bs)
+    (ok : Layered.load hash false limit idx crc cache w z bs = some ys) :
+    load hash limit .storage idx crc cache w z (bs ++ tail) =
+      if tail = [] then some ys else none := by
+  obtain ⟨_,_,p,f,_⟩ := Normal.source data ok
+  obtain rfl := Layered.exactFrame _ _ _ _ _ _ _ _ p
+  rw [load,storage f]
+  split <;> simp [ok]
+
+theorem whole (data : Inverse.Bytes bs)
+    (ok : Layered.load hash false limit idx crc cache w z bs = some ys) :
+    load hash limit .memory idx crc cache w z (bs ++ tail) =
+      if !crc || crcOk (bs ++ tail) then some ys else none := by
+  obtain ⟨_,_,p,f,_⟩ := Normal.source data ok
+  obtain rfl := Layered.exactFrame _ _ _ _ _ _ _ _ p
+  rw [load,memory f]
+  split <;> simp [ok]
+
+theorem unanimous (data : Inverse.Bytes bs)
+    (ok : Layered.load hash false limit idx crc cache w z bs = some ys) :
+    (∀ mode, load hash limit mode idx crc cache w z (bs ++ tail) = some ys) ↔ tail = [] := by
+  constructor
+  · intro all
+    specialize all .storage
+    rw [strict data ok] at all
+    split at all
+    · assumption
+    contradiction
+  intro e mode
+  rw [e,List.append_nil]
+  exact reopen data ok
+
+theorem splitVerdict (data : Inverse.Bytes bs)
+    (ok : Layered.load hash false limit idx crc cache w z bs = some ys) :
+    load hash limit .stream idx crc cache w z (bs ++ tail) ≠
+      load hash limit .memory idx crc cache w z (bs ++ tail) ↔
+      crc = true ∧ crcOk (bs ++ tail) = false := by
+  rw [(sequential (tail:=tail) data ok).1,whole data ok]
+  cases crc <;> cases crcOk (bs ++ tail) <;> simp
+
+theorem freshTrailer (data : Inverse.Bytes bs)
+    (ok : Layered.load hash false limit idx true cache w z bs = some ys) :
+    load hash limit .memory idx true cache w z (bs ++ (tail ++ Frame.checksum (bs ++ tail))) =
+      some ys := by
+  rw [whole data ok,← List.append_assoc,checksum]
+  rfl
+
+theorem nextFrame (data : Inverse.Bytes bs)
+    (ok : Layered.load hash false limit idx crc cache w z bs = some ys)
+    {a b c : Bool} {u v : Nat} {zs : List Cells.Union.Child}
+    (bytes : Inverse.Bytes tail)
+    (next : Layered.load hash false limit a b c u v tail = some zs) :
+    let raw := bs ++ tail
+    load hash limit .stream idx crc cache w z raw = some ys ∧
+      (declared idx crc w z raw).bind (fun n =>
+        load hash limit .stream a b c u v (raw.drop n)) = some zs := by
+  obtain ⟨first,size,eq⟩ := sequential (tail:=tail) data ok
+  dsimp only
+  rw [size]
+  exact ⟨first,by simp [reopen bytes next]⟩
+
+def unchecked (idx crc cache : Bool) (w z : Nat) (rs : List Nat) (items : List Item) :=
+  let body := items.flatMap (Layered.wire w)
+  let index := if idx then Layered.tableBytes cache w z rs items else []
+  [181,238,156,114,Frame.flag idx crc w + cache.toNat*32,z] ++ (Wide.emit w items.length ++
+    (Wide.emit w rs.length ++ (Wide.emit w 0 ++ (Wide.emit z body.length ++
+      (Wide.many w rs ++ (index ++ body))))))
+
+theorem bodyLength (fit : fits w z rs items) (tail : List Nat) :
+    let body := unchecked idx true cache w z rs items
+    declared idx true w z (body ++ tail) = some (body.length + 4) := by
+  obtain ⟨_,_,_,_,n,r,size,_⟩ := fit
+  have zero : 0 < 256 ^ w := Nat.pow_pos (by decide)
+  cases idx <;>
+    simp [-List.length_flatMap,declared,unchecked,word _ _ n,word _ _ r,word _ _ zero,
+      word _ _ size,Frames.manyLength,Frame.emitLength,Layered.indexLength] <;> omega
+
+theorem given (a : List Nat) (h : tail.length = 4) :
+    crcOk (a ++ tail) = true ↔ tail = Frame.checksum a := by
+  simp [crcOk,h]
+
+theorem corrected (a : List Nat) (h : tail.length = 4) :
+    repair (a ++ tail) = a ++ Frame.checksum a := by
+  simp [repair,h]
+
+theorem damaged (fit : fits w z rs items) (h : tail.length = 4) (extra : List Nat)
+    (wrong : tail ≠ Frame.checksum (unchecked idx true cache w z rs items)) :
+    let raw := unchecked idx true cache w z rs items ++ tail
+    isolate .stream idx true w z (raw ++ extra) = none ∧
+      isolate .memory idx true w z (raw ++ extra) =
+        if crcOk (raw ++ extra) then some (frame idx true cache w z rs items) else none := by
+  let a := unchecked idx true cache w z rs items
+  have e : declared idx true w z ((a ++ tail) ++ extra) = some (a.length+4) := by
+    rw [List.append_assoc]
+    exact bodyLength fit _
+  have bad : crcOk (a ++ tail) = false := Bool.eq_false_iff.mpr (fun t => wrong ((given a h).mp t))
+  have cut : ((a ++ tail) ++ extra).take (a.length+4) = a ++ tail := by
+    simpa only [List.length_append,h] using List.take_left (l₁:=a ++ tail) (l₂:=extra)
+  have le : a.length + 4 ≤ ((a ++ tail) ++ extra).length := by simp [h]
+  have eq : repair (a ++ tail) = frame idx true cache w z rs items := corrected a h
+  change isolate _ _ _ _ _ ((a ++ tail) ++ extra) = _ ∧
+    isolate _ _ _ _ _ ((a ++ tail) ++ extra) = _
+  simp only [isolate,e,bind,Option.bind,enough,beq_iff_eq,le,decide_true,ite_false,ite_true,
+    Bool.not_true,cut,Bool.false_eq_true,eq]
+  simp [bad]
+  rfl
+
+-- Fields projected by the reader after basic header validation.
+def add (a b : Nat) : Option Nat :=
+  if a+b < 2^64 then some (a+b) else none
+
+def endAt (idx crc : Bool) (count z head body : Nat) := do
+  let a ← add head (if idx then count*z else 0)
+  let b ← add a body
+  add b (if crc then 4 else 0)
+
+def check (idx crc strict : Bool) (count z head body size : Nat) :=
+  match endAt idx crc count z head body with
+  | none => false
+  | some n => enough (if strict then .storage else .memory) n size
+
+variable {count head body size n : Nat}
+
+theorem product (bound : count < 256^4) (off : z ≤ 8) : count*z < 2^64 := by
+  have := Nat.mul_le_mul_left count off
+  omega
+
+theorem exactSum :
+    endAt idx crc count z head body = some n ↔
+      n = head + (if idx then count*z else 0) + body + (if crc then 4 else 0) ∧ n < 2^64 := by
+  unfold endAt
+  generalize (if idx then count*z else 0) = a
+  generalize (if crc then 4 else 0) = b
+  by_cases x : head+a < 2^64 <;> by_cases y : head+a+body < 2^64 <;>
+    by_cases z : head+a+body+b < 2^64 <;> simp [add, *] <;> omega
+
+
+theorem criterion {strict : Bool} :
+    check idx crc strict count z head body size = true ↔
+      ∃ n, n = head + (if idx then count*z else 0) + body + (if crc then 4 else 0) ∧
+        n < 2^64 ∧ n ≤ size ∧ (strict = true → n = size) := by
+  unfold check
+  split
+  · rename_i e
+    simp only [Bool.false_eq_true,false_iff]
+    rintro ⟨m,r,b,_⟩
+    rw [exactSum.mpr ⟨r,b⟩] at e
+    contradiction
+  rename_i n e
+  obtain ⟨r,b⟩ := exactSum.mp e
+  cases strict <;> simp [enoughIff,←r,b]
+
+theorem truncated {strict : Bool}
+    (short : size < head + (if idx then count*z else 0) + body + (if crc then 4 else 0)) :
+    check idx crc strict count z head body size = false := by
+  rw [Bool.eq_false_iff]
+  intro h
+  obtain ⟨_,r,_,le,_⟩ := criterion.mp h
+  omega
+
+theorem declaredAt (fit : fits w z rs items)
+    (bound : (frame idx crc cache w z rs items).length < 2^64) :
+    endAt idx crc items.length z (6+w+w+w+z+rs.length*w)
+      (items.flatMap (Layered.wire w)).length =
+      declared idx crc w z (frame idx crc cache w z rs items ++ tail) := by
+  rw [extent idx crc cache fit tail,exactSum]
+  refine ⟨?_,bound⟩
+  cases idx <;> cases crc <;>
+    simp [-List.length_flatMap,frame,Frames.manyLength,Frame.emitLength,Layered.indexLength,
+      Frames.checksumLength] <;> omega
+
+end Cells.Boundary
+
+#print axioms Cells.Boundary.checksum
+#print axioms Cells.Boundary.fixed
+#print axioms Cells.Boundary.extent
+#print axioms Cells.Boundary.enoughIff
+#print axioms Cells.Boundary.stream
+#print axioms Cells.Boundary.storage
+#print axioms Cells.Boundary.memory
+#print axioms Cells.Boundary.short
+#print axioms Cells.Boundary.shortHeader
+#print axioms Cells.Boundary.exactBuffer
+#print axioms Cells.Boundary.reopen
+#print axioms Cells.Boundary.sequential
+#print axioms Cells.Boundary.strict
+#print axioms Cells.Boundary.whole
+#print axioms Cells.Boundary.unanimous
+#print axioms Cells.Boundary.splitVerdict
+#print axioms Cells.Boundary.freshTrailer
+#print axioms Cells.Boundary.nextFrame
+#print axioms Cells.Boundary.bodyLength
+#print axioms Cells.Boundary.given
+#print axioms Cells.Boundary.corrected
+#print axioms Cells.Boundary.damaged
+#print axioms Cells.Boundary.product
+#print axioms Cells.Boundary.exactSum
+#print axioms Cells.Boundary.criterion
+#print axioms Cells.Boundary.truncated
+#print axioms Cells.Boundary.declaredAt
