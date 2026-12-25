@@ -1609,6 +1609,8 @@ for group, markers in GROUPS.items():
             ("Machine.Windows", 29),
             ("Machine.Loads", 16),
             ("Machine.Begins", 19),
+            ("Machine.Slices", 31),
+            ("Machine.Reads", 28),
             ("Machine.Arithmetic", 35),
             ("Machine.RepeatPair", 20),
             ("Cells.MarkedCache", 8),

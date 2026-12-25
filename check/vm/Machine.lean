@@ -9196,3 +9196,386 @@ end Machine.Begins
 #print axioms Machine.Begins.classify
 #print axioms Machine.Begins.emptyOrShorter
 #print axioms Machine.Begins.allImmediate
+
+namespace Machine.Slices
+
+-- Strict prefix and suffix comparisons use the same nonempty extension.
+theorem extension (a b : List Nat) (proper : Bool) :
+    edge proper a b ↔ ∃ t, a ++ t = b ∧ (proper = true → t ≠ []) := by
+  simp only [edge,Bool.and_eq_true,List.isPrefixOf_iff_prefix]
+  constructor
+  · rintro ⟨⟨t,rfl⟩,p⟩
+    exact ⟨t,rfl,fun h hz => by simp [h,hz] at p⟩
+  · rintro ⟨t,rfl,p⟩
+    refine ⟨List.prefix_append _ _,?_⟩
+    cases proper
+    · rfl
+    · simpa using List.length_pos_iff.mpr (p rfl)
+
+theorem trailing (a b : List Nat) (proper : Bool) :
+    edge proper a.reverse b.reverse ↔ ∃ t, t ++ a = b ∧ (proper = true → t ≠ []) := by
+  rw [extension]
+  constructor
+  · rintro ⟨t,h,p⟩
+    exact ⟨t.reverse,by simpa using congrArg List.reverse h,by simpa using p⟩
+  · rintro ⟨t,rfl,p⟩
+    exact ⟨t.reverse,by simp,by simpa using p⟩
+
+theorem trans (a b c : List Nat) (p q : Bool)
+    (x : edge p a b) (y : edge q b c) : edge (p||q) a c := by
+  obtain ⟨u,rfl,hu⟩ := (extension _ _ _).mp x
+  obtain ⟨v,rfl,hv⟩ := (extension _ _ _).mp y
+  refine (extension _ _ _).mpr ⟨u++v,by simp,?_⟩
+  simp
+  grind
+
+theorem both (a b : List Nat) : edge false a b ∧ edge false b a ↔ a = b := by
+  simp only [edge,Bool.and_eq_true,List.isPrefixOf_iff_prefix]
+  simp
+  constructor
+  · rintro ⟨⟨x,rfl⟩,⟨y,h⟩⟩
+    have n := congrArg List.length h
+    simp at n
+    simp [n.1]
+  · rintro rfl
+    simp
+
+theorem comparable (a b xs : List Nat) (x : edge false a xs) (y : edge false b xs)
+    (l : a.length ≤ b.length) : edge false a b := by
+  simp [edge,List.isPrefixOf_iff_prefix,List.prefix_iff_eq_take] at *
+  exact x.trans (by rw [y,List.take_take,Nat.min_eq_left l])
+
+theorem strictCheck (a b : List Nat) (r : Nat) :
+    edge false a b ↔ (Begins.check false b a r).1 = 0 := by
+  simp [Begins.check,edge]
+  split <;> simp_all
+
+theorem small (a b : List Nat) :
+    a < b ↔ edge true a b ∨
+      ∃ (i : Nat) (h₁ : i < a.length) (h₂ : i < b.length),
+        (∀ (j : Nat) (_ : j < i), a[j] = b[j]) ∧ a[i] < b[i] := by
+  simp [List.lt_iff_exists,edge,List.isPrefixOf_iff_prefix,List.prefix_iff_eq_take]
+
+theorem compareSmall (x y : List Nat) (r : Nat) : eval 4 r x y = -1 ↔ x < y := by
+  simp [eval];split <;> simp_all <;> split <;> decide
+
+theorem order (x y : List Nat) :
+    (x < y ∧ ¬ y < x ∧ x ≠ y) ∨ x = y ∨ (y < x ∧ ¬ x < y ∧ x ≠ y) := by
+  induction x generalizing y with
+  | nil => cases y <;> simp
+  | cons a xs ih =>
+    cases y with
+    | nil => simp
+    | cons b ys =>
+      simp only [List.cons_lt_cons_iff,List.cons.injEq]
+      specialize ih ys
+      grind
+
+theorem never (x : List Nat) : ¬ x < x := by
+  induction x with
+  | nil => simp
+  | cons a xs ih => simp [ih]
+
+theorem compareEqual (x y : List Nat) (r : Nat) : eval 4 r x y = 0 ↔ x = y := by
+  rcases order x y with ⟨lt,_,ne⟩ | rfl | ⟨gt,nlt,ne⟩
+  · simp [eval,lt,ne]
+  · simp [eval,never]
+  · simp [eval,nlt,gt,ne]
+
+theorem compareSwap (x y : List Nat) (r : Nat) :
+    eval 4 r x y = - eval 4 r y x := by
+  rcases order x y with ⟨lt,ngt,_⟩ | rfl | ⟨gt,nlt,_⟩
+  · simp [eval,lt,ngt]
+  · simp [eval,never]
+  · simp [eval,nlt,gt]
+
+theorem sameBits (x y : List Nat) (r : Nat) :
+    eval 5 r x y = -1 ↔ eval 4 r x y = 0 := by
+  rw [compareEqual];simp [eval,flag]
+
+theorem common (x y z : List Nat) (r : Nat) :
+    eval 4 r (z++x) (z++y) = eval 4 r x y := by
+  induction z with
+  | nil => rfl
+  | cons a z ih =>
+    simp only [List.cons_append]
+    rw [← ih]
+    simp [eval]
+
+theorem firstDifference (z xs ys : List Nat) (r a b : Nat) (diff : a ≠ b) :
+    eval 4 r (z++(a::xs)) (z++(b::ys)) = if a < b then -1 else 1 := by
+  rw [common]
+  by_cases h : a < b
+  · simp [eval,List.cons_lt_cons_iff,h]
+  · have gt : b < a := by omega
+    simp [eval,List.cons_lt_cons_iff,h,diff,gt]
+
+theorem shorter (xs z : List Nat) (r : Nat) (extra : z ≠ []) :
+    eval 4 r xs (xs++z) = -1 := by
+  rw [compareSmall,small]
+  exact Or.inl ((extension _ _ _).mpr ⟨z,rfl,fun _ => extra⟩)
+
+theorem prefixOps (x y : List Nat) (r : Nat) :
+    eval 8 r x y = flag (edge false x y) ∧ eval 9 r x y = flag (edge false y x) ∧
+    eval 10 r x y = flag (edge true x y) ∧ eval 11 r x y = flag (edge true y x) :=
+  ⟨rfl,rfl,rfl,rfl⟩
+
+theorem suffixOps (x y : List Nat) (r : Nat) :
+    eval 12 r x y = flag (edge false x.reverse y.reverse) ∧
+    eval 13 r x y = flag (edge false y.reverse x.reverse) ∧
+    eval 14 r x y = flag (edge true x.reverse y.reverse) ∧
+    eval 15 r x y = flag (edge true y.reverse x.reverse) := ⟨rfl,rfl,rfl,rfl⟩
+
+theorem highest (x y : List Nat) (r : Nat) :
+    eval 3 r x y = -1 ↔ ∃ z, y = 1::z := by
+  cases y with
+  | nil => simp [eval,flag]
+  | cons a ys => simp [eval,flag]
+
+theorem ignoresRefs (a b : List Nat) (r s k : Nat) (h : 3 ≤ k) :
+    step k 2 2 r a b = step k 2 2 s a b := by
+  have h0 : k ≠ 0 := by omega
+  have h1 : k ≠ 1 := by omega
+  have h2 : k ≠ 2 := by omega
+  simp [step,eval,h0,h1,h2]
+
+open Numbers
+
+theorem digit (x : Nat) (xs : List Nat) : big (x::xs) = x*2^xs.length + big xs := by
+  rw [← List.singleton_append,bigAppend]
+  simp [big]
+
+theorem numeric (x y : List Nat) (bx : binary x) (by' : binary y) (l : x.length = y.length) :
+    x < y ↔ big x < big y := by
+  induction x generalizing y with
+  | nil =>
+    have hy : y = [] := by simpa using l.symm
+    subst y
+    simp
+  | cons a xs ih =>
+    cases y with
+    | nil => simp at l
+    | cons b ys =>
+      have u : a < 2 := bx a (by simp)
+      have v : b < 2 := by' b (by simp)
+      have hx : binary xs := fun c hc => bx c (by simp [hc])
+      have hy : binary ys := fun c hc => by' c (by simp [hc])
+      simp only [List.length_cons,Nat.succ.injEq] at l
+      rw [List.cons_lt_cons_iff,digit,digit,l,ih ys hx hy l]
+      have lx := bigBound _ hx
+      have ly := bigBound _ hy
+      rw [l] at lx
+      have a' : a = 0 ∨ a = 1 := by omega
+      have b' : b = 0 ∨ b = 1 := by omega
+      rcases a' with rfl|rfl <;> rcases b' with rfl|rfl <;> simp <;> omega
+
+theorem ranked (x y : List Nat) (r : Nat) (bx : binary x) (by' : binary y)
+    (l : x.length = y.length) :
+    eval 4 r x y = if big x < big y then -1 else if big y < big x then 1 else 0 := by
+  simp [eval,numeric x y bx by' l,numeric y x by' bx l.symm]
+
+end Machine.Slices
+
+namespace Machine.Reads
+
+theorem stopped (b : Nat) (xs : List Nat) :
+    (xs.drop (leading b xs)).head? ≠ some b := by
+  induction xs with
+  | nil => simp
+  | cons c xs ih =>
+    by_cases h : c = b
+    · subst c
+      simpa [leading] using ih
+    · simp [leading,h]
+
+theorem threshold (b : Nat) (xs : List Nat) (n : Nat) :
+    n ≤ leading b xs ↔ List.replicate n b <+: xs := by
+  induction xs generalizing n with
+  | nil => cases n <;> simp [leading]
+  | cons c xs ih =>
+    cases n with
+    | zero => simp
+    | succ n =>
+      by_cases h : c = b
+      · subst c
+        simp [leading,List.replicate_succ,← ih]
+      · simp [leading,h,List.replicate_succ,Ne.symm h]
+
+theorem greatest (b : Nat) (xs : List Nat) (n : Nat) :
+    n = leading b xs ↔ List.replicate n b <+: xs ∧ ¬ List.replicate (n+1) b <+: xs := by
+  rw [← threshold,← threshold];omega
+
+theorem suffix (b : Nat) (xs : List Nat) (n : Nat) :
+    n ≤ leading b xs.reverse ↔ ∃ t, t ++ List.replicate n b = xs := by
+  rw [threshold]
+  constructor
+  · rintro ⟨t,h⟩
+    exact ⟨t.reverse,by simpa using congrArg List.reverse h⟩
+  · rintro ⟨t,rfl⟩
+    exact ⟨t.reverse,by simp⟩
+
+theorem scan (x xs : List Nat) (r : Nat) :
+    Slices.eval 16 r x xs = Int.ofNat (leading 0 xs) ∧
+    Slices.eval 17 r x xs = Int.ofNat (leading 1 xs) ∧
+    Slices.eval 18 r x xs = Int.ofNat (leading 0 xs.reverse) ∧
+    Slices.eval 19 r x xs = Int.ofNat (leading 1 xs.reverse) := ⟨rfl,rfl,rfl,rfl⟩
+
+theorem projected (xs : List Nat) (b r : Nat) :
+    run b r xs =
+      (0,Int.ofNat (leading b xs) ::
+        (Begins.check false xs (List.replicate (leading b xs) b) r).2) := by
+  have ok := List.isPrefixOf_iff_prefix.mpr ((threshold b xs _).mp (Nat.le_refl _))
+  simp [run,Begins.check,ok]
+
+theorem noFurtherRun (xs : List Nat) (b : Nat) : leading b (xs.drop (leading b xs)) = 0 := by
+  have stop := stopped b xs
+  cases h : xs.drop (leading b xs) with
+  | nil => rfl
+  | cons c cs =>
+    rw [h] at stop
+    simp at stop
+    simp [leading,stop]
+
+theorem continuation (xs ys : List Nat) (b : Nat) :
+    leading b (xs ++ ys) =
+      if leading b xs = xs.length then xs.length + leading b ys else leading b xs := by
+  induction xs with
+  | nil => simp [leading]
+  | cons a xs ih =>
+    by_cases h : a = b
+    · subst a
+      simp [leading] at ih ⊢
+      rw [ih]
+      split <;> simp_all <;> omega
+    · simp [leading,h]
+
+-- Resolve the output slot against the current child list, preserving
+-- multiplicity even for equal children and repeated references.
+def resolve (children : List α) (result : Nat × List Int) : Option α :=
+  match result with
+  | (0,i::_) => if i < 0 then none else children[i.toNat]?
+  | _ => none
+
+theorem indexed (children : List α) (i n : Nat) :
+    resolve children (reference false i children.length n) = children[i]? := by
+  by_cases h : i < children.length
+  · rw [preload _ _ _ h]
+    simp [resolve];omega
+  · rw [shortage _ _ _ _ (by omega),List.getElem?_eq_none (by omega)]
+    rfl
+
+theorem selected (xs : List Nat) (children : List α) (i : Nat) (h : i < 4) :
+    resolve children (step (0x4c+i) 2 0 children.length xs) = children[i]? ∧
+    resolve children (step 0x48 2 (3+i) children.length xs) = children[i]? := by
+  rw [fixedIndex _ _ _ h]
+  have eq : step 0x48 2 (3+i) children.length xs = reference false i children.length xs.length := by
+    have ht : Capacity.arg (3+i) 3 = 0 := by unfold Capacity.arg;split <;> first | omega | split <;> omega
+    simp [step,ht]
+  simp [eq,indexed]
+
+theorem firstRef (xs : List Nat) (children : List α) :
+    resolve children (step 0xd4 2 0 children.length xs) = children.head? := by
+  cases children with
+  | nil => rfl
+  | cons c cs => rfl
+
+def pop (xs : List Nat) (children : List α) : Option (α × List α) := do
+  let result := step 0xd4 2 0 children.length xs
+  let c ← resolve children result
+  match result.2 with
+  | [_,0,b,i,r] =>
+    if b = Int.ofNat xs.length ∧ r = Int.ofNat children.length ∧ i ≥ 0 then
+      some (c,children.drop i.toNat)
+    else none
+  | _ => none
+
+theorem popNonempty (xs : List Nat) (c : α) (cs : List α) :
+    pop xs (c::cs) = some (c,cs) := by
+  simp only [pop,firstRef]
+  simp [consume]
+
+theorem popEmpty (xs : List Nat) : pop xs ([] : List α) = none := by rfl
+
+def fetch (xs : List Nat) (children : List α) : Nat → Option (List α × List α)
+  | 0 => some ([],children)
+  | n+1 => do
+    let (c,tail) ← pop xs children
+    let (done,rest) ← fetch xs tail n
+    return (c::done,rest)
+
+theorem partition (xs : List Nat) (cs : List α) (n : Nat) :
+    fetch xs cs n = if n ≤ cs.length then some (cs.take n,cs.drop n) else none := by
+  induction n generalizing cs with
+  | zero => simp [fetch]
+  | succ n ih =>
+    rw [fetch]
+    cases cs with
+    | nil => simp [popEmpty]
+    | cons c cs =>
+      by_cases h : n ≤ cs.length <;> simp [popNonempty,ih,h]
+
+theorem allRefs (xs : List Nat) (cs : List α) :
+    fetch xs cs cs.length = some (cs,[]) ∧ fetch xs cs (cs.length+1) = none := by
+  simp [partition]
+
+theorem afterFetch (xs : List Nat) (cs done rest : List α) (n i : Nat)
+    (h : i < 4) (ok : fetch xs cs n = some (done,rest)) :
+    resolve rest (step 0x48 2 (3+i) rest.length xs) = cs[n+i]? := by
+  rw [partition] at ok
+  split at ok
+  · simp at ok
+    rw [(selected _ _ _ h).2,← ok.2,List.getElem?_drop]
+  · contradiction
+
+theorem joined (xs : List Nat) (cs done rest : List α) (n : Nat)
+    (ok : fetch xs cs n = some (done,rest)) : done ++ rest = cs ∧ done.length = n := by
+  rw [partition] at ok
+  split at ok
+  · rename_i fit
+    simp at ok
+    rw [← ok.1,← ok.2]
+    simp [Nat.min_eq_left fit]
+  · contradiction
+
+end Machine.Reads
+
+#print axioms Machine.Slices.extension
+#print axioms Machine.Slices.trailing
+#print axioms Machine.Slices.trans
+#print axioms Machine.Slices.both
+#print axioms Machine.Slices.comparable
+#print axioms Machine.Slices.strictCheck
+#print axioms Machine.Slices.small
+#print axioms Machine.Slices.compareSmall
+#print axioms Machine.Slices.order
+#print axioms Machine.Slices.never
+#print axioms Machine.Slices.compareEqual
+#print axioms Machine.Slices.compareSwap
+#print axioms Machine.Slices.sameBits
+#print axioms Machine.Slices.common
+#print axioms Machine.Slices.firstDifference
+#print axioms Machine.Slices.shorter
+#print axioms Machine.Slices.prefixOps
+#print axioms Machine.Slices.suffixOps
+#print axioms Machine.Slices.highest
+#print axioms Machine.Slices.ignoresRefs
+#print axioms Machine.Slices.digit
+#print axioms Machine.Slices.numeric
+#print axioms Machine.Slices.ranked
+#print axioms Machine.Reads.stopped
+#print axioms Machine.Reads.threshold
+#print axioms Machine.Reads.greatest
+#print axioms Machine.Reads.suffix
+#print axioms Machine.Reads.scan
+#print axioms Machine.Reads.projected
+#print axioms Machine.Reads.noFurtherRun
+#print axioms Machine.Reads.continuation
+#print axioms Machine.Reads.indexed
+#print axioms Machine.Reads.selected
+#print axioms Machine.Reads.firstRef
+#print axioms Machine.Reads.popNonempty
+#print axioms Machine.Reads.popEmpty
+#print axioms Machine.Reads.partition
+#print axioms Machine.Reads.allRefs
+#print axioms Machine.Reads.afterFetch
+#print axioms Machine.Reads.joined
