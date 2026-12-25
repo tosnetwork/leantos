@@ -128,6 +128,35 @@ models against the observed prefixes and an eight-step edge trace,
 including equal IDs at adjacent positions. Two additional proof edits
 change the position check and ID equality.
 
+### Per-executor evidence
+
+Each RocksDB reader emits sorted UTF-8 keys and values separated by a
+tab and terminated by LF. The [snapshot checker](check/recovery_receipts.py)
+hashes every row in that order after checking the exact expected store.
+Each receipt identifies the frozen or reviewed executable by label and
+SHA-256 and records the stage, row count, block cursor, fees, published
+and claimed counts, and dump digest. The eleven expected snapshots
+come from the immutable corpus and projection.
+
+| Stage | Blocks | Published outputs | Claimed outputs |
+| --- | ---: | ---: | ---: |
+| Continuous | 366 | 112 | 112 |
+| Initial | 0 | 0 | 0 |
+| Before commit, block then claim | 226 | 64 | 0 then 14 |
+| After commit, block then claim | 270 | 80 | 14 then 41 |
+| After flush, block then claim | 337 | 93 | 41 then 69 |
+| Finish, block then claim | 366 | 112 | 69 then 112 |
+| After rejected redelivery | 366 | 112 | 112 |
+
+The full evidence audit resolves the expected executors from the
+recorded revisions. It requires exactly eleven ordered receipts per
+executor, so the two frozen engines alone cannot satisfy a review
+requiring newer builds. When both reviewed engines are selected this
+gives 44 receipts. Each final dump has 1,059 rows and must equal the
+continuous dump, including after the last stale acknowledgment.
+These digests represent the harness's logical key-value state. They
+exclude physical database files and their layout.
+
 ### Interleaved publication and claims
 
 The combined Lean model `Recovery.Joint` starts with no published

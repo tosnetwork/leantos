@@ -11,6 +11,7 @@ import recovery_archive
 import recovery_boot
 import recovery_close
 import recovery_history
+import recovery_receipts
 import vm_catalog
 from compare import ROOT, SEND_TREES, tos_tree
 from native_scope import cpp_receipt
@@ -1742,6 +1743,7 @@ def audit(d):
     check_controls(controls)
     revisions = (d / "revision").read_text().splitlines()
     check_main(log, revisions)
+    recovery_receipts.validate(log, recovery_receipts.manifest(*revisions[-2:]))
     if check_cpp(log, revisions[-2]):
         compare_transfers(d / "transfer/cpp.jsonl", d / "transfer-main/cpp.jsonl")
     counts = dict(COUNTS)

@@ -52,6 +52,7 @@ import recovery_archive
 import recovery_boot
 import recovery_close
 import recovery_history
+import recovery_receipts
 import recovery_store
 import ref_flow_cases
 import register_cases
@@ -291,6 +292,63 @@ def check_decisions():
 
 
 check_decisions()
+
+
+def check_recovery_snapshots():
+    receipts = recovery_receipts
+    key = next(iter(native_scope.BUILDS))
+    with (
+        patch.object(receipts, "reviewed", return_value=True),
+        patch.object(receipts, "tree", return_value=key),
+        patch.object(receipts, "tos_tree", return_value="unintegrated"),
+    ):
+        frozen = receipts.manifest("cpp", native_scope.RUST_BASE)
+        third = receipts.manifest("cpp", "rust")
+        with patch.object(receipts, "tos_tree", return_value=compare.SEND_BASE[0]):
+            fourth = receipts.manifest("cpp", "rust")
+    if (
+        frozen != list(receipts.FROZEN)
+        or third
+        != frozen + [("main-rust", native_scope.BUILDS[key]["block_conformance"])]
+        or fourth
+        != third
+        + [
+            (
+                "main-cpp",
+                native_scope.cpp_build(compare.SEND_BASE[0])[1]["conformance-ref-cli"],
+            )
+        ]
+    ):
+        raise ValueError("wrong recovery engine selection")
+    with patch.object(receipts, "reviewed", return_value=False):
+        fails(receipts.manifest, "cpp", "rust")
+    checkpoints = receipts.CHECKPOINTS
+    if len(checkpoints) != 11 or len(set(checkpoints)) != 11:
+        raise ValueError("wrong recovery inventory")
+    lines = [
+        f"Recovery snapshot {label} {sha} {row}"
+        for label, sha in fourth
+        for row in checkpoints
+    ]
+    for engines in [frozen, third, fourth]:
+        selected = lines[: 11 * len(engines)]
+        log = "\n".join(selected)
+        for bad in (
+            selected[:-1],
+            selected + [selected[-1]],
+            selected[11:],
+            [selected[1], selected[0], *selected[2:]],
+            [selected[0].replace("frozen-cpp", "main-cpp"), *selected[1:]],
+            [selected[0].replace(frozen[0][1], frozen[1][1]), *selected[1:]],
+            [*selected[:-1], selected[-1] + "0"],
+        ):
+            fails(receipts.validate, "\n".join(bad), engines)
+        receipts.validate(log, engines)
+    fails(receipts.publish, "frozen-cpp", frozen[0][1], ["wrong", *checkpoints[1:]])
+    print("PASS recovery snapshot manifest controls restored")
+
+
+check_recovery_snapshots()
 
 
 def check_close():

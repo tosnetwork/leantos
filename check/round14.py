@@ -13,6 +13,7 @@ import recovery_archive
 import recovery_boot
 import recovery_close
 import recovery_history
+import recovery_receipts
 import recovery_store
 from compare import ROOT, controls, run
 from native_scope import RUST_BASE, cpp_engines, cpp_receipt, engines, reviewed
@@ -407,12 +408,13 @@ def replay(d, tips):
         binary = Path(os.environ[name])
         pinned(binary, digest)
         recover(d / f"journal-{label}", rows, binary)
-        recovery_store.replay(d / f"db-{label}", rows, binary, name)
+        snapshots = recovery_store.replay(d / f"db-{label}", rows, binary, name)
+        recovery_receipts.publish(label, digest, snapshots)
         print("PASS recovery engine", binary, flush=True)
 
     # Complete both frozen runs before changing the loader's library path.
-    for name in ("TRANSFER_CLI", "BLOCK_RUST"):
-        execute(name, name, PINS[name])
+    execute("frozen-cpp", "TRANSFER_CLI", PINS["TRANSFER_CLI"])
+    execute("frozen-rust", "BLOCK_RUST", PINS["BLOCK_RUST"])
     if tips:
         tos, rtos = tips
         if not reviewed(tos, rtos):

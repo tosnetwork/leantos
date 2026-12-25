@@ -6,6 +6,7 @@ import os
 import subprocess
 from pathlib import Path
 
+import recovery_receipts
 from compare import ROOT, run
 
 HERE = ROOT / "check/recovery"
@@ -301,12 +302,14 @@ def replay(d, rows, engine, name):
     )
     reference = read(continuous, tool)
     verify(reference, final)
+    snapshots = [recovery_receipts.snapshot("continuous", reference)]
 
     path = d / "interrupted"
     path.mkdir()
     write(path, tool, [(initial, "applied")])
     state = read(path, tool)
     verify(state, snapshot(rows, 0, 0))
+    snapshots.append(recovery_receipts.snapshot("initial", state))
     duplicate = None
     trace = []
     # Each ack cut leaves further work. More outputs are appended before retry.
@@ -329,6 +332,7 @@ def replay(d, rows, engine, name):
         write(path, tool, requests, cut)
         state = read(path, tool)
         verify(state, snapshot(rows, stop - int(cut == "before"), sent))
+        snapshots.append(recovery_receipts.snapshot(cut + "-block", state))
         done = int(state["done"])
         for p in range(start, stop):
             trace.append(("block", p, 0, int(p < done), min(p + 1, done)))
@@ -346,6 +350,7 @@ def replay(d, rows, engine, name):
         write(path, tool, requests, cut)
         state = read(path, tool)
         verify(state, snapshot(rows, done, target - int(cut == "before")))
+        snapshots.append(recovery_receipts.snapshot(cut + "-claim", state))
         observed = int(state["sent"])
         for p in range(sent, target):
             durable = int(p < observed)
@@ -355,7 +360,10 @@ def replay(d, rows, engine, name):
     end = len(ids)
     write(path, tool, [(ack(p, ids[-1], "commit"), "skip") for p in (end, end - 1)])
     trace.extend([("ack", p, ids[-1], 1, end) for p in (end, end - 1)])
-    verify(read(path, tool), reference)
+    stale = read(path, tool)
+    verify(stale, reference)
+    snapshots.append(recovery_receipts.snapshot("stale", stale))
     joint_model(d, rows, ids, trace)
     mutations(path, tool, final)
     print(marker(name), flush=True)
+    return snapshots
