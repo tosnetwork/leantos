@@ -10352,3 +10352,429 @@ end Machine.Dynamic
 #print axioms Machine.Dynamic.identity
 #print axioms Machine.Dynamic.pickSingle
 #print axioms Machine.Dynamic.dropRepeated
+
+namespace Machine.Builder
+
+-- A list of child identities carries order and multiplicity. The model
+-- uses ordinary builder contents, not how an implementation stores them.
+structure Data (α : Type) where
+  bits : List Int
+  refs : List α
+
+def valid (d : Data α) := d.bits.length ≤ 1023 ∧ d.refs.length ≤ 4
+
+def join (d f : Data α) : Data α := ⟨d.bits ++ f.bits,d.refs ++ f.refs⟩
+
+def chain (d : Data α) : List (Data α) → Option (Data α)
+  | [] => some d
+  | f :: fs =>
+    let result := append d.bits.length d.refs.length f.bits.length f.refs.length
+    if result.1 = 0 then chain (join d f) fs else none
+
+def pack (fs : List (Data α)) : Data α :=
+  ⟨(fs.map Data.bits).flatten,(fs.map Data.refs).flatten⟩
+
+theorem accepted (d f : Data α) :
+    fits d.bits.length d.refs.length f.bits.length f.refs.length ↔ valid (join d f) := by
+  simp [valid,join,fits]
+
+theorem assoc (d a b : Data α) : join (join d a) b = join d (join a b) := by
+  simp [join]
+
+theorem split (a b : List (Data α)) : pack (a++b) = join (pack a) (pack b) := by
+  simp [pack,join]
+
+theorem earlier (d f : Data α) (ok : valid (join d f)) : valid d := by
+  simp [valid,join] at *
+  omega
+
+theorem later (d f : Data α) (ok : valid (join d f)) : valid f := by
+  simp [valid,join] at *
+  omega
+
+theorem exactChain (d : Data α) (fs : List (Data α)) (initial : valid d) (result : Data α) :
+    chain d fs = some result ↔ valid (join d (pack fs)) ∧ result = join d (pack fs) := by
+  induction fs generalizing d with
+  | nil => simp [chain,pack,join,initial,eq_comm]
+  | cons f fs ih =>
+    rw [chain]
+    have eq : join d (pack (f::fs)) = join (join d f) (pack fs) := by simp [pack,join]
+    rw [eq]
+    dsimp only
+    split
+    · rename_i ok
+      exact ih _ ((accepted _ _).mp ((appendAccepted _ _ _ _).mp ok))
+    · rename_i bad
+      simp [show ¬ valid (join (join d f) (pack fs)) from fun h => bad ((appendAccepted _ _ _ _).mpr ((accepted _ _).mpr (earlier _ _ h)))]
+
+theorem overflowChain (d : Data α) (fs : List (Data α)) (initial : valid d) :
+    chain d fs = none ↔ ¬ valid (join d (pack fs)) := by
+  constructor
+  · intro bad h
+    have eq := (exactChain d fs initial _).mpr ⟨h,rfl⟩
+    rw [bad] at eq
+    contradiction
+  · intro bad
+    cases e : chain d fs with
+    | none => rfl
+    | some result => exact False.elim (bad ((exactChain d fs initial _).mp e).1)
+
+theorem chainAppend (d : Data α) (a b : List (Data α)) :
+    chain d (a++b) = (chain d a).bind (fun t => chain t b) := by
+  induction a generalizing d with
+  | nil => rfl
+  | cons f a ih =>
+    rw [List.cons_append,chain,chain]
+    dsimp only
+    split
+    · exact ih _
+    · rfl
+
+theorem firstShort (d out f : Data α) (a b : List (Data α)) (ok : chain d a = some out)
+    (bad : ¬ valid (join out f)) : chain d (a++f::b) = none := by
+  rw [chainAppend,ok,Option.bind_some,chain]
+  simp [appendAccepted,accepted,bad]
+
+theorem recover (d f : Data α) :
+    (join d f).bits.drop d.bits.length = f.bits ∧
+    (join d f).refs.drop d.refs.length = f.refs ∧
+    (join d f).bits.take d.bits.length = d.bits ∧
+    (join d f).refs.take d.refs.length = d.refs := by
+  simp [join]
+
+theorem checkChain (d : Data α) (fs : List (Data α)) (initial : valid d) (q : Bool) :
+    let f := pack fs
+    check q d.bits.length d.refs.length f.bits.length f.refs.length =
+      if (chain d fs).isSome then (0,if q then [-1] else []) else if q then (0,[0]) else (8,[]) := by
+  cases e : chain d fs with
+  | none =>
+    have bad := (overflowChain d _ initial).mp e
+    simp [check,accepted,bad]
+  | some out =>
+    have ok := ((exactChain d _ initial _).mp e).1
+    simp [check,accepted,ok]
+
+-- A charge list stops at the first unpaid amount and never visits later
+-- charges. Natural-number models put no machine word bound on accounting.
+theorem reached (g u : Nat) (xs : List Nat) :
+    spend g u xs ≤ g ↔ u+xs.sum ≤ g := by
+  induction xs generalizing u with
+  | nil => simp [spend]
+  | cons x xs ih =>
+    rw [spend,List.sum_cons]
+    split
+    · omega
+    · rw [ih];omega
+
+theorem suffixCharge (g u : Nat) (xs ys : List Nat) (ok : u+xs.sum ≤ g) :
+    spend g u (xs++ys) = spend g (u+xs.sum) ys := by
+  induction xs generalizing u with
+  | nil => simp
+  | cons x xs ih =>
+    rw [List.sum_cons] at ok ⊢
+    rw [List.cons_append,spend,ite_eq_right (by omega),ih (u+x) (by omega),Nat.add_assoc]
+
+theorem firstOver (g u x : Nat) (a b : List Nat) (ok : u+a.sum ≤ g) (bad : g < u+a.sum+x) :
+    spend g u (a++x::b) = u+a.sum+x := by
+  rw [suffixCharge _ _ _ _ ok,firstUnfunded _ _ _ _ bad]
+
+theorem firstWitness (g u : Nat) (xs : List Nat) (start : u ≤ g)
+    (over : g < spend g u xs) :
+    ∃ a x b, xs = a++x::b ∧ u+a.sum ≤ g ∧ g < u+a.sum+x ∧ spend g u xs = u+a.sum+x := by
+  induction xs generalizing u with
+  | nil => simp [spend] at over;omega
+  | cons x xs ih =>
+    rw [spend] at over ⊢
+    split at over
+    · rename_i bad
+      exact ⟨[],x,xs,rfl,by simp [start],by simpa using bad,by simp [bad]⟩
+    · rename_i paid
+      obtain ⟨a,y,b,rfl,ok,bad,eq⟩ := ih _ (by omega) over
+      exact ⟨x::a,y,b,rfl,by simp;omega,by simp;omega,by simp [paid,eq,Nat.add_assoc]⟩
+
+theorem exactlyPaid (g u : Nat) (xs : List Nat) :
+    (spend g u xs ≤ g ∧ spend g u xs = u+xs.sum) ↔ u+xs.sum ≤ g :=
+  ⟨fun h => (reached _ _ _).mp h.1,fun h => ⟨(reached _ _ _).mpr h,spendCovered _ _ _ h⟩⟩
+
+theorem paidCode (g : Nat) (costs : List Nat) (s : Nat × List Int) :
+    (if g < spend g 0 costs then (14,spend g 0 costs,[Int.ofNat (spend g 0 costs)]) else
+      (s.1,spend g 0 costs,s.2)).1 = 0 ↔ s.1 = 0 ∧ costs.sum ≤ g := by
+  have ok := reached g 0 costs
+  simp only [Nat.zero_add] at ok
+  split <;> simp <;> omega
+
+theorem completed (k tag g : Nat) (s : Nat × List Int) :
+    (run k tag g s).1 = 0 ↔ s.1 = 0 ∧
+      (charges k tag).sum + (if k = 0xc9 then 500 else 0) + 5 ≤ g := by
+  let costs := charges k tag ++ (if k = 0xc9 ∧ s.1 = 0 then [500] else []) ++ [if s.1 = 0 then 5 else 50]
+  have eq := paidCode g costs (s.1,if s.1 = 0 then s.2 else [0])
+  refine eq.trans ?_
+  by_cases ok : s.1 = 0
+  · by_cases mode : k = 0xc9 <;> simp [costs,ok,mode,Nat.add_assoc]
+  · simp [ok]
+
+theorem restore (k t g : Nat) (s : Nat × List Int) (bad : s.1 ≠ 0) :
+    run k t g s = if (charges k t).sum+50 ≤ g then (s.1,(charges k t).sum+50,[0])
+      else let total := spend g 0 (charges k t ++ [50])
+           (14,total,[Int.ofNat total]) := by
+  unfold run
+  simp [bad]
+  by_cases ok : (charges k t).sum+50 ≤ g
+  · rw [spendCovered _ _ _ (by simpa)]
+    simp [ok,Nat.not_lt.mpr ok]
+  · have low : g < spend g 0 (charges k t ++ [50]) :=
+      Nat.lt_of_not_le (fun h => ok (by simpa using (reached _ _ _).mp h))
+    simp [ok,low]
+
+end Machine.Builder
+
+namespace Machine.Store
+open Builder
+
+-- Link stores append one supplied identity while inline stores append
+-- both lists. The caller has already validated the child itself.
+def fragment (k : Nat) (child : α) (source : Data α) : Data α :=
+  if k < 2 then ⟨[],[child]⟩ else source
+
+def result (d source : Data α) (k : Nat) (rev q : Bool) :=
+  store k rev q d.bits.length d.refs.length source.bits.length source.refs.length
+
+theorem accepts (d source : Data α) (child : α) (k : Nat) (ok : valid d) :
+    room k d.bits.length d.refs.length source.bits.length source.refs.length ↔
+      valid (join d (fragment k child source)) := by
+  by_cases mode : k < 2
+  · simp [room,valid,join,fragment,mode] at *
+    omega
+  · simp [room,fragment,mode,accepted]
+
+theorem commit (d source : Data α) (child : α) (k : Nat) (rev q : Bool) (ok : valid d)
+    (fit : valid (join d (fragment k child source))) :
+    let out := join d (fragment k child source)
+    result d source k rev q = (0,[if k < 2 then 3 else 2,Int.ofNat out.bits.length,
+      Int.ofNat out.refs.length] ++ (if q then [0] else [])) := by
+  have yes := (accepts _ _ _ _ ok).mpr fit
+  by_cases mode : k < 2 <;> simp [result,store,yes,mode,join,fragment]
+
+theorem rollbackPair (d source : Data α) (child : α) (k : Nat) (rev : Bool) (ok : valid d)
+    (bad : ¬ valid (join d (fragment k child source))) :
+    result d source k rev true = (0,rollback rev) ∧ result d source k rev false = (8,[]) := by
+  have no := (not_congr (accepts d source child k ok)).mpr bad
+  simp [result,store,no]
+
+theorem exactRoom (d source : Data α) (child : α) (k : Nat) (rev : Bool) (ok : valid d) :
+    (result d source k rev false).1 = 0 ↔ (chain d [fragment k child source]).isSome := by
+  simp [result,store,chain,appendAccepted,accepted,← accepts d source child k ok]
+  split <;> simp_all
+
+theorem pass (n r x y k : Nat) (rev q : Bool) :
+    (step 3 k rev q n r x y).1 = 0 ↔ room k n r x y ∨ q := by
+  simp [step,store]
+  split <;> cases q <;> simp_all
+
+theorem paid (k budget tag n r x y : Nat) :
+    let op := if k = 0xcc then 0 else if k = 0xcd then 5 else k-16
+    let kind := op%4
+    let rev := decide (op%8 ≥ 4)
+    let quiet := decide (op ≥ 8)
+    (run k budget tag n r x y).1 = 0 ↔
+      tag = 3 ∧ (room kind n r x y ∨ quiet) ∧
+      setup tag kind rev * 18 + (if k < 0xcc then 26 else 18) +
+        (if kind = 1 ∧ room kind n r x y then 500 else 0) + 5 ≤ budget := by
+  let op := if k = 0xcc then 0 else if k = 0xcd then 5 else k-16
+  let kind := op%4
+  let rev := decide (op%8 ≥ 4)
+  let quiet := decide (op ≥ 8)
+  let s := step tag kind rev quiet n r x y
+  let prior := List.replicate (setup tag kind rev) 18
+  let fees := prior ++ [if k < 0xcc then 26 else 18] ++ allocation kind tag n r x y ++ [if s.1 = 0 then 5 else 50]
+  have eq := paidCode budget fees (s.1,if s.1 = 0 then s.2 else [0])
+  refine eq.trans ?_
+  by_cases validTag : tag = 3
+  · subst tag
+    change s.1 = 0 ∧ fees.sum ≤ budget ↔ 3 = 3 ∧ (room kind n r x y ∨ quiet) ∧ setup 3 kind rev * 18 + (if k < 0xcc then 26 else 18) + (if kind = 1 ∧ room kind n r x y then 500 else 0) + 5 ≤ budget
+    have success : s.1 = 0 ↔ room kind n r x y ∨ quiet := pass _ _ _ _ _ _ _
+    by_cases ok : s.1 = 0
+    · have f := success.mp ok
+      by_cases charge : kind = 1 <;> by_cases good : room kind n r x y <;>
+        simp_all [fees,allocation,prior,Nat.add_assoc]
+    · simp [ok,(not_congr success).mp ok]
+  · have bad : s.1 ≠ 0 := by unfold s step;split <;> simp_all
+    simp [bad,validTag]
+
+end Machine.Store
+
+namespace Machine.BitStore
+
+open IntegerStore
+
+theorem stream (w u : Nat) :
+    (List.range w).reverse.map (fun i => if u.testBit i then (1 : Int) else 0) =
+      (msb w u).map Int.ofNat := by
+  apply List.ext_getElem
+  · simp [msb]
+  intro i h k
+  simp only [List.getElem_map,List.getElem_reverse,List.getElem_range,List.length_range,msb]
+  split <;> rfl
+
+theorem castTrim (xs : List Nat) (h : Numbers.binary xs) :
+    trim (xs.map Int.ofNat) = (Begins.unpad xs).map Int.ofNat := by
+  rcases Begins.classify xs h with blank|⟨z,eq⟩
+  · have eq := congrArg Begins.unpad blank
+    rw [Begins.zeros] at eq
+    rw [eq,blank,List.map_replicate]
+    exact BitStore.blank _
+  · calc
+      _ = trim ((Begins.unpad xs ++ [1] ++ List.replicate z 0).map Int.ofNat) := by
+        exact congrArg (fun ys => trim (ys.map Int.ofNat)) eq
+      _ = _ := by rw [List.map_append,List.map_append,List.map_replicate];exact marked _ _
+
+theorem fieldBinary (w u : Nat) : Numbers.binary (msb w u) := by
+  intro a ha
+  obtain ⟨i,_,rfl⟩ := List.mem_map.mp ha
+  split <;> decide
+
+theorem literalDecoded (w raw : Nat) :
+    literal w raw = (Begins.unpad (msb (2+8*w) raw)).map Int.ofNat := by
+  dsimp only [literal]
+  rw [stream,castTrim _ (fieldBinary _ _)]
+
+theorem canonical (xs : List Nat) (h : Numbers.binary xs) :
+    msb xs.length (Numbers.big xs) = xs := by
+  apply Numbers.bigUnique (fieldBinary _ _) h
+  · simp [msb]
+  · rw [msbRead,Nat.mod_eq_of_lt (Numbers.bigBound _ h)]
+
+theorem encode (xs : List Nat) (w z : Nat) (h : Numbers.binary xs)
+    (width : xs.length + 1 + z = 2+8*w) :
+    let data := xs ++ [1] ++ List.replicate z 0
+    let raw := Numbers.big data
+    raw < 2^(2+8*w) ∧ literal w raw = xs.map Int.ofNat := by
+  let data := xs ++ [1] ++ List.replicate z 0
+  have len : data.length = 2+8*w := by simp [data];omega
+  have ok : Numbers.binary data := by
+    intro b hb
+    simp only [data,List.mem_append,List.mem_singleton,List.mem_replicate] at hb
+    rcases hb with (hx|rfl)|⟨_,rfl⟩
+    · exact h _ hx
+    · decide
+    · decide
+  refine ⟨by rw [← len];exact Numbers.bigBound _ ok,?_⟩
+  change literal w (Numbers.big data) = _
+  rw [literalDecoded,← len,canonical data ok]
+  exact congrArg (List.map Int.ofNat) (Begins.unpadMarker xs z)
+
+theorem deliver (xs : List Nat) (w z n r refs links : Nat) (h : Numbers.binary xs)
+    (width : xs.length + 1 + z = 2+8*w) (enough : refs ≤ links)
+    (ok : Builder.fits n r xs.length refs) :
+    inline 128 2 n r w refs links (Numbers.big (xs ++ [1] ++ List.replicate z 0)) =
+      (0,Int.ofNat refs :: xs.map Int.ofNat) := by
+  obtain ⟨small,exactBits⟩ := encode xs w z h width
+  simp [-List.append_assoc,inline,Nat.not_lt.mpr enough,Nat.not_le.mpr small,exactBits,append,ok]
+
+theorem nullLiteral (w : Nat) : literal w 0 = [] := by
+  rw [literalDecoded]
+  simp [msb,List.map_const',Begins.zeros]
+
+theorem literalBinary (w raw : Nat) :
+    Numbers.binary ((literal w raw).map Int.toNat) := by
+  rw [literalDecoded,List.map_map]
+  have asNat : Int.toNat ∘ Int.ofNat = id := by funext a;rfl
+  rw [asNat,List.map_id]
+  have h := fieldBinary (2+8*w) raw
+  rcases Begins.classify _ h with eq|⟨n,eq⟩
+  · rw [eq,Begins.zeros]
+    simp [Numbers.binary]
+  · intro a ha
+    exact h a (by rw [eq];simp [ha])
+
+theorem recheckPrefix (w raw : Nat) (suffix : List Nat) (r : Nat) :
+    let xs := (literal w raw).map Int.toNat
+    let pat := Begins.unpad (msb (2+8*w) raw)
+    (Begins.check false (xs++suffix) pat r).1 = 0 ∧ (xs++suffix).drop pat.length = suffix := by
+  have asNat : Int.toNat ∘ Int.ofNat = id := by funext a;rfl
+  simp only [literalDecoded,List.map_map,asNat,List.map_id,Begins.matching,List.drop_left]
+  simp
+
+theorem appendChain (d f : Builder.Data α) :
+    (append d.bits.length d.refs.length f.refs.length f.bits).1 = 0 ↔
+      (Builder.chain d [f]).isSome := by
+  rw [successIff]
+  simp [Builder.chain,Builder.appendAccepted]
+  rfl
+
+theorem exactInline (n r w refs links raw : Nat) :
+    (inline 128 2 n r w refs links raw).1 = 0 ↔
+    refs ≤ links ∧ raw < 2^(2+8*w) ∧ Builder.fits n r (literal w raw).length refs := by
+  simp [inline]
+  split <;> simp_all [successIff,Builder.fits] <;> omega
+
+end Machine.BitStore
+
+namespace Machine.Store
+open Builder
+
+theorem feeWhenFull (n r x y : Nat) (k : Nat) (rev q : Bool) (bad : ¬room k n r x y) :
+    allocation k 3 n r x y = [] ∧
+    (step 3 k rev q n r x y) = if q then (0,rollback rev) else (8,[]) := by
+  simp [allocation,step,store,bad]
+
+theorem quietInline (d source : Data α) (child : α) (k : Nat) (rev : Bool) (ok : valid d)
+    (bad : ¬ valid (join d (fragment k child source))) :
+    let out := result d source k rev true
+    out.1 = 0 ∧ out.2 = rollback rev ∧ allocation k 3 d.bits.length d.refs.length
+      source.bits.length source.refs.length = [] := by
+  have no := (not_congr (accepts d source child k ok)).mpr bad
+  simp [(rollbackPair d source child k rev ok bad).1,allocation,no]
+
+theorem paidQuiet (k budget n r x y : Nat) (code : 24 ≤ k ∧ k ≤ 31) :
+    (run k budget 3 n r x y).1 = 0 ↔
+      setup 3 ((k-16)%4) (decide ((k-16)%8 ≥ 4)) * 18 + 26 +
+        (if (k-16)%4 = 1 ∧ room ((k-16)%4) n r x y then 500 else 0) + 5 ≤ budget := by
+  have m : k ≠ 0xcc := by omega
+  have n' : k ≠ 0xcd := by omega
+  have a : 8 ≤ k-16 := by omega
+  have b : k < 0xcc := by omega
+  simp [paid,m,n',a,b]
+
+end Machine.Store
+
+#print axioms Machine.Builder.accepted
+#print axioms Machine.Builder.assoc
+#print axioms Machine.Builder.split
+#print axioms Machine.Builder.earlier
+#print axioms Machine.Builder.later
+#print axioms Machine.Builder.exactChain
+#print axioms Machine.Builder.overflowChain
+#print axioms Machine.Builder.chainAppend
+#print axioms Machine.Builder.firstShort
+#print axioms Machine.Builder.recover
+#print axioms Machine.Builder.checkChain
+#print axioms Machine.Builder.reached
+#print axioms Machine.Builder.suffixCharge
+#print axioms Machine.Builder.firstOver
+#print axioms Machine.Builder.firstWitness
+#print axioms Machine.Builder.exactlyPaid
+#print axioms Machine.Builder.paidCode
+#print axioms Machine.Builder.completed
+#print axioms Machine.Builder.restore
+#print axioms Machine.Store.accepts
+#print axioms Machine.Store.commit
+#print axioms Machine.Store.rollbackPair
+#print axioms Machine.Store.exactRoom
+#print axioms Machine.Store.pass
+#print axioms Machine.Store.paid
+#print axioms Machine.Store.feeWhenFull
+#print axioms Machine.Store.quietInline
+#print axioms Machine.Store.paidQuiet
+#print axioms Machine.BitStore.stream
+#print axioms Machine.BitStore.castTrim
+#print axioms Machine.BitStore.fieldBinary
+#print axioms Machine.BitStore.literalDecoded
+#print axioms Machine.BitStore.canonical
+#print axioms Machine.BitStore.encode
+#print axioms Machine.BitStore.deliver
+#print axioms Machine.BitStore.nullLiteral
+#print axioms Machine.BitStore.literalBinary
+#print axioms Machine.BitStore.recheckPrefix
+#print axioms Machine.BitStore.appendChain
+#print axioms Machine.BitStore.exactInline
