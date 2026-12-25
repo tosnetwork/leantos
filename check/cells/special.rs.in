@@ -1,0 +1,75 @@
+use std::io::{self,BufRead};
+type UInt256 = [u8;32];
+type Result<T> = std::result::Result<T,()>;
+const SHA256_SIZE: usize = 32;
+const DEPTH_SIZE: usize = 2;
+macro_rules! fail { ($($args:tt)*) => { return Err(()) } }
+mod cell {
+    #[derive(Copy,Clone,PartialEq)]
+    pub enum CellType { LibraryReference, MerkleProof, MerkleUpdate }
+}
+use cell::CellType;
+#[derive(Clone)]
+struct Child(UInt256,u16);
+impl Child {
+    fn hash_depth(&self, level: usize) -> (&UInt256,u16) { assert_eq!(level,0); (&self.0,self.1) }
+    fn hash(&self, level: usize) -> &UInt256 { self.hash_depth(level).0 }
+    fn depth(&self, level: usize) -> u16 { self.hash_depth(level).1 }
+}
+struct Cell {
+    data: Vec<u8>, references: Vec<Child>, length_in_bits: usize, cell_type: CellType,
+}
+impl Cell {
+    fn reference(&self,i: usize) -> Result<&Child> { self.references.get(i).ok_or(()) }
+    fn data(&self) -> &[u8] { &self.data }
+    fn cell_type(&self) -> CellType { self.cell_type }
+    fn layout(&self) -> Result<()> {
+        let bits_len = self.length_in_bits;
+        let refs_count = self.references.len();
+        match self.cell_type {
+@LAYOUT@
+        }
+        Ok(())
+    }
+@READER@
+}
+trait Check { fn check_merkle_children(&self) -> Result<()>; }
+impl Check for Cell {
+    #[allow(unused_variables)] // The fail! adapter discards the diagnostic name.
+@BUILDER@
+}
+fn main() {
+    for line in io::stdin().lock().lines() {
+        let line = line.unwrap();
+        let mut xs = line.split_whitespace().map(|x| x.parse::<usize>().unwrap());
+        let bits = xs.next().unwrap();
+        let count = xs.next().unwrap();
+        let refs = xs.by_ref().take(count).collect::<Vec<_>>();
+        let mut pool = Vec::new();
+        for _ in 0..2 {
+            let mut hash = [0;32];
+            for b in &mut hash { *b = xs.next().unwrap() as u8; }
+            let depth = (xs.next().unwrap() << 8) | xs.next().unwrap();
+            pool.push(Child(hash,depth as u16));
+        }
+        let data = xs.map(|x| x as u8).collect::<Vec<_>>();
+        assert_eq!(data.len(),(bits+7)/8);
+        let cell_type = match data[0] {
+            2 => CellType::LibraryReference,
+            3 => CellType::MerkleProof,
+            4 => CellType::MerkleUpdate,
+            _ => unreachable!(),
+        };
+        let references = refs.iter().map(|&i| pool[i].clone()).collect();
+        let c = Cell { data, references, length_in_bits: bits, cell_type };
+        let hashes = c.references.iter().map(|x|x.0).collect::<Vec<_>>();
+        let depths = c.references.iter().map(|x|x.1).collect::<Vec<_>>();
+        let direct = c.layout().and_then(|_| Cell::check_merkle_children(&c,None));
+        let stored = c.layout().and_then(|_| Cell::check_merkle_children(&c,Some((&hashes,&depths))));
+        let built = match cell_type {
+            CellType::LibraryReference => c.layout(),
+            _ => Check::check_merkle_children(&c),
+        };
+        println!("{} {} {}",direct.is_ok() as u8, stored.is_ok() as u8, built.is_ok() as u8);
+    }
+}

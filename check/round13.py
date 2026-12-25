@@ -38,7 +38,17 @@ from native_scope import reviewed, tree
 from round2 import RTOS, TOS
 from round5 import BINARIES
 
-from cells import forest, imports, payload, readers, reindex, visit, weight, width
+from cells import (
+    forest,
+    imports,
+    payload,
+    readers,
+    reindex,
+    special,
+    visit,
+    weight,
+    width,
+)
 from cells import frames as frame_check
 
 HERE = ROOT / "check/cells"
@@ -159,7 +169,7 @@ def model(d, rows):
     os.environ["LEAN_PATH"] = str(d)
     (d / "Cells.lean").write_bytes((HERE / "Cells.lean").read_bytes())
     audit = run(d, "lean", "-DwarningAsError=true", "-o", "Cells.olean", "Cells.lean")
-    if b"sorryAx" in audit or audit.count(b"'Cells.") != 544:
+    if b"sorryAx" in audit or audit.count(b"'Cells.") != 576:
         raise ValueError(audit)
     print(audit.decode())
     total = len(rows)
@@ -459,6 +469,7 @@ if __name__ == "__main__":
         model(Path(tmp), rows)
         if "CODEC_TOOLS" in os.environ:
             payload.replay(Path(tmp))
+            special.replay(Path(tmp), HERE / "Fields.lean")
             imported = imports.replay(Path(tmp), HERE / "Import.lean")
             crossed = forest.replay(Path(tmp), HERE / "Terms.lean")
             weighted = weight.replay(Path(tmp), HERE / "Weight.lean")

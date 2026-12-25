@@ -206,6 +206,45 @@ byte and depth comparison. The mapping of offsets in the Rattle loop
 and the Python observer remain trusted and tested. A successful
 Merkle check is conditional on correct external observations.
 
+## Special payloads and child observations
+
+[Cells.Special](check/cells/Cells.lean) models each supplied observation
+as exactly 32 digest bytes and a depth below 65,536. It proves lookup
+in the flat 34-byte table, refusal of missing slots, and equivalence of
+the big-endian number comparison with comparing two depth bytes. Given
+a complete tagged payload, its byte extent and partial-byte flag, the
+layout test is equivalent to checking the bit length and reference
+count. A library reference takes 32 bytes after the tag. A Merkle proof
+requires the selected child's exact digest and depth. An update requires
+both selected digests followed by both depths in reference order.
+Repeated references are permitted. Swapping the complete observations
+in the update succeeds precisely when those observations are equal.
+
+For fitting frames, writing then reading preserves this verdict when
+the same observation table is supplied. The proof checks the table
+length against the row count. It assumes correct observations and
+does not compute a digest or validate a virtualized child.
+
+[The excerpt replay](check/cells/special.py) compiles the C++ library,
+proof and update checks, the Rust layout checks, both observation paths
+of the Rust BOC reader, and the Rust builder's proof and update checks.
+For libraries the third Rust result reuses the layout check. Inputs
+supply parsed tags 2, 3 or 4, exact bit lengths and ordered child
+observations. The adapters model C++ depth loading, zero level masks,
+status handling and successful child access. They omit subsequent
+depth propagation and limits. Values through 65,535 exercise field
+comparison only. These cases make no claim about whole-cell admission
+at such depths.
+
+All four results and Lean agree with expected decisions on 19,046 rows.
+15,240 cover every length from 8 through 1,023 bits and every arity
+from zero through four for each tag. Another 66 valid rows exercise
+different depths, both child orders and repeated references. Flipping
+the high bit at each digest and depth byte generates 3,740 refusals.
+The size sweep contributes three additional matches. Five C++ and six
+Rust edits must disagree on the intended paths and the original
+excerpts must then match again.
+
 ## Stored root metadata
 
 Cells.Stored extends the compact profile to a single level-zero root

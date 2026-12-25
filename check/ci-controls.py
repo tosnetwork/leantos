@@ -1558,6 +1558,7 @@ for group, markers in GROUPS.items():
         for mark in (
             *readers.MARKERS,
             *payload.MARKERS,
+            "PASS special 19046 layouts and child fields 69 matches 11 edits rejected and restored",
             "PASS forest 96 crossed pairs 384 differences 1152 native calls per engine",
             "PASS fixed 384 plain normalizations 384 repeated encodings 384 checksummed cache cycles",
             "PASS early 5406 hits 2118 cache flags 2 additional edits rejected and restored",
@@ -1658,6 +1659,7 @@ for group, markers in GROUPS.items():
             ("Cells.Early", 36),
             ("Cells.Fixed", 35),
             ("Cells.Forest", 32),
+            ("Cells.Special", 32),
             ("DecisionMap.cellPayload", 6),
             ("Recovery.Archive", 15),
             ("Recovery.Joint", 17),
