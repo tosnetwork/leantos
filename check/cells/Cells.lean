@@ -9732,3 +9732,409 @@ end Cells.Index
 #print axioms Cells.Index.readBack
 #print axioms Cells.Index.preserved
 #print axioms Cells.Index.equivalent
+
+
+namespace Cells.Levels
+open Roots (Observation Hash)
+
+-- A cell has four possible levels. A mask bit at i separates levels i and i+1.
+def rises (m i : Nat) := m.testBit i
+def slot (m i : Nat) := ((List.range i).filter (rises m)).length
+def count (m : Nat) := slot m 3
+
+-- Lower endpoints select increasing significant levels. Upper endpoints
+-- implement the reverse fill of unoccupied levels.
+def lower (m : Nat) := (List.range 4).filter fun i => i == 0 || rises m (i-1)
+def upper (m : Nat) := (List.range 4).filter fun i => i == 3 || rises m i
+
+def low (m i : Nat) := (lower m)[slot m i]?.getD 0
+def high (m i : Nat) := (upper m)[slot m i]?.getD 3
+
+structure Bounds (m i : Nat) : Prop where
+  first : low m i ≤ i
+  last : i ≤ high m i
+  limit : high m i ≤ 3
+  lowSlot : slot m (low m i) = slot m i
+  highSlot : slot m (high m i) = slot m i
+  index : slot m i ≤ count m
+  bits : m % 2^(low m i) = m % 2^(high m i)
+
+instance (m i : Nat) : Decidable (Bounds m i) :=
+  decidable_of_iff (low m i ≤ i ∧ i ≤ high m i ∧ high m i ≤ 3 ∧
+    slot m (low m i) = slot m i ∧ slot m (high m i) = slot m i ∧
+    slot m i ≤ count m ∧ m % 2^(low m i) = m % 2^(high m i))
+    ⟨fun ⟨a,b,c,d,e,f,g⟩ => ⟨a,b,c,d,e,f,g⟩,
+     fun h => ⟨h.first,h.last,h.limit,h.lowSlot,h.highSlot,h.index,h.bits⟩⟩
+
+variable {m i j : Nat}
+
+theorem endpoints (hm : m < 8) (hi : i ≤ 3) : Bounds m i := by
+  have h : ∀ x : Fin 8, ∀ y : Fin 4, Bounds x.val y.val := by decide
+  exact h ⟨m,hm⟩ ⟨i,by omega⟩
+
+theorem lengths (hm : m < 8) :
+    (lower m).length = count m + 1 ∧ (upper m).length = count m + 1 ∧ count m ≤ 3 := by
+  have h : ∀ x : Fin 8, (lower x.val).length = count x.val + 1 ∧
+      (upper x.val).length = count x.val + 1 ∧ count x.val ≤ 3 := by decide
+  exact h ⟨m,hm⟩
+
+theorem shift (hm : m < 8) (hi : i ≤ 3) :
+    slot m (low (m/2) i + 1) = slot m (min 3 (high (m/2) i + 1)) := by
+  have h : ∀ x : Fin 8, ∀ y : Fin 4, slot x.val (low (x.val/2) y.val + 1) =
+      slot x.val (min 3 (high (x.val/2) y.val + 1)) := by decide
+  exact h ⟨m,hm⟩ ⟨i,by omega⟩
+
+-- At corresponding child levels a proof uses the next level, clamped
+-- at the upper endpoint. Sparse masks keep the same representation slot.
+def atSlot (xs : List Observation) (i : Nat) := xs[i]?.getD (0,[])
+def get (m : Nat) (xs : List Observation) (i : Nat) := atSlot xs (slot m i)
+def payload (xs : List Observation) := 3 :: Special.entry (atSlot xs 0)
+def body (m i : Nat) (xs : List Observation) (previous : Option (List Nat)) :=
+  [9 + 32*(m % 2^i),70] ++ previous.getD (payload xs)
+
+def compute (hash : Hash) (head : List Nat) (child : Observation) : Observation :=
+  (child.1+1,hash (head ++ Special.depthBytes child ++ child.2))
+
+def lowerStep (hash : Hash) (m : Nat) (xs : List Observation) (i : Nat)
+    (previous : Option (List Nat)) :=
+  let j := low (m/2) i
+  compute hash (body (m/2) j xs previous) (get m xs (j+1))
+
+def upperStep (hash : Hash) (m : Nat) (xs : List Observation) (i : Nat)
+    (previous : Option (List Nat)) :=
+  let j := high (m/2) i
+  compute hash (body (m/2) j xs previous) (get m xs (min 3 (j+1)))
+
+theorem equalStep (hash : Hash) (hm : m < 8) (hi : i ≤ 3)
+    (xs : List Observation) (previous : Option (List Nat)) :
+    lowerStep hash m xs i previous = upperStep hash m xs i previous := by
+  simp only [lowerStep,upperStep,body,get,shift hm hi,
+    (endpoints (m := m/2) (by omega) hi).bits]
+
+-- The sweep uses one value per occupied slot. Subsequent rounds use the
+-- previous digest in place of the payload and retain the original d2.
+abbrev Step := Nat → Option (List Nat) → Observation
+
+def sweep (f : Step) (indices : List Nat) (previous : Option (List Nat)) : List Observation :=
+  match indices with
+  | [] => []
+  | i::is =>
+    let x := f i previous
+    x :: sweep f is (some x.2)
+
+theorem sameSweep (hash : Hash) (hm : m < 8) (xs : List Observation)
+    (indices : List Nat) (valid : ∀ i ∈ indices, i ≤ 3) (previous : Option (List Nat)) :
+    sweep (lowerStep hash m xs) indices previous =
+    sweep (upperStep hash m xs) indices previous := by
+  induction indices generalizing previous with
+  | nil => rfl
+  | cons i is ih =>
+    simp only [sweep,equalStep hash hm (valid i (by simp)),ih (fun j h => valid j (by simp [h]))]
+
+def wrap (hash : Hash) (m : Nat) (xs : List Observation) :=
+  sweep (lowerStep hash m xs) (lower (m/2)) none
+
+theorem both (hash : Hash) (hm : m < 8) (xs : List Observation) :
+    wrap hash m xs = sweep (upperStep hash m xs) (lower (m/2)) none := by
+  exact sameSweep hash hm xs _ (fun _ h => Nat.le_of_lt_succ (List.mem_range.mp
+    (List.mem_filter.mp h).1)) _
+
+-- Projection of the two client loops with their own lists of levels.
+def front (hash : Hash) (m : Nat) (xs : List Observation) (i : Nat)
+    (previous : Option (List Nat)) :=
+  compute hash (body (m/2) i xs previous) (get m xs (i+1))
+
+def back (hash : Hash) (m : Nat) (xs : List Observation) (i : Nat)
+    (previous : Option (List Nat)) :=
+  compute hash (body (m/2) i xs previous) (get m xs (min 3 (i+1)))
+
+theorem enumerate (hm : m < 8) :
+    (lower m).map (low m) = lower m ∧ (lower m).map (high m) = upper m := by
+  have h : ∀ x : Fin 8, (lower x.val).map (low x.val) = lower x.val ∧
+      (lower x.val).map (high x.val) = upper x.val := by decide
+  exact h ⟨m,hm⟩
+
+theorem reindex (f : Step) (g : Nat → Nat) (indices : List Nat) (previous : Option (List Nat)) :
+    sweep f (indices.map g) previous = sweep (fun i => f (g i)) indices previous := by
+  induction indices generalizing previous with
+  | nil => rfl
+  | cons i is ih => simp [sweep,ih]
+
+theorem increasing (hash : Hash) (hm : m < 8) (xs : List Observation) :
+    sweep (front hash m xs) (lower (m/2)) none = wrap hash m xs := by
+  rw [←(enumerate (m := m/2) (by omega)).1,reindex]
+  rfl
+
+theorem descending (hash : Hash) (hm : m < 8) (xs : List Observation) :
+    sweep (back hash m xs) (upper (m/2)) none = wrap hash m xs := by
+  rw [←(enumerate (m := m/2) (by omega)).2,reindex,both hash hm]
+  rfl
+
+theorem agreement (hash : Hash) (hm : m < 8) (xs : List Observation) :
+    sweep (front hash m xs) (lower (m/2)) none = sweep (back hash m xs) (upper (m/2)) none :=
+  (increasing hash hm xs).trans (descending hash hm xs).symm
+
+theorem size (f : Step) (indices : List Nat) (previous : Option (List Nat)) :
+    (sweep f indices previous).length = indices.length := by
+  induction indices generalizing previous with
+  | nil => rfl
+  | cons i is ih => simp [sweep,ih]
+
+theorem wrapSize (hash : Hash) (hm : m < 8) (xs : List Observation) :
+    (wrap hash m xs).length = count (m/2) + 1 := by
+  rw [wrap,size,(lengths (m := m/2) (by omega)).1]
+
+theorem shifted (hm : m < 8) (hi : i ≤ 3) :
+    slot m (low (m/2) i + 1) = slot m (min 3 (i+1)) := by
+  have h : ∀ x : Fin 8, ∀ y : Fin 4, slot x.val (low (x.val/2) y.val + 1) =
+      slot x.val (min 3 (y.val+1)) := by decide
+  exact h ⟨m,hm⟩ ⟨i,by omega⟩
+
+theorem sweepAt (f : Step) (indices : List Nat) (previous : Option (List Nat))
+    (e : indices[j]? = some i) :
+    ∃ prior, (sweep f indices previous)[j]? = some (f i prior) := by
+  induction indices generalizing j previous with
+  | nil => simp at e
+  | cons x xs ih =>
+    cases j with
+    | zero => simp at e;subst x; exact ⟨previous,rfl⟩
+    | succ j => exact ih _ (by simpa using e)
+
+theorem occupying (hash : Hash) (hm : m < 8) (hi : i ≤ 3) (xs : List Observation) :
+    ∃ prior, get (m/2) (wrap hash m xs) i =
+      compute hash (body (m/2) (low (m/2) i) xs prior) (get m xs (min 3 (i+1))) := by
+  have m' : m/2 < 8 := by omega
+  have b := (endpoints m' hi).index
+  have a : slot (m/2) i < (lower (m/2)).length := by rw [(lengths m').1];omega
+  have e : (lower (m/2))[slot (m/2) i]? = some (low (m/2) i) := by simp [low,a]
+  obtain ⟨prior,h⟩ := sweepAt (front hash m xs) _ none e
+  rw [increasing hash hm] at h
+  refine ⟨prior,?_⟩
+  unfold get atSlot
+  rw [h]
+  simp only [Option.getD_some,front,get,shifted hm hi,atSlot]
+
+theorem depth (hash : Hash) (hm : m < 8) (hi : i ≤ 3) (xs : List Observation) :
+    (get (m/2) (wrap hash m xs) i).1 = (get m xs (min 3 (i+1))).1+1 := by
+  obtain ⟨_,e⟩ := occupying hash hm hi xs
+  rw [e];rfl
+
+def chain (hash : Hash) : Nat → Nat → List Observation → Nat × List Observation
+  | 0,m,xs => (m,xs)
+  | n+1,m,xs => chain hash n (m/2) (wrap hash m xs)
+
+theorem mask (hash : Hash) (m n : Nat) (xs : List Observation) :
+    (chain hash n m xs).1 = m / 2^n := by
+  induction n generalizing m xs with
+  | zero => simp [chain]
+  | succ n ih => rw [chain,ih,Nat.div_div_eq_div_mul,Nat.pow_succ']
+
+theorem chainDepth (hash : Hash) (hm : m < 8) (hi : i ≤ 3) (n : Nat) (xs : List Observation) :
+    let q := chain hash n m xs
+    (get q.1 q.2 i).1 = (get m xs (min 3 (i+n))).1+n := by
+  induction n generalizing m xs with
+  | zero => simp [chain,Nat.min_eq_right hi]
+  | succ n ih =>
+    simp only [chain]
+    rw [ih (by omega),depth hash hm (by omega),show min 3 (min 3 (i+n)+1) = min 3 (i+(n+1))
+      by omega]
+    omega
+
+def fields (m : Nat) (xs : List Observation) := [1,m] ++ Special.fields xs
+
+def data (m : Nat) (xs : List Observation) :=
+  [8+32*m,2*(fields m xs).length] ++ fields m xs
+
+def anchor (hash : Hash) (m : Nat) (xs : List Observation) :=
+  xs ++ [(0,hash (data m xs))]
+
+theorem extent {xs : List Observation} (h : Special.valid xs) :
+    (Special.fields xs).length = 34*xs.length := by
+  induction xs with
+  | nil => rfl
+  | cons x xs ih =>
+    specialize ih (Special.tail h)
+    have sz := (h x (by simp)).2.1
+    simp [Special.fields,Special.depthBytes,sz] at ih ⊢
+    omega
+
+theorem width {xs : List Observation} (h : Special.valid xs) (len : xs.length = count m) :
+    (fields m xs).length = 2+34*count m := by
+  simp [fields,extent h,len]
+  omega
+
+theorem stored (hash : Hash) {xs : List Observation} (len : xs.length = count m)
+    (lt : slot m i < count m) :
+    get m (anchor hash m xs) i = get m xs i := by
+  simp [get,atSlot,anchor,List.getElem?_append_left (by omega : slot m i < xs.length)]
+
+theorem highest (hash : Hash) {xs : List Observation} (len : xs.length = count m)
+    (eq : slot m i = count m) :
+    get m (anchor hash m xs) i = (0,hash (data m xs)) := by
+  simp [get,atSlot,anchor,eq,←len]
+
+def height (m : Nat) := if m < 2 then 1 else if m < 4 then 2 else 3
+
+theorem top (hm : m < 8) :
+    slot m (min 3 (height m)) = count m ∧ m / 2^height m = 0 := by
+  have h : ∀ x : Fin 8, slot x.val (min 3 (height x.val)) = count x.val ∧
+      x.val / 2^height x.val = 0 := by decide
+  exact h ⟨m,hm⟩
+
+theorem rootDepth (hash : Hash) (hm : m < 8) {xs : List Observation}
+    (len : xs.length = count m) :
+    let q := chain hash (height m) m (anchor hash m xs)
+    q.1 = 0 ∧ (get q.1 q.2 0).1 = height m := by
+  refine ⟨(mask _ _ _ _).trans (top hm).2,?_⟩
+  have h := chainDepth (i := 0) hash hm (by omega) (height m) (anchor hash m xs)
+  simp only [Nat.zero_add,highest hash len (top hm).1] at h
+  exact h
+
+def within (m : Nat) (xs : List Observation) (limit : Nat) :=
+  (List.range 4).all (fun i => decide ((get m xs i).1 ≤ limit))
+
+def accepted (hash : Hash) (limit : Nat) : Nat → Nat → List Observation → Bool
+  | 0,m,xs => within m xs limit
+  | n+1,m,xs => within m xs limit && accepted hash limit n (m/2) (wrap hash m xs)
+
+theorem allLayers (hash : Hash) (hm : m < 8) (xs : List Observation) (limit n : Nat) :
+    accepted hash limit n m xs = true ↔ ∀ k ≤ n, ∀ i ≤ 3,
+      (get m xs (min 3 (i+k))).1 + k ≤ limit := by
+  induction n generalizing m xs with
+  | zero =>
+    simp only [accepted,within,List.all_eq_true,List.mem_range,decide_eq_true_eq,
+      Nat.le_zero,forall_eq,Nat.add_zero]
+    constructor
+    · intro h i hi;rw [Nat.min_eq_right hi];exact h i (by omega)
+    intro h i hi
+    simpa [Nat.min_eq_right (by omega : i ≤ 3)] using h i (by omega)
+  | succ n ih =>
+    rw [accepted,Bool.and_eq_true,ih (by omega)]
+    simp only [within,List.all_eq_true,List.mem_range,decide_eq_true_eq]
+    constructor
+    · rintro ⟨h,g⟩ k hk i hi
+      cases k with
+      | zero => simpa [Nat.min_eq_right hi] using h i (by omega)
+      | succ k =>
+        specialize g k (by omega) i hi
+        rw [depth hash hm (by omega),show min 3 (min 3 (i+k)+1) = min 3 (i+(k+1))
+          by omega] at g
+        omega
+    intro all
+    constructor
+    · intro i hi
+      simpa [Nat.min_eq_right (by omega : i ≤ 3)] using all 0 (by omega) i (by omega)
+    intro k hk i hi
+    rw [depth hash hm (by omega),show min 3 (min 3 (i+k)+1) = min 3 (i+(k+1))
+      by omega]
+    specialize all (k+1) (by omega) i hi
+    omega
+
+theorem independent (hash other : Hash) (hm : m < 8) (xs : List Observation) (limit n : Nat) :
+    accepted hash limit n m xs = accepted other limit n m xs := by
+  apply Bool.eq_iff_iff.mpr
+  rw [allLayers hash hm,allLayers other hm]
+
+theorem heightBound (m : Nat) : height m ≤ 3 := by
+  unfold height
+  split <;> try split
+  all_goals omega
+
+-- At layer k, the minimum source level that can still be used is k.
+-- A stored slot persists up to its upper endpoint (or the last wrapper).
+def ceiling (m limit : Nat) (xs : List Observation) :=
+  (List.range 4).all fun i => decide ((get m xs i).1 + min (height m) (high m i) ≤ limit)
+
+theorem budget (hash : Hash) (hm : m < 8) (xs : List Observation) (limit : Nat) :
+    accepted hash limit (height m) m xs = ceiling m limit xs := by
+  apply Bool.eq_iff_iff.mpr
+  rw [allLayers hash hm]
+  simp only [ceiling,List.all_eq_true,List.mem_range,decide_eq_true_eq]
+  constructor
+  · intro h i hi
+    have e := endpoints hm (i := i) (by omega)
+    let k := min (height m) (high m i)
+    have last := e.limit
+    have b : k ≤ high m i := Nat.min_le_right _ _
+    have v : high m i-k ≤ 3 := by omega
+    have p := h k (Nat.min_le_left _ _) _ v
+    rw [Nat.sub_add_cancel b,Nat.min_eq_right last] at p
+    simpa only [get,e.highSlot] using p
+  intro h k hk i hi
+  have b := heightBound m
+  have q : min 3 (i+k) ≤ 3 := by omega
+  have x := (endpoints hm q).last
+  exact Nat.le_trans (Nat.add_le_add_left (by omega) _) (h _ (by omega : min 3 (i+k) < 4))
+
+theorem minimal (hm : m < 8) (p : 0 < m) (n : Nat) :
+    m / 2^n = 0 ↔ height m ≤ n := by
+  rw [Nat.div_eq_zero_iff_lt (Nat.pow_pos (by decide))]
+  by_cases h : n < 3
+  · have finite : ∀ x : Fin 8, ∀ y : Fin 3, 0 < x.val →
+        (x.val < 2^y.val ↔ height x.val ≤ y.val) := by decide
+    exact finite ⟨m,hm⟩ ⟨n,h⟩ p
+  have large : 2^3 ≤ 2^n := Nat.pow_le_pow_right (by decide) (by omega)
+  have bound := heightBound m
+  omega
+
+theorem dataWidth {xs : List Observation} (h : Special.valid xs) (len : xs.length = count m) :
+    data m xs = [8+32*m, 4+68*count m, 1,m] ++ xs.flatMap Prod.snd ++
+      xs.flatMap Special.depthBytes := by
+  rw [data,width h len,show 2*(2+34*count m) = 4+68*count m by omega]
+  simp [fields,Special.fields]
+
+theorem first (hash : Hash) (m : Nat) (xs : List Observation) :
+    front hash m xs 0 none =
+      let c := get m xs 1
+      (c.1+1,hash ([9,70,3] ++ Special.entry (atSlot xs 0) ++ Special.depthBytes c ++ c.2)) := by
+  simp [front,compute,body,payload,List.append_assoc,Nat.mod_one]
+
+theorem later (hash : Hash) (m i : Nat) (xs : List Observation) (prior : List Nat) :
+    front hash m xs i (some prior) =
+      let c := get m xs (i+1)
+      (c.1+1,hash ([9+32*((m/2)%2^i),70] ++ prior ++ Special.depthBytes c ++ c.2)) := by
+  rfl
+
+theorem byteSize (m : Nat) (xs : List Observation) (previous : Option (List Nat)) (i : Nat)
+    (length : (atSlot xs 0).2.length = 32) (prev : ∀ p, previous = some p → p.length = 32) :
+    (body m i xs previous).length = if previous.isSome then 34 else 37 := by
+  cases previous with
+  | none => simp [body,payload,Special.entry,Special.depthBytes,length]
+  | some p => simp [body,prev p rfl]
+
+end Cells.Levels
+
+#print axioms Cells.Levels.endpoints
+#print axioms Cells.Levels.lengths
+#print axioms Cells.Levels.shift
+#print axioms Cells.Levels.equalStep
+#print axioms Cells.Levels.sameSweep
+#print axioms Cells.Levels.both
+#print axioms Cells.Levels.enumerate
+#print axioms Cells.Levels.reindex
+#print axioms Cells.Levels.increasing
+#print axioms Cells.Levels.descending
+#print axioms Cells.Levels.agreement
+#print axioms Cells.Levels.size
+#print axioms Cells.Levels.wrapSize
+#print axioms Cells.Levels.shifted
+#print axioms Cells.Levels.sweepAt
+#print axioms Cells.Levels.occupying
+#print axioms Cells.Levels.depth
+#print axioms Cells.Levels.mask
+#print axioms Cells.Levels.chainDepth
+#print axioms Cells.Levels.extent
+#print axioms Cells.Levels.width
+#print axioms Cells.Levels.stored
+#print axioms Cells.Levels.highest
+#print axioms Cells.Levels.top
+#print axioms Cells.Levels.rootDepth
+#print axioms Cells.Levels.allLayers
+#print axioms Cells.Levels.independent
+#print axioms Cells.Levels.heightBound
+#print axioms Cells.Levels.budget
+#print axioms Cells.Levels.minimal
+#print axioms Cells.Levels.dataWidth
+#print axioms Cells.Levels.first
+#print axioms Cells.Levels.later
+#print axioms Cells.Levels.byteSize
