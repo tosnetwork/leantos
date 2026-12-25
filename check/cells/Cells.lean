@@ -10138,3 +10138,282 @@ end Cells.Levels
 #print axioms Cells.Levels.first
 #print axioms Cells.Levels.later
 #print axioms Cells.Levels.byteSize
+
+
+namespace Cells.Envelope
+open Wide
+
+abbrev Header := List Nat × Nat × List Nat
+def headBytes (rs : List Nat) (n : Nat) (tail : List Nat) :=
+  emit 4 rs.length ++ (many 4 rs ++ (emit 4 n ++ tail))
+
+def checkRoots (size count : Nat) := decide (0 < count ∧ count ≤ 16384 ∧ count ≤ size)
+def checkNodes (size n : Nat) := decide (0 < n ∧ n ≤ 1048576 ∧ n ≤ size)
+def header (raw : List Nat) : Option Header := do
+  let (count,a) ← consume 4 raw
+  if !(checkRoots raw.length count) then none else
+  let (rs,b) ← takeMany 4 count a
+  let (n,tail) ← consume 4 b
+  if checkNodes raw.length n && rs.all (· < n) then some (rs,n,tail) else none
+
+def Fits (size : Nat) (rs : List Nat) (n : Nat) :=
+  (0 < rs.length ∧ rs.length ≤ 16384 ∧ rs.length ≤ size) ∧
+  (0 < n ∧ n ≤ 1048576 ∧ n ≤ size) ∧ ∀ i ∈ rs, i < n
+
+variable {raw rs tail bs payload : List Nat} {n size bound mode : Nat}
+
+theorem extract (bytes : Inverse.Bytes raw) (e : header raw = some (rs,n,tail)) :
+    Fits raw.length rs n ∧ raw = headBytes rs n tail := by
+  unfold header at e
+  obtain ⟨⟨r,a⟩,hr,e⟩ := Option.bind_eq_some_iff.mp e
+  dsimp only at e
+  split at e
+  · contradiction
+  rename_i positive
+  obtain ⟨⟨xs,b⟩,hx,e⟩ := Option.bind_eq_some_iff.mp e
+  obtain ⟨⟨num,body⟩,hm,e⟩ := Option.bind_eq_some_iff.mp e
+  dsimp only at e
+  split at e
+  · rename_i bounds
+    cases e
+    obtain ⟨_,l,ha⟩ := Inverse.wordRead bytes hr
+    obtain ⟨eq,_,k,hb⟩ := Inverse.listRead ha hx
+    obtain ⟨_,q,_⟩ := Inverse.wordRead hb hm
+    simp [checkRoots] at positive
+    simp [checkNodes,List.all_eq_true] at bounds
+    refine ⟨⟨by rw [eq]; omega,bounds⟩,?_⟩
+    simp only [headBytes,eq,l,k,q]
+  contradiction
+
+theorem parse (fits : Fits raw.length rs n) (e : raw = headBytes rs n tail) :
+    header raw = some (rs,n,tail) := by
+  subst raw
+  have size : rs.length < 256^4 := Nat.lt_of_le_of_lt fits.1.2.1 (by decide)
+  have nodes : n < 256^4 := Nat.lt_of_le_of_lt fits.2.1.2.1 (by decide)
+  have all : ∀ i ∈ rs, i < 256^4 := fun i h => Nat.lt_trans (fits.2.2 i h) nodes
+  have a : checkRoots (headBytes rs n tail).length rs.length = true := decide_eq_true fits.1
+  have b : checkNodes (headBytes rs n tail).length n = true := decide_eq_true fits.2.1
+  unfold header
+  have x := word 4 rs.length size (many 4 rs ++ (emit 4 n ++ tail))
+  change consume 4 (headBytes rs n tail) = some _ at x
+  rw [x]
+  simp [a,b,sequence 4 rs _ all,word 4 n nodes]
+  exact fits.2.2
+
+theorem criterion (bytes : Inverse.Bytes raw) :
+    header raw = some (rs,n,tail) ↔ Fits raw.length rs n ∧ raw = headBytes rs n tail :=
+  ⟨extract bytes,fun ⟨h,e⟩ => parse h e⟩
+
+theorem extent (bytes : Inverse.Bytes raw) (e : header raw = some (rs,n,tail)) :
+    raw.length = 8 + rs.length * 4 + tail.length := by
+  rw [(extract bytes e).2,headBytes]
+  simp only [List.length_append,Frame.emitLength,Frames.manyLength]
+  omega
+
+theorem capacity (bytes : Inverse.Bytes raw) (e : header raw = some (rs,n,tail))
+    (limit : raw.length ≤ 65536) : rs.length ≤ 16382 := by
+  have := extent bytes e
+  omega
+
+theorem refusal (bytes : Inverse.Bytes raw) :
+    header raw = none ↔ ¬ ∃ xs m t, Fits raw.length xs m ∧ raw = headBytes xs m t := by
+  constructor
+  · rintro miss ⟨xs,m,t,h,e⟩
+    rw [parse h e] at miss
+    contradiction
+  · intro bad
+    cases e : header raw with
+    | none => rfl
+    | some x => exact False.elim (bad ⟨_,_,_,extract bytes e⟩)
+
+-- Canonical final LZ4 sequence, one token and at most one length extension.
+def literal (xs : List Nat) :=
+  if xs.length < 15 then (16*xs.length)::xs else 240::(xs.length-15)::xs
+
+def inflate (xs : List Nat) : Option (List Nat) :=
+  match xs with
+  | [] => none
+  | token::rest =>
+    if token < 240 then
+      if token = 16*rest.length then some rest else none
+    else match rest with
+      | [] => none
+      | k::t => if token = 240 ∧ k < 255 ∧ t.length = 15+k then some t else none
+
+theorem short (h : bs.length < 15) : inflate (literal bs) = some bs := by
+  simp [literal,h,inflate,show 16*bs.length < 240 by omega]
+
+theorem extended (h : 15 ≤ bs.length) (b : bs.length < 270) :
+    inflate (literal bs) = some bs := by
+  simp [literal,Nat.not_lt.mpr h,inflate,show bs.length-15 < 255 by omega,
+    show 15+(bs.length-15) = bs.length by omega]
+
+theorem expand (b : bs.length < 270) : inflate (literal bs) = some bs := by
+  by_cases h : bs.length < 15
+  · exact short h
+  exact extended (by omega) b
+
+theorem canonical (e : inflate payload = some bs) :
+    bs.length < 270 ∧ payload = literal bs := by
+  cases payload with
+  | nil => contradiction
+  | cons token rest =>
+    unfold inflate at e
+    dsimp only at e
+    split at e
+    · split at e
+      · cases e
+        simp only [literal,show bs.length < 15 by omega, ↓reduceIte]
+        exact ⟨by omega,by congr 1⟩
+      contradiction
+    cases rest with
+    | nil => contradiction
+    | cons k t =>
+      dsimp only at e
+      split at e
+      · cases e
+        simp only [literal,show ¬ bs.length < 15 by omega, ↓reduceIte]
+        exact ⟨by omega,by congr 1 <;> first | omega | congr 1 <;> omega⟩
+      contradiction
+
+theorem literalIff : inflate payload = some bs ↔ bs.length < 270 ∧ payload = literal bs :=
+  ⟨canonical,fun ⟨b,h⟩ => h.symm ▸ expand b⟩
+
+inductive Stage where
+  | baseline (body : List Nat)
+  | improved (fields : Header)
+  deriving DecidableEq
+
+def accept (alg limit : Nat) (body : List Nat) : Option Stage :=
+  if 0 < body.length ∧ body.length ≤ limit ∧ limit ≤ 65536 then
+    match alg with
+    | 0 => some (.baseline body)
+    | 1 => if body.length = limit then (header body).map Stage.improved else none
+    | _ => none
+  else none
+
+def openWith (decoder : List Nat → Option (List Nat)) (wire : List Nat) : Option Stage := do
+  let alg::rest := wire | none
+  let (limit,block) ← consume 4 rest
+  if limit = 0 ∨ limit > 65536 ∨ alg > 1 then none else
+    let body ← decoder block
+    accept alg limit body
+
+def packet (alg limit : Nat) (xs : List Nat) := alg :: (emit 4 limit ++ literal xs)
+
+theorem dispatch (b : bound < 256^4) (h : bs.length < 270) :
+    openWith inflate (packet mode bound bs) = accept mode bound bs := by
+  simp [openWith,packet,word 4 _ b,expand h]
+  intro bad
+  unfold accept
+  split
+  · cases mode with
+    | zero => omega
+    | succ k => cases k with
+      | zero => omega
+      | succ => rfl
+  rfl
+
+theorem baseline (b : bound < 256^4) (h : bs.length < 270) :
+    openWith inflate (packet 0 bound bs) = some (.baseline bs) ↔
+      0 < bs.length ∧ bs.length ≤ bound ∧ bound ≤ 65536 := by
+  rw [dispatch b h]
+  simp [accept]
+
+theorem improved (b : bound < 256^4) (h : bs.length < 270) (bytes : Inverse.Bytes bs) :
+    openWith inflate (packet 1 bound bs) = some (.improved (rs,n,tail)) ↔
+      (0 < bs.length ∧ bs.length ≤ bound ∧ bound ≤ 65536) ∧ bs.length = bound ∧
+      Fits bs.length rs n ∧ bs = headBytes rs n tail := by
+  rw [dispatch b h,← criterion bytes]
+  simp [accept]
+
+theorem noState (decoder : List Nat → Option (List Nat)) (bad : mode > 1) :
+    openWith decoder (mode::raw) = none := by
+  simp [openWith,bad]
+
+theorem unpack (decoder : List Nat → Option (List Nat)) {stage : Stage}
+    (bytes : Inverse.Bytes raw) (ok : openWith decoder (mode::raw) = some stage) :
+    ∃ lim block body, raw = emit 4 lim ++ block ∧
+      (0 < lim ∧ lim ≤ 65536 ∧ mode ≤ 1) ∧ decoder block = some body ∧
+      accept mode lim body = some stage := by
+  unfold openWith at ok
+  obtain ⟨⟨lim,block⟩,read,rest⟩ := Option.bind_eq_some_iff.mp ok
+  dsimp only at rest
+  split at rest
+  · contradiction
+  obtain ⟨body,dec,acc⟩ := Option.bind_eq_some_iff.mp rest
+  exact ⟨lim,block,body,(Inverse.wordRead bytes read).2.1,by omega,dec,acc⟩
+
+theorem invert {stage : Stage} (bytes : Inverse.Bytes raw)
+    (ok : openWith inflate (mode::raw) = some stage) :
+    ∃ lim body, mode::raw = packet mode lim body ∧ lim ≤ 65536 ∧
+      body.length < 270 ∧ accept mode lim body = some stage := by
+  obtain ⟨lim,block,body,eq,bound,d,a⟩ := unpack inflate bytes ok
+  obtain ⟨size,blockEq⟩ := canonical d
+  exact ⟨lim,body,by rw [packet,eq,blockEq],bound.2.1,size,a⟩
+
+theorem bounded (decoder : List Nat → Option (List Nat))
+    (bytes : Inverse.Bytes raw)
+    (ok : openWith decoder (mode::raw) = some (.baseline bs)) :
+    mode = 0 ∧ 0 < bs.length ∧ bs.length ≤ 65536 := by
+  obtain ⟨lim,block,body,_,_,_,a⟩ := unpack decoder bytes ok
+  unfold accept at a
+  split at a
+  · split at a
+    · cases a
+      exact ⟨rfl,by omega⟩
+    · split at a
+      · simp at a
+      contradiction
+    contradiction
+  contradiction
+
+theorem exactSize (decoder : List Nat → Option (List Nat))
+    (bytes : Inverse.Bytes raw)
+    (ok : openWith decoder (mode::raw) = some (.improved (rs,n,tail))) :
+    mode = 1 ∧ ∃ block body, raw = emit 4 body.length ++ block ∧
+      decoder block = some body ∧ body.length ≤ 65536 ∧ header body = some (rs,n,tail) := by
+  obtain ⟨lim,block,body,eq,b,dec,a⟩ := unpack decoder bytes ok
+  unfold accept at a
+  split at a
+  · split at a
+    · cases a
+    · split at a
+      · rename_i size
+        exact ⟨rfl,block,body,by rw [size,eq],dec,by omega,by simpa using a⟩
+      contradiction
+    contradiction
+  contradiction
+
+theorem improvedBound (decoder : List Nat → Option (List Nat))
+    (bytes : Inverse.Bytes raw)
+    (output : ∀ block body, decoder block = some body → Inverse.Bytes body)
+    (ok : openWith decoder (mode::raw) = some (.improved (rs,n,tail))) :
+    rs.length ≤ 16382 ∧ n ≤ 65536 ∧ ∀ i ∈ rs, i < n := by
+  obtain ⟨_,block,body,_,dec,limit,e⟩ := exactSize decoder bytes ok
+  have h := output block body dec
+  have f := (extract h e).1
+  exact ⟨capacity h e limit,Nat.le_trans f.2.1.2.2 limit,f.2.2⟩
+
+end Cells.Envelope
+
+#print axioms Cells.Envelope.extract
+#print axioms Cells.Envelope.parse
+#print axioms Cells.Envelope.criterion
+#print axioms Cells.Envelope.extent
+#print axioms Cells.Envelope.capacity
+#print axioms Cells.Envelope.refusal
+#print axioms Cells.Envelope.short
+#print axioms Cells.Envelope.extended
+#print axioms Cells.Envelope.expand
+#print axioms Cells.Envelope.canonical
+#print axioms Cells.Envelope.literalIff
+#print axioms Cells.Envelope.dispatch
+#print axioms Cells.Envelope.baseline
+#print axioms Cells.Envelope.improved
+#print axioms Cells.Envelope.noState
+#print axioms Cells.Envelope.unpack
+#print axioms Cells.Envelope.invert
+#print axioms Cells.Envelope.bounded
+#print axioms Cells.Envelope.exactSize
+#print axioms Cells.Envelope.improvedBound

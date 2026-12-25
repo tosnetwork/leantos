@@ -40,6 +40,7 @@ from round5 import BINARIES
 
 from cells import (
     admission,
+    compressed,
     forest,
     imports,
     levels,
@@ -173,7 +174,7 @@ def model(d, rows):
     os.environ["LEAN_PATH"] = str(d)
     (d / "Cells.lean").write_bytes((HERE / "Cells.lean").read_bytes())
     audit = run(d, "lean", "-DwarningAsError=true", "-o", "Cells.olean", "Cells.lean")
-    if b"sorryAx" in audit or audit.count(b"'Cells.") != 736:
+    if b"sorryAx" in audit or audit.count(b"'Cells.") != 756:
         raise ValueError(audit)
     print(audit.decode())
     total = len(rows)
@@ -414,6 +415,10 @@ def native(d, rows, refs, weighted, imported, crossed, extra_graphs, shared_spec
             admission.check_native(d, binary, snapshots, False)
         admission.native(d, binary, layered, False)
         print("PASS codec", binary, pin)
+    compressed.replay(d, HERE / "Packets.lean", roots, tools / "readers")
+    print(
+        "PASS stateless envelopes 67 packets 52 native root checks 82 native refusals"
+    )
     admission.storage(d, layered)
     print(
         "PASS pruned levels 47 chains 282 frames 96 depth refusals 1488 compressed decodes 3 controls"
