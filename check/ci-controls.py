@@ -21,6 +21,7 @@ import causal
 import closure_cases
 import commit_cases
 import compare
+import composition
 import config_cases
 import credit_cases
 import credit_native
@@ -560,6 +561,17 @@ def check_recovery_snapshots():
         ):
             fails(state_frame.validate, "\n".join(bad), engines)
         state_frame.validate("\n".join(packets), engines)
+        joint = [composition.marker(*engine) for engine in engines]
+        for bad in (
+            joint[:-1],
+            joint + [joint[-1]],
+            [joint[1], joint[0], *joint[2:]],
+            [joint[0].replace(frozen[0][1], frozen[1][1]), *joint[1:]],
+            [joint[0].replace("366 blocks", "365 blocks"), *joint[1:]],
+            [*joint[:-1], joint[-1] + "0"],
+        ):
+            fails(composition.validate, "\n".join(bad), engines)
+        composition.validate("\n".join(joint), engines)
         packet = (b"graph", b"bytes", b"rows")
         state_frame.check(None, packet, packet)
         for i in range(3):
@@ -2121,6 +2133,7 @@ for group, markers in GROUPS.items():
             ("QueueDelta", 39),
             ("StoredTree", 21),
             ("StateFrame", 32),
+            ("Composition", 50),
         ]:
             prefix = (
                 f"'{namespace}"

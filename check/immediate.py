@@ -109,7 +109,7 @@ def project(d, rows, labels, events):
         "PASS 112 immediate reimports 366 empty successor queues 305161447 forwarding fees 1822 edits",
         flush=True,
     )
-    return requests
+    return requests, data
 
 
 def marker(label, digest, pin):

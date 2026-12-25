@@ -131,7 +131,7 @@ def project(d, labels, accounts, flows):
         "PASS 366 closed blocks 144 empty 112 deliveries 11 returns 1908 edits",
         flush=True,
     )
-    return requests
+    return requests, data
 
 
 def marker(label, digest, pin):

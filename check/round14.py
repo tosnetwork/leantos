@@ -11,6 +11,7 @@ from pathlib import Path
 
 import account_path
 import causal
+import composition
 import footprint
 import immediate
 import queue_delta
@@ -433,12 +434,13 @@ def replay(d, tips):
     rebuilt = rebind.project(rows, updates)
     diagnosis = refusal.project(d)
     typed, events = causal.project(d, rows, commands, labels)
-    deliveries = immediate.project(d, rows, labels, events)
+    deliveries, descriptors = immediate.project(d, rows, labels, events)
     deltas, attempts = queue_delta.prepare(d)
     balances, flows = value_flow.project(d, rows, commands, labels)
     refunds = refund.project(d, rows, commands, labels)
     accounts, groups = account_path.project(d, rows, commands, labels)
-    dictionaries = settlement.project(d, labels, groups, flows)
+    dictionaries, settlements = settlement.project(d, labels, groups, flows)
+    joint = composition.project(rows, updates, settlements, descriptors, diagnosis[0])
     subtrees = footprint.project(d, labels, groups)
     tools = recovery_boot.replay(d)
     stored_tree.native(d, tools)
@@ -465,7 +467,10 @@ def replay(d, tips):
         print(state_frame.marker(label, digest), flush=True)
         recovery_receipts.publish(label, digest, snapshots)
         print(successor.marker(label, digest), flush=True)
-        tree_history.replay(d, rows, updates, wire, actions, history, stored)
+        if [code for code, _ in refused] != diagnosis[0]:
+            raise ValueError("native composition verdicts")
+        tree_history.replay(d, rows, updates, wire, actions, history, stored, joint)
+        print(composition.marker(label, digest), flush=True)
         print(stored_tree.marker(label, digest), flush=True)
         print(tree_history.marker(label, digest), flush=True)
         root_update.check(

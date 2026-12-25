@@ -453,6 +453,64 @@ def stateFrames (stdin : IO.FS.Stream) (n : Nat) (path : String) : IO Unit := do
   unless widths.reverse == [(2,2),(2,3),(1,2)] do throw (IO.userError "frame widths")
   unless start == raw.size && (← stdin.getLine).isEmpty do throw (IO.userError "trailing frames")
 
+def readImmediate (xs : List Nat) : IO (Nat × List Immediate.Entry × List Causal.Event) := do
+  let size::count::fields := xs | throw (IO.userError "queue fields")
+  let mut fields := fields
+  let mut rev : List Immediate.Entry := []
+  for _ in [:count] do
+    let msg::src::dst::created::fee::rem::imp::total::depth::origin::lt::rest := fields
+      | throw (IO.userError "immediate fields")
+    rev := ⟨msg,src,dst,created,fee,rem,imp,total,depth,origin,lt⟩ :: rev
+    fields := rest
+  let (_,events) ← accountEvents fields
+  let ds := rev.reverse
+  return (size,ds,events)
+
+def readWitnesses (stdin : IO.FS.Stream) (plan : History.Plan) :
+    IO (Array Composition.Witness × List Nat) := do
+  let [n] ← parse (← stdin.getLine) | throw (IO.userError "settlement count")
+  unless n == plan.length do throw (IO.userError "incomplete composition")
+  let mut witnesses := #[]
+  for entry in plan do
+    let cash ← settlementRecord (← parse (← stdin.getLine))
+    let (size,ds,events) ← readImmediate (← parse (← stdin.getLine))
+    let w : Composition.Witness := ⟨cash,events,ds,size⟩
+    let prior := witnesses.back?.map (fun (v : Composition.Witness) => v.cash.flow.post)
+    unless Composition.compatible entry.candidate w && Composition.linked prior w do
+      throw (IO.userError s!"incompatible settlement {witnesses.size}")
+    let wrong := {cash with flow := {cash.flow with forwarded := cash.flow.forwarded+1}}
+    for bad in [{w with cash := wrong},{w with size := size+1}] do
+      if Composition.compatible entry.candidate bad then throw (IO.userError "altered report")
+    let other := {entry.candidate with post := entry.candidate.post+1}
+    if Composition.compatible other w then throw (IO.userError "wrong post root")
+    if !entry.candidate.first && Composition.linked none w then throw (IO.userError "unlinked balances")
+    if let _::tail := events then
+      if Composition.compatible entry.candidate {w with events := tail} then
+        throw (IO.userError "incomplete events")
+    for (note,j) in ds.zipIdx do
+      -- Preserve all immediate fee equalities but disagree with the posted wire.
+      let x := note.fee+1
+      let edit := {note with fee := x, remaining := x, imported := x, collected := x}
+      let bad := {w with descriptors := ds.set j edit}
+      unless Immediate.accept events bad.descriptors size &&
+          !Composition.compatible entry.candidate bad do
+        throw (IO.userError "unbound forwarding fee")
+    witnesses := witnesses.push w
+  let codes ← parse (← stdin.getLine)
+  unless codes.length == 26 && codes.all (fun c => 1 ≤ c && c ≤ 7) do
+    throw (IO.userError "native refusal verdicts")
+  return (witnesses,codes)
+
+def requestAt (ws : Array Composition.Witness) (slots : Array (String × StoredTree.Slot))
+    (i code : Nat) (durable : Bool) : IO Composition.Request := do
+  let some w := ws[i]? | throw (IO.userError "report position")
+  let some (_,post) := slots[i]? | throw (IO.userError "post proof")
+  if w.cash.flow.block.first then return ⟨w,none,"",none,post.tree,code,durable⟩
+  if i == 0 then throw (IO.userError "no initial state")
+  let some parent := ws[i-1]? | throw (IO.userError "prior report")
+  let some (wanted,slot) := slots[i-1]? | throw (IO.userError "prior frame")
+  return ⟨w,some parent.cash.flow.post,wanted,some slot,post.tree,code,durable⟩
+
 def history (stdin : IO.FS.Stream) (trees : Array Rebind.Tree)
     (rows : List (StateRoots.Slots × Candidate × RootUpdate.Evidence)) : IO Unit := do
   let mut entries := []
@@ -473,11 +531,14 @@ def history (stdin : IO.FS.Stream) (trees : Array Rebind.Tree)
     unless want == actual && !actual.isEmpty && History.build entry == some tree do
       throw (IO.userError "stored tree mismatch")
     slots := slots.push (want,⟨actual,tree⟩)
+  let (ws,codes) ← readWitnesses stdin plan
+  let mut ranRejects := false
   let mut s := History.empty 0
   repeat
     let line ← stdin.getLine
     if line.isEmpty then break
-    match ← parse line with
+    let action ← parse line
+    match action with
     | [0,i,d] =>
       if d > 1 then throw (IO.userError "tree durability")
       let some entry := plan[i]? | throw (IO.userError "image index")
@@ -486,9 +547,8 @@ def history (stdin : IO.FS.Stream) (trees : Array Rebind.Tree)
         if History.anchored wrong entry ||
             decide ((History.persist plan wrong i true).store ≠ wrong.store) then
           throw (IO.userError "wrong tree advanced")
-      if entry.candidate.first then
-        s := History.update plan s (.store i (d == 1))
-      else
+      let req ← requestAt ws slots i 0 (d == 1)
+      if !entry.candidate.first then
         let some (want,slot) := slots[i-1]? | throw (IO.userError "prior proof")
         if i == s.store.q.done && d == 1 then
           for bad in [none,some {slot with text := (slot.text.dropEnd 4).toString},
@@ -496,10 +556,15 @@ def history (stdin : IO.FS.Stream) (trees : Array Rebind.Tree)
             let refused := StoredTree.submit s want bad plan i true
             if refused.tree != s.tree || decide (refused.store ≠ s.store) then
               throw (IO.userError "bad predecessor advanced")
-        s := StoredTree.submit s want (some slot) plan i (d == 1)
+      if i == s.store.q.done && d == 1 then
+        let bad := {req with post := changePayload req.post}
+        let wrong := Composition.submit plan s i bad
+        if wrong.tree != s.tree || decide (wrong.store ≠ s.store) then
+          throw (IO.userError "changed successor installed")
+      s := Composition.handle plan s (.publish i req)
     | [1,i,m,d] =>
       if d > 1 then throw (IO.userError "claim durability")
-      s := History.update plan s (.acknowledge i m (d == 1))
+      s := Composition.handle plan s (.claim i m (d == 1))
     | [2] =>
       let some (want,slot) := slots[s.store.q.done-1]? | throw (IO.userError "reopen slot")
       let some reopened := StoredTree.reopen want (some slot) plan 0 s.store.q.done
@@ -516,6 +581,19 @@ def history (stdin : IO.FS.Stream) (trees : Array Rebind.Tree)
       s.store.ledger.applied.length,q.published.length,q.claimed.length]
     let fields := header ++ s.store.ledger.applied ++ q.claimed ++ q.pending
     IO.println (String.intercalate " " (fields.map toString))
+    if action == [2] && !ranRejects && s.store.q.done == 226 && s.store.q.box.claimed.length == 14 then
+      for code in codes do
+        let req ← requestAt ws slots s.store.q.done code true
+        let result := Composition.handle plan s (.publish s.store.q.done req)
+        if result.tree != s.tree || decide (result.store ≠ s.store) then
+          throw (IO.userError "refusal mutated state")
+        let q := result.store.q.box
+        let fields := [code,(Rebind.root tree).hash,result.store.q.done,
+          result.store.ledger.fees,result.store.ledger.applied.length,q.published.length,
+          q.claimed.length] ++ result.store.ledger.applied ++ q.claimed ++ q.pending
+        IO.println ("deny " ++ String.intercalate " " (fields.map toString))
+      ranRejects := true
+  unless ranRejects do throw (IO.userError "missing refusal cut")
 
 def stateRoots (stdin : IO.FS.Stream) (n : Nat) (trace : Bool) : IO Unit := do
   let (table,trees) ← readTable stdin n trace
@@ -681,16 +759,7 @@ def transit (stdin : IO.FS.Stream) (n : Nat) : IO Unit := do
 
 def immediate (stdin : IO.FS.Stream) (n : Nat) : IO Unit := do
   for _ in [:n] do
-    let size::count::fields ← parse (← stdin.getLine) | throw (IO.userError "queue fields")
-    let mut fields := fields
-    let mut rev : List Immediate.Entry := []
-    for _ in [:count] do
-      let msg::src::dst::created::fee::rem::imp::total::depth::origin::lt::rest := fields
-        | throw (IO.userError "immediate fields")
-      rev := ⟨msg,src,dst,created,fee,rem,imp,total,depth,origin,lt⟩ :: rev
-      fields := rest
-    let (_,events) ← accountEvents fields
-    let ds := rev.reverse
+    let (size,ds,events) ← readImmediate (← parse (← stdin.getLine))
     unless Immediate.accept events ds size do throw (IO.userError "immediate import")
     if Immediate.accept events ds (size+1) then throw (IO.userError "queue size")
     for (e,i) in ds.zipIdx do
