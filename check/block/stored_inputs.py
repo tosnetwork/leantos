@@ -18,13 +18,27 @@ def state(frame):
     return cell.refs[0]
 
 
+def order(tree, local):
+    # Supply only table positions, level masks and reference indices.
+    # Lean reconstructs every descriptor and payload from the state table.
+    cells = list(tree.order({}))
+    positions = {c: i + 1 for i, c in enumerate(cells)}
+    fields = [len(cells)]
+    for c in cells:
+        fields.extend([local[id(c)], c.level_mask.mask, len(c.refs)])
+        fields.extend(positions[r] for r in c.refs)
+    return fields
+
+
 def images(path):
     prior = None
-    ids, records, slots, proofs = [], [], {}, []
+    ids, records, slots, proofs, orders = [], [], {}, [], []
     for line in path.read_bytes().splitlines():
         first, frame, context = json.loads(line)
         post = state(frame)
-        ids.append(collect(post, {}, slots, records, proofs))
+        local = {}
+        ids.append(collect(post, local, slots, records, proofs))
+        orders.append(order(post, local))
         if not first:
             if prior is None or "prev_state" in context:
                 raise ValueError("stored predecessor")
@@ -38,7 +52,7 @@ def images(path):
         elif context is not None:
             raise ValueError("unexpected first context")
         prior = post
-    yield [records, ids]
+    yield [records, ids, orders]
 
 
 if __name__ == "__main__":

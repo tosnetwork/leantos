@@ -7,6 +7,7 @@ import subprocess
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import state_frame
 from compare import ROOT, run
 from recovery_history import run_case
 
@@ -110,7 +111,7 @@ def contexts(d, rows, trees):
         path,
     )
     original, wrong = [], []
-    *pairs, (records, slots) = map(json.loads, raw.splitlines())
+    *pairs, (records, slots, orders) = map(json.loads, raw.splitlines())
     for (ctx, _), (prior, post) in zip(jobs, pairs, strict=True):
         for blob, dest in ((prior, original), (post, wrong)):
             dest.append(
@@ -118,11 +119,11 @@ def contexts(d, rows, trees):
                     {**ctx, "prev_state": blob}, sort_keys=True, separators=(",", ":")
                 )
             )
-    return original, wrong, [value for _, value in jobs], records, slots
+    return original, wrong, [value for _, value in jobs], records, slots, orders
 
 
 def replay(d, rows, trees, engine, planned):
-    original, wrong, expected, records, slots = contexts(d, rows, trees)
+    original, wrong, expected, records, slots, orders = contexts(d, rows, trees)
     if (len(trees), len(expected)) != (366, 319):
         raise ValueError("stored input inventory")
     for inputs, digest, results in [
@@ -147,6 +148,7 @@ def replay(d, rows, trees, engine, planned):
         wire.append(
             " ".join(map(str, [h, depth, special, odd, len(payload), *payload, *refs]))
         )
+    packet = state_frame.project(wire, slots, trees, orders)
     for i, want, value in zip(slots, planned, trees, strict=True):
         wire.extend([str(i), want, value])
     result = ("\n".join(wire) + "\n").encode()
@@ -154,7 +156,7 @@ def replay(d, rows, trees, engine, planned):
         raise ValueError(
             ("stored tree projection", len(records), hashlib.sha256(result).hexdigest())
         )
-    return result
+    return result, packet
 
 
 def marker(label, digest):

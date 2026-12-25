@@ -27,6 +27,7 @@ import refusal
 import return_chain
 import root_update
 import settlement
+import state_frame
 import state_roots
 import stored_tree
 import successor
@@ -3287,6 +3288,38 @@ GROUPS = {
         "'StoredTree.duplicate'",
         "'StoredTree.reopenIff'",
         "'StoredTree.resume'",
+        "'StateFrame.valid'",
+        "'StateFrame.fits'",
+        "'StateFrame.parts'",
+        "'StateFrame.decoded'",
+        "'StateFrame.complete'",
+        "'StateFrame.changed'",
+        "'StateFrame.first'",
+        "'StateFrame.row'",
+        "'StateFrame.forward'",
+        "'StateFrame.anchored'",
+        "'StateFrame.linked'",
+        "'StateFrame.commitment'",
+        "'StateFrame.widths'",
+        "'StateFrame.unique'",
+        "'StateFrame.determinism'",
+        "'StateFrame.exact'",
+        "'StateFrame.branch'",
+        "'StateFrame.payload'",
+        "'StateFrame.reduces'",
+        "'StateFrame.refused'",
+        "'StateFrame.committed'",
+        "'StateFrame.unchanged'",
+        "'StateFrame.preserves'",
+        "'StateFrame.submitted'",
+        "'StateFrame.input'",
+        "'StateFrame.once'",
+        "'StateFrame.progress'",
+        "'StateFrame.posted'",
+        "'StateFrame.output'",
+        "'StateFrame.effects'",
+        "'StateFrame.restored'",
+        "'StateFrame.resume'",
         "'Causal.stopped'",
         "'Causal.goodStep'",
         "'Causal.goodPrefix'",
@@ -3955,6 +3988,7 @@ def audit(d):
     successor.validate(log, engines)
     tree_history.validate(log, engines)
     stored_tree.validate(log, engines)
+    state_frame.validate(log, engines)
     root_update.validate(log, engines, revisions[-1])
     paired = [
         (label, sha, root_update.codec(label, sha, revisions[-1]))
