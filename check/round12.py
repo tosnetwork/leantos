@@ -11,6 +11,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+import vm_profiles
 from action_cases import actions
 from address_cases import addresses
 from arg_flow_cases import arg_flows
@@ -412,6 +413,7 @@ def main(d):
     parser.add_argument("--main", action="store_true")
     controls()
     refs = [(TOS, RTOS)]
+    tips = None
     if parser.parse_args().main:
         tips = tuple(
             run(ROOT.parent / r, "git", "rev-parse", "origin/main").decode().strip()
@@ -424,7 +426,7 @@ def main(d):
     os.environ["LEAN_PATH"] = str(d)
     (d / "Machine.lean").write_bytes((HERE / "Machine.lean").read_bytes())
     log = run(d, "lean", "-DwarningAsError=true", "-o", "Machine.olean", "Machine.lean")
-    if b"sorryAx" in log or log.count(b"'Machine.") != 1778:
+    if b"sorryAx" in log or log.count(b"'Machine.") != 1800:
         raise ValueError(log)
     print(log.decode())
     verify_maps(d)
@@ -471,6 +473,8 @@ def main(d):
     if "ELECTOR_VM" in os.environ:
         native(d, inputs[9072:43757], expected)
         gas_fields(d)
+        if tips is not None:
+            (d / "profiles.jsonl").touch(exist_ok=False)
     else:
         print("SKIPPED native VM")
     literals(d, binary, "ELECTOR_VM" in os.environ)
@@ -521,6 +525,8 @@ def main(d):
     nested(d, binary, "ELECTOR_VM" in os.environ)
     digests(d, binary, "ELECTOR_VM" in os.environ)
     public_ops(d, binary, "ELECTOR_VM" in os.environ)
+    if tips is not None and "ELECTOR_VM" in os.environ:
+        vm_profiles.audit(d, tips)
 
 
 if __name__ == "__main__":

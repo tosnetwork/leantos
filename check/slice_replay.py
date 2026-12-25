@@ -7,6 +7,7 @@ import subprocess
 from pathlib import Path
 
 from compare import run
+from vm_profiles import capture
 from window_cases import TREE, VM, check_results
 
 
@@ -69,6 +70,7 @@ def replay(
             for client in (os.environ["TRANSFER_CLI"], rust)
         )
         check_results(v, cases, cpp, rs, expected)
+        capture(d, request.__module__, v, cases, payload, cpp, rs, opened=False)
         if check_native is not None:
             # The generic comparison already requires identical native records.
             for row, obs, receipt in zip(cases, expected, cpp, strict=True):
@@ -96,3 +98,13 @@ def reproduce(d, all_rows, known, expected, request, check_gap):
         )
         for row, c, r, obs in zip(known, cpp, rs, expected, strict=True):
             check_gap(v, row, c, r, obs)
+        capture(
+            d,
+            request.__module__,
+            v,
+            known,
+            data.decode().splitlines(keepends=True),
+            cpp,
+            rs,
+            opened=True,
+        )

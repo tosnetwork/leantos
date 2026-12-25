@@ -773,8 +773,12 @@ remaining proof, build and tool provenance records.
   and 60298de3. An independent replay on the merge preview of RTOS
   [#339](https://github.com/tosnetwork/rtos/pull/339) at 5756257b resolved
   all 12 depth differences and left all 72 gas differences. The checks
-  here still use the pinned VM. Keep both sets separate until that pin
-  is updated and the new execution verified.
+  retain the pinned VM and repeat both sets on main. The newer VM
+  rejects the 12 depth cases and retains the 72 gas differences.
+  Lean relates the split hash and depth fields to exact leaf payloads,
+  and distinguishes checking the allocation charge at 580 from checking
+  after the exception surcharge at 630. The delayed branch describes
+  those observed receipts. It does not derive the native implementation.
 
 * CF20–21 append one or two references. CF40–42 append zeroes, ones
   or a specified bit. CF80–FF encode an inline slice with a 14-bit
@@ -1494,3 +1498,54 @@ variable gas or general multi-instruction rollback. The checkpoint model
 above covers one call or jump. General execution remains open.
 The decision maps cover the current public TVM contracts. They leave
 composition of the replay driver and native equivalence open.
+
+## Public fixtures and historical differences
+
+The [profile table](check/vm/profiles.tsv) counts individual opcode
+intervals, once per version. Unlike family totals, the rows are disjoint.
+The [profile checker](check/vm_profiles.py) checks each target against
+its encoded bytes, the table width and the minimum protocol version.
+It compares the original and current native pairs on the same requests.
+For each interval the inputs without `global_version` and the four
+decoded JSON results must have the same ordered transcript digest on
+v16 and v17. Per-row totals classify the original C++ exit as a return
+(0 or 1), exhaustion (-14) or another exception.
+
+### The 59 public fixture intervals
+
+| Family | Intervals | Rows per version | Return | Exhaustion | Other exception |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Seed and digest operations | 10 | 3,298 | 1,584 | 1,484 | 230 |
+| Public signatures and points | 18 | 5,248 | 934 | 1,814 | 2,500 |
+| BLS operations | 24 | 770 | 164 | 522 | 84 |
+| PQ verification and Poseidon2 | 7 | 126 | 28 | 84 | 14 |
+
+A normal return includes verification results of false. Exhaustion can
+occur during setup. The four drivers check the public fixtures with the
+Lean and Rattle projections before the current pair repeats the native
+observations. These 18,884 executions per client across both versions
+check API behavior. They do not prove the underlying primitives, arbitrary
+batch sizes or all possible inputs.
+
+### The 16 historical difference intervals
+
+The original pair has 5,596 differences per version. A separate main
+comparison at 4b3a6741 and dc5c1ce9 has 5,590 per version. All 16
+intervals still have at least one difference. The checker requires the
+original differences, the precise six restorations per version and the
+remaining differences. A changed outcome requires review.
+
+| Interval starts | First differing operation on these fixtures |
+| --- | --- |
+| CA, CB, CF00, CF08, CF28 | Space before conversion versus conversion before space, including integer and NaN status |
+| CF19, CF1D | Quiet failure returns the original source builder or an emptied one |
+| CF23 | Allocation versus exception gas check, plus the earlier missing child depth check |
+| CF40, CF41 | Length range versus builder type precedence |
+| D73B | Failed XLOADQ returns false alone or preserves the input cell as well |
+| D766 | Highest set bit position versus population count |
+| FA52, FA53, FA54, FA55 | Whole-slice address validation versus accepting a parsed prefix with trailing data |
+
+The differences concern observed VM calls. They establish neither
+on-chain reachability nor a deployment fork. The comparison source
+revisions 0488cdb7 and 60298de3 retain different rules. The newer depth
+check is present in RTOS 4245c036. No production rule is changed here.

@@ -29,6 +29,7 @@ import successor
 import tree_history
 import value_flow
 import vm_catalog
+import vm_profiles
 from compare import ROOT, SEND_TREES, tos_tree
 from native_scope import cpp_receipt
 from recovery_store import marker as storage_marker
@@ -1126,6 +1127,28 @@ GROUPS = {
         "'Machine.SpecialEnd.allocationFirst'",
         "'Machine.SpecialEnd.exoticFailure'",
         "'Machine.SpecialEnd.completed'",
+        "'Machine.SpecialEnd.readZeroIff'",
+        "'Machine.SpecialEnd.readZeroLength'",
+        "'Machine.SpecialEnd.readBoth'",
+        "'Machine.SpecialEnd.splitFields'",
+        "'Machine.SpecialEnd.fieldExact'",
+        "'Machine.SpecialEnd.matchModel'",
+        "'Machine.SpecialEnd.rejectsSomeByte'",
+        "'Machine.SpecialEnd.acceptsSubset'",
+        "'Machine.SpecialEnd.differsExactly'",
+        "'Machine.SpecialEnd.proofBody'",
+        "'Machine.SpecialEnd.updateBody'",
+        "'Machine.SpecialEnd.allocationUnchanged'",
+        "'Machine.SpecialEnd.oldPass'",
+        "'Machine.SpecialEnd.newFail'",
+        "'Machine.SpecialEnd.newPass'",
+        "'Machine.SpecialEnd.pairAgrees'",
+        "'Machine.SpecialEnd.oneDepth'",
+        "'Machine.SpecialEnd.twoDepths'",
+        "'Machine.SpecialEnd.delayChanges'",
+        "'Machine.SpecialEnd.delayExact'",
+        "'Machine.SpecialEnd.delayCode'",
+        "'Machine.SpecialEnd.delayCharge'",
         "'Machine.DataPush.shortSlice'",
         "'Machine.DataPush.midSlice'",
         "'Machine.DataPush.longSlice'",
@@ -3151,6 +3174,7 @@ GROUPS = {
         "PASS restart native C++ 2 reopens 13 actor cases Rust 21 cuts",
         "PASS elector native 110 dual VM calls",
         "PASS elector rollback 86",
+        vm_profiles.RECEIPT,
         "PASS CP0 stack encodings 7544",
         "PASS VM 17856 native shuffle calls per client",
         "PASS VM 7768 native tuple calls per client",
@@ -3605,7 +3629,10 @@ def check_cpp(log, tos):
     integrated = tos_tree(ROOT.parent / "tos", tos) in SEND_TREES
     receipts = [line for line in log.splitlines() if line.startswith("PASS main C++ ")]
     expected = (
-        [cpp_receipt(stage, tos) for stage in ("transfer", "pool-block", "recovery")]
+        [
+            cpp_receipt(stage, tos)
+            for stage in ("transfer", "pool-block", "profiles", "recovery")
+        ]
         if integrated
         else []
     )

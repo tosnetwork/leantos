@@ -82,6 +82,7 @@ import value_flow
 import var_cases
 import vm_catalog
 import vm_map
+import vm_profiles
 import window_cases
 from full_evidence import (
     GROUPS,
@@ -142,6 +143,54 @@ def check_map_catalog():
 check_map_catalog()
 
 
+def check_vm_profiles():
+    p = vm_profiles
+    rows = p.profiles()
+    p.check(rows, rows)
+    for bad in (rows[:-1], rows + rows[:1], rows[::-1], [rows[0], *rows[:-1]]):
+        fails(p.check, bad, rows)
+    for bad in ("", p.RECEIPT + "0", p.RECEIPT + "\n" + p.RECEIPT):
+        fails(p.validate, bad)
+    p.validate(p.RECEIPT)
+    ranges = p.coverage()
+    ctx = json.loads(digest_cases.request((0, 0, 0, 0, 800), 16))
+    if p.decode(dict(ctx), 16, "digest_cases", 0, ranges) != "f81000":
+        raise ValueError("profile seed")
+    for v, k in ((17, 0), (16, 1), (16, 8)):
+        fails(p.decode, dict(ctx), v, "digest_cases", k, ranges)
+    fails(p.decode, {**ctx, "code": ""}, 16, "digest_cases", 0, ranges)
+    good = {"exit_code": 0}
+    old = {"exit_code": 8}
+    other = {"exit_code": -14}
+    p.compare("cf2300", "special_end_cases", old, good, old, old)
+    p.compare("cf2300", "special_end_cases", other, good, other, good)
+    for c, r in ((old, good), (good, good), (old, other)):
+        fails(p.compare, "cf2300", "special_end_cases", old, good, c, r)
+    fails(p.compare, "cf2300", "special_end_cases", other, good, other, other)
+    fails(p.compare, "cf2300", "special_end_cases", good, good, good, good)
+    fails(p.compare, "f81000", "digest_cases", good, other, good, other)
+    fails(p.compare, "f81000", "digest_cases", good, good, other, other)
+    with (
+        patch.object(p, "tree", return_value="tree"),
+        patch.object(p, "run", return_value=b"block/src/cell/builder.rs"),
+    ):
+        fails(p.tools, "tos", "rtos")
+    with (
+        tempfile.TemporaryDirectory() as tmp,
+        patch.object(p, "tree", return_value="tree"),
+        patch.object(p, "run", return_value=b""),
+        patch.dict(os.environ, RATOS_MAIN_TOOLS=tmp),
+    ):
+        path = Path(tmp) / p.BUILD
+        path.mkdir()
+        (path / "conformance").write_bytes(b"wrong VM")
+        fails(p.tools, "tos", "rtos")
+    print("PASS CP0 profile controls 20 refusals")
+
+
+check_vm_profiles()
+
+
 def check_vm_catalog():
     native = GROUPS["native"]
     table = (vm_catalog.HERE / "families.tsv").read_text()
@@ -161,6 +210,7 @@ def check_vm_catalog():
         log.replace(record, ""),
         log + record + "\n",
         log.replace(gap, ""),
+        log.replace(vm_profiles.RECEIPT, ""),
         log.replace(record, record + "0"),
         log.replace("Exit status: 0", "Exit status: 1"),
     ):
@@ -188,7 +238,7 @@ def check_vm_catalog():
         source.replace("#print axioms Machine.short", "#print axioms Machine.dispatch"),
     )
     vm_catalog.catalog(native, log)
-    print("PASS CP0 catalog 15 controls rejected and restored")
+    print("PASS CP0 catalog 16 controls rejected and restored")
 
 
 check_vm_catalog()
@@ -1793,7 +1843,7 @@ for group, markers in GROUPS.items():
             ("Machine.Numbers", 27),
             ("Machine.IntegerStore", 41),
             ("Machine.BitStore", 28),
-            ("Machine.SpecialEnd", 16),
+            ("Machine.SpecialEnd", 38),
             ("Machine.DataPush", 16),
             ("Machine.Flow", 17),
             ("Machine.RefFlow", 84),
@@ -1986,7 +2036,7 @@ def check_cpp_groups():
         ):
             receipts = [
                 native_scope.cpp_receipt(stage, revs[2])
-                for stage in ("transfer", "pool-block", "recovery")
+                for stage in ("transfer", "pool-block", "profiles", "recovery")
             ]
             log = "\n".join(receipts)
             for line in receipts:
