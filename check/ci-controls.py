@@ -94,6 +94,7 @@ import vm_map
 import vm_profiles
 import window_cases
 from full_evidence import (
+    EXTENSION_PAIRS,
     GROUPS,
     TARGETS,
     check_controls,
@@ -136,6 +137,8 @@ def check_map_catalog():
     fails(map_catalog.inventory, [(Path("a/src/new.rt"), f)])
     with patch.dict(map_catalog.EXTRA_PINS, fees="0" * 64):
         fails(lambda: list(map_catalog.catalog()))
+    with patch.dict(map_catalog.relay_map.PINS, {"relay/specs/Lib.antt": "0" * 64}):
+        fails(lambda: list(map_catalog.catalog()))
     with patch.dict(map_catalog.DECISIONS, {"validator.vote": "absent"}):
         fails(lambda: list(map_catalog.catalog()))
     bridge = (map_catalog.ROOT / "BRIDGE.md").read_text()
@@ -146,7 +149,7 @@ def check_map_catalog():
     with patch.object(map_catalog, "descriptions", return_value={}):
         fails(lambda: list(map_catalog.catalog()))
     list(map_catalog.catalog())
-    print("PASS mapping inventory 10 controls rejected and restored")
+    print("PASS mapping inventory 11 controls rejected and restored")
 
 
 check_map_catalog()
@@ -2181,6 +2184,13 @@ for group, markers in GROUPS.items():
         for tool in recovery_store.TOOLS:
             fails(validate, group, data.replace(recovery_store.marker(tool), ""))
     if group == "proofs":
+        if len(set(EXTENSION_PAIRS)) != 5:
+            raise ValueError("extension pair receipt count")
+        for mark in EXTENSION_PAIRS:
+            fails(validate, group, data.replace(mark, ""))
+            fails(validate, group, data + mark + "\n")
+            fails(validate, group, data.replace(mark, mark + " changed"))
+        fails(validate, group, data.replace("bazel-bin/relay/relay.theorem", ""))
         # Native Lean reports may surround a marker with other text.
         name = next(mark for mark in markers if mark.startswith("'"))
         validate(group, data.replace(name, f"{name} depends on axioms: [propext]"))

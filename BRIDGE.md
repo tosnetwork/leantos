@@ -88,10 +88,11 @@ The [fee table](FEES.md) and the decision tables below supply the descriptions.
 | Fees | 7 | `python3 check/round3.py --main` |
 | Other protocol decisions | 53 | `python3 check/decision_map.py` |
 | TVM | 291 | `python3 check/vm_map.py` |
+| Extension pairs | 7 | `python3 check/extensions/run.py --antt` |
 
-All 352 functions from 14 public libraries have a decision entry.
-The 15 executable sources contain 79 free functions and four Stack
-methods. These 83 rows have no cross-language proof. Their command runs
+All 359 functions from 15 public libraries have a decision entry.
+The 16 executable sources contain 80 free functions and four Stack
+methods. These 84 rows have no cross-language proof. Their command runs
 the replay suite, which exercises selected paths. The inventory keeps
 equal local names in separate modules and qualifies methods by receiver.
 Duplicate names or overloads in one scope require explicit review.
@@ -108,6 +109,24 @@ The relation between the input types, choice of corresponding clauses,
 and conversion of native observations to those arguments remain reviewed
 assumptions. A listed decision provides no general proof of parsing,
 driver composition, client equivalence or compiled binary behavior.
+
+## Extension pair decisions
+
+The [pair harness](check/extensions/README.md) uses the existing
+conditional-expression renderer on the nine definitions in
+`relay/specs/Lib.antt`. Seven Lean maps check the projections below.
+The controlled run also checks definitional equality in AnTT. Rates
+use the encoded cell identities supplied by the fixture adapter.
+
+| Function | AnTT terms | Lean domain | Result |
+| --- | --- | --- | --- |
+| relay.arity | arity | 14 public profiles indexed by half the example number | consumed operands |
+| relay.width | width | same 14 profiles | returned slots |
+| relay.immediate | packed | two widths from 1 through 8 | Bridge.pack plus 17 |
+| relay.price | price | tagged event and Boolean prior hit | Bridge.rate |
+| relay.phase | charge | four phases with position equal to leg plus two | Bridge.four dispatch costs and markers |
+| relay.advance | advance marker | budget at most 100000 and charge at most 65535 | Bridge.advance attempted fee and marker |
+| relay.finish | status steps | resulting meter and budget | Bridge.finish status and step count |
 
 ## Fifty-three protocol decisions
 

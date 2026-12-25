@@ -1,0 +1,30 @@
+from Prim.Native.Nat use ℕ, ◌+◌, ◌*◌
+from native.Bool use ltb, eqb
+from std.Bool use cond
+
+abbrev pub arity : ℕ → ℕ
+arity k = cond (eqb k 0) 4 (cond (eqb k 1) 3 (cond (eqb k 2) 5 (cond (eqb k 3) 4 (cond (ltb k 6) 8 5))))
+
+abbrev pub width : ℕ → ℕ
+width k = cond (eqb k 4) 8 1
+
+abbrev pub packed : ℕ → ℕ → ℕ
+packed x y = y * 16 + x
+
+abbrev pub price : ℕ → ℕ → ℕ
+price token seen = cond (ltb token 65536) token (cond (eqb seen 0) 100 25)
+
+abbrev pub advance : ℕ → ℕ → ℕ → ℕ
+advance gas used cost = cond (ltb gas used) used (used + cost)
+
+abbrev pub marker : ℕ → ℕ → ℕ → ℕ → ℕ
+marker gas used old next = cond (ltb gas used) old next
+
+abbrev pub charge : ℕ → ℕ
+charge leg = cond (eqb leg 3) 5 (cond (eqb leg 1) 26 34)
+
+abbrev pub status : ℕ → ℕ → ℕ
+status gas used = cond (ltb gas used) 14 0
+
+abbrev pub steps : ℕ → ℕ → ℕ → ℕ
+steps gas used old = cond (ltb gas used) old 4

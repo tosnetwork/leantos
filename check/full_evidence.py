@@ -45,11 +45,20 @@ from recovery_store import marker as storage_marker
 
 from cells import minimum, payload, readback, readers
 
+EXTENSION_PAIRS = (
+    "PASS seven extension pair Lean maps",
+    "PASS nine extension pair AnTT maps",
+    "PASS extension pairs 43 theorems 19 controls 19292 public rows 25 synthetic probes",
+    "PASS extension pair Rattle 19292 public rows 25 synthetic probes 2 cache controls",
+    "PASS extension pair mutations 9 rejected and restored",
+)
+
 GROUPS = {
     "proofs": [
         "RATOS 94 PASS",
         "RATOS 5714 PASS",
-        "PASS mapping inventory 352 public decisions 83 driver functions and methods",
+        "PASS mapping inventory 359 public decisions 84 driver functions and methods",
+        *EXTENSION_PAIRS,
         "PASS seven fee terms, both rounding mutants rejected and restored",
         "PASS fifty-three decision maps, advance, reserve, link, cache and payload mutants rejected and restored",
         "PASS 291 VM decision maps, thirty-one shared mutants rejected and restored",
@@ -4232,6 +4241,7 @@ TARGETS = [
     "restart",
     "elector",
     "tvm",
+    "relay",
     "cells",
     "recovery",
 ]
@@ -4251,6 +4261,9 @@ def validate(group, text):
     if group == "controls" and len(re.findall("^Rejected ", text, re.MULTILINE)) != 391:
         raise ValueError("mutation count")
     if group == "proofs":
+        for marker in EXTENSION_PAIRS:
+            if lines.count(marker) != 1:
+                raise ValueError(marker)
         for name in TARGETS:
             if not re.search(
                 rf"^[0-9a-f]{{64}}  bazel-bin/{name}/{name}\.theorem$",

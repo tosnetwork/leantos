@@ -67,3 +67,40 @@ A separate 25-budget probe reads cell 206 twice in the second call
 after a first call visiting 207 and 208. It has no native fixture.
 Controls reject four inventory edits, 19 false Lean assertions at the
 expected lines and two request substitutions.
+
+## Rattle and the shared terms
+
+The hosted step also verifies seven Lean projections of nine arithmetic
+expressions parsed from `relay/specs/Lib.antt` with the repository's
+decision parser. The source pins cover the contracts, driver and terms.
+In the controlled suite the same renderer supplies an AnTT module
+checking the shared expressions by definitional equality. The compiled
+driver calls the existing TVM functions for profile widths, return
+fees and cold charges. It walks an actual stack vector and cache.
+Each batch supplies the fee plans and up to 256 requests. A profile
+has 1–91 events. The projected rows contain the ordinal, status,
+attempted gas, steps, packed argument, total hits and all planned
+top-relative output tags.
+
+The controlled run requires the sibling toolchain pinned by
+`check/toolchain.sh` and the original public fixtures. From a clean
+checkout run the following commands, or use `check/verify.sh`.
+
+```sh
+bash check/toolchain.sh
+bash check/antt.sh relay
+bazel build --jobs=1 --define checked=off //tvm_replay //relay //relay_replay
+cmp bazel-bin/relay_replay/relay_replay.verdict bazel-bin/relay_replay/relay_replay
+python3 -IB check/extensions/mutants.py
+python3 -IB check/extensions/run.py --tos ../tos --antt \
+  --driver bazel-bin/tvm_replay/tvm_replay \
+  --pair-driver bazel-bin/relay_replay/relay_replay
+```
+
+Nine Rattle changes must fail at their designated contracts. The pair
+driver must agree byte for byte with the Lean output on the public and
+synthetic populations. Two additional probes independently change a cell
+identity and event order while preserving each standalone cold price.
+The program compares the expected first unpaid fees. The imperative
+driver and native VM loops have differential coverage. Their general
+equivalence to the model remains open.

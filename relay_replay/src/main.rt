@@ -1,0 +1,93 @@
+#![dialect(Rust)]
+
+// Top-relative result labels preserve the originating public example.
+fn main() {
+    let mut args = std::env::args().skip(1);
+    let mut next = || args.next().unwrap().parse::<u32>().unwrap();
+    let mut offsets = Vec::new();
+    let mut events = Vec::new();
+    for id in 0u32..14 {
+        assert!(next() == id);
+        let len = next();
+        assert!(len > 0 && len <= 91);
+        offsets.push(events.len());
+        let mut cold = 0u32;
+        for _ in 0..len {
+            let token = next();
+            assert!((token > 0 && token <= 20000) || (token > 65536 && token <= 65744));
+            events.push(token);
+            cold += relay::price(token, 0);
+        }
+        let k = (id / 2) as u8;
+        assert!(k < 7);
+        let alt = id % 2 == 1;
+        let body = if k == 0 || k == 2 { tvm::ext_ml(k == 0 && alt) }
+            else if k == 1 { tvm::ext_falcon(alt) }
+            else if k == 3 { tvm::ext_lms(24,1067) }
+            else { tvm::ext_poseidon(k == 6) };
+        assert!(cold == body);
+        assert!(relay::width(k) == tvm::ext_width(k));
+    }
+    offsets.push(events.len());
+    let count = next();
+    assert!(count > 0 && count <= 256);
+    for _ in 0..count {
+        let key = next();
+        let i = next();
+        let j = next();
+        let gas = next();
+        assert!(i < 14 && j < 14 && gas <= 100000);
+        let x = tvm::ext_width((i / 2) as u8);
+        let y = relay::arity((j / 2) as u8);
+        assert!(x > 0 && x <= 8 && y > 0 && y <= 8);
+        let arg = relay::immediate(x, y);
+        let mut slots = Vec::new();
+        for _ in 0..relay::arity((i / 2) as u8) { slots.push(i + 16); }
+        for _ in 0..y { slots.push(j + 16); }
+        slots.push(41);
+        slots.push(42);
+        let mut seen = vec![0u8;209];
+        let mut hits = 0u32;
+        let mut state = (0u32, 0u8);
+        // Continue the static metadata walk after a fault. The attempted
+        // charge and first unpaid marker remain frozen from that point.
+        for leg in 0u8..4 {
+            assert!(leg < 4);
+            let (fee, mark) = relay::phase(leg);
+            assert!(gas <= 100000 && fee <= 65535);
+            state = relay::advance(gas, state.0, state.1, fee, mark);
+            if leg == 1 {
+                let y = (arg >> 4) as usize;
+                let z = (arg & 15) as usize;
+                slots[..y+z+2].rotate_left(z+1);
+            } else if leg == 3 {
+                assert!(fee == tvm::ext_terminal(false));
+            } else {
+                let id = if leg == 0 { i } else { j };
+                let k = (id / 2) as u8;
+                assert!(k < 7);
+                for _ in 0..relay::arity(k) { assert!(slots.remove(0) == id + 16); }
+                for p in offsets[id as usize]..offsets[id as usize + 1] {
+                    let token = events[p];
+                    let mut hit = 0u8;
+                    if token > 65536 {
+                        let cell = (token - 65536) as usize;
+                        hit = seen[cell];
+                        seen[cell] = 1;
+                        hits += hit as u32;
+                    }
+                    assert!(hit <= 1);
+                    let price = relay::price(token, hit);
+                    assert!(gas <= 100000 && price <= 65535);
+                    state = relay::advance(gas, state.0, state.1, price, mark);
+                }
+                for _ in 0..tvm::ext_width(k) { slots.insert(0, id); }
+            }
+        }
+        let (status, steps) = relay::finish(gas, state.0, state.1);
+        print!("{} {} {} {} {} {}", key, status, state.0, steps, arg, hits);
+        for label in slots { print!(" {}", label); }
+        println!("");
+    }
+    assert!(args.next().is_none());
+}
