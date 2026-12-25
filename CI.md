@@ -260,6 +260,14 @@ digests listed in `check/cells/minimum.py` use the former length rule.
 Hosted controls reject incorrect boundary results, missing or extra
 rows, changed order and missing evidence for either gate.
 
+[Canonical readback](CELLS.md#whole-frame-readback-after-normalization)
+adds 18 Lean results and 24 source/output pairs. The model gate checks
+all 48 structural normalizations, including the six outputs refused
+at the whole-frame gate. Each pinned codec must match the ordered
+replies under its reviewed size rule. Hosted controls reject changed
+predictions, truncated or reordered bytes, incorrect root order,
+normalization digests, canonical flags and missing receipts.
+
 The RTOS BOC reader at 3de95d49 requires rebuilt executors and codec.
 Its tree 4d487516 and the combined tree fc684c2c with 9caeffea share
 the three binaries only after comparing the six formal-only files above.

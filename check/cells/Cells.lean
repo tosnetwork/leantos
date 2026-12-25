@@ -14987,3 +14987,287 @@ end Cells.Minimum
 #print axioms Cells.Minimum.encoded
 #print axioms Cells.Minimum.split
 #print axioms Cells.Minimum.twoRoots
+
+namespace Cells.Admission
+open Frames
+variable {cs : List Record} {rs : List Nat} {w z : Nat} {k : Kind}
+
+theorem linkBytes (ds : List Record) (w : Nat) :
+    (ds.map (extra w)).sum =
+      (ds.map (fun c => c.payload.length)).sum + (ds.flatMap Record.refs).length*w := by
+  induction ds with
+  | nil => simp
+  | cons c cs ih =>
+    simp only [List.map_cons,List.sum_cons,List.flatMap_cons,List.length_append,Nat.add_mul,ih]
+    unfold extra
+    omega
+
+theorem header (fit : fits k w z rs cs) (crc : Bool) :
+    Minimum.header (write k crc w z rs cs) =
+      decide (0 < cs.length ∧ Minimum.required cs.length w ≤ body w cs) := by
+  obtain ⟨pw,bw,pz,bz,n,r,size,_⟩ := fit.1
+  have generic (flags : Nat) (low : flags%8 = w) (tail : List Nat) :=
+    Minimum.encoded 181 238 156 114 flags z cs.length rs.length 0
+      (body w cs) tail (by omega) ⟨pz,bz⟩ (by rwa [low]) (by rwa [low])
+      (Nat.pow_pos (by decide)) size
+  have applyHeader (flags : Nat) (low : flags%8 = w) (tail : List Nat) :=
+    show Minimum.header (181::238::156::114::flags::z::(Wide.emit w cs.length ++
+      (Wide.emit w rs.length ++ (Wide.emit w 0 ++ (Wide.emit z (body w cs) ++ tail))))) =
+      decide (0 < cs.length ∧ Minimum.required cs.length w ≤ body w cs) from by
+      simpa only [low] using generic flags low tail
+  cases k with
+  | basic idx =>
+    cases crc <;>
+      simp only [write,Frame.frame,Bool.false_eq_true,ite_false,ite_true,List.cons_append,
+        List.nil_append,List.append_assoc] <;>
+      apply applyHeader <;> cases idx <;> simp [Frame.flag] <;> omega
+  | cache =>
+    cases crc <;>
+      simp only [write,Cache.frame,Bool.false_eq_true,ite_false,ite_true,List.cons_append,
+        List.nil_append,List.append_assoc] <;>
+      apply applyHeader <;> simp [Frame.flag] <;> omega
+
+def guarded {α : Type} (raw : List Nat) (read : List Nat → Option α) :=
+  if Minimum.header raw then read raw else none
+
+def step (k : Kind) (crc : Bool) (w z : Nat) (raw : List Nat) :=
+  guarded raw (fun src => Fixed.replay k crc w z src k crc)
+
+end Cells.Admission
+
+#print axioms Cells.Admission.linkBytes
+#print axioms Cells.Admission.header
+
+
+namespace Cells.Dense
+open Weight Reindex
+
+-- Keep an array for in-range lookups, updating the same fallback function
+-- as the original model so equality is total even outside the table.
+structure Map where
+  entries : Array Nat
+  fallback : Weights
+
+def read (m : Map) (i : Nat) := match m.entries[i]? with | some a => a | none => m.fallback i
+def build (n : Nat) (f : Weights) : Map := ⟨((List.range n).map f).toArray,f⟩
+def put (m : Map) (i x : Nat) : Map :=
+  ⟨m.entries.setIfInBounds i x,Weight.put m.fallback i x⟩
+
+theorem buildEq (n : Nat) (f : Weights) : read (build n f) = f := by
+  funext i
+  by_cases h : i < n <;> simp [read,build,h]
+
+theorem putEq (m : Map) (i x : Nat) : read (put m i x) = Weight.put (read m) i x := by
+  funext j
+  by_cases eq : i = j
+  · subst j
+    by_cases h : i < m.entries.size <;>
+      simp [read,put,Weight.put,h]
+  simp [read,put,Weight.put,eq,Ne.symm eq]
+
+def row (cs : Array Record) (f : Weights) (i : Nat) :=
+  Import.changeRefs f (cs[i]?.getD ⟨false,false,[],[]⟩)
+
+def assign (cs : Array Record) (i : Nat) (m : Map) :=
+  let f := read m
+  let a := row cs f i
+  let chosen := (List.range cs.size).find? (fun j => decide (i < j ∧ a = row cs f j))
+  put m i (match chosen with | none => i | some j => f j)
+
+theorem assignEq (cs : List Record) (i : Nat) (m : Map) :
+    read (assign cs.toArray i m) = Import.assignKey cs i (read m) := by
+  simp only [assign,putEq,Import.assignKey,Import.pick,
+    row,List.size_toArray,List.getElem?_toArray]
+  rfl
+
+theorem foldEq (cs : List Record) (xs : List Nat) (m : Map) :
+    read (xs.foldr (assign cs.toArray) m) = xs.foldr (Import.assignKey cs) (read m) := by
+  induction xs with
+  | nil => rfl
+  | cons i xs ih => simp only [List.foldr_cons,assignEq,ih]
+
+def prepare (cs : List Record) :=
+  let n := cs.length
+  let ids := List.range n
+  let m := ids.foldr (assign cs.toArray) (build n id)
+  let xs := ids.filter (fun i => read m i == i)
+  let t := ids.map (fun i => (i,xs.idxOf (read m i)))
+  (t,xs.map (fun i => move t (Visit.cell cs i)))
+
+theorem prepareEq (cs : List Record) : prepare cs = Import.prepare cs := by
+  simp only [prepare,Import.prepare,foldEq,buildEq,Weight.rightEq,Weight.readCache]
+
+-- Keep Weight.partition unchanged and update each heavy reference in
+-- occurrence order, even when a child appears more than once.
+def trim (d : Nat) : Map → Nat → List Nat → Map
+  | m, _, [] => m
+  | m, a, i::xs => trim d (put m i (min (read m i) (a/d))) (a+1) xs
+
+theorem trimEq (d : Nat) (m : Map) (a : Nat) (xs : List Nat) :
+    read (trim d m a xs) = Weight.trim d (read m) a xs := by
+  induction xs generalizing m a with
+  | nil => rfl
+  | cons i xs ih => simp only [trim,Weight.trim,ih,putEq]
+
+def restrict (cs : List Record) (m : Map) (i : Nat) :=
+  let xs := Visit.edges cs i
+  let (cost,heavy) := Weight.partition (read m) xs.length 63 xs
+  trim heavy.length m (63-cost) heavy
+
+theorem restrictEq (cs : List Record) (m : Map) (i : Nat) :
+    read (restrict cs m i) = Weight.restrict cs (read m) i := by
+  simp only [restrict,Weight.restrict,Weight.limit,trimEq]
+
+def seed (cs : List Record) (i : Nat) (m : Map) :=
+  put m i (min 255 (1 + total (read m) (Visit.edges cs i)))
+
+def settle (cs : List Record) (i : Nat) (m : Map) :=
+  let sum := 1 + total (read m) (Visit.edges cs i)
+  put m i (if sum ≤ read m i then sum else 0)
+
+theorem right (xs : List Nat) (m : Map) (f : Nat → Map → Map)
+    (g : Nat → Weights → Weights) (eq : ∀ i c, read (f i c) = g i (read c)) :
+    read (xs.foldr f m) = xs.foldr g (read m) := by
+  induction xs with
+  | nil => rfl
+  | cons i xs ih => simp only [List.foldr_cons,eq,ih]
+
+theorem left (cs : List Record) (xs : List Nat) (m : Map) :
+    read (xs.foldl (restrict cs) m) = xs.foldl (Weight.restrict cs) (read m) := by
+  induction xs generalizing m with
+  | nil => rfl
+  | cons i xs ih => simp only [List.foldl_cons,ih,restrictEq]
+
+def weights (cs : List Record) :=
+  let xs := List.range cs.length
+  let a := xs.foldr (seed cs) (build cs.length (fun _ => 0))
+  let b := xs.foldl (restrict cs) a
+  xs.foldr (settle cs) b
+
+theorem weightsEq (cs : List Record) : read (weights cs) = (Weight.stages cs).2.2 := by
+  have first := fun (i : Nat) (c : Map) =>
+    show read (seed cs i c) = Weight.seed cs i (read c) by simp only [seed,Weight.seed,putEq]
+  have last := fun (i : Nat) (c : Map) =>
+    show read (settle cs i c) = Weight.settle cs i (read c) by simp only [settle,Weight.settle,putEq]
+  simp only [weights,Weight.stagesEq,Weight.final,Weight.caps,Weight.initial,
+    right _ _ _ _ last,left,right _ _ _ _ first,buildEq]
+
+def fast (cs : List Record) (rs : List Nat) (k : Frames.Kind) (crc : Bool) :=
+  let (ps,es) := Import.post cs rs
+  let (t,ds) := prepare es
+  let m := weights ds
+  Visit.encode ds (ps.map (slot t)) (fun i => read m i == 0) k crc
+
+theorem fastEq (cs : List Record) (rs : List Nat) (k : Frames.Kind) (crc : Bool) :
+    fast cs rs k crc = Fixed.fast cs rs k crc := by
+  simp only [fast,Fixed.fast,prepareEq,weightsEq]
+
+def replay (k : Frames.Kind) (crc : Bool) (w z : Nat) (src : List Nat)
+    (out : Frames.Kind) (check : Bool) :=
+  (Frames.read k crc w z src).map (fun q => fast q.2 q.1 out check)
+
+theorem replayEq (k : Frames.Kind) (crc : Bool) (w z : Nat) (src : List Nat)
+    (out : Frames.Kind) (check : Bool) :
+    replay k crc w z src out check = Fixed.replay k crc w z src out check := by
+  simp only [replay,Fixed.replay,fastEq]
+
+def step (k : Frames.Kind) (crc : Bool) (w z : Nat) (raw : List Nat) :=
+  Admission.guarded raw (fun src => replay k crc w z src k crc)
+
+theorem stepEq (k : Frames.Kind) (crc : Bool) (w z : Nat) (raw : List Nat) :
+    step k crc w z raw = Admission.step k crc w z raw := by
+  simp only [step,Admission.step,replayEq]
+
+end Cells.Dense
+
+#print axioms Cells.Dense.buildEq
+#print axioms Cells.Dense.putEq
+#print axioms Cells.Dense.assignEq
+#print axioms Cells.Dense.foldEq
+#print axioms Cells.Dense.prepareEq
+#print axioms Cells.Dense.trimEq
+#print axioms Cells.Dense.restrictEq
+#print axioms Cells.Dense.right
+#print axioms Cells.Dense.left
+#print axioms Cells.Dense.weightsEq
+#print axioms Cells.Dense.fastEq
+#print axioms Cells.Dense.replayEq
+#print axioms Cells.Dense.stepEq
+
+
+namespace Cells.Predict
+open Reindex Visit Frames
+
+-- Before weights, reordering, headers, index tables and checksums,
+-- decide whether the canonical output will clear the whole-frame gate.
+def sizeOK (ss : List Nat) (ds : List Record) :=
+  let w := Width.digits (max ds.length ss.length)
+  decide ((ds.length-1)*w ≤
+    (ds.map (fun c => c.payload.length)).sum + (ds.flatMap Record.refs).length*w)
+
+def after (cs : List Record) (rs : List Nat) :=
+  let (ps,es) := Import.post cs rs
+  let (t,ds) := Dense.prepare es
+  sizeOK (ps.map (slot t)) ds
+
+theorem afterEq (cs : List Record) (rs : List Nat) :
+    after cs rs = sizeOK (Import.load cs rs).1 (Import.load cs rs).2 := by
+  simp only [after,Dense.prepareEq,Import.prepareEq,Import.load,Import.merge]
+
+variable {cs : List Record} {rs : List Nat} {w z : Nat} {k : Kind}
+
+theorem gate (v : Depth.Valid cs) (p : Depth.Plain cs) (r : starts cs rs)
+    (ne : rs ≠ []) (fit : fits k w z rs cs) (crc : Bool) :
+    Minimum.header (Dense.fast cs rs k crc) = after cs rs := by
+  rw [Dense.fastEq,Fixed.fastEq,afterEq]
+  have h := Import.postValid v p r ne
+  have a := Import.loaded h
+  have ready := transfers a (transfers h fit)
+  have roots := Graph.rootedIff.mp (Graph.targetRoots a)
+  let q := Import.load cs rs
+  let zero := Weight.labels q.2
+  let pair := reorder q.2 q.1 zero
+  have cert := certificate a.dst a.dstPlain roots.2 roots.1 zero
+  have alive := nonempty a.dst roots.2 roots.1 zero
+  have use := Width.usable cert ready alive
+  have count : pair.2.length = q.2.length := by
+    simp only [pair,reorder,rewrite,List.length_map]
+    exact (Early.permutation a zero).length_eq.trans List.length_range
+  have slots : pair.1.length = q.1.length := by simp [pair,reorder]
+  let u := (Width.selected k pair.1 pair.2).1
+  have ew : u = Width.digits (max q.2.length q.1.length) := by
+    simp only [u,Width.selected,count,slots]
+  have bytes : body u pair.2 = body u q.2 := bodyEq cert count u
+  have size : 0 < pair.2.length := alive
+  refine (Admission.header use crc).trans ?_
+  change decide (0 < pair.2.length ∧ Minimum.required pair.2.length u ≤ body u pair.2) =
+    sizeOK q.1 q.2
+  rw [Bool.eq_iff_iff,decide_eq_true_eq,sizeOK,decide_eq_true_eq,bytes,bodyLength,Admission.linkBytes]
+  unfold Minimum.required
+  rw [ew,count]
+  omega
+
+theorem criterion (v : Depth.Valid cs) (p : Depth.Plain cs) (r : starts cs rs)
+    (ne : rs ≠ []) (fit : fits k w z rs cs) (crc : Bool)
+    (hash : Roots.Hash) (b : Nat) (yes : Graph.judge rs cs b = some true) :
+    let a := Fixed.widths k cs rs
+    let dst := Dense.fast cs rs k crc
+    let accept := after cs rs
+    Admission.guarded dst (Frames.read k crc a.1 a.2) =
+      (if accept then some (Fixed.canonical cs rs) else none) ∧
+    Admission.guarded dst (approved k crc a.1 a.2 b hash) =
+      (if accept then some (rs.map (Depth.value cs hash)) else none) ∧
+    Dense.step k crc a.1 a.2 dst = (if accept then some dst else none) := by
+  simp only [Dense.stepEq,Admission.step,Admission.guarded,gate v p r ne fit crc]
+  simp only [Dense.fastEq,Fixed.fastEq,Fixed.replayEq]
+  by_cases ok : after cs rs = true
+  · simp only [ok,ite_true]
+    exact ⟨Fixed.readBack v p r ne k crc w z fit,
+      Import.ordered v p r ne k crc w z fit hash b yes,Fixed.idempotent v p r ne k crc w z fit⟩
+  simp [ok]
+
+end Cells.Predict
+
+#print axioms Cells.Predict.afterEq
+#print axioms Cells.Predict.gate
+#print axioms Cells.Predict.criterion

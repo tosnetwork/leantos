@@ -838,7 +838,7 @@ excludes callback interruption, I/O errors and custom metadata budgets.
 
 ## R13 evidence inventory
 
-The [target list](check/cells/paths.tsv) binds 28 review areas to
+The [target list](check/cells/paths.tsv) binds 30 review areas to
 named Lean results and mandatory replay receipts. The CI controls
 check each name, declaration audit and receipt against the live gates.
 This inventory records evidence and its limits. It does not infer
@@ -1507,7 +1507,7 @@ Consequently, weight calculation, traversal, width selection and frame
 encoding yield the same bytes for a fixed mode and checksum choice.
 
 For a forward ordinary table with nonempty in-range roots and fitting
-input widths, reading the canonical output at its selected widths and
+input widths, structurally reading the output at its selected widths and
 encoding it again gives exactly the same bytes. Switching frame modes
 and back gives those bytes too when both modes have fitting widths for
 the source. The mode and widths are explicit parameters of the reader.
@@ -1522,6 +1522,56 @@ normalizes it, reads and encodes it again, then switches to an indexed
 cache frame with CRC32C and back. Python independently reconstructs
 the intermediate frame and compares every byte. The existing full
 client comparisons include the plain and checksummed cache modes.
+
+## Whole-frame readback after normalization
+
+The structural reader in `Cells.Fixed` can read a normalized table whose
+body falls short of the [whole-frame minimum](#minimum-cell-data-in-a-complete-frame).
+For an ordinary forward graph with fitting widths and nonempty in-range
+roots, `Cells.Predict.gate` decides this check after import and structural
+deduplication, before weighting or emitting the result. Let N be the
+remaining row count and R the root list length, including repetitions.
+Let W be the byte width of max(N,R), P the payload byte count and E
+the number of child references, including repeated edges. The output
+meets the minimum exactly when
+
+```
+P + E * W >= (N - 1) * W
+```
+
+The two descriptor bytes per row cancel from both sides. Reordering
+changes neither count nor body length. Given successful source graph
+validation, `Cells.Predict.criterion` also gives the readback result.
+A passing frame preserves the ordered root values and yields the same
+bytes when encoded again. A failing frame is refused at the guard.
+These results concern the ordinary model at its selected widths. The
+root value function is a parameter.
+
+`Cells.Dense` caches records, representatives and weights in arrays.
+Its update law also covers out-of-range indices via the original
+fallback function. Lean proves equality to `Fixed.replay` for all
+input lists, widths and mode choices. The [readback driver](check/cells/Readback.lean)
+checks the prediction, complete-frame decisions, structural bytes and
+stable repetitions. The model and the pinned codecs are checked
+separately against the [same fixtures](check/cells/readback.py).
+
+Each of six modes exercises four inputs and their four outputs.
+
+* A chain with 254 links, a second root carrying one byte and one
+  unreachable three-byte payload has 257 rows. Removing the unreachable
+  row leaves 256 rows at width two. The 1,021-byte body is one byte
+  short. The codecs can accept the input while refusing the output.
+* A second payload byte reaches 1,022 bytes and passes.
+* Sharing the one-byte leaf as both a repeated root and a child gives
+  1,023 bytes and passes. Root slot order must survive renumbering.
+* Two equal leaves merge into one referenced twice.
+
+The complete Lean and Rattle readers return the original bytes or
+reject. Native codec replies bind ordered root hashes, root counts,
+canonical flags and the digest of the re-encoded bytes. The reviewed
+historical Rust builds listed in `check/cells/minimum.py` accept the
+six short outputs under their older rule. This comparison does not
+establish universal equivalence of the native codecs.
 
 ## Equality across different sharing patterns
 
