@@ -404,6 +404,40 @@ do not derive the VM failure or usage from bytecode, prove the
 configuration lookup, or cover insufficient funds, multiple price
 periods or inter-block delivery.
 
+## Account paths and balances
+
+For every touched account in each block the [dictionary reader](check/block/account_inputs.py)
+follows the address bits from the previous state and the updated state.
+A mismatched label or empty dictionary establishes absence. A pruned node
+on the selected path fails the check. A present account must match its
+address, workchain and leaf balance. The state hash comes from the
+account cell at level zero. The last transaction hash and logical time
+come from the surrounding `ShardAccount`.
+
+[The replay](check/account_path.py) partitions each block's transactions
+by account, preserving their order. The 497 paths include 419 single
+transactions, 77 pairs and one triple. Six accounts are absent initially.
+All 576 postings consume the preceding state hash, previous transaction
+hash and logical time. Each credits the internal input value, debits
+the transaction fee and pays outgoing values with their remaining
+forwarding fees. The resulting hash, last transaction, time and balance
+must exactly match the closing dictionary entry.
+
+The [Lean fold](check/recovery/Successor.lean) proves that each prefix
+of any successful finite path remains solvent. A rejected prefix cannot
+succeed by extending the path. The projected transactions satisfy the
+link conditions of `Block.step` and the fee total from that fold agrees
+with the balance equation. The driver rejects 3,976 edits to opening
+cursors and the first posting of each path.
+
+For each paired native codec, 994 observations cover both endpoints.
+They include six synthesized empty-account cells for the observed lookup
+absences and 479 Merkle proof wrappers for accounts with pruned
+descendants. The native codecs check cell identities and serialization.
+The lookup and field extraction use the pinned Python reader. This is
+not a proof of the dictionary parser, unchanged accounts, bytecode
+execution or construction of an arbitrary successor state.
+
 ## Native startup
 
 The [startup checks](check/recovery_boot.py) run two different production

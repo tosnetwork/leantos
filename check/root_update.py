@@ -7,6 +7,7 @@ import os
 import subprocess
 from pathlib import Path
 
+import account_path
 import causal
 import refund
 import value_flow
@@ -102,7 +103,7 @@ def codec(label, digest, rtos):
     return json.loads((HERE / "cells/tools.json").read_text())[key]
 
 
-def check(d, requests, typed, balances, refunds, binary, label, digest, rtos):
+def check(d, requests, typed, balances, refunds, accounts, binary, label, digest, rtos):
     pin = codec(label, digest, rtos)
     if label.endswith("-rust"):
         key = tree(RUST_BASE if label == "frozen-rust" else rtos)
@@ -149,6 +150,7 @@ def check(d, requests, typed, balances, refunds, binary, label, digest, rtos):
     causal.check(d, typed, binary, label, digest, pin)
     value_flow.check(d, balances, binary, label, digest, pin)
     refund.check(d, refunds, binary, label, digest, pin)
+    account_path.check(d, accounts, binary, label, digest, pin)
 
 
 def marker(label, digest, pin):

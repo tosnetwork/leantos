@@ -9,6 +9,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+import account_path
 import causal
 import recovery_archive
 import recovery_boot
@@ -415,6 +416,7 @@ def replay(d, tips):
     typed = causal.project(d, rows, commands, labels)
     balances = value_flow.project(d, rows, commands, labels)
     refunds = refund.project(d, rows, commands, labels)
+    accounts = account_path.project(d, rows, commands, labels)
     tools = recovery_boot.replay(d)
     recovery_history.replay(d, tools)
     recovery_archive.replay(d, tools)
@@ -435,6 +437,7 @@ def replay(d, tips):
             typed,
             balances,
             refunds,
+            accounts,
             binary,
             label,
             digest,

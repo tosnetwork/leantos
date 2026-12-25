@@ -8,6 +8,7 @@ import tempfile
 from pathlib import Path
 from unittest.mock import patch
 
+import account_path
 import action_cases
 import address_cases
 import arg_flow_cases
@@ -417,6 +418,16 @@ def check_recovery_snapshots():
             ):
                 fails(refund.validate, "\n".join(bad), paired)
             refund.validate("\n".join(refunds), paired)
+            accounts = [account_path.marker(*entry) for entry in paired]
+            for bad in (
+                accounts[:-1],
+                accounts + [accounts[-1]],
+                accounts[::-1],
+                [accounts[0].replace("994 endpoints", "993 endpoints"), *accounts[1:]],
+                [*accounts[:-1], accounts[-1] + "0"],
+            ):
+                fails(account_path.validate, "\n".join(bad), paired)
+            account_path.validate("\n".join(accounts), paired)
     fails(receipts.publish, "frozen-cpp", frozen[0][1], ["wrong", *checkpoints[1:]])
     print("PASS recovery snapshot manifest controls restored")
 
@@ -1655,6 +1666,7 @@ for group, markers in GROUPS.items():
             ("Causal", 15),
             ("BalanceFlow", 12),
             ("Refund", 11),
+            ("AccountPath", 13),
         ]:
             prefix = (
                 f"'{namespace}"

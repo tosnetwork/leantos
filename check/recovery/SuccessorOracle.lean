@@ -200,11 +200,46 @@ def refunds (stdin : IO.FS.Stream) (n : Nat) : IO Unit := do
     IO.println s!"{o.balance} {o.rentFee} {o.gasFee} {o.sendFee} {o.fees} {Transfer.heldBy o.out}"
   unless (← stdin.getLine).isEmpty do throw (IO.userError "trailing refunds")
 
+def accounts (stdin : IO.FS.Stream) (n : Nat) : IO Unit := do
+  for _ in [:n] do
+    let key::h::p::lt::funds::h'::p'::lt'::funds'::count::rest ← parse (← stdin.getLine)
+      | throw (IO.userError "account cursors")
+    let block ← candidate (rest.drop (3*count))
+    let txs := block.txs.filter (·.account == key)
+    if count == 0 || txs.length != count || (evaluate block).code != 0 then
+      throw (IO.userError "account subgroup")
+    let mut fields := rest.take (3*count)
+    let mut entries : List AccountPath.Entry := []
+    for tx in txs do
+      let prev::credit::sent::tail := fields | throw (IO.userError "account posting")
+      entries := ⟨tx,prev,credit,sent⟩ :: entries
+      fields := tail
+    let es := entries.reverse
+    let old : AccountPath.Cursor := ⟨h,p,lt,funds⟩
+    let post : AccountPath.Cursor := ⟨h',p',lt',funds'⟩
+    let some e := es.head? | throw (IO.userError "empty account")
+    for bad in [
+      {old with hash := h+1}, {old with prior := p+1}, {old with lt := lt+1},
+      {old with funds := funds+1}
+    ] do
+      if AccountPath.walk key bad es == some post then throw (IO.userError "accepted changed account")
+    for bad in [
+      {e with priorLT := e.priorLT+1}, {e with sent := funds+e.credit+1},
+      {e with tx := {e.tx with account := key+1}}, {e with tx := {e.tx with lt := lt}}
+    ] do
+      if (AccountPath.walk key old (bad::es.tail)).isSome then throw (IO.userError "accepted invalid entry")
+    unless AccountPath.walk key old es == some post do throw (IO.userError "terminal account")
+    let final := txs.foldl Block.step (Block.empty 0)
+    if final.code != 0 || final.fees != AccountPath.fees es then throw (IO.userError "account fees")
+    IO.println s!"{funds'} {AccountPath.inputs es} {AccountPath.outputs es} {final.fees} {lt'}"
+  unless (← stdin.getLine).isEmpty do throw (IO.userError "trailing accounts")
+
 def main (args : List String) : IO Unit := do
   let stdin ← IO.getStdin
   let [n] ← parse (← stdin.getLine) | throw (IO.userError "size")
   if args == ["causal"] then return ← causal stdin n
   if args == ["refunds"] then return ← refunds stdin n
+  if args == ["accounts"] then return ← accounts stdin n
   if args == ["flows"] then return ← flows stdin n
   if args == ["roots"] then return ← roots stdin n
   unless args.isEmpty do throw (IO.userError "mode")
