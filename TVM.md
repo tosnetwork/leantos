@@ -1589,6 +1589,42 @@ receipt cost of 82. AnTT remains on the constituent decisions, leaving
 the Python composition outside the proof. This composition does not model arbitrary
 control registers, captured arguments, exception handlers or chain effects.
 
+### Initial credit before literal returns
+
+`Machine.Credit.dispatch` runs a list of ACCEPT, COMMIT or SETGASLIMIT
+operations, then a return trace. Initial credit pays for each attempted
+prefix instruction until a purchased limit replaces it. A denied change
+stops before the suffix. For an accepted prefix the model deducts 26 per
+instruction from the **total** budget. Exhaustion reports the absolute
+charge, including the prefix, on the stack. A saved snapshot survives a
+later fault. A normal or alternate exit commits with the default roots.
+
+The proofs compose the prefix rules, including signed gas fields, with
+arbitrary finite lists of the literal frames described above. For example,
+with 26 to 51 initial credit and a cap of at least 52, ACCEPT followed by
+COMMIT clears the credit and saves a snapshot. Reversing those instructions
+saves first and exhausts gas before ACCEPT can take effect. At credit 52
+or more, with credit at most the cap, the two orders agree.
+
+[Replay](check/credit_return.py) starts at zero purchased limit. It checks
+two prefix instructions and up to two frames on v16 and v17, using the
+original and current VM pairs. Each build runs 55,314 distinct requests
+per version. For the 13,222 literal programs it starts with ACCEPT and
+COMMIT. Additional cases sweep four credit and purchase arrangements for
+the twelve two-level programs, and apply the existing gas-control matrix
+to four direct exits. Rattle supplies 8,092 distinct prefix probes ending
+in THROW and 2,424 one-step control-flow samples. A probe charged at most
+52 failed in the prefix. Otherwise the adapter discards the trailing
+throw and resumes from the observed prefix state. Lean proves this
+replacement in the model. AnTT checks the existing decisions and the
+Python composition is tested by replay.
+
+Native checks compare exit, gas, commitment and stack. Internal credit and
+budget also agree between the two projections. They are not fields of
+the native receipt. The projection omits arbitrary initial stacks, custom
+exception registers, changes to the saved roots and transaction acceptance
+outside VM execution.
+
 ### The 16 historical difference intervals
 
 The original pair has 5,596 differences per version. A separate main

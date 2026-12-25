@@ -7,6 +7,7 @@ import sys
 from collections import Counter, defaultdict
 from pathlib import Path
 
+import credit_return
 import meter_cases
 import return_chain
 import vm_profiles
@@ -167,6 +168,7 @@ def receipts(markers, log=None):
             raise ValueError("incomplete VM replay")
         vm_profiles.validate(log)
         meter_cases.validate(log)
+        credit_return.validate(log)
         return_chain.validate(log)
         wanted = set(records)
         actual = [
