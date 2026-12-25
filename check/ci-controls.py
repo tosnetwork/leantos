@@ -57,6 +57,7 @@ import recovery_store
 import ref_flow_cases
 import register_cases
 import repeat_cases
+import root_update
 import runvm_cases
 import signature_cases
 import slice_replay
@@ -356,6 +357,29 @@ def check_recovery_snapshots():
         ):
             fails(successor.validate, "\n".join(bad), engines)
         successor.validate("\n".join(transcripts), engines)
+        with patch.object(root_update, "tree", return_value=key):
+            updates = [
+                root_update.marker(
+                    label, digest, root_update.codec(label, digest, "rust")
+                )
+                for label, digest in engines
+            ]
+            for bad in (
+                updates[:-1],
+                updates + [updates[-1]],
+                [updates[1], updates[0], *updates[2:]],
+                [updates[0].replace("366 blocks", "365 blocks"), *updates[1:]],
+                [
+                    updates[0],
+                    updates[1].replace(
+                        root_update.codec("frozen-rust", "", "rust"), "0" * 64
+                    ),
+                    *updates[2:],
+                ],
+                [*updates[:-1], updates[-1] + "0"],
+            ):
+                fails(root_update.validate, "\n".join(bad), engines, "rust")
+            root_update.validate("\n".join(updates), engines, "rust")
     fails(receipts.publish, "frozen-cpp", frozen[0][1], ["wrong", *checkpoints[1:]])
     print("PASS recovery snapshot manifest controls restored")
 
@@ -1575,6 +1599,7 @@ for group, markers in GROUPS.items():
             ("Recovery.Joint", 17),
             ("Recovery.Close", 16),
             ("Successor", 20),
+            ("RootUpdate", 10),
         ]:
             prefix = (
                 f"'{namespace}"

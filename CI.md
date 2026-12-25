@@ -587,7 +587,11 @@ of timing fields must agree. Recovery
 finishes both frozen clients before switching the C++ library path.
 The recovery gate checks eleven ordered database snapshots and one
 [transaction and queue transcript](RECOVERY.md#transaction-and-queue-composition)
-for each selected executor, including its binary digest.
+for each selected executor, including its binary digest. A separate
+[state-update transcript](RECOVERY.md#state-update-bytes-and-roots)
+binds each block executable to its approved codec and all 1,830
+ordered codec results. Round 14 reuses CODEC_TOOLS and the frozen
+FEE_TOS Python environment prepared by round 7.
 VM instruction and codec tests retain their own pins. This replay does
 not establish equivalence for arbitrary transactions or live storage.
 

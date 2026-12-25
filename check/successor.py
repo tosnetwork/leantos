@@ -15,9 +15,20 @@ TRANSCRIPT = "5ad873b813f22e998c286ac46439513358662083fa22eaa7c471d6dcb7781781"
 
 
 def model(d):
+    # Reuse the same arbitrary-width inverse proved in round 13.
+    cells = run(
+        ROOT,
+        "lean",
+        "-DwarningAsError=true",
+        "-o",
+        d / "Cells.olean",
+        ROOT / "check/cells/Cells.lean",
+    )
+    if b"'Cells.Inverse.wordRead'" not in cells or b"sorryAx" in cells:
+        raise ValueError(cells)
     for name, src, count in (
         ("Block", ROOT / "check/block/Block.lean", 5),
-        ("Successor", HERE / "Successor.lean", 20),
+        ("Successor", HERE / "Successor.lean", 30),
     ):
         proof = run(
             ROOT, "lean", "-DwarningAsError=true", "-o", d / f"{name}.olean", src

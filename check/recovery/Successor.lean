@@ -1,3 +1,4 @@
+import Cells
 import Block
 import Recovery
 
@@ -259,3 +260,149 @@ end Successor
 #print axioms Successor.restart
 #print axioms Successor.refusedAck
 #print axioms Successor.committed
+
+namespace RootUpdate
+
+-- The decoder sees the payload of a type-4 Merkle update cell. Each
+-- digest is the level-zero hash supplied by the child observation.
+structure Root where
+  hash : Nat
+  depth : Nat
+  deriving DecidableEq
+
+structure Pair where
+  old : Root
+  post : Root
+  deriving DecidableEq
+
+open Cells.Wide
+
+def fits (p : Pair) :=
+  p.old.hash < 256^32 ∧ p.post.hash < 256^32 ∧ p.old.depth < 256^2 ∧ p.post.depth < 256^2
+
+def encode (p : Pair) : List Nat :=
+  4 :: (emit 32 p.old.hash ++ (emit 32 p.post.hash ++ (emit 2 p.old.depth ++ emit 2 p.post.depth)))
+
+def read : List Nat → Option Pair
+  | 4 :: rest => do
+    let (x,bs) ← consume 32 rest
+    let (y,bs) ← consume 32 bs
+    let (d,bs) ← consume 2 bs
+    let (e,tail) ← consume 2 bs
+    if tail.isEmpty then some ⟨⟨x,d⟩,⟨y,e⟩⟩ else none
+  | _ => none
+
+theorem size (p : Pair) : (encode p).length = 69 := by
+  simp [encode,Cells.Frame.emitLength]
+
+theorem bytes (p : Pair) : Cells.Inverse.Bytes (encode p) := by
+  simp [Cells.Inverse.Bytes,encode]
+  intro a ha
+  rcases ha with h|h|h|h <;> exact Cells.Wide.bytes _ _ a h
+
+theorem decoded (p : Pair) (ok : fits p) : read (encode p) = some p := by
+  obtain ⟨x,y,d,e⟩ := ok
+  have last := word 2 _ e []
+  rw [List.append_nil] at last
+  rw [encode,read]
+  refine Option.bind_eq_some_iff.mpr ⟨_,word 32 _ x _,?_⟩
+  refine Option.bind_eq_some_iff.mpr ⟨_,word 32 _ y _,?_⟩
+  refine Option.bind_eq_some_iff.mpr ⟨_,word 2 _ d _,?_⟩
+  exact Option.bind_eq_some_iff.mpr ⟨_,last,rfl⟩
+
+theorem reencoded {bs : List Nat} {p : Pair} (data : Cells.Inverse.Bytes bs)
+    (ok : read bs = some p) : fits p ∧ bs = encode p := by
+  cases bs with
+  | nil => contradiction
+  | cons b bs =>
+    have tag : b = 4 := by
+      by_cases h : b = 4
+      · exact h
+      · simp [read,h] at ok
+    subst b
+    rw [read] at ok
+    obtain ⟨⟨x,t⟩,hx,ok⟩ := Option.bind_eq_some_iff.mp ok
+    obtain ⟨⟨y,u⟩,hy,ok⟩ := Option.bind_eq_some_iff.mp ok
+    obtain ⟨⟨d,v⟩,hd,ok⟩ := Option.bind_eq_some_iff.mp ok
+    obtain ⟨⟨e,w⟩,he,ok⟩ := Option.bind_eq_some_iff.mp ok
+    cases w with
+    | cons => contradiction
+    | nil =>
+      simp at ok
+      subst p
+      have rest : Cells.Inverse.Bytes bs := Cells.Inverse.dropBytes data 1
+      obtain ⟨a,ha,i⟩ := Cells.Inverse.wordRead rest hx
+      obtain ⟨b,hb,j⟩ := Cells.Inverse.wordRead i hy
+      obtain ⟨c,hc,k⟩ := Cells.Inverse.wordRead j hd
+      obtain ⟨f,hf,_⟩ := Cells.Inverse.wordRead k he
+      exact ⟨⟨a,b,c,f⟩,by simp [encode,ha,hb,hc,hf]⟩
+
+theorem exact (bs : List Nat) (data : Cells.Inverse.Bytes bs) (p : Pair) :
+    read bs = some p ↔ fits p ∧ bs = encode p :=
+  ⟨reencoded data,fun ⟨ok,eq⟩ => eq.symm ▸ decoded p ok⟩
+
+theorem injective (p q : Pair) (a : fits p) (b : fits q) (h : encode p = encode q) :
+    p = q := by
+  have := decoded p a
+  rw [h,decoded q b] at this
+  exact Option.some.inj this.symm
+
+open Successor
+
+structure Evidence where
+  data : List Nat
+  prev : Root
+  children : Pair
+
+def guard (b : Candidate) (e : Evidence) : Bool :=
+  decide (read e.data = some e.children ∧ e.prev = e.children.old ∧
+    b.old = e.prev.hash ∧ b.post = e.children.post.hash)
+
+def submit (chain : List Candidate) (s : State) (p : Nat)
+    (b : Candidate) (e : Evidence) (durable : Bool) : State :=
+  if guard b e then step chain s (.block p b durable) else s
+
+variable (chain : List Candidate) (s : State) (p : Nat) (b : Candidate) (e : Evidence) (d : Bool)
+
+theorem checked (data : Cells.Inverse.Bytes e.data) :
+    guard b e ↔ fits e.children ∧ e.data = encode e.children ∧ e.prev = e.children.old ∧
+      b.old = e.prev.hash ∧ b.post = e.children.post.hash := by
+  simp only [guard,decide_eq_true_eq,exact _ data,and_assoc]
+
+theorem refused (bad : ¬guard b e) : submit chain s p b e d = s := by
+  simp [submit,bad]
+
+theorem preserved (root : Nat) (ok : valid chain root s) :
+    valid chain root (submit chain s p b e d) := by
+  unfold submit
+  split
+  · exact safeStep _ _ _ ok _
+  · exact ok
+
+theorem installed (data : Cells.Inverse.Bytes e.data)
+    (changed : submit chain s p b e d ≠ s) :
+    e.data = encode e.children ∧ e.prev = e.children.old ∧
+      (b.first ∨ s.ledger.root = e.children.old.hash) ∧
+      (submit chain s p b e d).ledger.root = e.children.post.hash := by
+  have h : guard b e := by
+    apply Classical.byContradiction
+    intro h
+    exact changed (refused chain s p b e d h)
+  obtain ⟨_,encoded,prev,old,post⟩ := (checked b e data).mp h
+  simp only [submit,h,ite_true] at changed ⊢
+  have ne := fun x => changed (unchanged chain s p b d x)
+  obtain ⟨_,_,good,_,link,_⟩ := Successor.installed chain s p b d ne
+  rw [old,prev] at link
+  exact ⟨encoded,prev,link,by simp only [step,ite_eq_right ne,(accepted s.ledger b good).1,extend,post]⟩
+
+end RootUpdate
+#print axioms RootUpdate.size
+#print axioms RootUpdate.bytes
+#print axioms RootUpdate.decoded
+#print axioms RootUpdate.reencoded
+#print axioms RootUpdate.exact
+#print axioms RootUpdate.injective
+#print axioms RootUpdate.checked
+#print axioms RootUpdate.refused
+#print axioms RootUpdate.preserved
+#print axioms RootUpdate.installed
