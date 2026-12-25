@@ -104,7 +104,7 @@ from full_evidence import (
     validate,
 )
 
-from cells import minimum, paths, payload, readback, readers
+from cells import admission, minimum, paths, payload, readback, readers
 
 
 def fails(fn, *args):
@@ -2017,6 +2017,50 @@ def check_minimum():
     fails(minimum.verify, rows, [*lines, lines[-1]])
     fails(minimum.verify, rows, [lines[0], lines[2], lines[1], *lines[3:]])
     minimum.verify(rows, lines)
+
+
+def check_wire_widths():
+    # The larger count sets the width even when every slot is the same root.
+    for count, w in [(255, 1), (256, 2)]:
+        frame = admission.wire([(bytes(2), [])], 0, [0] * count)
+        expected = (
+            bytes.fromhex("b5ee9c72")
+            + bytes([w, 1])
+            + b"".join(x.to_bytes(w, "big") for x in (1, count, 0))
+            + bytes([2])
+            + bytes(count * w + 2)
+        )
+        if frame != expected:
+            raise ValueError("repeated root width")
+        cells = admission.wire([(bytes(2), [])] * count, 0)
+        if cells[4:6] != bytes([w, 2]) or cells[6 : 6 + w] != count.to_bytes(w, "big"):
+            raise ValueError("cell width")
+
+    # The final cache entry includes the low bit for the repeated root.
+    for size, mode, z in [(65535, 1, 2), (65536, 1, 3), (32767, 17, 2), (32768, 17, 3)]:
+        rows = [(bytes(2), [])] * (size // 2)
+        if size % 2:
+            rows[-1] = (bytes([0, 2, 65]), [])
+        n = len(rows)
+        raw = admission.wire(rows, mode, [n - 1, n - 1])
+        end = 12 + z + 4 + n * z
+        last = 2 * size + 1 if mode == 17 else size
+        if (
+            raw[5] != z
+            or raw[12 : 12 + z] != size.to_bytes(z, "big")
+            or raw[end - z : end] != last.to_bytes(z, "big")
+            or len(raw) != end + size
+        ):
+            raise ValueError("offset width")
+
+    for limit in (4, 8):
+        if admission.field_width(256**limit - 1, limit) != limit:
+            raise ValueError("maximum field width")
+        fails(admission.field_width, 256**limit, limit)
+        fails(admission.field_width, -1, limit)
+
+
+check_wire_widths()
 
 
 def check_readback():
