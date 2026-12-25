@@ -1655,7 +1655,11 @@ bb4349ba. Supply a fresh output directory outside the checkouts and
 the offline Cargo dependencies. Review the emitted digests against
 check/cells/readers.py before installing the output `readers` directory
 under CODEC_TOOLS. Compiler options, paths and library versions can
-affect binary hashes. Export CODEC_TOOLS and the normal
+affect binary hashes. LEANTOS retains the previously approved reader
+binaries. The adapter sources are unchanged. Review new hashes from the
+renamed build targets before replacing those binaries.
+
+Export CODEC_TOOLS and the normal
 [controlled variables](CI.md), then run
 
 ```sh

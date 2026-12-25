@@ -92,6 +92,9 @@ the earlier model build and round 7 corpus. The controlled
 runner checks [both adapter sources and executable hashes](check/recovery_store.py).
 Build paths and toolchain versions can change native executable hashes.
 Review every new build before replacing an approved digest.
+LEANTOS keeps the approved storage binaries from before the rename.
+The adapter sources are unchanged. The renamed targets may produce new
+hashes even with identical inputs.
 
 The [C++](check/recovery/store.cpp) and [Rust](check/recovery/store.rs)
 adapters take batches from a single offline writer. Each batch tests
