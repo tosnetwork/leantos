@@ -15,6 +15,14 @@ It runs on the repository checkout before the nineteen-module check.
 Rattle executable and native stack comparisons are available locally
 through the audit's optional arguments.
 
+The [extension pair audit](check/extensions/README.md) checks another
+43 Lean theorems, 19 false assertions and 19,292 public rows.
+The hosted job uses the same pinned public TOS object already fetched for
+round 2 to reconstruct all 14 plans. It also checks 25 synthetic
+repeated-read rows. Neither native VM nor the Rattle compiler runs in
+this hosted step. Its declarations are separate from the 3,843 in the
+nineteen modules.
+
 Hosted controls check the [function inventory](BRIDGE.md#function-inventory)
 against the current Rattle sources, proof manifests and decision tables.
 The full suite also requires the inventory receipt and the separate

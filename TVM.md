@@ -109,6 +109,12 @@ remaining proof, build and tool provenance records.
   The primitive outcomes are fixture assumptions. Each group adds twenty
   Lean properties and eight AnTT contracts. The [interface maps](check/bridge/VMEffects.lean)
   check the public selectors, prices and tags.
+* The [extension pair audit](check/extensions/README.md) separately
+  covers partial cell-read exhaustion for these fourteen complete stacks.
+  It runs every ordered pair with BLKSWAP, probes each cumulative charge
+  and checks the complete result labels. The Lean cache theorems allow
+  repeated reads and distinguish rebates from the first unpaid fee.
+  Arbitrary new instruction operands remain outside the fixture check.
 
 * [Seeds and digests](check/digest_cases.py) cover F810, F811, F814,
   F815, F900–F904 and F916 with 3,298 cases per version. RANDSEED
@@ -1654,8 +1660,9 @@ and compares full native stacks and commit decisions.
 
 This is a contract over existing public API examples. The primitive
 output values are parameters of the stack proof. It leaves arbitrary
-new operand encodings, unrestricted batch sizes, partial extension
-body budgets and native implementation equivalence open.
+new operand encodings, unrestricted batch sizes and native implementation
+equivalence open. The separate extension pair check above covers partial
+body budgets on those fourteen complete stacks.
 
 ### The 16 historical difference intervals
 
