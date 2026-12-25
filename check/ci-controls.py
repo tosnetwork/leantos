@@ -56,6 +56,7 @@ import recovery_archive
 import recovery_boot
 import recovery_close
 import recovery_history
+import recovery_lease
 import recovery_receipts
 import recovery_store
 import ref_flow_cases
@@ -533,6 +534,32 @@ def check_close():
 
 
 check_close()
+
+
+def check_lease():
+    compare = recovery_lease.compare
+    rows = [row for _, row in recovery_lease.outcomes(*recovery_lease.COLD)]
+    expected = [
+        (0, 3, 1, 1, 1, 0),
+        (0, 2, 1, 1, 2, 0),
+        (0, 2, 1, 1, 0, 1),
+        (0, 0, 0, 1, 0, 0),
+        (1, 3, 1, 2, 3, 0),
+        (0, 2, 0, 2, 3, 0),
+    ]
+    compare(expected, rows)
+    for i, row in enumerate(rows):
+        for j in range(len(row)):
+            changed = rows.copy()
+            changed[i] = (*row[:j], row[j] + 1, *row[j + 1 :])
+            fails(compare, expected, changed)
+    fails(compare, expected, rows[:-1])
+    fails(compare, expected, rows + [rows[-1]])
+    compare(expected, rows)
+    print("PASS lease 38 controls rejected and restored")
+
+
+check_lease()
 
 
 def check_joint():
@@ -1663,6 +1690,7 @@ for group, markers in GROUPS.items():
             *recovery_history.MARKERS,
             *recovery_archive.MARKERS,
             *recovery_close.MARKERS,
+            *recovery_lease.MARKERS,
         ):
             fails(validate, group, data.replace(mark, ""))
         for tool in recovery_store.TOOLS:
@@ -1674,6 +1702,7 @@ for group, markers in GROUPS.items():
             "PASS Rattle payload decisions 65536 inputs and 768 ordinary frames",
             "PASS recovery padded selectors 2 archive 2 queue",
             recovery_close.PROFILE,
+            recovery_lease.PROFILE,
             "PASS recovery unsigned fields 2 plus signs 8 refusals",
         ):
             fails(validate, group, data.replace(marker, ""))
@@ -1776,6 +1805,7 @@ for group, markers in GROUPS.items():
             ("Rebind", 25),
             ("History", 24),
             ("Refusal", 18),
+            ("Lease", 25),
         ]:
             prefix = (
                 f"'{namespace}"

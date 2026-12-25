@@ -15,6 +15,7 @@ import recovery_archive
 import recovery_boot
 import recovery_close
 import recovery_history
+import recovery_lease
 import recovery_receipts
 import refund
 import refusal
@@ -2383,6 +2384,7 @@ GROUPS = {
         "PASS recovery archive 1408 independent cursor profiles",
         "PASS recovery padded selectors 2 archive 2 queue",
         recovery_close.PROFILE,
+        recovery_lease.PROFILE,
         "PASS recovery unsigned fields 2 plus signs 8 refusals",
         "'BalanceFlow.accounting'",
         "'BalanceFlow.conserved'",
@@ -2530,6 +2532,31 @@ GROUPS = {
         "'Refusal.refused'",
         "'Refusal.kept'",
         "'Refusal.retry'",
+        "'Lease.projected'",
+        "'Lease.monotone'",
+        "'Lease.refuses'",
+        "'Lease.blocked'",
+        "'Lease.veto'",
+        "'Lease.exhausted'",
+        "'Lease.uncertain'",
+        "'Lease.cold'",
+        "'Lease.persisted'",
+        "'Lease.other'",
+        "'Lease.shared'",
+        "'Lease.last'",
+        "'Lease.preserved'",
+        "'Lease.bounds'",
+        "'Lease.retired'",
+        "'Lease.neverReused'",
+        "'Lease.staleRelease'",
+        "'Lease.protecting'",
+        "'Lease.held'",
+        "'Lease.noWrite'",
+        "'Lease.stored'",
+        "'Lease.whole'",
+        "'Lease.fresh'",
+        "'Lease.allocated'",
+        "'Lease.reopened'",
         "'Causal.stopped'",
         "'Causal.goodStep'",
         "'Causal.goodPrefix'",
@@ -2988,6 +3015,7 @@ GROUPS = {
         *recovery_history.MARKERS,
         *recovery_archive.MARKERS,
         *recovery_close.MARKERS,
+        *recovery_lease.MARKERS,
         storage_marker("TRANSFER_CLI"),
         storage_marker("BLOCK_RUST"),
         "PASS 366 balance transitions 319 links 11 fee returns 2562 edits",
