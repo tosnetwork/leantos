@@ -10012,3 +10012,343 @@ end Machine.Shuffle
 #print axioms Machine.Compound.appended
 #print axioms Machine.Compound.deeper
 #print axioms Machine.Compound.deeperLabels
+
+namespace Machine.Dynamic
+
+-- Stack values below the explicit operands. Use take/drop rather than
+-- permuting position tags. Depth is the only operation inserting a value.
+def move (depth : Nat → α) (op x y : Nat) (xs : List α) : List α :=
+  match op with
+  | 96 => (xs.drop x).take 1 ++ xs
+  | 97 => (xs.drop x).take 1 ++ xs.take x ++ xs.drop (x+1)
+  | 98 => (xs.drop 1).take x ++ xs.take 1 ++ xs.drop (x+1)
+  | 99 => (xs.drop y).take x ++ xs.take y ++ xs.drop (x+y)
+  | 100 => xs.take y ++ ((xs.drop y).take x).reverse ++ xs.drop (x+y)
+  | 101 => xs.drop x
+  | 103 => (xs.drop x).take 1 ++ (xs.drop 1).take (x-1) ++ xs.take (min x 1) ++ xs.drop (x+1)
+  | 104 => depth xs.length :: xs
+  | 106 => xs.take x
+  | 107 => xs.drop (xs.length-x)
+  | _ => xs
+
+def supported (op : Nat) := 96 ≤ op ∧ op ≤ 107 ∧ op ≠ 102
+
+variable (depth : Nat → α) (xs : List α)
+
+theorem movedSize (op x y : Nat) (h : supported op) (ok : need op x y ≤ xs.length) :
+    (move depth op x y xs).length = width op xs.length x := by
+  unfold supported at h
+  have cases : op = 96 ∨ op = 97 ∨ op = 98 ∨ op = 99 ∨ op = 100 ∨ op = 101 ∨ op = 103 ∨
+      op = 104 ∨ op = 105 ∨ op = 106 ∨ op = 107 := by omega
+  rcases cases with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl <;>
+    simp [move,width,need] at ok ⊢ <;> omega
+
+theorem picked (x j : Nat) (ok : x < xs.length) :
+    (move depth 96 x 0 xs)[j]? = xs[slot 96 xs.length x 0 j]? := by
+  simp [move,List.getElem?_append,
+    List.getElem?_take,List.getElem?_drop,slot]
+  repeat' first | rfl | split | congr 1 <;> omega | omega
+
+theorem roll (x j : Nat) (ok : x < xs.length) :
+    (move depth 97 x 0 xs)[j]? = xs[slot 97 xs.length x 0 j]? := by
+  simp [move,List.getElem?_append,List.getElem?_take,List.getElem?_drop,slot]
+  repeat' first | rfl | split | congr 1 <;> omega | omega
+
+theorem rollBack (x j : Nat) (ok : x < xs.length) :
+    (move depth 98 x 0 xs)[j]? = xs[slot 98 xs.length x 0 j]? := by
+  simp [move,List.getElem?_append,List.getElem?_take,List.getElem?_drop,slot]
+  repeat' first | rfl | split | congr 1 <;> omega | omega
+
+theorem swapBlocks (x y j : Nat) (ok : x+y ≤ xs.length) :
+    (move depth 99 x y xs)[j]? = xs[slot 99 xs.length x y j]? := by
+  simp [move,List.getElem?_append,List.getElem?_take,List.getElem?_drop,slot]
+  repeat' first | rfl | split | congr 1 <;> omega | omega
+
+theorem exchanged (x j : Nat) (ok : x < xs.length) :
+    (move depth 103 x 0 xs)[j]? = xs[slot 103 xs.length x 0 j]? := by
+  simp [move,List.getElem?_append,List.getElem?_take,List.getElem?_drop,slot]
+  repeat' first | rfl | omega | congr 1 <;> omega | split
+
+theorem reversed (x y j : Nat) (ok : x+y ≤ xs.length) :
+    (move depth 100 x y xs)[j]? = xs[slot 100 xs.length x y j]? := by
+  have yl : (xs.take y).length = y := by simp [List.length_take,Nat.min_eq_left (show y ≤ xs.length by omega)]
+  have xl : ((xs.drop y).take x).length = x := by simp [List.length_take,Nat.min_eq_left (show x ≤ xs.length-y by omega)]
+  simp only [move,List.getElem?_append,List.length_append,yl,List.length_reverse,xl]
+  by_cases p : j < y
+  · rw [ite_eq_left (by omega),ite_eq_left p,List.getElem?_take,ite_eq_left p]
+    simp [slot,show ¬ y ≤ j by omega]
+  · by_cases q : j < y+x
+    · rw [ite_eq_left q,ite_eq_right p,List.getElem?_reverse (by omega),xl,
+        List.getElem?_take,ite_eq_left (by omega),List.getElem?_drop]
+      simp [slot,q,show y ≤ j by omega]
+      congr 1;omega
+    · rw [ite_eq_right q,List.getElem?_drop]
+      simp [slot,q]
+      congr 1;omega
+
+theorem drop (x j : Nat) :
+    (move depth 101 x 0 xs)[j]? = xs[slot 101 xs.length x 0 j]? := by
+  simp [move,List.getElem?_drop,slot,Nat.add_comm]
+
+theorem keep (x j : Nat) (ok : j < x) :
+    (move depth 106 x 0 xs)[j]? = xs[slot 106 xs.length x 0 j]? := by
+  simp [move,slot,ok]
+
+theorem last (x j : Nat) :
+    (move depth 107 x 0 xs)[j]? = xs[slot 107 xs.length x 0 j]? := by
+  simp [move,List.getElem?_drop,slot]
+
+-- Resolve the one extra DEPTH position at the original length. Every
+-- other returned position must point to an existing data value.
+def lookup (depth : Nat → α) (xs : List α) (i : Nat) :=
+  if i = xs.length then some (depth xs.length) else xs[i]?
+
+theorem ordinary (op x y j : Nat) (h : supported op) (other : op ≠ 104)
+    (ok : need op x y ≤ xs.length) (index : j < width op xs.length x) :
+    (move depth op x y xs)[j]? = xs[slot op xs.length x y j]? := by
+  unfold supported at h
+  have cases : op = 96 ∨ op = 97 ∨ op = 98 ∨ op = 99 ∨ op = 100 ∨ op = 101 ∨ op = 103 ∨
+      op = 105 ∨ op = 106 ∨ op = 107 := by omega
+  rcases cases with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl
+  · exact picked depth xs _ _ (by simp [need] at ok;omega)
+  · exact roll depth xs _ _ (by simp [need] at ok;omega)
+  · exact rollBack depth xs _ _ (by simp [need] at ok;omega)
+  · exact swapBlocks depth xs _ _ _ (by simp [need] at ok;omega)
+  · exact reversed depth xs _ _ _ (by simp [need] at ok;omega)
+  · exact drop depth xs _ _
+  · exact exchanged depth xs _ _ (by simp [need] at ok;omega)
+  · rfl
+  · exact keep depth xs _ _ index
+  · exact last depth xs _ _
+
+theorem resolved (op x y j : Nat) (h : supported op)
+    (ok : need op x y ≤ xs.length) (index : j < width op xs.length x) :
+    (move depth op x y xs)[j]? = lookup depth xs (slot op xs.length x y j) := by
+  by_cases special : op = 104
+  · subst op
+    cases j with
+    | zero => simp [move,lookup,slot]
+    | succ i =>
+      have lt : i < xs.length := by simpa [width] using index
+      simp [move,lookup,slot,Nat.ne_of_lt lt]
+  · have lt := (within _ _ _ _ _ ok index).resolve_right (fun bad => special bad.1)
+    rw [ordinary _ _ _ _ _ _ h special ok index,lookup,ite_eq_right (Nat.ne_of_lt lt)]
+
+def tags (op n x y : Nat) := (List.range (width op n x)).map (slot op n x y)
+
+theorem tagValues (op x y : Nat) (h : supported op) (ok : need op x y ≤ xs.length) :
+    (move depth op x y xs).map some = (tags op xs.length x y).map (lookup depth xs) := by
+  apply List.ext_getElem?
+  intro i
+  by_cases hit : i < width op xs.length x
+  · have bound : i < (move depth op x y xs).length := by rw [movedSize _ _ _ _ _ h ok];exact hit
+    simp only [tags,List.getElem?_map,List.getElem?_range hit,Option.map_some]
+    rw [← resolved _ _ _ _ _ _ h ok hit,List.getElem?_eq_getElem bound]
+    rfl
+  · rw [List.getElem?_eq_none (by rw [List.length_map,movedSize _ _ _ _ _ h ok];omega),
+        List.getElem?_eq_none (by simp [tags];omega)]
+
+theorem positionLabels (op n x y : Nat) (h : supported op) (ok : need op x y ≤ n) :
+    move id op x y (List.range n) = tags op n x y := by
+  apply List.ext_getElem?
+  intro i
+  have fit : need op x y ≤ (List.range n).length := by simpa
+  by_cases hit : i < width op n x
+  · rw [resolved _ _ _ _ _ _ h fit (by simpa),List.length_range,tags,List.getElem?_map,List.getElem?_range hit]
+    rcases within _ _ _ _ _ ok hit with lt|eq
+    · simp [lookup,Nat.ne_of_lt lt,List.getElem?_range lt]
+    · simp [lookup,eq.2.2]
+  · rw [List.getElem?_eq_none (by rw [movedSize _ _ _ _ _ h fit,List.length_range];omega),
+        List.getElem?_eq_none (by simp [tags];omega)]
+
+theorem rollOther (n x j : Nat) : slot 98 n x 0 (slot 97 n x 0 j) = j := by
+  simp [slot]
+  repeat' first | omega | split
+
+theorem bothRoll (x : Nat) (h : x < xs.length) :
+    move depth 98 x 0 (move depth 97 x 0 xs) = xs ∧
+    move depth 97 x 0 (move depth 98 x 0 xs) = xs := by
+  have f : (move depth 97 x 0 xs).length = xs.length :=
+    movedSize _ _ _ _ _ (by unfold supported; decide) (by simp [need];omega)
+  have b : (move depth 98 x 0 xs).length = xs.length :=
+    movedSize _ _ _ _ _ (by unfold supported; decide) (by simp [need];omega)
+  constructor
+  · apply List.ext_getElem?
+    intro j
+    rw [rollBack _ _ _ _ (by omega),f,roll _ _ _ _ h,rollInverse]
+  · apply List.ext_getElem?
+    intro j
+    rw [roll _ _ _ _ (by omega),b,rollBack _ _ _ _ h,rollOther]
+
+theorem swapOther (n x y j : Nat) :
+    slot 99 n x y (slot 99 n y x j) = j := by
+  simp [slot]
+  repeat' first | omega | split
+
+theorem bothSwap (x y : Nat) (h : x+y ≤ xs.length) :
+    move depth 99 y x (move depth 99 x y xs) = xs := by
+  have f : (move depth 99 x y xs).length = xs.length :=
+    movedSize _ _ _ _ _ (by unfold supported; decide) (by simp [need,h])
+  apply List.ext_getElem?
+  intro j
+  rw [swapBlocks _ _ _ _ _ (by omega),f,swapBlocks _ _ _ _ _ h,swapOther]
+
+theorem revSlot (n x y j : Nat) :
+    slot 100 n x y (slot 100 n x y j) = j := by
+  simp [slot]
+  repeat' first | omega | split
+
+theorem bothRev (x y : Nat) (h : x+y ≤ xs.length) :
+    move depth 100 x y (move depth 100 x y xs) = xs := by
+  have f : (move depth 100 x y xs).length = xs.length :=
+    movedSize _ _ _ _ _ (by unfold supported; decide) (by simp [need,h])
+  apply List.ext_getElem?
+  intro j
+  rw [reversed _ _ _ _ _ (by omega),f,reversed _ _ _ _ _ h,revSlot]
+
+theorem exchangeSlot (n x j : Nat) :
+    slot 103 n x 0 (slot 103 n x 0 j) = j := by
+  simp [slot]
+  repeat' first | omega | split
+
+theorem bothExchange (x : Nat) (h : x < xs.length) :
+    move depth 103 x 0 (move depth 103 x 0 xs) = xs := by
+  have f : (move depth 103 x 0 xs).length = xs.length :=
+    movedSize _ _ _ _ _ (by unfold supported; decide) (by simp [need];omega)
+  apply List.ext_getElem?
+  intro j
+  rw [exchanged _ _ _ _ (by omega),f,exchanged _ _ _ _ h,exchangeSlot]
+
+theorem keepDrop (n : Nat) :
+    move depth 106 n 0 xs ++ move depth 101 n 0 xs = xs := by
+  exact List.take_append_drop _ _
+
+theorem bothKeep (n : Nat) (h : n ≤ xs.length) :
+    move depth 106 n 0 xs ++ move depth 107 (xs.length-n) 0 xs = xs := by
+  simp only [move,Nat.sub_sub_self h,List.take_append_drop]
+
+theorem operandOk (x : Nat) : operand x = 0 ↔ x < 2^30 := by
+  unfold operand
+  split <;> repeat' first | omega | split
+
+theorem missingFirst (op n x y m : Nat) (other : op ≠ 104) (miss : m ≠ 0) :
+    fault op n x y m = 2 := by simp [fault,other,miss]
+
+theorem topFirst (op n x y : Nat) (pair : op = 99 ∨ op = 100) (bad : operand y ≠ 0) :
+    fault op n x y 0 = operand y := by
+  have other : op ≠ 104 := by omega
+  simp [fault,pair,other,bad]
+
+theorem ready (op n x y m : Nat) :
+    fault op n x y m = 0 ↔ op = 104 ∨
+      (m = 0 ∧ ((op = 99 ∨ op = 100) → y < 2^30) ∧ x < 2^30 ∧ need op x y ≤ n) := by
+  rw [← operandOk,← operandOk]
+  unfold fault
+  split <;> simp_all <;> grind
+
+theorem enough (op n x y m : Nat) (ok : fault op n x y m = 0) : need op x y ≤ n := by
+  rcases (ready _ _ _ _ _).mp ok with rfl|ok
+  · simp [need]
+  · exact ok.2.2.2
+
+theorem succeeded (op n x y m g : Nat) (ok : (run op n x y m g).1 = 0) :
+    run op n x y m g = (0,23,tags op n x y) := by
+  obtain ⟨f,budget⟩ := (success _ _ _ _ _ _).mp ok
+  simp [run,f,tags,show ¬ g < 18 by omega,show ¬ g < 23 by omega]
+
+theorem exhausted (op n x y m g : Nat) (low : g < 18) :
+    run op n x y m g = (14,18,[18]) := by simp [run,low]
+
+theorem shortReturn (op n x y m g : Nat) (ok : fault op n x y m = 0)
+    (h : 18 ≤ g) (low : g < 23) : run op n x y m g = (14,23,[23]) := by
+  simp [run,ok,Nat.not_lt.mpr h,low]
+
+theorem error (op n x y m g : Nat) (bad : fault op n x y m ≠ 0) (h : 18 ≤ g) :
+    run op n x y m g =
+      if g < 68 then (14,68,[68]) else (fault op n x y m,68,[0]) := by
+  simp [run,bad,Nat.not_lt.mpr h]
+
+theorem actual (op x y m g : Nat) (h : supported op)
+    (ok : (run op xs.length x y m g).1 = 0) :
+    let result := run op xs.length x y m g
+    result.2.1 = 23 ∧ result.2.2.map (lookup depth xs) = (move depth op x y xs).map some := by
+  rw [succeeded _ _ _ _ _ _ ok]
+  exact ⟨rfl,(tagValues _ _ _ _ _ h (enough _ _ _ _ _ ((success _ _ _ _ _ _).mp ok).1)).symm⟩
+
+theorem labels (op n x y m g : Nat) (h : supported op)
+    (ok : (run op n x y m g).1 = 0) :
+    run op n x y m g = (0,23,move id op x y (List.range n)) := by
+  rw [succeeded _ _ _ _ _ _ ok,positionLabels _ _ _ _ h
+    (enough _ _ _ _ _ ((success _ _ _ _ _ _).mp ok).1)]
+
+theorem price (op n x y m g : Nat) :
+    (run op n x y m g).1 = 0 ↔ g ≥ 23 ∧ (op = 104 ∨
+      (m = 0 ∧ ((op = 99 ∨ op = 100) → y < 2^30) ∧ x < 2^30 ∧ need op x y ≤ n)) := by
+  rw [success,ready,and_comm]
+
+theorem depthValue : move depth 104 0 0 xs = depth xs.length :: xs := by rfl
+
+theorem identity (n : Nat) :
+    move depth 105 n 0 xs = xs ∧ (fault 105 xs.length n 0 0 = 0 ↔ n < 2^30 ∧ n ≤ xs.length) := by
+  simp [move,ready,need]
+
+theorem pickSingle (x : Nat) (h : x < xs.length) :
+    Compound.execute xs [.push x] = some (move depth 96 x 0 xs) := by
+  have one : (xs.drop x).take 1 = [xs[x]] := by
+    rw [List.take_one,List.head?_drop,List.getElem?_eq_getElem h];rfl
+  simp [move,one,Compound.execute,Machine.need,show x+1 ≤ xs.length from h,Compound.perform]
+
+theorem dropRepeated (n : Nat) (h : n ≤ xs.length) :
+    Compound.execute xs (List.replicate n (.pop 0)) = some (move depth 101 n 0 xs) := by
+  induction n generalizing xs with
+  | zero => simp [move,Compound.execute]
+  | succ n ih =>
+    cases xs with
+    | nil => simp at h
+    | cons c cs =>
+      simp only [List.length_cons,Nat.succ_le_succ_iff] at h
+      rw [List.replicate_succ,Compound.execute]
+      simpa [move,Machine.need,Compound.perform] using ih cs h
+
+end Machine.Dynamic
+
+#print axioms Machine.Dynamic.movedSize
+#print axioms Machine.Dynamic.picked
+#print axioms Machine.Dynamic.roll
+#print axioms Machine.Dynamic.rollBack
+#print axioms Machine.Dynamic.swapBlocks
+#print axioms Machine.Dynamic.exchanged
+#print axioms Machine.Dynamic.reversed
+#print axioms Machine.Dynamic.drop
+#print axioms Machine.Dynamic.keep
+#print axioms Machine.Dynamic.last
+#print axioms Machine.Dynamic.ordinary
+#print axioms Machine.Dynamic.resolved
+#print axioms Machine.Dynamic.tagValues
+#print axioms Machine.Dynamic.positionLabels
+#print axioms Machine.Dynamic.rollOther
+#print axioms Machine.Dynamic.bothRoll
+#print axioms Machine.Dynamic.swapOther
+#print axioms Machine.Dynamic.bothSwap
+#print axioms Machine.Dynamic.revSlot
+#print axioms Machine.Dynamic.bothRev
+#print axioms Machine.Dynamic.exchangeSlot
+#print axioms Machine.Dynamic.bothExchange
+#print axioms Machine.Dynamic.keepDrop
+#print axioms Machine.Dynamic.bothKeep
+#print axioms Machine.Dynamic.operandOk
+#print axioms Machine.Dynamic.missingFirst
+#print axioms Machine.Dynamic.topFirst
+#print axioms Machine.Dynamic.ready
+#print axioms Machine.Dynamic.enough
+#print axioms Machine.Dynamic.succeeded
+#print axioms Machine.Dynamic.exhausted
+#print axioms Machine.Dynamic.shortReturn
+#print axioms Machine.Dynamic.error
+#print axioms Machine.Dynamic.actual
+#print axioms Machine.Dynamic.labels
+#print axioms Machine.Dynamic.price
+#print axioms Machine.Dynamic.depthValue
+#print axioms Machine.Dynamic.identity
+#print axioms Machine.Dynamic.pickSingle
+#print axioms Machine.Dynamic.dropRepeated

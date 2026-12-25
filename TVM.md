@@ -981,6 +981,14 @@ remaining proof, build and tool provenance records.
   equal to the data depth. The Lean model computes output slots directly.
   It proves the source bound (with the DEPTH exception), the inverse
   slot relation for ROLL and ROLLREV, and the success criterion.
+  A second Lean model moves arbitrary list values by cutting and joining
+  sublists. Every successful output agrees with resolving the source
+  positions against the original inputs and supplying the depth element.
+  Rolling either way and back restores the input. Exchanging blocks and
+  then swapping the lengths, reversing a window twice and exchanging the
+  same two slots twice also restore it. PICK and DROPX agree with a single
+  push and a repeated top pop on the concrete shuffle model.
+  The fault and gas results use the existing isolated projection.
   Rattle instead moves the tags. Its contracts check operand classification,
   the two-term depth check and metering. The driver selects operands and
   implements the permutations outside these contracts.
@@ -989,8 +997,8 @@ remaining proof, build and tool provenance records.
   the maximum small operand, stack limits and gas boundaries. Values
   2147483646 and 2147483647 in the replay protocol encode a null and
   minus one. The native requests carry these actual values. The model
-  does not cover arbitrary stack types, NaNs or variable surcharges
-  above 255 items.
+  leaves native stack representations, NaNs and variable surcharges
+  above 255 items outside these proofs.
 * PUSHNULL, ISNULL and the assigned 6f intervals add 34 body models.
   The [fixture generator](check/tuple_cases.py) supplies 3,884 distinct
   native requests per version. Cases include every immediate encoding,
