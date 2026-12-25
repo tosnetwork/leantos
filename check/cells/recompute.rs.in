@@ -1,0 +1,51 @@
+use std::io::{self, BufRead};
+type Error = String;
+type Result<T> = std::result::Result<T, Error>;
+macro_rules! fail {
+    ($msg:literal, $n:expr) => {return Err(format!($msg,$n))};
+    ($msg:literal) => {return false};
+}
+mod cell {
+    use crate::Result;
+    #[derive(Default, Eq, PartialEq)]
+    @TYPES@
+    impl LevelMask {
+        pub fn with_mask(mask: u8) -> Self {
+            assert_eq!(mask,0);
+            Self(0)
+        }
+        pub fn level(&self) -> u8 { 0 }
+        @MASK@
+    }
+    @PARTS@
+}
+use cell::{MAX_DATA_BYTES,level_mask};
+
+struct Observation {
+    bytes: Vec<u8>,
+    depth: u16,
+}
+
+impl Observation {
+    fn repr_hash(&self) -> &Vec<u8> { &self.bytes }
+    fn repr_depth(&self) -> u16 { self.depth }
+}
+
+fn matches(cell: Observation, raw: &[u8], plain: &[u8]) -> bool {
+    let children = vec![();cell::refs_count(raw)];
+@UNHASH@
+    assert_eq!(data,plain);
+@CHECK@
+    true
+}
+
+fn main() {
+    for line in io::stdin().lock().lines() {
+        let fields: Vec<u8> = line.unwrap().split_whitespace().map(|s| s.parse().unwrap()).collect();
+        let (obs, rest) = fields.split_at(34);
+        let n = rest[0] as usize;
+        let (raw,plain) = rest[1..].split_at(n);
+        let cell = Observation {bytes: obs[..32].to_vec(),depth: u16::from_be_bytes([obs[32],obs[33]])};
+        println!("{}",matches(cell,raw,plain) as u8);
+    }
+}

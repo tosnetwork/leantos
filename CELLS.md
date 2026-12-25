@@ -523,6 +523,32 @@ plus repeated roots and children and split chains on word boundaries.
 Four edits to bit selection, repeated marks, child and root traversal
 must change the specified number of results before restoration.
 
+## Level-zero metadata recomputation
+
+[Recompute](check/cells/Cells.lean) builds the child observations from the
+records alone, starting at the last cell. At each row it compares any
+stored hash and depth with the reconstructed pair before a parent can
+use that row. The reverse pass succeeds exactly when all present entries
+agree. Lean connects this result to the marked frame parser, the
+reachability scan and the existing unmarked admission check. A successful
+file read therefore gives the same ordered root observations as the
+underlying graph. The digest function is a parameter.
+
+[Replay](check/cells/recompute.py) compares all representation inputs
+against an independent Python construction and uses a finite digest table
+for Lean. Of 744 frames with optional metadata, 48 pass. Cases include
+proof and update chains, omitted and partial metadata, corrupt digest
+or depth bytes and a parent and child that agree on an incorrect claim.
+Both native readers process the 48 valid frames and return matching roots.
+
+The Rust excerpt checks 1,260 rows, including 150 erroneous stored
+entries. It uses the production code for removing metadata and comparing
+reconstructed observations, with a level-zero mask and a supplied
+representation result. Four deliberate changes must affect the exact
+expected counts. This comparison tests the guard directly. It makes no
+claim that malformed frames reach it through every API. Multi-level
+cells, lazy loading and cache-bit frames remain outside this projection.
+
 ## Stored root metadata
 
 Cells.Stored extends the compact profile to a single level-zero root
