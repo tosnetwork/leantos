@@ -19,7 +19,7 @@ or a refinement for all storage engines and concurrent actor executions.
 
 The 18 rows pair the nine phases with a retry or a conflicting request.
 The Rattle driver calls validator::recover then restart::action. Lean uses
-RATOS.step with event 9. The result is 0 for no decision, 1 to complete a
+LEANTOS.step with event 9. The result is 0 for no decision, 1 to complete a
 durable intent, 2 for existing bytes and 3 for refusal. The conflict flag
 is supplied by the caller. Distinct compatible votes have separate entries.
 A reversed conflict check must fail the AnTT decision postcondition.

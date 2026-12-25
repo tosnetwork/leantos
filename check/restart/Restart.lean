@@ -31,9 +31,9 @@ theorem across {a b : Release.Signer (Vote H) S} {v w s t}
   have hr := reachable init steps
   have old := retained steps first
   refine ⟨Release.released_never_conflict Conflict.irrefl (fun _ _ h => h.symm) hr old last,
-    (RATOS.release_safe hr old).1, ?_⟩
+    (LEANTOS.release_safe hr old).1, ?_⟩
   rintro rfl
-  exact (RATOS.release_safe hr old).2 _ last
+  exact (LEANTOS.release_safe hr old).2 _ last
 
 theorem witness : ∃ n : Release.Signer (Vote Nat) Nat,
     Release.Reachable Conflict n ∧ n.released (.skip 5) 2 ∧ ¬ n.released (.skip 5) 1 := by
@@ -44,11 +44,11 @@ theorem witness : ∃ n : Release.Signer (Vote Nat) Nat,
 -- 3 refuse a conflicting request. A nonconflicting distinct decision
 -- gets its own journal entry and is outside this retry interface.
 def action (phase : Nat) (conflict : Bool) : Nat :=
-  let p := RATOS.step phase 9
+  let p := LEANTOS.step phase 9
   if p = 0 then 0 else if conflict then 3 else if p = 3 then 1 else 2
 
 theorem retries : ∀ p : Fin 9, ∀ b : Bool,
-    action p b = action (RATOS.step p 9) b ∧
+    action p b = action (LEANTOS.step p 9) b ∧
     (action p b = 3 ↔ b = true ∧ p.val ∈ [2,3,4,5,6,8]) ∧
     (action p b = 2 ↔ b = false ∧ p.val ∈ [5,6]) := by decide
 

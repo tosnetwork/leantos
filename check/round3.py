@@ -159,7 +159,7 @@ def replay(d, tos, rtos):
     check_output(rows, expected, out)
     over = sum(int(line.split()[-1]) == U64 + 1 for line in expected)
     print(
-        f"Lean/RATOS {len(fixed)} fixed + {len(rows) - len(fixed)} extra, {over} above u64 PASS",
+        f"Lean/LEANTOS {len(fixed)} fixed + {len(rows) - len(fixed)} extra, {over} above u64 PASS",
         hashlib.sha256(out).hexdigest(),
     )
 

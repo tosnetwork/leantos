@@ -4,7 +4,7 @@ This check relates a small Lean model to 417 previously recorded invocations of 
 
 ## Run
 
-From the RATOS checkout, with Python 3.10+ and Lean 4.37.1 on the path, run
+From the LEANTOS checkout, with Python 3.10+ and Lean 4.37.1 on the path, run
 
 ```sh
 python3 -IB check/updates/run.py

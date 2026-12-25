@@ -26,7 +26,7 @@ AnTT checked the same spec file used by the crate without a cache, with the
 native natural-number extension. Three declarations were accepted, including
 `exact` and `least`, with zero holes. The compiler checked the library
 theorem with its default arithmetic tactic. No additional axioms or unproved
-modules are configured by RATOS. The correspondence above is a human-readable
+modules are configured by LEANTOS. The correspondence above is a human-readable
 review, not a machine-checked translation between proof systems.
 
 ## Replay
@@ -61,7 +61,7 @@ example returned the input `hello`.
 | Measurement | Elapsed |
 | --- | ---: |
 | Toolchain bootstrap from source | 2 h 25 min 48 s |
-| First RATOS build including library proofs, after Bazel dependency analysis | 148.879 s |
+| First LEANTOS build including library proofs, after Bazel dependency analysis | 148.879 s |
 | No source changes, warm Bazel server | 0.590 s |
 | Equivalent edit extracting `let third = total / 3;` and returning `total - third` | 6.161 s |
 | Restore original expression | 6.131 s |

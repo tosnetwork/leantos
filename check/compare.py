@@ -1,4 +1,4 @@
-"""Replay pinned native quorum functions against Simplex.threshold and RATOS."""
+"""Replay pinned native quorum functions against Simplex.threshold and LEANTOS."""
 
 import argparse
 import hashlib
@@ -200,10 +200,10 @@ def replay(d, args, tos, rtos, pinned):
     compare("Rust", run(d, d / "native", *inputs), expected)
     print("Rust", len(expected), "PASS")
     if args.native_only:
-        print("RATOS SKIPPED (native-only)")
+        print("LEANTOS SKIPPED (native-only)")
     else:
-        compare("RATOS", run(d, args.driver.resolve(), *inputs), expected)
-        print("RATOS", len(expected), "PASS")
+        compare("LEANTOS", run(d, args.driver.resolve(), *inputs), expected)
+        print("LEANTOS", len(expected), "PASS")
 
 
 def main():

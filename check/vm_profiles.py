@@ -266,7 +266,7 @@ def tools(tos, rtos):
         ":(exclude).github/workflows/formal.yml",
     ):
         raise ValueError("new VM build required")
-    rust = Path(os.environ["RATOS_MAIN_TOOLS"]).resolve() / BUILD / "conformance"
+    rust = Path(os.environ["LEANTOS_MAIN_TOOLS"]).resolve() / BUILD / "conformance"
     if hashlib.sha256(rust.read_bytes()).hexdigest() != RUST:
         raise ValueError("profile VM binary")
     original = os.environ.copy()

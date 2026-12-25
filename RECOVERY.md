@@ -59,7 +59,7 @@ use fee-bearing blocks with outputs in segment 39. Each reopen checks
 the exact durable prefix, transaction and account hashes in order,
 and the remaining queue. Duplicate deliveries and
 gaps leave both unchanged. Checkpoint observations determine the trace
-replayed by Lean and RATOS, with intermediate positions inferred from
+replayed by Lean and LEANTOS, with intermediate positions inferred from
 the verified prefix. Five additional database edits must be detected
 and rolled back, including missing transaction rows and a changed
 account hash. The model also runs 2,330 transition cases covering
@@ -92,6 +92,9 @@ the earlier model build and round 7 corpus. The controlled
 runner checks [both adapter sources and executable hashes](check/recovery_store.py).
 Build paths and toolchain versions can change native executable hashes.
 Review every new build before replacing an approved digest.
+LEANTOS keeps the approved storage binaries from before the rename.
+The adapter sources are unchanged. The renamed targets may produce new
+hashes even with identical inputs.
 
 The [C++](check/recovery/store.cpp) and [Rust](check/recovery/store.rs)
 adapters take batches from a single offline writer. Each batch tests

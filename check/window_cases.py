@@ -162,7 +162,7 @@ def windows(d, binary, native):
     print("PASS slice windows", len(rows))
     if not native:
         return
-    rust = Path(os.environ["RATOS_MAIN_TOOLS"]) / TREE / "conformance"
+    rust = Path(os.environ["LEANTOS_MAIN_TOOLS"]) / TREE / "conformance"
     if hashlib.sha256(rust.read_bytes()).hexdigest() != VM:
         raise ValueError(rust)
     for version in (16, 17):

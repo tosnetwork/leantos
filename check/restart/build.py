@@ -19,7 +19,7 @@ start = text.index("    co_await test_absent_and_untrusted();")
 end = text.index("    co_return td::Unit{};", start)
 body = """
     const auto dir = std::string("signing-ledger");
-    const bool first = std::getenv("RATOS_FIRST") != nullptr;
+    const bool first = std::getenv("LEANTOS_FIRST") != nullptr;
     if (first) {
       require(create_ledger(dir, validator_).is_ok(), "create");
     }
@@ -35,7 +35,7 @@ body = """
     auto same = co_await reserve(admission, notar(5, 0xA));
     require(same.result == ReserveResult::AlreadyDecided && same.seq == 0, "retry");
     require((co_await reserve(admission, notar(5, 0xB))).result == ReserveResult::Conflict, "conflict");
-    std::puts("RATOS recovered 1 retry 1 refused 1");
+    std::puts("LEANTOS recovered 1 retry 1 refused 1");
     std::fflush(stdout);
 """
 text = text[:start] + body + text[end:]

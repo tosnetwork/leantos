@@ -331,7 +331,7 @@ def check_vm_profiles():
         tempfile.TemporaryDirectory() as tmp,
         patch.object(p, "tree", return_value="tree"),
         patch.object(p, "run", return_value=b""),
-        patch.dict(os.environ, RATOS_MAIN_TOOLS=tmp),
+        patch.dict(os.environ, LEANTOS_MAIN_TOOLS=tmp),
     ):
         path = Path(tmp) / p.BUILD
         path.mkdir()
@@ -2446,7 +2446,7 @@ def check_cpp_groups():
 def check_cpp_loader(group):
     with (
         tempfile.TemporaryDirectory() as d,
-        patch.dict(os.environ, RATOS_MAIN_TOOLS=d),
+        patch.dict(os.environ, LEANTOS_MAIN_TOOLS=d),
         patch.object(native_scope, "tos_tree", return_value=group[-1]),
     ):
         base = Path(d).resolve() / group[0]

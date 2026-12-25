@@ -199,7 +199,7 @@ def controls(expected):
 
 def record(name, **fields):
     if "TRANSFER_LOG" in os.environ:
-        path = Path(os.environ["TRANSFER_LOG"]) / "ratos.jsonl"
+        path = Path(os.environ["TRANSFER_LOG"]) / "leantos.jsonl"
         with path.open("a") as log:
             print(json.dumps({"case": name, **fields}), file=log)
 
@@ -223,7 +223,7 @@ def main(rules, driver):
             [driver, *args], text=True, capture_output=True, check=False
         )
         record(
-            name, lean=oracle, ratos=res.stdout, error=res.stderr, code=res.returncode
+            name, lean=oracle, leantos=res.stdout, error=res.stderr, code=res.returncode
         )
         if res.returncode:
             raise RuntimeError(f"{name} {text} {res.stdout} {res.stderr}")
@@ -242,7 +242,7 @@ def main(rules, driver):
         counts = Counter(s["outcome"] for n in group for s in actual[n])
         if len(group) != size or counts != {"accepted": ok, "refused": refused}:
             raise ValueError(f"unexpected coverage {len(group)} {counts}")
-        print("Lean/RATOS", len(group), "paths", sorted(counts.items()), "PASS")
+        print("Lean/LEANTOS", len(group), "paths", sorted(counts.items()), "PASS")
     print("path digest", digest.hexdigest())
 
 

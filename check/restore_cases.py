@@ -103,7 +103,7 @@ def nested_calls(d):
         or sum(s == -14 and not ok for s, _, ok, _ in expected) != 1604
     ):
         raise ValueError("nested call result inventory")
-    rust = Path(os.environ["RATOS_MAIN_TOOLS"]) / TREE / "conformance"
+    rust = Path(os.environ["LEANTOS_MAIN_TOOLS"]) / TREE / "conformance"
     if hashlib.sha256(rust.read_bytes()).hexdigest() != VM:
         raise ValueError(rust)
     for v in (16, 17):

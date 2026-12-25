@@ -55,8 +55,8 @@ EXTENSION_PAIRS = (
 
 GROUPS = {
     "proofs": [
-        "RATOS 94 PASS",
-        "RATOS 5714 PASS",
+        "LEANTOS 94 PASS",
+        "LEANTOS 5714 PASS",
         "PASS mapping inventory 359 public decisions 84 driver functions and methods",
         *EXTENSION_PAIRS,
         "PASS seven fee terms, both rounding mutants rejected and restored",
@@ -93,14 +93,14 @@ GROUPS = {
         "Refuted shared VM nested_width edit in AnTT and Lean",
         "Refuted shared VM credit_left edit in AnTT and Lean",
         "Refuted shared VM repeat_delta edit in AnTT and Lean",
-        "Lean/RATOS 982 fixed + 67 extra",
+        "Lean/LEANTOS 982 fixed + 67 extra",
         "certificate 6536 PASS",
         "bounds 367 PASS",
         "PASS pool 47 paths, 127 rows",
         "PASS admission 52 paths, 172 rows",
         "PASS notifications 4 paths, 56 rows (28 accepted)",
-        "Lean/RATOS 43 paths",
-        "Lean/RATOS 10 paths",
+        "Lean/LEANTOS 43 paths",
+        "Lean/LEANTOS 10 paths",
         "Bridge.transport",
         "Finality.safety",
         "Finality.boundary",
@@ -4226,7 +4226,7 @@ COUNTS = {
     "block/BLOCK_RUST.jsonl": 392,
     "transfer/cpp.jsonl": 158,
     "transfer/rust.jsonl": 158,
-    "transfer/ratos.jsonl": 106,
+    "transfer/leantos.jsonl": 106,
 }
 TARGETS = [
     "quorum",

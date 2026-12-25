@@ -102,7 +102,7 @@ def call_chains(d):
         or inventory != ((3204, 7068, 5536), (10182, 7327, 3419))
     ):
         raise ValueError(("argument chain coverage", inventory))
-    rust = Path(os.environ["RATOS_MAIN_TOOLS"]) / TREE / "conformance"
+    rust = Path(os.environ["LEANTOS_MAIN_TOOLS"]) / TREE / "conformance"
     if hashlib.sha256(rust.read_bytes()).hexdigest() != VM:
         raise ValueError(rust)
     for v in (16, 17):

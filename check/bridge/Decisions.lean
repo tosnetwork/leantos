@@ -1,5 +1,5 @@
 -- Appended to the generated shared terms by check/decision_map.py.
-open Simplex RATOS
+open Simplex LEANTOS
 
 def kind {H : Type} : SlotVote H → Nat
   | .notarize _ => 0
@@ -19,13 +19,13 @@ theorem vote {H : Type} [DecidableEq H] (x y : SlotVote H) :
 -- through covers the slot precisely when the full open interval is marked.
 theorem mapped (slot a f e t mask : Nat) (o : Bool)
     (he : e ≤ 2) (hc : (slot ≤ t) ↔ (List.range (slot-a)).all (fun i => mask.testBit i) = true) :
-    common_parent slot a f o e t = RATOS.parent slot a f o.toNat e mask := by
-  unfold common_parent RATOS.parent
+    common_parent slot a f o e t = LEANTOS.parent slot a f o.toNat e mask := by
+  unfold common_parent LEANTOS.parent
   cases o <;> simp only [Bool.toNat] <;> grind
 
-theorem recover : ∀ p : Fin 9, common_recover p = RATOS.step p 9 := by decide
+theorem recover : ∀ p : Fin 9, common_recover p = LEANTOS.step p 9 := by decide
 
-theorem step : ∀ p : Fin 9, ∀ e : Fin 11, common_step p e = RATOS.step p e := by decide
+theorem step : ∀ p : Fin 9, ∀ e : Fin 11, common_step p e = LEANTOS.step p e := by decide
 
 theorem restart : ∀ p : Fin 9, ∀ b : Bool,
     common_action (common_recover p) b = Restart.action p b := by decide

@@ -147,7 +147,7 @@ def validate(log):
 
 
 def meter_cases(d, binary, tips):
-    rust = Path(os.environ["RATOS_MAIN_TOOLS"]) / TREE / "conformance"
+    rust = Path(os.environ["LEANTOS_MAIN_TOOLS"]) / TREE / "conformance"
     if hashlib.sha256(rust.read_bytes()).hexdigest() != VM:
         raise ValueError(rust)
     original = [(os.environ["TRANSFER_CLI"], None), (rust, None)]

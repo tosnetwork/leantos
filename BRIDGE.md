@@ -73,7 +73,7 @@ the accepted native executable hashes.
 
 ## Function inventory
 
-Run `python3 check/map_catalog.py --tsv > /tmp/ratos-maps.tsv` from the
+Run `python3 check/map_catalog.py --tsv > /tmp/leantos-maps.tsv` from the
 repository root. The [indexer](check/map_catalog.py) scans the Rattle
 sources in a clean checkout. It records the source location, qualified
 name, signature, complete preconditions and result clauses. Each public
@@ -139,10 +139,10 @@ to argument order, widths, preconditions or clauses requires review.
 
 | Rattle function | AnTT | Lean target and input relation | Result |
 |---|---|---|---|
-| validator.vote | pair | RATOS.incompatible on two SlotVote values, tags 0–2 and hash equality when both carry hashes | 2 conflict, 1 duplicate, 0 compatible |
-| validator.parent | parent | RATOS.parent with Boolean occupancy encoded as 0 or 1, evidence 0–2 and through reaching slot iff every bit in the interval is set | 0 ready, 1 wait, 2 reject |
-| validator.recover | recover | RATOS.step at event 9, phase 0–8 | durable phase |
-| validator.step | step via normal and recover | RATOS.step for phases 0–8 and events 0–10 | next phase or denial marker 9 |
+| validator.vote | pair | LEANTOS.incompatible on two SlotVote values, tags 0–2 and hash equality when both carry hashes | 2 conflict, 1 duplicate, 0 compatible |
+| validator.parent | parent | LEANTOS.parent with Boolean occupancy encoded as 0 or 1, evidence 0–2 and through reaching slot iff every bit in the interval is set | 0 ready, 1 wait, 2 reject |
+| validator.recover | recover | LEANTOS.step at event 9, phase 0–8 | durable phase |
+| validator.step | step via normal and recover | LEANTOS.step for phases 0–8 and events 0–10 | next phase or denial marker 9 |
 | restart.action | action | Restart.action on the original phase, with recovered phase supplied to Rattle and the same conflict bit | action code including refusal |
 | recovery.transition | next and emit | Recovery.advance and Recovery.emit on the same event | next cursor and emitted index, with the chain length for no emission |
 | recovery.acknowledge | ack | Recovery.acknowledge with sent at most ready, position, message ID, published head ID and durability | new acknowledgment cursor, unchanged on mismatch, gap, empty queue or interruption |

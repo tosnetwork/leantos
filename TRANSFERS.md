@@ -80,7 +80,7 @@ It checks both case files and both frozen results by digest, rebuilds the
 Lean calculator and runs the pinned TOS comparison. The C++ emulator and
 Rust executor each consume their own account states and outgoing messages.
 The native comparison checks transaction and account hashes as well as
-observed phases. RATOS receives only decimal inputs derived from the
+observed phases. LEANTOS receives only decimal inputs derived from the
 same commands as Lean. It recomputes fees, selects prices by chain and
 uses its own resulting balances and messages for the next step.
 
@@ -91,13 +91,13 @@ funds plus cumulative fees. The harness compares the account, outcome,
 balance, debt, fees, action, bounce, full abstract outgoing message and
 total with Lean. The [input adapter](check/transfer/paths_test.py) shares
 the pinned fixture decoder with the Lean harness. VM outcomes, message
-sizes and rent observations come from the fixtures. RATOS does not
+sizes and rent observations come from the fixtures. LEANTOS does not
 execute contracts, verify wallet signatures or reproduce serialized hashes.
 
 | Corpus | Paths | Accepted | Refused |
 |---|---:|---:|---:|
-| Lean, RATOS and both native clients | 43 | 73 | 6 |
-| Additional Lean and RATOS boundaries | 10 | 18 | 1 |
+| Lean, LEANTOS and both native clients | 43 | 73 | 6 |
+| Additional Lean and LEANTOS boundaries | 10 | 18 | 1 |
 
 The common paths include same-address and cross-chain delivery, insufficient
 funds with both error policies, debt, skipped or failed execution and bounce
@@ -135,7 +135,7 @@ export TRANSFER_LOG="$(mktemp -d)"
 
 Use an empty log directory per run or omit TRANSFER_LOG. With none of
 the three native binary paths set, the script prints a native skip and
-runs the Lean and RATOS checks only. A partial set fails. The main pass
+runs the Lean and LEANTOS checks only. A partial set fails. The main pass
 compares fetched tips with the transfer pins and requires renewed review
 on a change. For the transfer replay alone after building the driver, run
 `python3 check/round4.py`. This omits Rattle proof builds and mutations.

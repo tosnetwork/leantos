@@ -40,7 +40,7 @@ def reviewed(tos, rtos):
 
 def engines(rev):
     key = tree(rev)
-    tools = Path(os.environ["RATOS_MAIN_TOOLS"]).resolve() / key
+    tools = Path(os.environ["LEANTOS_MAIN_TOOLS"]).resolve() / key
     variables = {"TRANSFER_EXECUTOR": "txn_execute", "BLOCK_RUST": "block_conformance"}
     if set(BUILDS[key]) != set(variables.values()):
         raise ValueError("missing reviewed executor")
@@ -90,7 +90,7 @@ def cpp_engines(tos):
     if key not in SEND_TREES:
         return {}
     build, pins = cpp_build(key)
-    tools = Path(os.environ["RATOS_MAIN_TOOLS"]).resolve() / build
+    tools = Path(os.environ["LEANTOS_MAIN_TOOLS"]).resolve() / build
     for name, digest in pins.items():
         path = tools / name
         if hashlib.sha256(path.read_bytes()).hexdigest() != digest:

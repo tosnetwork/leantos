@@ -111,7 +111,7 @@ def verify(d, tips, binary):
 
 
 def check_clients(d, tips, cases, make_request, expected):
-    rust = Path(os.environ["RATOS_MAIN_TOOLS"]) / TREE / "conformance"
+    rust = Path(os.environ["LEANTOS_MAIN_TOOLS"]) / TREE / "conformance"
     if hashlib.sha256(rust.read_bytes()).hexdigest() != VM:
         raise ValueError(rust)
     original = [(os.environ["TRANSFER_CLI"], None), (rust, None)]
