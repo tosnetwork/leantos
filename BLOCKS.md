@@ -66,7 +66,9 @@ across the authenticated transaction cells and verifies [block value and validat
 The [six aborted transactions](RECOVERY.md#failed-transfers-and-terminal-refunds)
 link back to their original senders through terminal refunds.
 [Account paths](RECOVERY.md#account-paths-and-balances) link all 576 postings
-to their opening and closing dictionary entries. Equivalence
+to their opening and closing dictionary entries. [Settlement](RECOVERY.md#settlement-of-closed-blocks)
+reconciles those paths with the aggregate balances and internal message
+values in each block. Equivalence
 of the full production transition remains M3.
 
 ## Reproduce

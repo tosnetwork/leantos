@@ -438,6 +438,40 @@ The lookup and field extraction use the pinned Python reader. This is
 not a proof of the dictionary parser, unchanged accounts, bytecode
 execution or construction of an arbitrary successor state.
 
+## Settlement of closed blocks
+
+All 366 REL02 blocks have zero imports, exports and minting in the
+original value-flow record. This closed case permits a comparison
+between the account proofs and the block totals.
+
+* [The reader](check/block/settlement_inputs.py) extracts the root
+  augmentation of the old and new account dictionaries. Their balances
+  must match the two state totals. Each paired codec checks all 732
+  proof wrappers.
+* [The replay](check/settlement.py) takes the same account groups
+  and block records used in the preceding checks. Each input credit
+  agrees with the carried value. Each output debit includes the
+  remaining forwarding fee. Matching uses complete triples of message
+  ID, value and forwarding fee, with no duplicate delivery IDs.
+* [The Lean model](check/recovery/Successor.lean) checks every account
+  path and a permutation of the block's transaction list. All internal
+  deliveries form a permutation of outgoing messages plus at most one
+  fee return. This covers 112 local deliveries and 11 masterchain returns.
+
+For any accepted group of paths the touched accounts' closing total
+plus transaction and forwarding fees equals their opening total plus
+the returned funds. Combining this equality with the block value flow
+proves that subtracting the touched balances leaves the same amount on
+both sides. Adding the validator reserve instead gives a net increase
+of exactly created funds and imported fees.
+
+The driver checks both orders of the account groups and rejects 1,908
+edits, including missing and duplicate groups on 222 nonempty blocks.
+The other 144 blocks carry no transactions. These results concern the
+aggregate of untouched balances. They do not show that each untouched
+account is unchanged or that an arbitrary serialized dictionary has
+the correct augmentation.
+
 ## Native startup
 
 The [startup checks](check/recovery_boot.py) run two different production

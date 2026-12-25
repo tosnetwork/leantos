@@ -1053,3 +1053,210 @@ end AccountPath
 #print axioms AccountPath.ending
 #print axioms AccountPath.applied
 #print axioms AccountPath.publication
+
+namespace Settlement
+
+-- Internal messages carry value plus the unpaid forwarding remainder.
+structure Wire where
+  id : Nat
+  value : Nat
+  fee : Nat
+  deriving DecidableEq
+
+def amount (ms : List Wire) := (ms.map Wire.value).sum
+def forwarding (ms : List Wire) := (ms.map Wire.fee).sum
+
+structure Item where
+  tx : Block.Tx
+  previousLT : Nat
+  received : List Wire
+  sent : List Wire
+
+def posting (i : Item) : AccountPath.Entry :=
+  ⟨i.tx,i.previousLT,amount i.received,amount i.sent + forwarding i.sent⟩
+
+def binds (i : Item) := decide (
+  (i.received = [] ∨ i.received.map Wire.id = [i.tx.input]) ∧
+  i.sent.map Wire.id = i.tx.outputs)
+
+structure Batch where
+  key : Nat
+  old : AccountPath.Cursor
+  post : AccountPath.Cursor
+  items : List Item
+
+def ready (g : Batch) := g.items.all binds && decide (g.items ≠ [] ∧
+  AccountPath.walk g.key g.old (g.items.map posting) = some g.post)
+
+def before (gs : List Batch) := (gs.map (fun g => g.old.funds)).sum
+def after (gs : List Batch) := (gs.map (fun g => g.post.funds)).sum
+def items (gs : List Batch) := gs.flatMap Batch.items
+def inbox (gs : List Batch) := (items gs).flatMap Item.received
+def outbox (gs : List Batch) := (items gs).flatMap Item.sent
+def paid (is : List Item) := (is.map (fun i => i.tx.fee)).sum
+
+structure BlockCase where
+  flow : BalanceFlow.Record
+  accounts : List Batch
+  special : List Wire
+
+def paths (b : BlockCase) :=
+  b.accounts.all ready && decide (
+    (b.accounts.map Batch.key).Nodup ∧ before b.accounts ≤ b.flow.old.accounts ∧
+    ((items b.accounts).map Item.tx).Perm b.flow.block.txs)
+
+def closed (b : BlockCase) := decide (
+  b.special.length ≤ 1 ∧ amount b.special = b.flow.returned ∧ forwarding b.special = 0 ∧
+  ((inbox b.accounts).map Wire.id).Nodup ∧
+  (inbox b.accounts).Perm (outbox b.accounts ++ b.special) ∧
+  forwarding (inbox b.accounts) = b.flow.forwarded)
+
+def accepted (b : BlockCase) :=
+  paths b && closed b && BalanceFlow.checked b.flow && decide (
+    b.flow.imported = 0 ∧ b.flow.exported = 0 ∧ b.flow.minted = 0)
+
+theorem sumPerm (f : α → Nat) {xs ys : List α} (p : xs.Perm ys) :
+    (xs.map f).sum = (ys.map f).sum := by
+  induction p with
+  | nil => rfl
+  | cons _ _ ih => simp [ih]
+  | swap => simp only [List.map_cons,List.sum_cons]; omega
+  | trans _ _ a b => exact a.trans b
+
+theorem credits (is : List Item) :
+    AccountPath.inputs (is.map posting) = amount (is.flatMap Item.received) := by
+  induction is with
+  | nil => rfl
+  | cons i is ih =>
+    simp only [AccountPath.inputs,amount,List.map_cons,List.sum_cons,List.flatMap_cons,
+      List.map_append,List.sum_append,posting] at ih ⊢
+    exact congrArg (_ + ·) ih
+
+theorem debits (is : List Item) :
+    AccountPath.outputs (is.map posting) =
+      amount (is.flatMap Item.sent) + forwarding (is.flatMap Item.sent) := by
+  induction is with
+  | nil => rfl
+  | cons i is ih =>
+    simp only [AccountPath.outputs,List.map_cons,List.sum_cons,List.flatMap_cons,
+      List.map_append,List.sum_append,posting,amount,forwarding] at ih ⊢
+    omega
+
+theorem batch {g : Batch} (h : ready g) :
+    g.post.funds + amount (g.items.flatMap Item.sent) + forwarding (g.items.flatMap Item.sent) +
+      paid g.items = g.old.funds + amount (g.items.flatMap Item.received) := by
+  simp only [ready,Bool.and_eq_true,decide_eq_true_eq] at h
+  have q := AccountPath.conserved h.2.2
+  rw [credits,debits,← Nat.add_assoc] at q
+  simpa only [AccountPath.fees,List.map_map,Function.comp_def,posting,paid] using q
+
+theorem joined (gs : List Batch) (h : gs.all ready) :
+    after gs + amount (outbox gs) + forwarding (outbox gs) + paid (items gs) =
+      before gs + amount (inbox gs) := by
+  induction gs with
+  | nil => rfl
+  | cons g gs ih =>
+    simp only [List.all_cons,Bool.and_eq_true] at h
+    have ⟨x,y⟩ := h
+    have a := batch x
+    have b := ih y
+    simp only [after,before,outbox,inbox,items,paid,amount,forwarding,List.map_cons,
+      List.sum_cons,List.flatMap_cons,List.flatMap_append,List.map_append,List.sum_append] at a b ⊢
+    omega
+
+variable {b : BlockCase}
+
+theorem delivered (h : closed b) :
+    amount (inbox b.accounts) = amount (outbox b.accounts) + b.flow.returned ∧
+    forwarding (outbox b.accounts) = b.flow.forwarded := by
+  simp only [closed,decide_eq_true_eq] at h
+  obtain ⟨_,v,f,_,p,q⟩ := h
+  have a := sumPerm Wire.value p
+  have z := sumPerm Wire.fee p
+  simp only [amount,forwarding,List.map_append,List.sum_append] at v f q a z ⊢
+  omega
+
+theorem identity (h : closed b) (m : Wire) :
+    m ∈ inbox b.accounts ↔ m ∈ outbox b.accounts ∨ m ∈ b.special := by
+  simp only [closed,decide_eq_true_eq] at h
+  rw [h.2.2.2.2.1.mem_iff,List.mem_append]
+
+theorem disjoint (h : closed b) {x y : Wire}
+    (s : x ∈ outbox b.accounts) (r : y ∈ b.special) : x.id ≠ y.id := by
+  simp only [closed,decide_eq_true_eq] at h
+  obtain ⟨_,_,_,nd,p,_⟩ := h
+  have distinct := (p.map Wire.id).nodup_iff.mp nd
+  rw [List.map_append,List.nodup_append] at distinct
+  exact distinct.2.2 _ (List.mem_map_of_mem s) _ (List.mem_map_of_mem r)
+
+theorem charges (h : paths b) :
+    paid (items b.accounts) = Successor.charge b.flow.block := by
+  simp only [paths,Bool.and_eq_true,decide_eq_true_eq] at h
+  simpa only [paid,Successor.charge,List.map_map,Function.comp_def] using
+    sumPerm Block.Tx.fee h.2.2.2
+
+theorem touched (h : paths b) (c : closed b) :
+    after b.accounts + BalanceFlow.charges b.flow = before b.accounts + b.flow.returned := by
+  have a := charges h
+  have ⟨x,y⟩ := delivered c
+  simp only [paths,Bool.and_eq_true] at h
+  have q := joined b.accounts h.1
+  unfold BalanceFlow.charges
+  omega
+
+theorem residue (ok : accepted b) :
+    before b.accounts ≤ b.flow.old.accounts ∧ after b.accounts ≤ b.flow.post.accounts ∧
+      b.flow.old.accounts - before b.accounts = b.flow.post.accounts - after b.accounts := by
+  simp only [accepted,Bool.and_eq_true,decide_eq_true_eq] at ok
+  obtain ⟨⟨⟨p,c⟩,valid⟩,i,e,m⟩ := ok
+  have a := touched p c
+  have q := BalanceFlow.accounts b.flow valid
+  simp only [paths,Bool.and_eq_true,decide_eq_true_eq] at p
+  omega
+
+theorem validators (ok : accepted b) :
+    after b.accounts + b.flow.post.validators =
+      before b.accounts + b.flow.old.validators + b.flow.created + b.flow.importedFees := by
+  simp only [accepted,Bool.and_eq_true] at ok
+  have a := touched ok.1.1.1 ok.1.1.2
+  obtain ⟨_,_,z,q⟩ := BalanceFlow.accounting b.flow ok.1.2
+  omega
+
+theorem coverage (h : paths b) (t : Block.Tx) :
+    t ∈ b.flow.block.txs ↔ ∃ g ∈ b.accounts, ∃ i ∈ g.items, i.tx = t := by
+  simp only [paths,Bool.and_eq_true,decide_eq_true_eq] at h
+  rw [← h.2.2.2.mem_iff]
+  simp only [items,List.mem_map,List.mem_flatMap]
+  constructor
+  · rintro ⟨i,⟨g,hg,hi⟩,eq⟩
+    exact ⟨g,hg,i,hi,eq⟩
+  · rintro ⟨g,hg,i,hi,eq⟩
+    exact ⟨i,⟨g,hg,hi⟩,eq⟩
+
+theorem links (h : paths b) {g : Batch} (hg : g ∈ b.accounts) {i : Item} (hi : i ∈ g.items) :
+    i.tx.account = g.key ∧ g.old.lt < i.tx.lt ∧ i.tx.lt ≤ g.post.lt ∧
+      i.sent.map Wire.id = i.tx.outputs ∧
+      (i.received = [] ∨ i.received.map Wire.id = [i.tx.input]) := by
+  simp only [paths,Bool.and_eq_true] at h
+  have batchOk := List.all_eq_true.mp h.1 g hg
+  simp only [ready,Bool.and_eq_true,decide_eq_true_eq] at batchOk
+  have entry := List.all_eq_true.mp batchOk.1 i hi
+  simp only [binds,decide_eq_true_eq] at entry
+  have a := AccountPath.member batchOk.2.2 (List.mem_map_of_mem hi)
+  exact ⟨a.1,a.2.1,a.2.2,entry.2,entry.1⟩
+
+end Settlement
+#print axioms Settlement.sumPerm
+#print axioms Settlement.credits
+#print axioms Settlement.debits
+#print axioms Settlement.batch
+#print axioms Settlement.joined
+#print axioms Settlement.delivered
+#print axioms Settlement.identity
+#print axioms Settlement.disjoint
+#print axioms Settlement.charges
+#print axioms Settlement.touched
+#print axioms Settlement.residue
+#print axioms Settlement.validators
+#print axioms Settlement.coverage
+#print axioms Settlement.links

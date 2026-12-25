@@ -119,9 +119,8 @@ def project(d, rows, commands, labels):
     )
     if hashlib.sha256(raw).hexdigest() != FIELDS:
         raise ValueError("balance fields")
-    data, expected, requests = prepare(
-        rows, commands, labels, map(json.loads, raw.splitlines())
-    )
+    observations = list(map(json.loads, raw.splitlines()))
+    data, expected, requests = prepare(rows, commands, labels, observations)
     out = subprocess.check_output(
         [
             "lean",
@@ -138,7 +137,7 @@ def project(d, rows, commands, labels):
     print(
         "PASS 366 balance transitions 319 links 11 fee returns 2562 edits", flush=True
     )
-    return requests
+    return requests, (observations, data)
 
 
 def marker(label, digest, pin):

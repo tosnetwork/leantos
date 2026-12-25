@@ -16,6 +16,7 @@ import recovery_history
 import recovery_receipts
 import refund
 import root_update
+import settlement
 import successor
 import value_flow
 import vm_catalog
@@ -1864,6 +1865,20 @@ GROUPS = {
         "'AccountPath.ending'",
         "'AccountPath.applied'",
         "'AccountPath.publication'",
+        "'Settlement.sumPerm'",
+        "'Settlement.credits'",
+        "'Settlement.debits'",
+        "'Settlement.batch'",
+        "'Settlement.joined'",
+        "'Settlement.delivered'",
+        "'Settlement.identity'",
+        "'Settlement.disjoint'",
+        "'Settlement.charges'",
+        "'Settlement.touched'",
+        "'Settlement.residue'",
+        "'Settlement.validators'",
+        "'Settlement.coverage'",
+        "'Settlement.links'",
         "'Causal.stopped'",
         "'Causal.goodStep'",
         "'Causal.goodPrefix'",
@@ -2321,6 +2336,7 @@ GROUPS = {
         "PASS 366 balance transitions 319 links 11 fee returns 2562 edits",
         "PASS 6 failed computations 6 terminal refunds 72 edits",
         "PASS 497 account paths 6 absent 576 postings 3976 edits",
+        "PASS 366 closed blocks 144 empty 112 deliveries 11 returns 1908 edits",
         "PASS 79 local 356 cross-block links 112 deliveries 55 receiver-first 659 edits",
         "PASS 366 root updates 319 state links 2196 rejected edits",
         "PASS recovery 366 blocks 47 segments 576 transactions 112 messages 6 cuts per engine",
@@ -2492,6 +2508,7 @@ def audit(d):
     value_flow.validate(log, paired)
     refund.validate(log, paired)
     account_path.validate(log, paired)
+    settlement.validate(log, paired)
     if check_cpp(log, revisions[-2]):
         compare_transfers(d / "transfer/cpp.jsonl", d / "transfer-main/cpp.jsonl")
     counts = dict(COUNTS)

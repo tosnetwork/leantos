@@ -19,6 +19,7 @@ import recovery_receipts
 import recovery_store
 import refund
 import root_update
+import settlement
 import successor
 import value_flow
 from compare import ROOT, controls, run
@@ -414,9 +415,10 @@ def replay(d, tips):
     model(d, sizes)
     roots = root_update.project(d, rows, commands, labels)
     typed = causal.project(d, rows, commands, labels)
-    balances = value_flow.project(d, rows, commands, labels)
+    balances, flows = value_flow.project(d, rows, commands, labels)
     refunds = refund.project(d, rows, commands, labels)
-    accounts = account_path.project(d, rows, commands, labels)
+    accounts, groups = account_path.project(d, rows, commands, labels)
+    dictionaries = settlement.project(d, labels, groups, flows)
     tools = recovery_boot.replay(d)
     recovery_history.replay(d, tools)
     recovery_archive.replay(d, tools)
@@ -438,6 +440,7 @@ def replay(d, tips):
             balances,
             refunds,
             accounts,
+            dictionaries,
             binary,
             label,
             digest,
