@@ -21,6 +21,7 @@ import root_update
 import settlement
 import state_roots
 import successor
+import tree_history
 import value_flow
 import vm_catalog
 from compare import ROOT, SEND_TREES, tos_tree
@@ -2268,6 +2269,30 @@ GROUPS = {
         "'Rebind.refused'",
         "'Rebind.preserved'",
         "'Rebind.installed'",
+        "'History.identical'",
+        "'History.identicalChildren'",
+        "'History.connected'",
+        "'History.entered'",
+        "'History.position'",
+        "'History.changed'",
+        "'History.refused'",
+        "'History.broken'",
+        "'History.installed'",
+        "'History.kept'",
+        "'History.enqueued'",
+        "'History.ack'",
+        "'History.unchanged'",
+        "'History.safe'",
+        "'History.start'",
+        "'History.progress'",
+        "'History.once'",
+        "'History.restored'",
+        "'History.restart'",
+        "'History.functional'",
+        "'History.visible'",
+        "'History.exposedRoot'",
+        "'History.resumed'",
+        "'History.partition'",
         "'Causal.stopped'",
         "'Causal.goodStep'",
         "'Causal.goodPrefix'",
@@ -2895,6 +2920,7 @@ def audit(d):
     engines = recovery_receipts.manifest(*revisions[-2:])
     recovery_receipts.validate(log, engines)
     successor.validate(log, engines)
+    tree_history.validate(log, engines)
     root_update.validate(log, engines, revisions[-1])
     paired = [
         (label, sha, root_update.codec(label, sha, revisions[-1]))

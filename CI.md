@@ -622,6 +622,9 @@ checks 23,228 ordinary records, 1,098 state slots and an additional
 [State reconstruction](RECOVERY.md#rebuilding-the-post-state-tree)
 checks 319 consecutive trees, 1,098 rejected edits and 366 rebuilt
 state proofs per codec.
+The [tree history](RECOVERY.md#restarting-the-reconstructed-tree)
+requires 506 ordered observations per executor, including ten model
+restores and 319 predecessor checks with changed payloads.
 Round 14 reuses CODEC_TOOLS and the frozen
 FEE_TOS Python environment prepared by round 7.
 VM instruction and codec tests retain their own pins. This replay does

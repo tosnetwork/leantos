@@ -374,7 +374,9 @@ def replay(d, rows, engine, name, commands, labels):
     snapshots.append(recovery_receipts.snapshot("stale", stale))
     joint_model(d, rows, ids, trace)
     reopens[len(trace)] = stale
-    successor.replay(d, rows, commands, labels, trace, reopens, refused)
+    actions, history = successor.replay(
+        d, rows, commands, labels, trace, reopens, refused
+    )
     mutations(path, tool, final)
     print(marker(name), flush=True)
-    return snapshots
+    return snapshots, actions, history

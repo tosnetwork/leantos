@@ -116,7 +116,7 @@ def project(d, inputs):
         "PASS 23228 ordinary records 2698 pruned anchors 1098 state slots 52950 edits",
         flush=True,
     )
-    return proofs
+    return proofs, data
 
 
 def marker(label, digest, pin):

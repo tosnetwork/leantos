@@ -42,7 +42,7 @@ def model(d):
         raise ValueError(cells)
     for name, src, count in (
         ("Block", ROOT / "check/block/Block.lean", 5),
-        ("Successor", HERE / "Successor.lean", 149),
+        ("Successor", HERE / "Successor.lean", 173),
     ):
         proof = run(
             ROOT, "lean", "-DwarningAsError=true", "-o", d / f"{name}.olean", src
@@ -187,6 +187,7 @@ def replay(d, rows, commands, labels, trace, reopens, refused):
     digest = hashlib.sha256(data + actual).hexdigest()
     if digest != TRANSCRIPT:
         raise ValueError(("successor transcript", digest))
+    return inputs[len(rows) + 1 :], expected
 
 
 def marker(label, digest):

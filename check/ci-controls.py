@@ -72,6 +72,7 @@ import state_roots
 import store_cases
 import successor
 import throw_flow_cases
+import tree_history
 import value_flow
 import var_cases
 import vm_catalog
@@ -365,6 +366,17 @@ def check_recovery_snapshots():
         ):
             fails(successor.validate, "\n".join(bad), engines)
         successor.validate("\n".join(transcripts), engines)
+        histories = [tree_history.marker(*engine) for engine in engines]
+        for bad in (
+            histories[:-1],
+            histories + [histories[-1]],
+            [histories[1], histories[0], *histories[2:]],
+            [histories[0].replace(frozen[0][1], frozen[1][1]), *histories[1:]],
+            [histories[0].replace("319 edits", "318 edits"), *histories[1:]],
+            [*histories[:-1], histories[-1] + "0"],
+        ):
+            fails(tree_history.validate, "\n".join(bad), engines)
+        tree_history.validate("\n".join(histories), engines)
         with patch.object(root_update, "tree", return_value=key):
             updates = [
                 root_update.marker(
@@ -1742,6 +1754,7 @@ for group, markers in GROUPS.items():
             ("Footprint", 14),
             ("StateRoots", 15),
             ("Rebind", 25),
+            ("History", 24),
         ]:
             prefix = (
                 f"'{namespace}"

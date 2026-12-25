@@ -24,6 +24,7 @@ import root_update
 import settlement
 import state_roots
 import successor
+import tree_history
 import value_flow
 from compare import ROOT, controls, run
 from native_scope import RUST_BASE, cpp_engines, cpp_receipt, engines, reviewed
@@ -417,7 +418,7 @@ def replay(d, tips):
     rows, sizes, commands, labels = corpus(Path(os.environ["BLOCK_LOG"]))
     model(d, sizes)
     roots, updates = root_update.project(d, rows, commands, labels)
-    anchors = state_roots.project(d, updates)
+    anchors, wire = state_roots.project(d, updates)
     rebuilt = rebind.project(rows, updates)
     typed = causal.project(d, rows, commands, labels)
     balances, flows = value_flow.project(d, rows, commands, labels)
@@ -434,11 +435,13 @@ def replay(d, tips):
         binary = Path(os.environ[name])
         pinned(binary, digest)
         recover(d / f"journal-{label}", rows, binary)
-        snapshots = recovery_store.replay(
+        snapshots, actions, history = recovery_store.replay(
             d / f"db-{label}", rows, binary, name, commands, labels
         )
         recovery_receipts.publish(label, digest, snapshots)
         print(successor.marker(label, digest), flush=True)
+        tree_history.replay(d, rows, updates, wire, actions, history)
+        print(tree_history.marker(label, digest), flush=True)
         root_update.check(
             d,
             roots,

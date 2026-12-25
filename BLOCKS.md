@@ -74,7 +74,9 @@ are checked against the paired compressed dictionary paths. A separate
 ordinary records and pruned observations to the published root.
 [Tree reconstruction](RECOVERY.md#rebuilding-the-post-state-tree)
 checks replacements from the previous state and all 319 consecutive
-state links. Equivalence of the full production transition remains M3.
+state links. The [recovery trace](RECOVERY.md#restarting-the-reconstructed-tree)
+reconstructs this tree when the durable block and claim cursors reopen.
+Equivalence of the full production transition remains M3.
 
 ## Reproduce
 

@@ -582,6 +582,39 @@ Production may also resolve a pruned reference from an ordinary old
 node. General update acceptance, lazy loading, physical graph sharing
 and hidden subtree contents remain outside the proof.
 
+## Restarting the reconstructed tree
+
+The [tree history](check/tree_history.py) replays each engine's
+370 block attempts and 126 acknowledgment attempts against the same
+immutable state records and updates. It checks the reconstructed hash
+and depth, completed block count, fees, ordered transaction IDs,
+published and claimed counts and message order after every step. The
+predecessor comparison includes payloads and ordered descendants. A
+changed payload with the same root observation must fail at all 319
+continuations. Segment starts use their own supplied previous trees.
+
+The driver restores the model ten times. Nine restores coincide with
+actual database readbacks. The tenth repeats the restore after rejected
+inputs at the cut with 50 pending messages. Those refusals have no
+accepted tree update. Their original successor checks remain mandatory.
+Each restored tree must equal the pre-restart tree and each restored
+ledger and outbox must equal the pre-restart state.
+
+For an immutable plan, [24 Lean results](check/recovery/Successor.lean)
+cover tree comparison, update submission, queue and ledger effects,
+checkpoint recovery and replay. A changed step requires the next
+position and a durable write. Replaying that position after any suffix
+has no effect. An acknowledgment preserves the tree. Given byte-valued
+update payloads, every nonempty reachable prefix has a tree whose root
+matches the ledger. For two runs with the same block and claim cursors
+the complete images agree. Restoring before any suffix yields the same
+image as uninterrupted execution.
+
+This composition reconstructs the last tree from the fixed update
+plan. The database stores the published root and earlier receipt
+projection. It does not persist or reload the full modeled tree.
+Crash consistency for native lazy-loading stores remains open.
+
 ## Native startup
 
 The [startup checks](check/recovery_boot.py) run two different production

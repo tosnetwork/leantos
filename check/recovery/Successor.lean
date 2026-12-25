@@ -2003,3 +2003,321 @@ end Rebind
 #print axioms Rebind.refused
 #print axioms Rebind.preserved
 #print axioms Rebind.installed
+
+namespace History
+open Successor Rebind
+
+mutual
+def same : Tree → Tree → Bool
+  | .anchor r, .anchor s => r == s
+  | .ordinary r o bs xs, .ordinary s d cs ys =>
+    r == s && o == d && bs == cs && sameChildren xs ys
+  | _, _ => false
+
+def sameChildren : List Tree → List Tree → Bool
+  | [],[] => true
+  | x::xs,y::ys => same x y && sameChildren xs ys
+  | _,_ => false
+end
+
+mutual
+theorem identical (p t : Tree) : same p t ↔ p = t := by
+  cases p <;> cases t <;> simp [same]
+  rename_i r o bs xs s d cs ys
+  rw [identicalChildren xs ys]
+  grind
+
+theorem identicalChildren (xs ys : List Tree) : sameChildren xs ys ↔ xs = ys := by
+  cases xs <;> cases ys <;> simp [sameChildren]
+  rename_i x xs y ys
+  rw [identical x y,identicalChildren xs ys]
+end
+
+structure Entry where
+  candidate : Candidate
+  evidence : RootUpdate.Evidence
+  previous : Tree
+  before : Tree
+  post : Tree
+
+def build (e : Entry) := Rebind.apply e.previous e.before e.post
+
+structure Image where
+  store : State
+  tree : Option Tree
+
+def anchored (s : Image) (e : Entry) :=
+  e.candidate.first || s.tree.any (same e.previous)
+
+theorem connected (s : Image) (e : Entry) :
+    anchored s e ↔ e.candidate.first ∨ s.tree = some e.previous := by
+  unfold anchored
+  cases s.tree <;> simp [identical]
+  exact or_congr_right eq_comm
+
+abbrev Plan := List Entry
+def chain (plan : Plan) := plan.map Entry.candidate
+
+def expected (plan : Plan) : Nat → Option Tree
+  | 0 => none
+  | n+1 => plan[n]?.bind build
+
+def valid (plan : Plan) (origin : Nat) (s : Image) :=
+  Successor.valid (chain plan) origin s.store ∧ s.tree = expected plan s.store.q.done
+
+def attempt (plan : Plan) (s : Image) (i : Nat) (e : Entry) (d : Bool) :=
+  commit e.previous e.before e.post (chain plan) s.store i e.candidate e.evidence d
+
+def persist (plan : Plan) (s : Image) (i : Nat) (d : Bool) : Image :=
+  match plan[i]? with
+  | none => s
+  | some e =>
+    let u := attempt plan s i e d
+    if anchored s e && u.q.done != s.store.q.done then ⟨u,build e⟩ else s
+
+variable (plan : Plan) (s : Image) (i : Nat) (e : Entry) (d : Bool)
+
+theorem entered (diff : (attempt plan s i e d).q.done ≠ s.store.q.done) :
+    attempt plan s i e d = Successor.step (chain plan) s.store (.block i e.candidate d) ∧
+      (build e).isSome := by
+  unfold attempt commit RootUpdate.submit at diff ⊢
+  split at diff
+  · rename_i h
+    split at diff
+    · rename_i test
+      simp only [h,test,ite_true,true_and];exact h.2.2.2
+    · contradiction
+  · contradiction
+
+theorem position (diff : (attempt plan s i e d).q.done ≠ s.store.q.done) :
+    (attempt plan s i e d).q.done = s.store.q.done+1 ∧ i = s.store.q.done ∧ d := by
+  have eq := (entered plan s i e d diff).1
+  rw [eq] at diff ⊢
+  obtain ⟨inc,pos,_,_,_,durable⟩ := Successor.installed (chain plan) s.store i e.candidate d diff
+  exact ⟨inc,pos,durable⟩
+
+theorem changed (diff : persist plan s i d ≠ s) :
+    ∃ row, plan[i]? = some row ∧ anchored s row ∧
+      (attempt plan s i row d).q.done ≠ s.store.q.done ∧
+      persist plan s i d = ⟨attempt plan s i row d,build row⟩ := by
+  unfold persist at diff ⊢
+  cases h : plan[i]? with
+  | none => rw [h] at diff; contradiction
+  | some row =>
+    rw [h] at diff
+    dsimp only at diff ⊢
+    split at diff
+    · rename_i hi
+      rw [ite_eq_left hi]
+      simp at hi
+      exact ⟨row,rfl,hi.1,hi.2,rfl⟩
+    · contradiction
+
+theorem refused (reason : i ≠ s.store.q.done ∨ ¬d) : persist plan s i d = s := by
+  apply Classical.byContradiction
+  intro diff
+  obtain ⟨row,_,_,ne,_⟩ := changed plan s i d diff
+  have h := position plan s i row d ne
+  grind
+
+theorem broken (atPos : plan[i]? = some e) (cont : ¬e.candidate.first)
+    (bad : s.tree ≠ some e.previous) : persist plan s i d = s := by
+  have no : ¬anchored s e := fun h => bad (((connected s e).mp h).resolve_left cont)
+  simp [persist,atPos,no]
+
+theorem installed (atPos : plan[i]? = some e) (diff : persist plan s i d ≠ s)
+    (data : Cells.Inverse.Bytes e.evidence.data) :
+    (e.candidate.first ∨ s.tree = some e.previous) ∧
+    ∃ t, (persist plan s i d).tree = some t ∧ build e = some t ∧
+      (persist plan s i d).store.ledger.root = (root t).hash := by
+  obtain ⟨row,k,a,ne,eq⟩ := changed plan s i d diff
+  rw [atPos] at k
+  obtain rfl := Option.some.inj k
+  have h : attempt plan s i e d ≠ s.store := fun q => ne (congrArg (·.q.done) q)
+  obtain ⟨t,b,_,_,pub⟩ := Rebind.installed _ _ _ _ _ _ _ _ _ data h
+  rw [eq]
+  exact ⟨(connected s e).mp a,t,b,b,pub⟩
+
+theorem kept (origin : Nat) (ok : valid plan origin s) : valid plan origin (persist plan s i d) := by
+  by_cases h : persist plan s i d = s
+  · rwa [h]
+  obtain ⟨row,k,_,ne,eq⟩ := changed plan s i d h
+  obtain ⟨inc,pos,_⟩ := position plan s i row d ne
+  rw [eq]
+  refine ⟨Rebind.preserved _ _ _ _ _ _ _ _ _ origin ok.1,?_⟩
+  dsimp only
+  rw [inc,expected,←pos,k]
+  rfl
+
+theorem enqueued (atPos : plan[i]? = some e) (ok : s.store.q.box.valid)
+    (diff : persist plan s i d ≠ s) :
+    let u := (persist plan s i d).store
+    u.ledger = extend s.store.ledger e.candidate ∧ u.q.box.claimed = s.store.q.box.claimed ∧
+      u.q.box.pending = s.store.q.box.pending ++ (evaluate e.candidate).sent := by
+  obtain ⟨row,k,_,ne,eq⟩ := changed plan s i d diff
+  rw [atPos] at k
+  obtain rfl := Option.some.inj k
+  rw [eq,(entered plan s i e d ne).1]
+  rw [(entered plan s i e d ne).1] at ne
+  exact Successor.committed _ _ _ _ _ ok (fun h => ne (congrArg (·.q.done) h))
+
+inductive Action where
+  | store (i : Nat) (durable : Bool)
+  | acknowledge (i message : Nat) (durable : Bool)
+
+def update : Action → Image
+  | .store p durable => persist plan s p durable
+  | .acknowledge p msg durable =>
+    ⟨Successor.step (chain plan) s.store (.ack p msg durable),s.tree⟩
+
+def finish (xs : List Action) := xs.foldl (update plan) s
+def empty (origin : Nat) : Image := ⟨initial origin,none⟩
+
+theorem ack (msg : Nat) :
+    let v := update plan s (.acknowledge i msg d)
+    v.tree = s.tree ∧ v.store.ledger = s.store.ledger ∧ v.store.q.done = s.store.q.done :=
+  ⟨rfl,rfl,rfl⟩
+
+theorem unchanged (msg : Nat)
+    (bad : i ≠ s.store.q.box.claimed.length ∨ s.store.q.box.published[i]? ≠ some msg ∨ ¬d) :
+    update plan s (.acknowledge i msg d) = s := by
+  simp [update,Successor.refusedAck _ _ _ _ _ bad]
+
+theorem safe (origin : Nat) (ok : valid plan origin s) (xs : List Action) :
+    valid plan origin (finish plan s xs) := by
+  induction xs generalizing s with
+  | nil => exact ok
+  | cons a xs ih =>
+    apply ih (update plan s a)
+    cases a with
+    | store j u => exact kept plan s j u origin ok
+    | acknowledge j m u => exact ⟨Successor.safeStep _ _ _ ok.1 (.ack j m u),ok.2⟩
+
+theorem start (origin : Nat) (xs : List Action) :
+    valid plan origin (finish plan (empty origin) xs) :=
+  safe plan _ origin ⟨Successor.start _ origin [],rfl⟩ xs
+
+theorem progress (xs : List Action) :
+    s.store.q.done ≤ (finish plan s xs).store.q.done := by
+  induction xs generalizing s with
+  | nil => exact Nat.le_refl _
+  | cons a xs ih =>
+    refine Nat.le_trans ?_ (ih (update plan s a))
+    cases a with
+    | acknowledge => exact Nat.le_refl _
+    | store j u =>
+      rw [update]
+      by_cases h : persist plan s j u = s
+      · rw [h];exact Nat.le_refl _
+      obtain ⟨row,_,_,ne,eq⟩ := changed plan s j u h
+      rw [eq]
+      dsimp only
+      rw [(position plan s j row u ne).1]
+      omega
+
+theorem once (xs : List Action) (durable : Bool) (diff : persist plan s i d ≠ s) :
+    let t := finish plan (persist plan s i d) xs
+    persist plan t i durable = t := by
+  obtain ⟨row,_,_,ne,eq⟩ := changed plan s i d diff
+  obtain ⟨inc,pos,_⟩ := position plan s i row d ne
+  have h := progress plan (persist plan s i d) xs
+  have k : (persist plan s i d).store.q.done = s.store.q.done+1 := by rw [eq];exact inc
+  exact refused _ _ _ _ (Or.inl (by omega))
+
+def restore (origin count sent : Nat) : Image :=
+  ⟨Successor.restore (chain plan) origin count sent,expected plan count⟩
+
+theorem restored (origin : Nat) (ok : valid plan origin s) :
+    restore plan origin s.store.q.done s.store.q.box.claimed.length = s := by
+  simp [restore,Successor.restored _ _ _ ok.1,←ok.2]
+
+theorem restart (origin : Nat) (xs ys : List Action) :
+    let t := finish plan (empty origin) xs
+    finish plan (restore plan origin t.store.q.done t.store.q.box.claimed.length) ys =
+      finish plan (empty origin) (xs++ys) := by
+  dsimp only
+  rw [restored _ _ _ (start _ _ xs)]
+  exact List.foldl_append.symm
+
+theorem functional (origin : Nat) (xs ys : List Action)
+    (blocks : (finish plan (empty origin) xs).store.q.done =
+      (finish plan (empty origin) ys).store.q.done)
+    (acks : (finish plan (empty origin) xs).store.q.box.claimed.length =
+      (finish plan (empty origin) ys).store.q.box.claimed.length) :
+    finish plan (empty origin) xs = finish plan (empty origin) ys := by
+  exact (restored plan _ _ (start plan origin xs)).symm.trans
+    (by rw [blocks,acks,restored plan _ _ (start plan origin ys)])
+
+def bytes (plan : Plan) :=
+  ∀ (j : Nat) (row : Entry), plan[j]? = some row → Cells.Inverse.Bytes row.evidence.data
+
+def present (s : Image) :=
+  (s.store.q.done = 0 ∧ s.tree = none) ∨
+    (0 < s.store.q.done ∧ ∃ t, s.tree = some t ∧ s.store.ledger.root = (root t).hash)
+
+theorem visible (ok : bytes plan) (h : present s) : present (persist plan s i d) := by
+  by_cases diff : persist plan s i d = s
+  · rwa [diff]
+  obtain ⟨row,k,_,ne,eq⟩ := changed plan s i d diff
+  obtain ⟨_,t,v,_,u⟩ := installed plan s i row d k diff (ok i row k)
+  refine Or.inr ⟨?_,t,v,u⟩
+  rw [eq]
+  dsimp only
+  rw [(position plan s i row d ne).1]
+  omega
+
+theorem exposedRoot (ok : bytes plan) (h : present s) (xs : List Action) :
+    present (finish plan s xs) := by
+  induction xs generalizing s with
+  | nil => exact h
+  | cons a xs ih =>
+    apply ih (update plan s a)
+    cases a with
+    | store j u => exact visible _ _ _ _ ok h
+    | acknowledge => exact h
+
+theorem resumed (ok : bytes plan) (origin : Nat) (xs : List Action) :
+    let s := finish plan (empty origin) xs
+    present (restore plan origin s.store.q.done s.store.q.box.claimed.length) := by
+  dsimp only
+  rw [restored _ _ _ (start _ _ xs)]
+  exact exposedRoot _ _ ok (Or.inl ⟨rfl,rfl⟩) xs
+
+theorem partition (origin : Nat) (xs : List Action) :
+    let t := (finish plan (empty origin) xs).store
+    t.ledger.applied ++ ((chain plan).drop t.q.done).flatMap ids = (chain plan).flatMap ids ∧
+    t.ledger.fees + (((chain plan).drop t.q.done).map charge).sum = ((chain plan).map charge).sum ∧
+    t.q.box.claimed ++ t.q.box.pending ++ ((chain plan).drop t.q.done).flatMap messages =
+      (chain plan).flatMap messages := by
+  let t := (finish plan (empty origin) xs).store
+  have h : Successor.valid (chain plan) origin t := (start plan origin xs).1
+  have ⟨a,b⟩ := effects (initial origin).ledger ((chain plan).take t.q.done)
+  dsimp only
+  rw [h.2,a,b,h.1.2.1,h.1.2.2]
+  simp [t,initial,← List.sum_append,← List.flatMap_append]
+
+end History
+#print axioms History.identical
+#print axioms History.identicalChildren
+#print axioms History.connected
+#print axioms History.entered
+#print axioms History.position
+#print axioms History.changed
+#print axioms History.refused
+#print axioms History.broken
+#print axioms History.installed
+#print axioms History.kept
+#print axioms History.enqueued
+#print axioms History.ack
+#print axioms History.unchanged
+#print axioms History.safe
+#print axioms History.start
+#print axioms History.progress
+#print axioms History.once
+#print axioms History.restored
+#print axioms History.restart
+#print axioms History.functional
+#print axioms History.visible
+#print axioms History.exposedRoot
+#print axioms History.resumed
+#print axioms History.partition
