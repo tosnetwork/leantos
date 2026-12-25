@@ -16432,3 +16432,525 @@ end Machine.SpecialEnd
 #print axioms Machine.SpecialEnd.delayExact
 #print axioms Machine.SpecialEnd.delayCode
 #print axioms Machine.SpecialEnd.delayCharge
+
+namespace Machine.Digests
+
+-- Shared receipt semantics for the four public API projections. The data
+-- returned by each primitive are parameters, independent of the budget.
+structure Meter where
+  fees : List Nat
+  code : Nat
+  result : List Nat
+  deriving Repr
+
+def settle (p : Meter) (g : Nat) : Nat × Nat × List Nat :=
+  let n := Page.charge g 0 p.fees
+  if g < n then (14,n,[n]) else if p.code ≠ 0 then (p.code,n,[0]) else (0,n,p.result)
+
+def bill (p : Meter) := p.fees.sum
+
+def interval (p : Meter) (g lo hi : Nat) :=
+  ∃ a c b, p.fees = a ++ c::b ∧ lo = a.sum ∧ hi = lo+c ∧ lo ≤ g ∧ g < hi
+
+def receipt (p : Meter) (g : Nat) (obs : Nat × Nat × List Nat) :=
+  (bill p ≤ g ∧ obs = (p.code,bill p,if p.code = 0 then p.result else [0])) ∨
+  (∃ lo hi, interval p g lo hi ∧ obs = (14,hi,[hi]))
+
+theorem completedBill (p : Meter) (g : Nat) (h : bill p ≤ g) :
+    settle p g = (p.code,bill p,if p.code = 0 then p.result else [0]) := by
+  have eq := Builder.spendCovered g 0 p.fees (by simpa [bill] using h)
+  unfold bill at *
+  by_cases e : p.code = 0 <;> simp [settle,Page.builderSpend,eq,Nat.not_lt.mpr h,e]
+
+theorem stepCost (p : Meter) (g lo hi : Nat) (atStep : interval p g lo hi) :
+    settle p g = (14,hi,[hi]) := by
+  obtain ⟨a,c,b,shape,rfl,rfl,paid,short⟩ := atStep
+  simp [settle,Page.builderSpend,shape,ArgFlow.spliceBill _ _ g 0 (by simpa using paid),
+    Builder.spend,short]
+
+theorem lowerIncluded (p : Meter) (g lo hi : Nat) (h : interval p g lo hi) :
+    lo ≤ g ∧ g < hi ∧ hi ≤ bill p := by
+  obtain ⟨a,c,b,shape,rfl,rfl,paid,short⟩ := h
+  simp [bill,shape,paid,short]
+
+theorem existsInterval (p : Meter) (g : Nat) (h : g < bill p) :
+    ∃ lo hi, interval p g lo hi := by
+  obtain ⟨a,c,b,shape,paid,short,_⟩ := Page.firstUnpaid g p.fees h
+  exact ⟨a.sum,a.sum+c,a,c,b,shape,rfl,rfl,paid,short⟩
+
+theorem intervalStable (p : Meter) (g lo hi x : Nat) (h : interval p g lo hi)
+    (a : lo ≤ x) (b : x < hi) : interval p x lo hi := by
+  obtain ⟨cs,c,ds,m,n,k,_⟩ := h
+  exact ⟨cs,c,ds,m,n,k,a,b⟩
+
+theorem samePlateau (p : Meter) (g lo hi x : Nat) (h : interval p g lo hi)
+    (a : lo ≤ x) (b : x < hi) : settle p x = settle p g := by
+  rw [stepCost p g lo hi h,stepCost p x lo hi (intervalStable p g lo hi x h a b)]
+
+theorem rightWitness (p : Meter) (g lo hi : Nat) (h : interval p g lo hi) :
+    settle p (hi-1) = settle p g := by
+  have := lowerIncluded p g lo hi h
+  apply samePlateau p g lo hi _ h <;> omega
+
+theorem receiptIff (p : Meter) (g : Nat) (obs : Nat × Nat × List Nat) :
+    receipt p g obs ↔ settle p g = obs := by
+  constructor
+  · rintro (⟨a,rfl⟩|⟨lo,hi,h,rfl⟩)
+    · exact completedBill p g a
+    · exact stepCost p g lo hi h
+  · rintro rfl
+    by_cases h : bill p ≤ g
+    · exact .inl ⟨h,completedBill p g h⟩
+    obtain ⟨lo,hi,w⟩ := existsInterval p g (by omega)
+    exact .inr ⟨lo,hi,w,stepCost p g lo hi w⟩
+
+theorem noWrap (p : Meter) (g max : Nat) (bound : bill p ≤ max) :
+    (settle p g).2.1 ≤ max := by
+  rcases (receiptIff p g _).mpr rfl with ⟨_,e⟩|⟨lo,hi,w,e⟩
+  · rw [e]; exact bound
+  · rw [e]; exact Nat.le_trans (lowerIncluded p g lo hi w).2.2 bound
+
+theorem exactGas (p : Meter) (g : Nat) :
+    (settle p g).2.1 ≤ g ↔ bill p ≤ g := by
+  by_cases h : bill p ≤ g
+  · rw [completedBill p g h]
+  obtain ⟨lo,hi,w⟩ := existsInterval p g (by omega)
+  rw [stepCost p g lo hi w]
+  simp [h,Nat.not_le.mpr (lowerIncluded p g lo hi w).2.1]
+
+theorem firstReturn (p : Meter) (g : Nat) :
+    (settle p g).1 = 0 ↔ p.code = 0 ∧ bill p ≤ g := by
+  by_cases h : bill p ≤ g
+  · simp [completedBill p g h,h]
+  obtain ⟨lo,hi,w⟩ := existsInterval p g (by omega)
+  simp [stepCost p g lo hi w,h]
+
+theorem alignedCharge (p : Meter) (g : Nat) :
+    (settle p g).1 = 14 ∨ (settle p g).1 = p.code := by
+  rcases (receiptIff p g _).mpr rfl with ⟨_,e⟩|⟨lo,hi,_,e⟩ <;> simp [e]
+
+theorem prefixBound (p : Meter) (a b : List Nat) (n max : Nat)
+    (shape : p.fees = a ++ n::b) (bound : bill p ≤ max) :
+    a.sum ≤ max ∧ n ≤ max ∧ a.sum+n ≤ max := by
+  simp [bill,shape] at bound
+  omega
+
+def cuts (n : Nat) : List Nat → List Nat
+  | [] => []
+  | c::cs => (n+c)::cuts (n+c) cs
+
+def witnesses (p : Meter) := bill p :: (cuts 0 p.fees).map (·-1)
+
+theorem cutAt (n : Nat) (a b : List Nat) (c : Nat) :
+    n + a.sum + c ∈ cuts n (a ++ c::b) := by
+  induction a generalizing n with
+  | nil => simp [cuts]
+  | cons x xs ih =>
+    simp only [List.cons_append,cuts,List.sum_cons,List.mem_cons]
+    exact .inr (by rw [← Nat.add_assoc n x xs.sum];exact ih _)
+
+theorem boundedCuts (n : Nat) (xs : List Nat) (m : Nat) (mem : m ∈ cuts n xs) :
+    m ≤ n + xs.sum := by
+  induction xs generalizing n with
+  | nil => simp [cuts] at mem
+  | cons x xs ih =>
+    simp only [cuts,List.mem_cons] at mem
+    rw [List.sum_cons]
+    rcases mem with rfl | h
+    · omega
+    have := ih (n+x) h
+    omega
+
+theorem upperWitness (p : Meter) (g : Nat) (h : g < bill p) :
+    ∃ x ∈ witnesses p, g ≤ x ∧ x < bill p ∧ settle p x = settle p g := by
+  obtain ⟨lo,hi,atStep⟩ := existsInterval p g h
+  have same := rightWitness p g lo hi atStep
+  have bounds := lowerIncluded p g lo hi atStep
+  refine ⟨hi-1,?_,by omega,by omega,same⟩
+  obtain ⟨a,c,b,shape,rfl,rfl,_⟩ := atStep
+  exact List.mem_cons_of_mem _ (List.mem_map.mpr ⟨a.sum+c,
+    by rw [shape];simpa using cutAt 0 a b c,rfl⟩)
+
+theorem representative (p : Meter) (g : Nat) :
+    ∃ x ∈ witnesses p, x ≤ bill p ∧ settle p x = settle p g := by
+  by_cases h : bill p ≤ g
+  · exact ⟨bill p, by simp [witnesses], Nat.le_refl _, by
+      rw [completedBill p g h, completedBill p _ (Nat.le_refl _)]⟩
+  obtain ⟨x,m,_,b,c⟩ := upperWitness p g (by omega)
+  exact ⟨x,m,Nat.le_of_lt b,c⟩
+
+theorem witnessSize (p : Meter) :
+    (witnesses p).length = p.fees.length + 1 := by
+  have l (xs : List Nat) (n : Nat) : (cuts n xs).length = xs.length := by
+    induction xs generalizing n with
+    | nil => rfl
+    | cons x xs ih => simp [cuts,ih]
+  simp [witnesses,l]
+
+theorem minimum (p : Meter) (g : Nat) :
+    settle p g = settle p (bill p) ↔ bill p ≤ g := by
+  rw [completedBill p _ (Nat.le_refl _)]
+  by_cases h : bill p ≤ g
+  · simp [completedBill p g h,h]
+  obtain ⟨lo,hi,w⟩ := existsInterval p g (by omega)
+  rw [stepCost p g lo hi w]
+  simp only [h,iff_false,Prod.mk.injEq]
+  rintro ⟨a,b,c⟩
+  have := lowerIncluded p g lo hi w
+  split at c <;> simp_all <;> omega
+
+def meter (k s x t : Nat) : Meter :=
+  let e := error k x t
+  ⟨setup k s t ++ [if k = 9 then 34 else 26] ++ costs k x t e ++ [if e = 0 then 5 else 50], e,layout k s⟩
+
+theorem asMeter (k s x t g : Nat) : run k s x t g = settle (meter k s x t) g := rfl
+
+theorem exactReceipt (k s x t g : Nat) (out : Nat × Nat × List Nat) :
+    run k s x t g = out ↔ receipt (meter k s x t) g out := (receiptIff (meter k s x t) g out).symm
+
+theorem setupBound (k s t : Nat) : (setup k s t).sum ≤ 54 := by
+  unfold setup
+  (repeat' split) <;> decide
+
+theorem snakeBound (x : Nat) : (snake ([0,3,127][x]?.getD 0)).sum ≤ 104 := by
+  match x with
+  | 0 | 1 | 2 => decide
+  | n+3 => simp [snake]
+
+theorem costsBound (k x t e : Nat) : (costs k x t e).sum ≤ 500 := by
+  unfold costs
+  (repeat' split) <;> first | decide | exact Nat.le_trans (snakeBound x) (by decide)
+
+theorem limitMeter (k s x t : Nat) : bill (meter k s x t) ≤ 638 := by
+  have := setupBound k s t
+  have := costsBound k x t (error k x t)
+  simp only [bill,meter,List.sum_append,List.sum_cons,List.sum_nil]
+  (repeat' split) <;> omega
+
+theorem meterWord (k s x t g : Nat) : (run k s x t g).2.1 < 2^16 :=
+  Nat.lt_of_le_of_lt (noWrap _ g _ (limitMeter k s x t)) (by decide)
+
+theorem meterReturn (k s x t g : Nat) : (run k s x t g).1 = 0 ↔
+    error k x t = 0 ∧ bill (meter k s x t) ≤ g := firstReturn (meter k s x t) g
+
+end Machine.Digests
+
+namespace Machine.PublicOps
+open Digests (Meter bill settle receipt receiptIff noWrap firstReturn)
+
+def meter (k t : Nat) : Meter :=
+  let e := fault k t
+  let extra := if operand k t = 0 then [price k] else []
+  ⟨base k :: (extra ++ [if e = 0 then 5 else 50]),e,layout k t⟩
+
+theorem asMeter (k t g : Nat) : run k t g = settle (meter k t) g := rfl
+
+theorem exactReceipt (k t g : Nat) (out : Nat × Nat × List Nat) :
+    run k t g = out ↔ receipt (meter k t) g out := (receiptIff (meter k t) g out).symm
+
+theorem priceBound (k : Nat) : price k ≤ 3500 := by
+  unfold price
+  generalize op k = x
+  match x with
+  | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 => decide
+  | n+13 => simp
+
+theorem operandOnly (k t : Nat) (err : operand k t ≠ 0) :
+    bill (meter k t) = base k+50 := by simp [bill,meter,fault,err]
+
+theorem paidPrice (k t : Nat) (ok : operand k t = 0) :
+    bill (meter k t) = base k + price k + (if bad k t ∧ k < 13 then 50 else 5) := by
+  simp [bill,meter,fault,ok,Nat.add_assoc]
+  split <;> simp_all
+
+theorem limitMeter (k t : Nat) : bill (meter k t) ≤ 3584 := by
+  have b : base k ≤ 34 := by unfold base;split <;> decide
+  have p := priceBound k
+  by_cases h : operand k t = 0
+  · rw [paidPrice k t h];split <;> omega
+  rw [operandOnly k t h];omega
+
+theorem meterWord (k t g : Nat) : (run k t g).2.1 < 2^16 :=
+  Nat.lt_of_le_of_lt (noWrap _ g _ (limitMeter k t)) (by decide)
+
+theorem meterReturn (k t g : Nat) : (run k t g).1 = 0 ↔
+    fault k t = 0 ∧ bill (meter k t) ≤ g := firstReturn (meter k t) g
+
+end Machine.PublicOps
+
+namespace Machine.PairingOps
+open Digests (Meter bill settle receipt receiptIff noWrap firstReturn)
+
+def meter (k t : Nat) : Meter :=
+  let e := if t = 2 then 2 else if t = 3 then 7 else 0
+  ⟨[34,price k t,if e = 0 then 5 else 50],e,[kind k t,price k t]⟩
+
+theorem asMeter (k t g : Nat) : run k t g = settle (meter k t) g := rfl
+
+theorem exactReceipt (k t g : Nat) (out : Nat × Nat × List Nat) :
+    run k t g = out ↔ receipt (meter k t) g out := (receiptIff (meter k t) g out).symm
+
+theorem batchBound (k n : Nat) (bound : n ≤ 2) : batch k n ≤ 44368 := by
+  unfold batch
+  (repeat' split) <;> omega
+
+theorem priceBound (k t : Nat) : price k t ≤ 83500 := by
+  unfold price
+  split
+  · decide
+  split
+  · exact Nat.le_trans (batchBound _ _ (by split <;> decide)) (by decide)
+  match k with
+  | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15
+  | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23 => decide
+  | n+24 => simp
+
+theorem limitMeter (k t : Nat) : bill (meter k t) ≤ 83584 := by
+  have := priceBound k t
+  simp only [bill,meter,List.sum_cons,List.sum_nil]
+  (repeat' split) <;> omega
+
+theorem meterWord (k t g : Nat) : (run k t g).2.1 < 2^32 :=
+  Nat.lt_of_le_of_lt (noWrap _ g _ (limitMeter k t)) (by decide)
+
+theorem meterReturn (k t g : Nat) : (run k t g).1 = 0 ↔
+    t ≠ 2 ∧ t ≠ 3 ∧ 39+price k t ≤ g := by
+  rw [asMeter,firstReturn]
+  simp only [bill,meter,List.sum_cons,List.sum_nil]
+  (repeat' split) <;> omega
+
+theorem beforeBody (k t : Nat) (h : early k t) :
+    bill (meter k t) = 84 := by
+  have f : t = 2 ∨ t = 3 := by
+    unfold early at h
+    split at h
+    · exact .inl (by assumption)
+    simp at h
+    exact .inr h.1
+  simp only [bill,meter,price,h,ite_true,List.sum_cons,List.sum_nil]
+  rcases f with rfl|rfl <;> rfl
+
+end Machine.PairingOps
+
+namespace Machine.VMExtensions
+open Digests (Meter bill settle receipt receiptIff noWrap firstReturn witnesses)
+
+def meter (k t : Nat) : Meter :=
+  ⟨[34,price k t,if t = 2 then 50 else 5],if t = 2 then 2 else 0,[tag k t,if k = 4 then 8 else 1]⟩
+
+theorem asMeter (k t g : Nat) : run k t g = settle (meter k t) g := by
+  by_cases h : t = 2 <;> simp [run,settle,meter,h]
+
+theorem exactReceipt (k t g : Nat) (out : Nat × Nat × List Nat) :
+    run k t g = out ↔ receipt (meter k t) g out := by rw [asMeter,receiptIff]
+
+theorem priceBound (k t : Nat) (h : t ≤ 2) : price k t ≤ 23160 := by
+  unfold price
+  (repeat' split) <;> omega
+
+theorem limitMeter (k t : Nat) (h : t ≤ 2) : bill (meter k t) ≤ 23199 := by
+  by_cases e : t = 2
+  · simp [bill,meter,e,price]
+  have := priceBound k t h
+  simp [bill,meter,e]
+  omega
+
+theorem meterWord (k t g : Nat) (h : t ≤ 2) : (run k t g).2.1 < 2^32 := by
+  rw [asMeter]
+  exact Nat.lt_of_le_of_lt (noWrap _ g _ (limitMeter k t h)) (by decide)
+
+theorem meterReturn (k t g : Nat) :
+    (run k t g).1 = 0 ↔ t ≠ 2 ∧ 39+price k t ≤ g := by
+  rw [asMeter,firstReturn]
+  simp only [bill,meter,List.sum_cons,List.sum_nil]
+  split <;> omega
+
+theorem enough (k t : Nat) : admissible k t (bill (meter k t)) := by
+  simp only [domain,bill,meter,List.sum_cons,List.sum_nil]
+  split <;> omega
+
+theorem withinDomain (k t g : Nat) (ad : admissible k t g) :
+    ∃ x ∈ witnesses (meter k t), admissible k t x ∧ x ≤ bill (meter k t) ∧ run k t x = run k t g := by
+  rcases (domain k t g).mp ad with early|late
+  · refine ⟨33,?_,(domain k t 33).mpr (.inl (by decide)),?_,?_⟩
+    · simp [witnesses,Digests.cuts,meter]
+    · simp [bill,meter];omega
+    · rw [fetched k t g early,fetched k t 33 (by decide)]
+  by_cases paid : bill (meter k t) ≤ g
+  · refine ⟨bill (meter k t),by simp [witnesses],enough k t,Nat.le_refl _,?_⟩
+    rw [asMeter,asMeter,Digests.completedBill _ _ paid,Digests.completedBill _ _ (Nat.le_refl _)]
+  obtain ⟨x,m,h,b,c⟩ := Digests.upperWitness (meter k t) g (by omega)
+  exact ⟨x,m,(domain k t x).mpr (.inr (by omega)),Nat.le_of_lt b,by rw [asMeter,asMeter,c]⟩
+
+end Machine.VMExtensions
+
+namespace Machine.Digests
+
+-- These four forms range over the existing fixture selectors. The
+-- executable drivers additionally restrict which selectors they admit.
+inductive Profile where
+  | digest (k s x t : Nat)
+  | signature (k t : Nat)
+  | pairing (k t : Nat)
+  | extension (k t : Nat)
+
+def plan : Profile → Meter
+  | .digest k s x t => meter k s x t
+  | .signature k t => PublicOps.meter k t
+  | .pairing k t => PairingOps.meter k t
+  | .extension k t => VMExtensions.meter k t
+
+def observe : Profile → Nat → Nat × Nat × List Nat
+  | .digest k s x t => run k s x t
+  | .signature k t => PublicOps.run k t
+  | .pairing k t => PairingOps.run k t
+  | .extension k t => VMExtensions.run k t
+
+def regular : Profile → Bool
+  | .extension _ t => decide (t ≤ 2)
+  | _ => true
+
+def domain : Profile → Nat → Bool
+  | .extension k t => VMExtensions.admissible k t
+  | _ => fun _ => true
+
+def cap : Profile → Nat
+  | .digest .. => 800
+  | .signature .. => 4000
+  | _ => 100000
+
+def candidates (p : Profile) :=
+  (witnesses (plan p) ++ cuts 0 (plan p).fees ++ [0,cap p]).filter (domain p)
+
+theorem master (p : Profile) (g : Nat) :
+    observe p g = settle (plan p) g := by
+  cases p with
+  | extension k t => exact VMExtensions.asMeter k t g
+  | _ => rfl
+
+theorem ceiling (p : Profile) (ok : regular p) :
+    bill (plan p) ≤ cap p := by
+  cases p with
+  | digest k s x t => exact Nat.le_trans (limitMeter k s x t) (by simp [cap])
+  | signature k t => exact Nat.le_trans (PublicOps.limitMeter k t) (by simp [cap])
+  | pairing k t => exact Nat.le_trans (PairingOps.limitMeter k t) (by simp [cap])
+  | extension k t =>
+    simp [regular] at ok
+    exact Nat.le_trans (VMExtensions.limitMeter k t ok) (by simp [cap])
+
+theorem partition (p : Profile) (g : Nat) (ad : domain p g) :
+    ∃ x ∈ witnesses (plan p), domain p x ∧ x ≤ bill (plan p) ∧ observe p x = observe p g := by
+  cases p with
+  | extension k t => exact VMExtensions.withinDomain k t g ad
+  | _ =>
+    simp only [domain,true_and,master]
+    exact representative _ _
+
+theorem witnessesBound (p : Meter) (x : Nat) (mem : x ∈ witnesses p) : x ≤ bill p := by
+  rcases List.mem_cons.mp mem with rfl|h
+  · exact Nat.le_refl _
+  obtain ⟨m,hs,rfl⟩ := List.mem_map.mp h
+  have := boundedCuts 0 p.fees m hs
+  unfold bill
+  omega
+
+theorem emittedBound (p : Profile) (ok : regular p) (x : Nat) (h : x ∈ candidates p) :
+    domain p x ∧ x ≤ cap p := by
+  obtain ⟨mem,d⟩ := List.mem_filter.mp h
+  refine ⟨d,?_⟩
+  have b := ceiling p ok
+  simp only [List.mem_append,List.mem_cons,List.not_mem_nil,or_false] at mem
+  rcases mem with (a|a)|(rfl|rfl)
+  · exact Nat.le_trans (witnessesBound (plan p) x a) b
+  · have := boundedCuts 0 (plan p).fees x a
+    unfold bill at b
+    omega
+  · exact Nat.zero_le _
+  · exact Nat.le_refl _
+
+theorem exhaustive (p : Profile) (g : Nat) (ad : domain p g) :
+    ∃ x ∈ candidates p, observe p x = observe p g := by
+  obtain ⟨x,h,a,_,e⟩ := partition p g ad
+  exact ⟨x,List.mem_filter.mpr ⟨by simp [h],a⟩,e⟩
+
+theorem everyResult (p : Profile) (P : Nat × Nat × List Nat → Prop) :
+    (∀ g, domain p g → P (observe p g)) ↔ (∀ x ∈ candidates p, P (observe p x)) := by
+  constructor
+  · intro h x mem
+    exact h _ (List.mem_filter.mp mem).2
+  intro h g ad
+  obtain ⟨x,m,e⟩ := exhaustive p g ad
+  rw [← e]
+  exact h x m
+
+theorem noSpuriousReturn (p : Profile) (g : Nat) :
+    (observe p g).1 = 0 ↔ (plan p).code = 0 ∧ bill (plan p) ≤ g := by
+  rw [master,firstReturn]
+
+theorem allPrefixes (p : Profile) (ok : regular p) (a b : List Nat) (n : Nat)
+    (shape : (plan p).fees = a ++ n::b) :
+    a.sum ≤ cap p ∧ n ≤ cap p ∧ a.sum+n ≤ cap p :=
+  prefixBound _ _ _ _ _ shape (ceiling p ok)
+
+end Machine.Digests
+
+#print axioms Machine.Digests.completedBill
+#print axioms Machine.Digests.stepCost
+#print axioms Machine.Digests.lowerIncluded
+#print axioms Machine.Digests.existsInterval
+#print axioms Machine.Digests.intervalStable
+#print axioms Machine.Digests.samePlateau
+#print axioms Machine.Digests.rightWitness
+#print axioms Machine.Digests.receiptIff
+#print axioms Machine.Digests.noWrap
+#print axioms Machine.Digests.exactGas
+#print axioms Machine.Digests.firstReturn
+#print axioms Machine.Digests.alignedCharge
+#print axioms Machine.Digests.prefixBound
+#print axioms Machine.Digests.cutAt
+#print axioms Machine.Digests.boundedCuts
+#print axioms Machine.Digests.upperWitness
+#print axioms Machine.Digests.representative
+#print axioms Machine.Digests.witnessSize
+#print axioms Machine.Digests.minimum
+#print axioms Machine.Digests.asMeter
+#print axioms Machine.Digests.exactReceipt
+#print axioms Machine.Digests.setupBound
+#print axioms Machine.Digests.snakeBound
+#print axioms Machine.Digests.costsBound
+#print axioms Machine.Digests.limitMeter
+#print axioms Machine.Digests.meterWord
+#print axioms Machine.Digests.meterReturn
+#print axioms Machine.PublicOps.asMeter
+#print axioms Machine.PublicOps.exactReceipt
+#print axioms Machine.PublicOps.priceBound
+#print axioms Machine.PublicOps.operandOnly
+#print axioms Machine.PublicOps.paidPrice
+#print axioms Machine.PublicOps.limitMeter
+#print axioms Machine.PublicOps.meterWord
+#print axioms Machine.PublicOps.meterReturn
+#print axioms Machine.PairingOps.asMeter
+#print axioms Machine.PairingOps.exactReceipt
+#print axioms Machine.PairingOps.batchBound
+#print axioms Machine.PairingOps.priceBound
+#print axioms Machine.PairingOps.limitMeter
+#print axioms Machine.PairingOps.meterWord
+#print axioms Machine.PairingOps.meterReturn
+#print axioms Machine.PairingOps.beforeBody
+#print axioms Machine.VMExtensions.asMeter
+#print axioms Machine.VMExtensions.exactReceipt
+#print axioms Machine.VMExtensions.priceBound
+#print axioms Machine.VMExtensions.limitMeter
+#print axioms Machine.VMExtensions.meterWord
+#print axioms Machine.VMExtensions.meterReturn
+#print axioms Machine.VMExtensions.enough
+#print axioms Machine.VMExtensions.withinDomain
+#print axioms Machine.Digests.master
+#print axioms Machine.Digests.ceiling
+#print axioms Machine.Digests.partition
+#print axioms Machine.Digests.witnessesBound
+#print axioms Machine.Digests.emittedBound
+#print axioms Machine.Digests.exhaustive
+#print axioms Machine.Digests.everyResult
+#print axioms Machine.Digests.noSpuriousReturn
+#print axioms Machine.Digests.allPrefixes
