@@ -49,6 +49,7 @@ from cells import (
     layered_graph,
     levels,
     lz_blocks,
+    minimum,
     mixed,
     normalize,
     payload,
@@ -185,7 +186,7 @@ def model(d, rows):
     os.environ["LEAN_PATH"] = str(d)
     (d / "Cells.lean").write_bytes((HERE / "Cells.lean").read_bytes())
     audit = run(d, "lean", "-DwarningAsError=true", "-o", "Cells.olean", "Cells.lean")
-    if b"sorryAx" in audit or audit.count(b"'Cells.") != 1074:
+    if b"sorryAx" in audit or audit.count(b"'Cells.") != 1080:
         raise ValueError(audit)
     print(audit.decode())
     total = len(rows)
@@ -258,6 +259,7 @@ def model(d, rows):
             map(int, actual.split())
         ):
             raise ValueError((key, line, actual))
+    minimum.replay(d, HERE / "Oracle.lean", binary)
     frame_check.replay(d, HERE / "Frames.lean", REINDEXED)
     payload.rattle(d, binary)
     reindex.admission(d, HERE / "Graph.lean")
@@ -432,9 +434,11 @@ def native(d, rows, refs, weighted, imported, crossed, extra_graphs, shared_spec
         layered_graph.native(d, binary, pin, complete)
         normalize.native(d, binary, pin, sorted_rows)
         boundaries.native(d, binary, pin, buffers)
+        minimum.native(d, binary, pin)
         admission.native(d, binary, joined, False)
         admission.native(d, binary, layered, False)
         print("PASS codec", binary, pin)
+    print(minimum.NATIVE)
     direct.replay(d, HERE / "Compressed.lean", tools / "readers")
     print(
         "PASS compressed Merkle 716 direct packets 244 ordered roots 1188 native refusals"

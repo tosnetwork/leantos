@@ -14924,3 +14924,66 @@ end Cells.Segment
 #print axioms Cells.Segment.regular
 #print axioms Cells.Segment.readValid
 #print axioms Cells.Segment.sound
+
+namespace Cells.Minimum
+open Wide
+
+-- A complete BOC discounts one reference, regardless of the root count.
+-- The standalone record parsers intentionally have a wider domain.
+def required (n w : Nat) := 2*n + (n-1)*w
+
+def fields (w z : Nat) (bs : List Nat) : Option Bool := do
+  let (n,bs) ← consume w bs
+  let (_,bs) ← consume w bs
+  let (_,bs) ← consume w bs
+  let (size,_) ← consume z bs
+  return decide (0 < n ∧ required n w ≤ size)
+
+def header : List Nat → Bool
+  | _::_::_::_::flags::z::bs =>
+    let w := flags%8
+    if 0 < w ∧ w ≤ 4 ∧ 0 < z ∧ z ≤ 8 then (fields w z bs).getD false else false
+  | _ => false
+
+theorem native (n w : Nat) (pos : 0 < n) :
+    required n w = n*(2+w)-w := by
+  cases n with
+  | zero => contradiction
+  | succ n =>
+    simp only [required,Nat.succ_sub_one,Nat.mul_add,Nat.succ_mul]
+    omega
+
+theorem checked (n w : Nat) (pos : 0 < n) (bound : n < 2^32) (width : w ≤ 4) :
+    w ≤ n*(2+w) ∧ n*(2+w) < 2^64 := by
+  have lower := Nat.mul_le_mul_right (2+w) pos
+  have upper := Nat.mul_le_mul (Nat.le_of_lt bound) (show 2+w ≤ 6 by omega)
+  omega
+
+theorem descriptors (n w size : Nat) (ok : required n w ≤ size) :
+    n ≤ size/2 := by unfold required at ok; omega
+
+theorem encoded (a b c d flags z n r absent size : Nat) (tail : List Nat)
+    (hw : 0 < flags%8 ∧ flags%8 ≤ 4) (hz : 0 < z ∧ z ≤ 8)
+    (hn : n < 256^(flags%8)) (hr : r < 256^(flags%8))
+    (ha : absent < 256^(flags%8)) (hs : size < 256^z) :
+    header (a::b::c::d::flags::z::(emit (flags%8) n ++ (emit (flags%8) r ++
+      (emit (flags%8) absent ++ (emit z size ++ tail))))) =
+      decide (0 < n ∧ required n (flags%8) ≤ size) := by
+  simp [header,fields,hw.1,hw.2,hz.1,hz.2,word _ _ hn,word _ _ hr,word _ _ ha,word _ _ hs]
+
+theorem split (n w size : Nat) (pos : 0 < n) :
+    required n w ≤ size ↔ ¬ size < n*(2+w)-w := by
+  rw [native n w pos,Nat.not_lt]
+
+theorem twoRoots :
+    !header [181,238,156,114,1,1,2,2,0,4,0,1,0,0,0,0] &&
+    header [181,238,156,114,1,1,2,2,0,5,0,1,0,0,0,2,0] := by decide
+
+end Cells.Minimum
+
+#print axioms Cells.Minimum.native
+#print axioms Cells.Minimum.checked
+#print axioms Cells.Minimum.descriptors
+#print axioms Cells.Minimum.encoded
+#print axioms Cells.Minimum.split
+#print axioms Cells.Minimum.twoRoots
