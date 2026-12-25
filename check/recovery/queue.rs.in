@@ -1,0 +1,55 @@
+use std::io::{self, BufRead};
+
+enum OutMsg {
+    Dequeue(()),
+    DequeueShort(()),
+    DequeueImmediate,
+    TransitRequeued,
+}
+
+@RULES@
+
+struct Collation {
+    full: bool,
+    out_msg_queue_info: Queue,
+}
+
+struct Queue(bool);
+
+impl Queue {
+    fn already_processed(&self, _: &()) -> io::Result<bool> {
+        Ok(self.0)
+    }
+}
+
+impl Collation {
+    fn outbound_queue_is_full(&self) -> bool {
+        self.full
+    }
+}
+
+fn main() -> io::Result<()> {
+    assert_eq!(usize::BITS, 64);
+    for line in io::stdin().lock().lines() {
+        let row: Vec<usize> = line?.split_whitespace().map(|v| v.parse().unwrap()).collect();
+        let [size, pending, hard, old, recorded, next, after, limit, processed, own, local, removed, tag] =
+            row.try_into().unwrap();
+        let prior = (recorded == 1).then_some(old);
+        let full = outbound_queue_reached_hard_limit(size, pending, hard);
+        let excess = outbound_queue_exceeds_hard_limit(next, hard, prior);
+        let progress = recorded == 1 && dispatch_progress_required(old, after, limit);
+        let collator_data = Collation { full, out_msg_queue_info: Queue(processed == 1) };
+        let (our, to_us, enq) = (own == 1, local == 1, ());
+        let hold = if @SKIP@ { false } else { @TRANSIT@ };
+        let desc = match tag {
+            12 => OutMsg::Dequeue(()),
+            13 => OutMsg::DequeueShort(()),
+            4 => OutMsg::DequeueImmediate,
+            7 => OutMsg::TransitRequeued,
+            _ => unreachable!(),
+        };
+        let cleanup = is_pre_dispatch_cleanup(removed == 1, &desc);
+        println!("{} {} {} {} {}", full as u8, excess as u8, progress as u8, hold as u8, cleanup as u8);
+    }
+    Ok(())
+}

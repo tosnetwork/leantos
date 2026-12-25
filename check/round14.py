@@ -19,6 +19,7 @@ import recovery_cleanup
 import recovery_close
 import recovery_history
 import recovery_lease
+import recovery_queue
 import recovery_receipts
 import recovery_store
 import refund
@@ -422,6 +423,7 @@ def recover(db, rows, engine):
 def replay(d, tips):
     rows, sizes, commands, labels = corpus(Path(os.environ["BLOCK_LOG"]))
     model(d, sizes)
+    recovery_queue.model(d, tips)
     roots, updates = root_update.project(d, rows, commands, labels)
     anchors, wire = state_roots.project(d, updates)
     rebuilt = rebind.project(rows, updates)
@@ -438,6 +440,7 @@ def replay(d, tips):
     recovery_close.replay(d, tools)
     recovery_lease.replay(d, tools)
     recovery_cleanup.replay(d, tools)
+    recovery_queue.replay(d, tools)
 
     def execute(label, name, digest):
         binary = Path(os.environ[name])

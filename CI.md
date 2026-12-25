@@ -635,6 +635,9 @@ ten named frozen Rust tests, 78,650 paired traces, one cold retry and
 The [cleanup check](RECOVERY.md#cleanup-of-a-retired-namespace) adds
 seven Rust manager fixtures, 33,614 paired traces, six cuts, one retry
 and 138 Rattle counter transitions.
+The [outbound queue checks](RECOVERY.md#outbound-queue-admission-and-dispatch)
+require C++17, 64-bit Rust, 38,528 decision rows, 11 native edits,
+eight Rust fixtures, 28,086 scans and 20 Rattle cursor checks.
 Round 14 reuses CODEC_TOOLS and the frozen
 FEE_TOS Python environment prepared by round 7.
 VM instruction and codec tests retain their own pins. This replay does

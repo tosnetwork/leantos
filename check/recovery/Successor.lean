@@ -3075,3 +3075,287 @@ end Cleanup
 #print axioms Cleanup.stages
 #print axioms Cleanup.marked
 #print axioms Cleanup.markedGone
+
+namespace Outbound
+
+-- Keep the size recorded in the previous state separate from a size
+-- recovered by recounting its queue. Only the former relaxes the limit.
+structure Counts where
+  size : Nat
+  pending : Nat
+  hard : Nat
+  old : Nat
+  recorded : Bool
+  next : Nat
+  after : Nat
+  limit : Nat
+
+structure Route where
+  processed : Bool
+  own : Bool
+  localDest : Bool
+
+def foreign (r : Route) := !r.processed && !r.own && !r.localDest
+def full (c : Counts) := decide (c.hard ≤ c.size + c.pending)
+def capacity (c : Counts) := max c.hard (if c.recorded then c.old else 0)
+def excess (c : Counts) := decide (capacity c < c.next)
+def progress (c : Counts) := c.recorded && (decide (c.old ≤ c.limit) || decide (c.after ≤ c.limit))
+def hold (c : Counts) (r : Route) := foreign r && full c
+def cleanup (removed : Bool) (tag : Nat) := removed && (tag == 12 || tag == 13)
+
+theorem saturated (c : Counts) (top : Nat) (h : c.hard ≤ top) :
+    full c = decide (c.hard ≤ min top (c.size + c.pending)) := by
+  simp [full]; omega
+
+theorem overflowGuard (c : Counts) (top : Nat) (h : c.hard ≤ top) (size : c.size ≤ top) :
+    full c = (decide (top - c.size < c.pending) || decide (c.hard ≤ (c.size + c.pending) % (top+1)))
+      := by
+  by_cases fits : c.size + c.pending < top+1
+  · simp [full,Nat.mod_eq_of_lt fits]
+    omega
+  · have over : top - c.size < c.pending := by omega
+    simp [full,over,show c.hard ≤ c.size + c.pending by omega]
+
+theorem allowed (c : Counts) : excess c = false ↔
+    c.next ≤ c.hard ∨ (c.recorded ∧ c.next ≤ c.old) := by
+  unfold excess capacity
+  cases c.recorded <;> simp <;> omega
+
+theorem recovered (c : Counts) (missing : c.recorded = false) :
+    (excess c ↔ c.hard < c.next) ∧ progress c = false := by
+  simp [excess,capacity,progress,missing]
+
+theorem merge (c : Counts) (present : c.recorded) (over : c.hard < c.old) :
+    excess c = false ↔ c.next ≤ c.old := by
+  rw [allowed]
+  simp [present]
+  omega
+
+theorem dispatch (c : Counts) (known : c.recorded) (order : c.after ≤ c.old) :
+    progress c ↔ c.after ≤ c.limit := by
+  simp [progress,known]
+  omega
+
+theorem snapshot (c : Counts) (n : Nat) :
+    progress {c with next := n} = progress c := rfl
+
+theorem regrowth (c : Counts) (known : c.recorded)
+    (cleaned : c.after ≤ c.limit) (later : c.limit < c.next) :
+    progress c ∧ c.after < c.next := by
+  simp [progress,known,cleaned]
+  omega
+
+theorem normalized (removed : Bool) (tag : Nat)
+    (kind : tag = 12 ∨ tag = 13 ∨ tag = 4 ∨ tag = 7) :
+    cleanup removed tag = (removed && (if tag = 12 ∨ tag = 13 then 6 else tag) == 6) := by
+  rcases kind with rfl|rfl|rfl|rfl <;> rfl
+
+theorem later (removed : Bool) : cleanup removed 4 = false ∧ cleanup removed 7 = false := by
+  simp [cleanup]
+
+def subtract (old : Nat) (events : List (Bool × Nat)) : Option Nat :=
+  let n := (events.filter (fun e => cleanup e.1 e.2)).length
+  if n ≤ old then some (old-n) else none
+
+theorem remaining (old n : Nat) (events : List (Bool × Nat)) :
+    subtract old events = some n ↔ n + (events.filter (fun e => cleanup e.1 e.2)).length = old := by
+  simp only [subtract]
+  split <;> simp <;> omega
+
+theorem underflow (old : Nat) (events : List (Bool × Nat)) :
+    subtract old events = none ↔ old < (events.filter (fun e => cleanup e.1 e.2)).length := by
+  simp [subtract]
+
+theorem keepSlot (c : Counts) (r : Route) (grow : foreign r) (go : hold c r = false) :
+    c.size + 1 + c.pending ≤ c.hard := by
+  simp [hold,grow,full] at go
+  omega
+
+theorem localPass (c : Counts) (r : Route) (pass : r.processed ∨ r.own ∨ r.localDest) :
+    hold c r = false := by
+  rcases pass with h|h|h <;> simp [hold,foreign,h]
+
+-- Scan an ordered list of candidate routes. The cursor counts entries
+-- visited, including skips. A postponed transit leaves the suffix intact.
+def bump (c : Counts) (r : Route) := {c with size := c.size + (foreign r).toNat}
+
+def take (c : Counts) : List Route → Nat
+  | [] => 0
+  | r::rs => if hold c r then 0 else 1 + take (bump c r) rs
+
+def applyPrefix (c : Counts) (rs : List Route) := (rs.take (take c rs)).foldl bump c
+
+theorem stop (c : Counts) (r : Route) (rs : List Route) (pause : hold c r) :
+    take c (r::rs) = 0 ∧ applyPrefix c (r::rs) = c := by
+  simp [take,pause,applyPrefix]
+
+theorem moved (c : Counts) (r : Route) (rs : List Route) (go : hold c r = false) :
+    applyPrefix c (r::rs) = applyPrefix (bump c r) rs := by
+  simp [applyPrefix,take,go,Nat.add_comm 1]
+
+theorem length (c : Counts) (rs : List Route) : take c rs ≤ rs.length := by
+  induction rs generalizing c with
+  | nil => simp [take]
+  | cons r rs ih => have := ih (bump c r);rw [take,List.length_cons];split <;> omega
+
+theorem consumed (c : Counts) (rs : List Route) :
+    (rs.foldl bump c).size = c.size + (rs.filter foreign).length := by
+  induction rs generalizing c with
+  | nil => simp
+  | cons r rs ih =>
+    rw [List.foldl_cons,ih]
+    cases h : foreign r <;> simp [bump,h] <;> omega
+
+theorem reserved (c : Counts) (rs : List Route) :
+    (applyPrefix c rs).size + c.pending ≤ max (c.size + c.pending) c.hard := by
+  induction rs generalizing c with
+  | nil => simp [applyPrefix];omega
+  | cons r rs ih =>
+    cases h : hold c r with
+    | true => rw [(stop _ _ rs h).2];omega
+    | false =>
+      rw [moved _ _ _ h]
+      have t := ih (bump c r)
+      cases g : foreign r
+      · simpa [bump,g] using t
+      · have := keepSlot _ _ g h
+        simp [bump,g] at t ⊢
+        omega
+
+theorem frontier (c : Counts) (rs : List Route) (r : Route) (tail : List Route)
+    (h : rs.drop (take c rs) = r::tail) :
+    hold (applyPrefix c rs) r = true := by
+  induction rs generalizing c with
+  | nil => simp at h
+  | cons x xs ih =>
+    cases pause : hold c x with
+    | true =>
+      simp [take,pause] at h
+      rw [(stop _ _ _ pause).2,← h.1]
+      exact pause
+    | false =>
+      rw [moved _ _ _ pause]
+      exact ih _ (by simpa [take,pause,Nat.add_comm 1] using h)
+
+theorem account (c : Counts) (rs : List Route) :
+    (applyPrefix c rs).size = c.size + ((rs.take (take c rs)).filter foreign).length :=
+  consumed _ _
+
+theorem complete (c : Counts) (rs : List Route) (room : c.size + c.pending + rs.length ≤ c.hard) :
+    take c rs = rs.length := by
+  induction rs generalizing c with
+  | nil => rfl
+  | cons r rs ih =>
+    simp only [List.length_cons] at room
+    have go : hold c r = false := by
+      simp [hold,full,show ¬ c.hard ≤ c.size + c.pending by omega]
+    have spare : (bump c r).size + (bump c r).pending + rs.length ≤ (bump c r).hard := by
+      cases g : foreign r <;> simp [bump,g] <;> omega
+    simp [take,go,ih _ spare,Nat.add_comm]
+
+theorem postponed (c : Counts) (rs : List Route) (r : Route) (tail : List Route)
+    (h : rs.drop (take c rs) = r::tail) :
+    foreign r ∧ (applyPrefix c rs).hard ≤ (applyPrefix c rs).size + (applyPrefix c rs).pending := by
+  simpa [hold,full] using frontier _ _ _ _ h
+
+def events (c : Counts) (p : Nat) : List Route → List Recovery.Event
+  | [] => []
+  | r::rs =>
+    if hold c r then [⟨p,false,true⟩]
+    else ⟨p,true,true⟩ :: events (bump c r) (p+1) rs
+
+theorem visited (c : Counts) (rs : List Route) (p n : Nat) (bound : p+rs.length ≤ n) :
+    Recovery.run n p (events c p rs) = p + take c rs := by
+  induction rs generalizing p c with
+  | nil => rfl
+  | cons r rs ih =>
+    simp only [List.length_cons] at bound
+    have room : p < n := by omega
+    cases h : hold c r
+    · rw [events,ite_eq_right (by simp [h])]
+      change Recovery.run n (Recovery.advance n p ⟨p,true,true⟩) _ = _
+      rw [show Recovery.advance n p ⟨p,true,true⟩ = p+1 by simp [Recovery.advance,room]]
+      rw [ih _ _ (by omega)]
+      simp [take,h,Nat.add_assoc]
+    · simp [events,h,take,Recovery.run,Recovery.advance]
+
+theorem saved (c : Counts) (rs : List Route) :
+    let n := Recovery.run rs.length 0 (events c 0 rs)
+    rs.take n ++ rs.drop n = rs ∧ n = take c rs := by
+  simp [visited c rs 0 rs.length (by simp)]
+
+-- A pruned proof requires the same predecessor when reading the full
+-- queue. The fallback count never becomes a recorded allowance.
+def recover (id : Nat) (stored visible : Option Nat) (fallback : Option (Nat × Nat)) :=
+  stored.or (visible.or (fallback.bind (fun r => if r.1 = id then some r.2 else none)))
+
+theorem recordedFirst (id n : Nat) (v : Option Nat) (p : Option (Nat × Nat)) :
+    recover id (some n) v p = some n := rfl
+
+theorem visibleFirst (id n : Nat) (p : Option (Nat × Nat)) :
+    recover id none (some n) p = some n := rfl
+
+theorem identity (id other n : Nat) :
+    recover id none none (some (other,n)) = some n ↔ other = id := by
+  simp [recover,Option.or]
+
+theorem missing (id : Nat) : recover id none none none = none := rfl
+
+theorem excessWithoutRecord (n limit count : Nat) (c : Counts) (known : c.recorded = false)
+    (next : c.next = n) (hard : c.hard = limit) :
+    excess {c with old := count} = decide (limit < n) := by
+  simp [excess,capacity,known,next,hard]
+
+theorem pressure (c : Counts) (r : Route) (tight : c.hard ≤ c.size+c.pending) :
+    hold c r ↔ r.processed = false ∧ r.own = false ∧ r.localDest = false := by
+  simp [hold,foreign,full,tight,and_assoc]
+
+theorem free (c : Counts) (r : Route) (room : c.size+c.pending < c.hard) :
+    hold c r = false := by simp [hold,full,Nat.not_le.mpr room]
+
+theorem equalSize (c : Counts) (r : Route) (pass : r.processed ∨ r.own ∨ r.localDest) :
+    bump c r = c := by
+  rcases pass with h|h|h <;> simp [bump,foreign,h]
+
+theorem dispatchEqual (c : Counts) (known : c.recorded) (atOld : c.old = c.limit) :
+    progress c = true := by simp [progress,known,atOld]
+
+theorem dequeue (removed : Bool) : cleanup removed 12 = removed ∧ cleanup removed 13 = removed := by
+  simp [cleanup]
+
+end Outbound
+#print axioms Outbound.saturated
+#print axioms Outbound.overflowGuard
+#print axioms Outbound.allowed
+#print axioms Outbound.recovered
+#print axioms Outbound.merge
+#print axioms Outbound.dispatch
+#print axioms Outbound.snapshot
+#print axioms Outbound.regrowth
+#print axioms Outbound.normalized
+#print axioms Outbound.later
+#print axioms Outbound.remaining
+#print axioms Outbound.underflow
+#print axioms Outbound.keepSlot
+#print axioms Outbound.localPass
+#print axioms Outbound.stop
+#print axioms Outbound.moved
+#print axioms Outbound.length
+#print axioms Outbound.consumed
+#print axioms Outbound.reserved
+#print axioms Outbound.frontier
+#print axioms Outbound.account
+#print axioms Outbound.complete
+#print axioms Outbound.postponed
+#print axioms Outbound.visited
+#print axioms Outbound.saved
+#print axioms Outbound.recordedFirst
+#print axioms Outbound.visibleFirst
+#print axioms Outbound.identity
+#print axioms Outbound.missing
+#print axioms Outbound.excessWithoutRecord
+#print axioms Outbound.pressure
+#print axioms Outbound.free
+#print axioms Outbound.equalSize
+#print axioms Outbound.dispatchEqual
+#print axioms Outbound.dequeue
