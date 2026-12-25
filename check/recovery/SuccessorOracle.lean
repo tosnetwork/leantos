@@ -545,6 +545,41 @@ def leases (stdin : IO.FS.Stream) (n : Nat) : IO Unit := do
       IO.println s!"{e.pos} {flags} {enabled.toNat} {s.disk.high} {slots} {s.blocked.toNat}"
   unless (← stdin.getLine).isEmpty do throw (IO.userError "trailing leases")
 
+def cleanupAction (tag : Nat) : Cleanup.Action :=
+  if tag == 48 then .reopen
+  else if tag ≥ 36 then .sync ((tag-36)/2) (tag%2 == 1)
+  else
+    let result := match (tag/2)%3 with | 0 => Recovery.Close.Result.ok | 1 => .missed | _ => .stored
+    .write ⟨tag/6,tag%2 == 1,result⟩
+
+def cleanupGate : Cleanup.Gate → Nat
+  | .ready => 0
+  | .poisoned => 1
+  | .confirm p => 2+p
+
+instance (s : Cleanup.State) : Decidable (Cleanup.valid s) := by
+  unfold Cleanup.valid
+  cases e : s.gate <;> exact inferInstance
+
+def cleanup (stdin : IO.FS.Stream) (n : Nat) : IO Unit := do
+  for _ in [:n] do
+    let p::g::tags ← parse (← stdin.getLine)
+      | throw (IO.userError "cleanup fields")
+    let gate := match g with | 0 => Cleanup.Gate.ready | 1 => .poisoned | _ => .confirm (g-2)
+    let mut s : Cleanup.State := ⟨p,gate⟩
+    unless decide (Cleanup.valid s) && !tags.isEmpty && tags.all (· ≤ 48) do throw (IO.userError "cleanup range")
+    for tag in tags do
+      let a := cleanupAction tag
+      let e := Cleanup.event s a
+      let flags := e.linked.toNat + 2 * e.durable.toNat
+      s := Cleanup.step s a
+      let record := match Cleanup.journal s with
+        | .pending => 0 | .deleting => 1 | .deleted => 2 | .releasing => 3
+      let mask := (Cleanup.directory s).toNat + 2 * (Cleanup.close s).toNat +
+        4 * (Cleanup.custody s).toNat + 8 * (Cleanup.finished s).toNat
+      IO.println s!"{e.pos} {flags} {s.pos} {cleanupGate s.gate} {record} {mask}"
+  unless (← stdin.getLine).isEmpty do throw (IO.userError "trailing cleanup")
+
 def main (args : List String) : IO Unit := do
   let stdin ← IO.getStdin
   let [n] ← parse (← stdin.getLine) | throw (IO.userError "size")
@@ -556,6 +591,7 @@ def main (args : List String) : IO Unit := do
   if args == ["state-roots"] then return ← stateRoots stdin n false
   if args == ["refusals"] then return ← refusals stdin n
   if args == ["leases"] then return ← leases stdin n
+  if args == ["cleanup"] then return ← cleanup stdin n
   if args == ["history"] then return ← stateRoots stdin n true
   if args == ["flows"] then return ← flows stdin n
   if args == ["roots"] then return ← roots stdin n

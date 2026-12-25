@@ -888,6 +888,50 @@ a new write. The model describes the state change and leaves response
 codes, lock interleavings, database implementation, other garbage
 collection barriers and C++ behavior outside its scope.
 
+## Cleanup of a retired namespace
+
+The [cleanup model](check/recovery/Successor.lean) follows one
+authenticated namespace with a released close and one matching lease.
+The durable position includes directory absence and lease absence,
+which cannot be recovered from the journal tag alone.
+
+| Last completed boundary | Cleanup journal | Directory | Close | Lease |
+| --- | --- | --- | --- | --- |
+| None | Pending | present | present | present |
+| B0 | Deleting | present | present | present |
+| B1 | Deleting | absent | present | present |
+| B1′ | Deleted | absent | present | present |
+| B2 | Releasing | absent | absent | present |
+| B3 | Releasing | absent | absent | absent |
+
+A worker can retry removal until absence is confirmed. B2 removes the
+close in the same write that advances the journal. B3 releases the
+lease only after this transition. Lean relates B2 and B3 to the close
+and lease models above, including refusal and both disk outcomes of
+a sync error. A journal error stops progress until the previous or
+intended record has been read back and successfully rewritten, or
+the store has been reopened and validated. A lease error requires
+cold recovery. The last row alone cannot acknowledge a poisoned ledger.
+
+Lean proves progress is monotone and a committed boundary cannot run
+twice. From any cut in a valid trace, a successful cold reopen followed
+by a fully admitted, successful retry reaches the same terminal state.
+The [driver](check/recovery_cleanup.py) checks 33,614 paired traces
+across 14 states and 49 actions, restarts at all six positions and
+compares a separate eight-step journal and lease failure trace. Rattle
+checks the 138 distinct projections to the stage counter. Python and
+Lean also compare the gate, journal tag, directory, close, custody and
+completion observations.
+
+Seven frozen Rust manager tests use a scripted cleanup engine and
+check held reservations, ownership, draining, synced rewrites, resume
+and the final erase retry. These tests exercise manager behavior
+separately. The model assumes identity checks, successful drain,
+accepted custody, storage atomicity and externally validated recovery.
+The result ends before erasing the cleanup journal and deciding the
+candidate claim. It does not cover live multi-engine storage,
+several associations in one journal or a C++ counterpart.
+
 ## Archive resume and independent progress
 
 A checked masterchain head may be ahead of the shard client. A newly

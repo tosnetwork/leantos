@@ -15,6 +15,7 @@ import footprint
 import rebind
 import recovery_archive
 import recovery_boot
+import recovery_cleanup
 import recovery_close
 import recovery_history
 import recovery_lease
@@ -166,6 +167,7 @@ def model(d, sizes):
     recovery_archive.model(d)
     recovery_close.model(d)
     recovery_lease.model(d)
+    recovery_cleanup.model(d)
     high = 2**32 - 1
     recovery_store.queue_model(
         d,
@@ -435,6 +437,7 @@ def replay(d, tips):
     recovery_archive.replay(d, tools)
     recovery_close.replay(d, tools)
     recovery_lease.replay(d, tools)
+    recovery_cleanup.replay(d, tools)
 
     def execute(label, name, digest):
         binary = Path(os.environ[name])
