@@ -1588,6 +1588,7 @@ for group, markers in GROUPS.items():
         for mark in (
             *readers.MARKERS,
             *payload.MARKERS,
+            "PASS computed observations 192 frames 36 repeated root lists 36 truncations 36 missing digests",
             "PASS special admission 192 frames 8586 observations 144 field refusals 2 depth refusals 368 compressed decodes",
             "PASS special 19046 layouts and child fields 69 matches 11 edits rejected and restored",
             "PASS forest 96 crossed pairs 384 differences 1152 native calls per engine",
@@ -1694,6 +1695,7 @@ for group, markers in GROUPS.items():
             ("Cells.Forest", 32),
             ("Cells.Special", 32),
             ("Cells.Admit", 38),
+            ("Cells.Derived", 34),
             ("DecisionMap.cellPayload", 6),
             ("Recovery.Archive", 15),
             ("Recovery.Joint", 17),

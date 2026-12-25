@@ -285,6 +285,45 @@ extra frames. On the successes, the storage and compression adapters check
 root depth and digest, improved packet identity and 368 cross-client decodes
 across both packet formats.
 
+## Computing the table and roots during decoding
+
+[Cells.Derived](check/cells/Cells.lean) reads a frame without a caller
+supplied observation table. Given the format, checksum setting, field
+widths, depth limit and digest function, it builds observations once
+from the last row to the first. A reference to row `j` from row `i`
+uses position `j - (i + 1)` of the completed suffix. Every referenced row
+must be strictly later and within the table. Invalid references cause
+rejection even if a placeholder value was used during computation.
+
+`equivalence` and `refused` relate successful output and refusal to all
+possible supplied tables in the previous check. On a forward graph,
+a function returning 32 bytes for every input admits a consistent table
+exactly when every depth fits two bytes. For byte inputs, legal widths,
+such a function and a limit below 65,536, `wireIff` characterizes success
+by the exact serialized bytes of a fitting table and its admission
+conditions. Rewriting a successful frame with any other fitting envelope
+preserves its ordered root results. This does not establish a preferred
+envelope or canonical ordering of special cells.
+
+The executable uses a finite dictionary keyed by representation bytes.
+It builds that dictionary from the previous transcript, checks duplicate
+keys for agreement, and returns an empty list for an absent input.
+Python independently verifies every digest against SHA-256. The Lean
+proofs show that agreement on the actual inputs suffices to reproduce
+the table and that an absent digest used in a row prevents acceptance.
+This tests the digest interface without implementing SHA-256 in Lean.
+The list model permits linear indexing per reference. The proof makes
+no bound on native running time.
+
+For all 192 frames the derived observations must match the transcript
+and the derived result must match the prior check. On the 36 accepted
+frames of at most eight rows, Lean also rewrites the root list to the
+last row followed by the first row twice. Python checks all three
+returned depths and digests. Lean must refuse the rewritten frame after
+removing its last byte or omitting the first row's digest from the
+dictionary. These additional root lists and refusals exercise the model
+only. Native and Rattle checks still use the original frames.
+
 ## Stored root metadata
 
 Cells.Stored extends the compact profile to a single level-zero root
