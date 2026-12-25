@@ -51,6 +51,7 @@ import page_cases
 import param_cases
 import push_cases
 import read_cases
+import rebind
 import recovery_archive
 import recovery_boot
 import recovery_close
@@ -472,6 +473,19 @@ def check_recovery_snapshots():
             ):
                 fails(state_roots.validate, "\n".join(bad), paired)
             state_roots.validate("\n".join(anchors), paired)
+            rebuilt = [rebind.marker(*entry) for entry in paired]
+            for bad in (
+                rebuilt[:-1],
+                rebuilt + [rebuilt[-1]],
+                rebuilt[::-1],
+                [
+                    rebuilt[0].replace("366 rebuilt proofs", "365 rebuilt proofs"),
+                    *rebuilt[1:],
+                ],
+                [*rebuilt[:-1], rebuilt[-1] + "0"],
+            ):
+                fails(rebind.validate, "\n".join(bad), paired)
+            rebind.validate("\n".join(rebuilt), paired)
     fails(receipts.publish, "frozen-cpp", frozen[0][1], ["wrong", *checkpoints[1:]])
     print("PASS recovery snapshot manifest controls restored")
 
@@ -1725,6 +1739,7 @@ for group, markers in GROUPS.items():
             ("Settlement", 14),
             ("Footprint", 14),
             ("StateRoots", 15),
+            ("Rebind", 25),
         ]:
             prefix = (
                 f"'{namespace}"

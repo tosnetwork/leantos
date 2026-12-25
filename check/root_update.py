@@ -10,6 +10,7 @@ from pathlib import Path
 import account_path
 import causal
 import footprint
+import rebind
 import refund
 import settlement
 import state_roots
@@ -116,6 +117,7 @@ def check(
     dictionaries,
     subtrees,
     anchors,
+    rebuilt,
     binary,
     label,
     digest,
@@ -171,6 +173,7 @@ def check(
     settlement.check(d, dictionaries, binary, label, digest, pin)
     footprint.check(d, subtrees, binary, label, digest, pin)
     state_roots.check(d, anchors, binary, label, digest, pin)
+    rebind.check(d, rebuilt, binary, label, digest, pin)
 
 
 def marker(label, digest, pin):

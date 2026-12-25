@@ -1674,3 +1674,332 @@ end StateRoots
 #print axioms StateRoots.preserved
 #print axioms StateRoots.installed
 #print axioms StateRoots.published
+
+namespace Rebind
+
+open RootUpdate Successor
+
+inductive Tree where
+  | anchor (observation : Root)
+  | ordinary (observation : Root) (odd : Bool) (payload : List Nat) (children : List Tree)
+  deriving BEq
+
+def root : Tree → Root
+  | .anchor r => r
+  | .ordinary r _ _ _ => r
+
+mutual
+def bindOld : Tree → Tree → Option (List Tree)
+  | p, .anchor r => if root p = r then some [p] else none
+  | .ordinary r odd bytes xs, .ordinary s odd' bytes' ys =>
+    if r = s ∧ odd = odd' ∧ bytes = bytes' then bindChildren xs ys else none
+  | _,_ => none
+
+def bindChildren : List Tree → List Tree → Option (List Tree)
+  | [],[] => some []
+  | x::xs,y::ys => do
+    let a ← bindOld x y
+    let b ← bindChildren xs ys
+    return a++b
+  | _,_ => none
+end
+
+def findOld (old : List Tree) (r : Root) := old.find? fun t => root t == r
+
+def rebuild (old : List Tree) : Tree → Option Tree
+  | .anchor r => findOld old r
+  | .ordinary r odd bytes xs => do
+    let ys ← xs.mapM (rebuild old)
+    return .ordinary r odd bytes ys
+
+def apply (p a b : Tree) := do
+  let old ← bindOld p a
+  rebuild old b
+
+variable {p a b t u : Tree} {old : List Tree} {r : Root}
+
+theorem before (ok : bindOld p a = some old) : root p = root a := by
+  cases p <;> cases a <;> simp [bindOld,root] at ok ⊢ <;> grind
+
+theorem chosen (ok : findOld old r = some t) : t ∈ old ∧ root t = r := by
+  unfold findOld at ok
+  have eq := List.find?_some ok
+  exact ⟨List.mem_of_find?_eq_some ok,beq_iff_eq.mp eq⟩
+
+theorem after (ok : rebuild old b = some t) : root t = root b := by
+  cases b with
+  | anchor r => rw [rebuild] at ok;exact (chosen ok).2
+  | ordinary h o bs xs =>
+    simp [rebuild,Option.bind_eq_some_iff] at ok
+    obtain ⟨_,_,rfl⟩ := ok
+    rfl
+
+theorem both (ok : apply p a b = some t) :
+    root p = root a ∧ root t = root b := by
+  simp [apply,Option.bind_eq_some_iff] at ok
+  obtain ⟨_,h,v⟩ := ok
+  exact ⟨before h,after v⟩
+
+mutual
+def exposed : Tree → List Root
+  | .anchor x => [x]
+  | .ordinary _ _ _ xs => exposedAll xs
+
+def exposedAll : List Tree → List Root
+  | [] => []
+  | x::xs => exposed x ++ exposedAll xs
+end
+
+mutual
+theorem sources (p a : Tree) (old : List Tree) (ok : bindOld p a = some old) :
+    old.map root = exposed a := by
+  cases a with
+  | anchor r =>
+    simp [bindOld] at ok
+    obtain ⟨eq,rfl⟩ := ok
+    simp [exposed,eq]
+  | ordinary s d l ys =>
+    cases p with
+    | anchor => contradiction
+    | ordinary r o k xs =>
+      simp [bindOld] at ok
+      exact sourcesAll xs ys old ok.2
+
+theorem sourcesAll (xs ys old : List Tree) (ok : bindChildren xs ys = some old) :
+    old.map root = exposedAll ys := by
+  cases xs <;> cases ys <;> simp [bindChildren,Option.bind_eq_some_iff] at ok
+  · simp [exposedAll,←ok]
+  · rename_i x xs y ys
+    obtain ⟨u,h,v,k,rfl⟩ := ok
+    simp [exposedAll,sources x y u h,sourcesAll xs ys v k]
+end
+
+theorem present (old : List Tree) (r : Root) :
+    (findOld old r).isSome ↔ r ∈ old.map root := by
+  simp [findOld,List.find?_isSome]
+
+mutual
+theorem complete (old : List Tree) (b : Tree) :
+    (rebuild old b).isSome ↔ exposed b ⊆ old.map root := by
+  cases b with
+  | anchor x => simp [rebuild,present,exposed]
+  | ordinary x d k xs =>
+    rw [rebuild,exposed,← completeAll old xs]
+    cases xs.mapM (rebuild old) <;> rfl
+
+theorem completeAll (old : List Tree) (xs : List Tree) :
+    (xs.mapM (rebuild old)).isSome ↔ exposedAll xs ⊆ old.map root := by
+  cases xs with
+  | nil => simp [exposedAll]
+  | cons x xs =>
+    rw [List.mapM_cons,exposedAll,List.append_subset,←complete old x,←completeAll old xs]
+    cases rebuild old x <;> cases xs.mapM (rebuild old) <;> simp
+end
+
+theorem exactScope (ok : bindOld p a = some old) :
+    (apply p a b).isSome ↔ exposed b ⊆ exposed a := by
+  simp [apply,ok,complete,sources p a old ok]
+
+theorem unknown (m : r ∈ exposed b) (absent : r ∉ exposed a) : apply p a b = none := by
+  cases h : bindOld p a with
+  | none => simp [apply,h]
+  | some old =>
+    cases k : apply p a b with
+    | none => rfl
+    | some t => exact False.elim (absent ((exactScope h).mp (by rw [k];rfl) m))
+
+theorem mapped (xs ys : List Tree) (ok : xs.mapM (rebuild old) = some ys) :
+    ys.map root = xs.map root := by
+  induction xs generalizing ys with
+  | nil => simp at ok; simp [ok]
+  | cons x xs ih =>
+    simp [Option.bind_eq_some_iff] at ok
+    obtain ⟨a,u,b,v,rfl⟩ := ok
+    simp [after u,ih _ v]
+
+theorem ordinary (o : Bool) (bs : List Nat) (xs : List Tree)
+    (ok : rebuild old (.ordinary r o bs xs) = some t) :
+    ∃ ys, t = .ordinary r o bs ys ∧ ys.map root = xs.map root := by
+  simp [rebuild,Option.bind_eq_some_iff] at ok
+  obtain ⟨ys,k,rfl⟩ := ok
+  exact ⟨ys,rfl,mapped xs ys k⟩
+
+def follow : Tree → List Nat → Option Tree
+  | t,[] => some t
+  | .anchor _,_::_ => none
+  | .ordinary _ _ _ xs,i::ds => xs[i]?.bind (fun x => follow x ds)
+
+theorem child (xs ys : List Tree) (i : Nat) (h : xs[i]? = some t)
+    (ok : xs.mapM (rebuild old) = some ys) : ∃ y, ys[i]? = some y ∧ rebuild old t = some y := by
+  induction xs generalizing i ys with
+  | nil => simp at h
+  | cons x xs ih =>
+    simp [Option.bind_eq_some_iff] at ok
+    obtain ⟨a,u,b,v,rfl⟩ := ok
+    cases i with
+    | zero => simp at h;subst t;exact ⟨a,rfl,u⟩
+    | succ j => exact ih b j h v
+
+theorem route (ds : List Nat) (h : follow b ds = some u)
+    (ok : rebuild old b = some t) : ∃ v, follow t ds = some v ∧ rebuild old u = some v := by
+  induction ds generalizing b t with
+  | nil => simp [follow] at h;subst u;exact ⟨t,rfl,ok⟩
+  | cons i ds ih =>
+    cases b with
+    | anchor => contradiction
+    | ordinary x d k xs =>
+      simp [follow,Option.bind_eq_some_iff] at h
+      simp [rebuild,Option.bind_eq_some_iff] at ok
+      obtain ⟨j,e,v⟩ := h
+      obtain ⟨ys,f,rfl⟩ := ok
+      obtain ⟨y,g,w⟩ := child xs ys i e f
+      simpa only [follow,g,Option.bind_some] using ih v w
+
+mutual
+theorem originating (p a : Tree) (old : List Tree) (ok : bindOld p a = some old)
+    (m : t ∈ old) : ∃ ds, follow p ds = some t ∧ follow a ds = some (.anchor (root t)) := by
+  cases a with
+  | anchor r =>
+    simp [bindOld] at ok
+    obtain ⟨eq,rfl⟩ := ok
+    simp at m
+    subst t
+    exact ⟨[],rfl,by simp [follow,eq]⟩
+  | ordinary s d l ys =>
+    cases p with
+    | anchor => contradiction
+    | ordinary r o k xs =>
+      simp [bindOld] at ok
+      obtain ⟨i,x,y,u,v,ds,h,j⟩ := originatingAll xs ys old ok.2 m
+      exact ⟨i::ds,by simp [follow,u,h],by simp [follow,v,j]⟩
+
+theorem originatingAll (xs ys old : List Tree) (ok : bindChildren xs ys = some old)
+    (m : t ∈ old) : ∃ (i : Nat), ∃ x y, xs[i]? = some x ∧ ys[i]? = some y ∧
+      ∃ ds, follow x ds = some t ∧ follow y ds = some (.anchor (root t)) := by
+  cases xs <;> cases ys <;> simp [bindChildren,Option.bind_eq_some_iff] at ok
+  · subst old;simp at m
+  · rename_i x xs y ys
+    obtain ⟨u,h,v,k,rfl⟩ := ok
+    rcases List.mem_append.mp m with left|right
+    · exact ⟨0,x,y,rfl,rfl,originating x y u h left⟩
+    · obtain ⟨i,j,l,a,b,w⟩ := originatingAll xs ys v k right
+      exact ⟨i+1,j,l,a,b,w⟩
+end
+
+theorem fromPrevious (ds : List Nat) (atPost : follow b ds = some (.anchor r))
+    (ok : apply p a b = some t) :
+    ∃ v path, follow t ds = some v ∧ root v = r ∧
+      follow p path = some v ∧ follow a path = some (.anchor r) := by
+  simp [apply,Option.bind_eq_some_iff] at ok
+  obtain ⟨l,h,v⟩ := ok
+  obtain ⟨sub,e,k⟩ := route ds atPost v
+  rw [rebuild] at k
+  obtain ⟨m,j⟩ := chosen k
+  obtain ⟨path,w,f⟩ := originating p a l h m
+  exact ⟨sub,path,e,j,w,j ▸ f⟩
+
+theorem aligned (xs ys : List Tree) (ok : bindChildren xs ys = some old) :
+    xs.map root = ys.map root := by
+  induction xs generalizing ys old with
+  | nil => cases ys <;> simp [bindChildren] at ok ⊢
+  | cons x xs ih =>
+    cases ys with
+    | nil => contradiction
+    | cons y ys =>
+      simp [bindChildren,Option.bind_eq_some_iff] at ok
+      obtain ⟨a,h,b,k,rfl⟩ := ok
+      simp [before h,ih ys k]
+
+theorem matched (o : Bool) (bs : List Nat) (xs : List Tree)
+    (ok : bindOld p (.ordinary r o bs xs) = some old) :
+    ∃ ys, p = .ordinary r o bs ys ∧ ys.map root = xs.map root := by
+  cases p with
+  | anchor => contradiction
+  | ordinary s d k ys =>
+    simp [bindOld] at ok
+    obtain ⟨⟨rfl,rfl,rfl⟩,h⟩ := ok
+    exact ⟨ys,rfl,aligned ys xs h⟩
+
+-- Only the reference count enters the ordinary descriptor. The ordered
+-- observations supply the actual depths and digests for all references.
+def representation (f : Cells.Roots.Hash) (o : Bool) (bs : List Nat) (xs : List Tree) :=
+  Cells.Roots.combine f ⟨false,o,bs,List.range xs.length⟩ ((xs.map root).map StateRoots.observed)
+
+theorem unchanged (f : Cells.Roots.Hash) (o : Bool) (bs : List Nat) (xs ys : List Tree)
+    (h : ys.map root = xs.map root) :
+    representation f o bs ys = representation f o bs xs := by
+  have n : ys.length = xs.length := by simpa using congrArg List.length h
+  simp only [representation,h,n]
+
+theorem anywhere (f : Cells.Roots.Hash) (ds : List Nat) (o : Bool) (bs : List Nat)
+    (xs : List Tree) (visible : follow b ds = some (.ordinary r o bs xs))
+    (ok : apply p a b = some t) :
+    ∃ ys, follow t ds = some (.ordinary r o bs ys) ∧
+      representation f o bs ys = representation f o bs xs := by
+  simp [apply,Option.bind_eq_some_iff] at ok
+  obtain ⟨l,_,v⟩ := ok
+  obtain ⟨sub,e,k⟩ := route ds visible v
+  obtain ⟨ys,rfl,h⟩ := ordinary o bs xs k
+  exact ⟨ys,e,unchanged f o bs xs ys h⟩
+
+def commit (p a b : Tree) (chain : List Candidate) (st : State) (i : Nat)
+    (candidate : Candidate) (e : Evidence) (d : Bool) : State :=
+  if root p = e.prev ∧ root a = e.children.old ∧ root b = e.children.post ∧ (apply p a b).isSome
+  then RootUpdate.submit chain st i candidate e d else st
+
+variable (p a b : Tree) (chain : List Candidate) (st : State) (i : Nat)
+  (candidate : Candidate) (e : Evidence) (d : Bool)
+
+theorem refused (bad : apply p a b = none) : commit p a b chain st i candidate e d = st := by
+  simp [commit,bad]
+
+theorem preserved (initial : Nat) (ok : Successor.valid chain initial st) :
+    Successor.valid chain initial (commit p a b chain st i candidate e d) := by
+  unfold commit
+  split
+  · exact RootUpdate.preserved _ _ _ _ _ _ _ ok
+  · exact ok
+
+theorem installed (data : Cells.Inverse.Bytes e.data)
+    (change : commit p a b chain st i candidate e d ≠ st) :
+    ∃ t, apply p a b = some t ∧ root p = root a ∧ root t = root b ∧
+      (commit p a b chain st i candidate e d).ledger.root = (root t).hash := by
+  unfold commit at change ⊢
+  split
+  · rename_i guard
+    rw [ite_eq_left guard] at change
+    obtain ⟨_,_,post,h⟩ := guard
+    obtain ⟨t,k⟩ := Option.isSome_iff_exists.mp h
+    obtain ⟨x,y⟩ := both k
+    obtain ⟨_,_,_,eq⟩ := RootUpdate.installed _ _ _ _ _ _ data change
+    exact ⟨t,k,x,y,by rw [y,post,eq]⟩
+  · rename_i falseGuard
+    rw [ite_eq_right falseGuard] at change
+    contradiction
+
+end Rebind
+#print axioms Rebind.before
+#print axioms Rebind.chosen
+#print axioms Rebind.after
+#print axioms Rebind.both
+#print axioms Rebind.sources
+#print axioms Rebind.sourcesAll
+#print axioms Rebind.present
+#print axioms Rebind.complete
+#print axioms Rebind.completeAll
+#print axioms Rebind.exactScope
+#print axioms Rebind.unknown
+#print axioms Rebind.mapped
+#print axioms Rebind.ordinary
+#print axioms Rebind.child
+#print axioms Rebind.route
+#print axioms Rebind.originating
+#print axioms Rebind.originatingAll
+#print axioms Rebind.fromPrevious
+#print axioms Rebind.aligned
+#print axioms Rebind.matched
+#print axioms Rebind.unchanged
+#print axioms Rebind.anywhere
+#print axioms Rebind.refused
+#print axioms Rebind.preserved
+#print axioms Rebind.installed

@@ -12,6 +12,7 @@ from pathlib import Path
 import account_path
 import causal
 import footprint
+import rebind
 import recovery_archive
 import recovery_boot
 import recovery_close
@@ -417,6 +418,7 @@ def replay(d, tips):
     model(d, sizes)
     roots, updates = root_update.project(d, rows, commands, labels)
     anchors = state_roots.project(d, updates)
+    rebuilt = rebind.project(rows, updates)
     typed = causal.project(d, rows, commands, labels)
     balances, flows = value_flow.project(d, rows, commands, labels)
     refunds = refund.project(d, rows, commands, labels)
@@ -447,6 +449,7 @@ def replay(d, tips):
             dictionaries,
             subtrees,
             anchors,
+            rebuilt,
             binary,
             label,
             digest,
