@@ -3359,3 +3359,194 @@ end Outbound
 #print axioms Outbound.equalSize
 #print axioms Outbound.dispatchEqual
 #print axioms Outbound.dequeue
+
+namespace Immediate
+
+open Causal
+
+-- One local export with its matching immediate import, in sender output order.
+structure Entry where
+  key : Nat
+  sender : Nat
+  recipient : Nat
+  created : Nat
+  fee : Nat
+  remaining : Nat
+  imported : Nat
+  collected : Nat
+  depth : Nat
+  origin : Nat
+  started : Nat
+  deriving DecidableEq
+
+variable (xs : List Event) (ds : List Entry) (n : Nat) (d : Entry)
+
+def parentOf (a : Event) := ds.find? fun p => p.key == a.tx.input
+
+def inherits (a : Event) :=
+  match parentOf ds a with
+  | none => d.depth == 0 && d.origin == a.tx.account && d.started == a.tx.lt
+  | some p => p.recipient == a.tx.hash && d.depth == p.depth + 1 &&
+    d.origin == p.origin && d.started == p.started
+
+def fees := d.fee == d.remaining && d.remaining == d.imported && d.imported == d.collected
+
+def linked (a b : Event) :=
+  a.tx.hash == d.sender && b.tx.hash == d.recipient && a.tx.outputs.contains d.key &&
+    b.created == d.created && matched d.key a b && inherits ds d a
+
+def accept :=
+  n == 0 && delivered xs && ds.map Entry.key == sends xs &&
+    ds.all fun item => fees item && xs.any fun a => xs.any fun b => linked ds item a b
+
+variable (ok : accept xs ds n) (hd : d ∈ ds)
+include ok
+
+theorem emptyQueue : n = 0 := by
+  simp [accept] at ok
+  exact ok.1.1.1
+
+theorem complete : delivered xs := by
+  simp [accept] at ok
+  exact ok.1.1.2
+
+theorem ordered : ds.map Entry.key = sends xs := by
+  simp [accept] at ok
+  exact ok.1.2
+
+theorem once : (ds.map Entry.key).Nodup := by
+  rw [ordered xs ds n ok]
+  exact (distinct xs (complete xs ds n ok)).1
+
+theorem coverage (a : Event) (ha : a ∈ xs) (m : Nat) (hm : m ∈ a.tx.outputs) :
+    ∃ e ∈ ds, e.key = m := by
+  rw [←List.mem_map,ordered xs ds n ok]
+  exact List.mem_flatMap.mpr ⟨a,ha,hm⟩
+
+include hd
+
+theorem fields : fees d ∧ ∃ a ∈ xs, ∃ b ∈ xs, linked ds d a b := by
+  simp only [accept,Bool.and_eq_true,List.all_eq_true,List.any_eq_true] at ok
+  exact ok.2 d hd
+
+theorem route :
+    ∃ a ∈ xs, ∃ b ∈ xs, linked ds d a b ∧ Path xs a b ∧
+      a.tx.lt < d.created ∧ d.created < b.tx.lt ∧
+      ∀ c ∈ xs, c.tx.input = d.key → c = b := by
+  obtain ⟨_,a,ha,b,hb,h⟩ := fields xs ds n d ok hd
+  refine ⟨a,ha,b,hb,h,?_⟩
+  simp only [linked,Bool.and_eq_true,beq_iff_eq,List.contains_iff_mem] at h
+  have hm := h.1.2
+  have lt := (of_decide_eq_true hm).2.2.2.2.2
+  rw [←h.1.1.2]
+  exact ⟨.edge a b d.key ha hb h.1.1.1.2 hm,lt.1,lt.2,
+    fun c hc eq => (uniqueReceiver a xs (complete xs ds n ok) b c d.key hb hc hm eq).symm⟩
+
+theorem conserved :
+    d.fee = d.remaining ∧ d.remaining = d.imported ∧ d.imported = d.collected := by
+  have h := (fields xs ds n d ok hd).1
+  simp [fees] at h
+  exact ⟨h.1.1,h.1.2,h.2⟩
+
+omit hd in
+theorem totalFees : (ds.map Entry.fee).sum = (ds.map Entry.collected).sum := by
+  congr 1
+  apply List.map_congr_left
+  intro item hi
+  obtain ⟨a,b,c⟩ := conserved xs ds n item ok hi
+  exact a.trans (b.trans c)
+
+theorem predecessor :
+    (∃ a ∈ xs, d.sender = a.tx.hash ∧ d.depth = 0 ∧ d.origin = a.tx.account ∧
+      d.started = a.tx.lt ∧ parentOf ds a = none) ∨
+    (∃ p ∈ ds, p.recipient = d.sender ∧ d.depth = p.depth + 1 ∧
+      d.origin = p.origin ∧ d.started = p.started ∧
+      ∃ a ∈ xs, a.tx.hash = d.sender ∧ p.key = a.tx.input) := by
+  obtain ⟨_,a,ha,b,_,h⟩ := fields xs ds n d ok hd
+  simp only [linked,Bool.and_eq_true,beq_iff_eq] at h
+  have eq := h.1.1.1.1.1
+  have md := h.2
+  unfold inherits at md
+  split at md
+  next hx =>
+    simp at md
+    exact .inl ⟨a,ha,eq.symm,md.1.1,md.1.2,md.2,hx⟩
+  next p hx =>
+    simp at md
+    unfold parentOf at hx
+    have hkey := List.find?_some hx
+    simp at hkey
+    exact .inr ⟨p,List.mem_of_find?_eq_some hx,md.1.1.1.trans eq,md.1.1.2,
+      md.1.2,md.2,a,ha,eq,hkey⟩
+
+inductive Lineage (events : List Event) (entries : List Entry) : Entry → Nat → Nat → Nat → Prop
+  | start (r : Entry) (mem : r ∈ entries) (a : Event) (event : a ∈ events)
+      (src : r.sender = a.tx.hash) (root : parentOf entries a = none) :
+      Lineage events entries r 0 a.tx.account a.tx.lt
+  | step {p : Entry} {k origin t : Nat} (e : Entry) (mem : e ∈ entries)
+      (a : Event) (event : a ∈ events) (src : a.tx.hash = e.sender)
+      (msg : p.key = a.tx.input) (edge : p.recipient = e.sender)
+      (prev : Lineage events entries p k origin t) :
+      Lineage events entries e (k+1) origin t
+
+theorem lineage : Lineage xs ds d d.depth d.origin d.started := by
+  generalize eq : d.depth = k
+  induction k generalizing d with
+  | zero =>
+    rcases predecessor xs ds n d ok hd with ⟨a,ha,src,_,origin,t,root⟩ | ⟨p,_,_,dep,_⟩
+    · rw [origin,t]
+      exact .start d hd a ha src root
+    · omega
+  | succ k ih =>
+    rcases predecessor xs ds n d ok hd with ⟨a,_,_,zero,_⟩ |
+      ⟨p,hp,edge,dep,origin,t,a,ha,src,msg⟩
+    · omega
+    · rw [origin,t]
+      exact .step d hd a ha src msg edge (ih p hp (by omega))
+
+omit ok hd in
+theorem rooted {k origin t : Nat} (path : Lineage xs ds d k origin t) :
+    ∃ a ∈ xs, parentOf ds a = none ∧ origin = a.tx.account ∧ t = a.tx.lt := by
+  induction path with
+  | start _ _ a ha _ root => exact ⟨a,ha,root,rfl,rfl⟩
+  | step _ _ _ _ _ _ _ _ ih => exact ih
+
+theorem initiation :
+    ∃ a ∈ xs, parentOf ds a = none ∧ d.origin = a.tx.account ∧ d.started = a.tx.lt :=
+  rooted xs ds d (lineage xs ds n d ok hd)
+
+omit hd in
+theorem descriptorOrder (b : Successor.Candidate) (source : b.txs = xs.map Event.tx) :
+    Successor.messages b = ds.map Entry.key := by
+  simp [Successor.messages,source,List.flatMap_map,ordered xs ds n ok,sends]
+
+-- The durable test outbox holds receipts even when the state's actual queue is empty.
+omit hd in
+theorem publication (chain : List Successor.Candidate) (s : Successor.State) (p : Nat)
+    (b : Successor.Candidate) (durable : Bool) (source : b.txs = xs.map Event.tx)
+    (valid : s.q.box.valid) (change : Successor.step chain s (.block p b durable) ≠ s) :
+    let t := Successor.step chain s (.block p b durable)
+    t.q.box.pending = s.q.box.pending ++ ds.map Entry.key ∧
+      t.q.box.claimed = s.q.box.claimed ∧ n = 0 := by
+  have ne := fun h => change (Successor.unchanged chain s p b durable h)
+  obtain ⟨_,_,good,_⟩ := Successor.installed chain s p b durable ne
+  obtain ⟨_,claimed,pending⟩ := Successor.committed chain s p b durable valid change
+  rw [(Successor.accepted s.ledger b good).2,descriptorOrder xs ds n ok b source] at pending
+  exact ⟨pending,claimed,emptyQueue xs ds n ok⟩
+
+end Immediate
+#print axioms Immediate.emptyQueue
+#print axioms Immediate.complete
+#print axioms Immediate.ordered
+#print axioms Immediate.once
+#print axioms Immediate.coverage
+#print axioms Immediate.fields
+#print axioms Immediate.route
+#print axioms Immediate.conserved
+#print axioms Immediate.totalFees
+#print axioms Immediate.predecessor
+#print axioms Immediate.lineage
+#print axioms Immediate.rooted
+#print axioms Immediate.initiation
+#print axioms Immediate.descriptorOrder
+#print axioms Immediate.publication

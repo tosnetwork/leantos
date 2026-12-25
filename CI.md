@@ -607,6 +607,9 @@ binds each block executable to its approved codec and all 1,830
 ordered codec results. The
 [transaction transcript](RECOVERY.md#account-continuity-and-message-order)
 adds 860 typed transaction and message cell observations per codec.
+The [immediate import check](RECOVERY.md#immediate-imports)
+binds 112 local reimports to their transactions and checks 366 empty
+successor queues, 1,434 cells per codec and 1,822 edits.
 The [balance transcript](RECOVERY.md#block-value-and-validator-fees)
 adds 1,109 flow, state and fee return cell observations per codec.
 The [refund transcript](RECOVERY.md#failed-transfers-and-terminal-refunds)

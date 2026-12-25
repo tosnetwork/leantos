@@ -10,6 +10,7 @@ from pathlib import Path
 import account_path
 import causal
 import footprint
+import immediate
 import rebind
 import refund
 import refusal
@@ -120,6 +121,7 @@ def check(
     anchors,
     rebuilt,
     diagnosis,
+    deliveries,
     binary,
     label,
     digest,
@@ -177,6 +179,7 @@ def check(
     state_roots.check(d, anchors, binary, label, digest, pin)
     rebind.check(d, rebuilt, binary, label, digest, pin)
     refusal.check(d, diagnosis, binary, label, digest, pin)
+    immediate.check(d, deliveries, binary, label, digest, pin)
 
 
 def marker(label, digest, pin):

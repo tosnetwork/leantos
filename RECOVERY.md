@@ -100,7 +100,9 @@ current position, previous root within its segment, pending block ID,
 current fees and output count, and absence of each transaction hash.
 Publishing appends outputs numbered in receipt order. A separate batch
 claims only the next output with the exact ID and records the claim at
-that ordinal. The guards and schema belong to the test harness.
+that ordinal. These 112 claims record test receipts. The guards, schema
+and outbox belong to the harness. The [immediate imports](#immediate-imports)
+below account for the actual block outputs.
 
 Each executor runs once without interruption and again in fresh batches
 starting from the observed database cursor. At three nonempty blocks
@@ -199,7 +201,7 @@ external side effects and power loss.
 
 The [Successor module](check/recovery/Successor.lean) combines
 [block execution](BLOCKS.md) with the publication and acknowledgment
-rules above. The immutable plan contains the candidate at each position
+rules of the test outbox above. The immutable plan contains the candidate at each position
 and 47 explicitly supplied fixture segment starts. Within a segment the
 previous root must match the durable head. At a segment start the driver
 uses an independent fixture pre-state. The accumulated fees, transaction
@@ -321,6 +323,41 @@ serialization digests must match the pinned transcript. The proof
 uses fields projected from these authenticated cells. It does not
 establish general inter-block delivery or remote acknowledgment.
 The fee-return check below identifies the eleven remaining inputs.
+
+## Immediate imports
+
+The [descriptor reader](check/block/immediate_inputs.py) walks the
+inbound and outbound message dictionaries. All 112 exports carry
+`msg_export_imm$010` and refer to the matching `msg_import_imm$011`
+by its cell hash. The two descriptors reference the same envelope.
+Its message hash is the dictionary key. Each export is paired with its
+sender and receiver transaction hashes and its creation time. Both
+routing fields select all 96 destination bits and no envelope has a
+custom emission time.
+
+[Lean](check/recovery/Successor.lean) checks coverage in transaction
+output order and proves a unique local receiver for each entry. The
+forwarding fee in the message equals the remaining envelope fee, the
+import fee and the collected leaf fee. Each column totals 305161447.
+The 48 depth-zero records begin with their sender's account and
+logical time. At depths one and two, 46 and 18 records inherit the
+initiator from the sender's local input. The proof follows these
+links to a depth-zero sender even with receiver-first enumeration.
+Account IDs are the projected 256-bit fields within the segment.
+
+All 366 successor queue records contain empty outbound and dispatch
+dictionaries with zero minimums and a present outbound size of zero.
+The publication proof separately appends these output IDs to the
+test receipt list. No cross-shard enqueue or dequeue is witnessed
+by these immediate imports. We make no emptiness claim for the
+predecessor queues.
+
+The [runner](check/immediate.py) requires 1,434 cell results per codec.
+These cover three roots per block and the reconstructed export value,
+envelope and reimport per delivery. Native codecs check cell identity
+and serialization. Descriptor fields come from the Python reader.
+The executable Lean check rejects 366 changed queue sizes plus eleven
+field edits, omission and duplication per delivery.
 
 ## Block value and validator fees
 

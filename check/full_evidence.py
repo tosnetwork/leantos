@@ -10,6 +10,7 @@ import account_path
 import causal
 import credit_native
 import footprint
+import immediate
 import rebind
 import recovery_archive
 import recovery_boot
@@ -2976,6 +2977,21 @@ GROUPS = {
         "'Outbound.equalSize'",
         "'Outbound.dispatchEqual'",
         "'Outbound.dequeue'",
+        "'Immediate.emptyQueue'",
+        "'Immediate.complete'",
+        "'Immediate.ordered'",
+        "'Immediate.once'",
+        "'Immediate.coverage'",
+        "'Immediate.fields'",
+        "'Immediate.route'",
+        "'Immediate.conserved'",
+        "'Immediate.totalFees'",
+        "'Immediate.predecessor'",
+        "'Immediate.lineage'",
+        "'Immediate.rooted'",
+        "'Immediate.initiation'",
+        "'Immediate.descriptorOrder'",
+        "'Immediate.publication'",
         "'Causal.stopped'",
         "'Causal.goodStep'",
         "'Causal.goodPrefix'",
@@ -3468,6 +3484,7 @@ GROUPS = {
         "PASS 23228 ordinary records 2698 pruned anchors 1098 state slots 52950 edits",
         "PASS 2940 restored branches 1132 retained anchors 319 structural links 1098 edits",
         "PASS 26 projected refusals 4 controls 72 missing anchors 240 edits",
+        "PASS 112 immediate reimports 366 empty successor queues 305161447 forwarding fees 1822 edits",
         "PASS 79 local 356 cross-block links 112 deliveries 55 receiver-first 659 edits",
         "PASS 366 root updates 319 state links 2196 rejected edits",
         "PASS recovery 366 blocks 47 segments 576 transactions 112 messages 6 cuts per engine",
@@ -3645,6 +3662,7 @@ def audit(d):
     state_roots.validate(log, paired)
     rebind.validate(log, paired)
     refusal.validate(log, paired)
+    immediate.validate(log, paired)
     if check_cpp(log, revisions[-2]):
         compare_transfers(d / "transfer/cpp.jsonl", d / "transfer-main/cpp.jsonl")
     counts = dict(COUNTS)
