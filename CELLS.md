@@ -245,6 +245,46 @@ The size sweep contributes three additional matches. Five C++ and six
 Rust edits must disagree on the intended paths and the original
 excerpts must then match again.
 
+## Admission of complete level-zero graphs
+
+[Cells.Admit](check/cells/Cells.lean) checks a supplied table by
+recomputing each row from its referenced observations. Each representation
+includes the descriptors with the original special and partial-byte flags,
+the payload, all child depths in big-endian order, then all child digests.
+The row depth is zero at a leaf and one above the largest child depth
+otherwise. For a fixed deterministic digest function, induction on the
+remaining suffix proves uniqueness of the checked table on forward graphs.
+
+The depth scans depend only on references. Clearing the special flags for
+that argument extends their agreement to mixed tables. The original flags
+still govern layout, field checks and representation bytes. The theorem
+`certifiedIff` characterizes successful reading for a specified frame kind,
+checksum setting and widths. It requires a consistent table, a nonempty
+list of in-range roots, forward references, complete payloads, matching
+special fields and the depth bound on **every** row. The result follows
+root order, including duplicates. The digest function is a parameter.
+This statement does not cover higher levels, pruned or virtual cells,
+or prove that a native reader implements the model.
+
+[Admission.lean](check/cells/Admission.lean) reads each frame, checks the
+table shape and admission verdict, and emits the root observations and
+per-row representation inputs. [The replay](check/cells/admission.py)
+uses Python SHA-256 on these inputs, checks all 8,586 observations and
+requires agreement with an independent traversal. Three changed table
+entries must fail comparison. The executable accepts up to 1,026 rows
+and checks a depth limit of 1,024.
+
+The 192 distinct frames contain a library, an optional ordinary chain,
+an inner proof and either an outer proof or an update sharing that proof.
+Depths 2, 3 and 7 use six envelopes and edits to either embedded digest
+or depth, with observations recomputed through the root. Depths 254–256
+and 1,023–1,025 use plain frames. Rattle and current native codecs agree
+on 46 successes, 144 field refusals and two depth refusals. The pinned
+historical Rust readers predating the field checks must accept those 144
+extra frames. On the successes, the storage and compression adapters check
+root depth and digest, improved packet identity and 368 cross-client decodes
+across both packet formats.
+
 ## Stored root metadata
 
 Cells.Stored extends the compact profile to a single level-zero root

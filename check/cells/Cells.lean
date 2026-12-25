@@ -8414,3 +8414,388 @@ end Cells.Special
 #print axioms Cells.Special.roundTrip
 #print axioms Cells.Special.readProof
 #print axioms Cells.Special.readUpdate
+
+
+namespace Cells.Admit
+open Roots Visit
+
+-- Only depth is projected to a plain graph. Original flags remain in
+-- the field checks and in every representation passed to the digest.
+def plain (c : Record) : Record := {c with special := false}
+def strip (cs : List Record) := cs.map plain
+
+variable {cs ds : List Record} {c : Record} {i j : Nat} {rs : List Nat}
+  {xs ys : List Observation} {hash : Hash}
+
+theorem plainRows (cs : List Record) : Depth.Plain (strip cs) := by
+  intro c h
+  obtain ⟨d,_,rfl⟩ := List.mem_map.mp h
+  rfl
+
+theorem listed (e : cs[i]? = some c) : (strip cs)[i]? = some (plain c) := by
+  simp [strip,e]
+
+theorem forward (v : Depth.Valid cs) : Depth.Valid (strip cs) := by
+  rintro ⟨d,i⟩ h j hj
+  have e := Reindex.listed h
+  rw [strip,List.getElem?_map] at e
+  obtain ⟨c,hc,rfl⟩ := Option.map_eq_some_iff.mp e
+  simpa [strip] using v _ (Depth.listed hc) j hj
+
+theorem arcs (cs : List Record) : Depth.graph (strip cs) = Depth.graph cs := by
+  have aux : ∀ xs : List Record, ∀ n : Nat,
+      ((strip xs).zipIdx n).flatMap Depth.block = (xs.zipIdx n).flatMap Depth.block := by
+    intro xs
+    induction xs with
+    | nil => intros; rfl
+    | cons x xs ih =>
+      intro n
+      simp only [strip,List.map_cons,List.zipIdx_cons,List.flatMap_cons]
+      exact congrArg (Depth.block (x,n) ++ ·) (ih (n+1))
+  exact aux cs 0
+
+theorem scan (n b : Nat) (cs : List Record) :
+    Graph.scan n b (strip cs) = Graph.scan n b cs := by
+  induction cs with
+  | nil => rfl
+  | cons c cs ih =>
+    change Graph.scan n b (plain c :: strip cs) = _
+    rw [Graph.scanCons,Graph.scanCons,ih]
+    rfl
+
+theorem suffix (b : Nat) (cs : List Record) :
+    Graph.suffixBound (strip cs) b = Graph.suffixBound cs b := by
+  unfold Graph.suffixBound
+  rw [scan,show (strip cs).length = cs.length by simp [strip]]
+
+theorem scans (v : Depth.Valid cs) (b : Nat) :
+    Depth.check cs.length b (Depth.graph cs) = Graph.suffixBound cs b ∧
+    Depth.check cs.length b (Depth.dual (Depth.graph cs)) = Graph.suffixBound cs b := by
+  have h := Graph.scans (forward v) (plainRows cs) b
+  rwa [arcs,suffix,show (strip cs).length = cs.length by simp [strip]] at h
+
+theorem deterministic (v : Depth.Valid cs) (b : Nat) (table : List Nat) :
+    Graph.validGraph table cs b = some (Graph.structural table cs && Graph.suffixBound cs b) := by
+  obtain ⟨x,y⟩ := scans v b
+  simp only [Graph.validGraph,x,y]
+  cases Graph.structural table cs <;> simp
+
+theorem noLinks (bad : ¬Depth.Valid cs) (b : Nat) (table : List Nat) :
+    Graph.validGraph table cs b = some false := by
+  have no : Graph.structural table cs = false := by
+    apply Bool.eq_false_iff.mpr
+    intro ok
+    simp only [Graph.structural,Bool.and_eq_true,List.all_eq_true,Cells.forward,
+      decide_eq_true_eq] at ok
+    exact bad (fun p hp => (ok.2 p hp).1.2)
+  simp [Graph.validGraph,no]
+
+theorem agreed (cs : List Record) (b : Nat) (table : List Nat) :
+    (Graph.validGraph table cs b).isSome = true := by
+  by_cases v : Depth.Valid cs
+  · simp [deterministic v]
+  simp [noLinks v]
+
+def view (xs : List Observation) (i : Nat) := xs[i]?.getD (0,[])
+def kids (xs : List Observation) (c : Record) := c.refs.map (view xs)
+
+def reprBytes (c : Record) (children : List Observation) :=
+  [c.refs.length + 8*c.special.toNat,2*c.payload.length-c.odd.toNat] ++ c.payload ++
+  children.flatMap Special.depthBytes ++ children.flatMap Prod.snd
+
+def height (children : List Observation) := (children.map (fun x => x.1+1)).foldl max 0
+def calculate (hash : Hash) (xs : List Observation) (c : Record) : Observation :=
+  (height (kids xs c), hash (reprBytes c (kids xs c)))
+
+structure Consistent (hash : Hash) (cs : List Record) (xs : List Observation) : Prop where
+  size : xs.length = cs.length
+  valid : Special.valid xs
+  row : ∀ i c, cs[i]? = some c → view xs i = calculate hash xs c
+
+theorem ordinary (c : Record) (children : List Observation) (h : c.special = false) :
+    reprBytes c children = preimage c children := by
+  simp [reprBytes,preimage,h]
+  rfl
+
+theorem lookup (h : Consistent hash cs xs) (a : i < cs.length) :
+    xs[i]? = some (view xs i) := by
+  have hi : i < xs.length := by rw [h.size];exact a
+  simp [view,hi]
+
+theorem child (h : Consistent hash cs xs) (e : cs[i]? = some c)
+    (a : c.refs[j]? = some k) (v : Depth.Valid cs) :
+    (kids xs c)[j]? = xs[k]? := by
+  rw [kids,List.getElem?_map,a,lookup h (v _ (Depth.listed e) k (List.mem_of_getElem? a)).2]
+  rfl
+
+theorem uniqueAt {i : Nat} (v : Depth.Valid cs) (h : Consistent hash cs xs)
+    (k : Consistent hash cs ys) (b : i < cs.length) : view xs i = view ys i := by
+  rw [h.row i _ (Visit.listed b),k.row i _ (Visit.listed b)]
+  have eq : kids xs (cell cs i) = kids ys (cell cs i) := by
+    refine List.map_congr_left ?_
+    intro j hj
+    obtain ⟨lt,hj'⟩ := Visit.forward v b hj
+    exact uniqueAt v h k hj'
+  simp only [calculate,eq]
+termination_by cs.length - i
+decreasing_by omega
+
+theorem unique (v : Depth.Valid cs) (h : Consistent hash cs xs)
+    (k : Consistent hash cs ys) : xs = ys := by
+  apply List.ext_getElem?; intro i
+  by_cases b : i < cs.length
+  · rw [lookup h b,lookup k b,uniqueAt v h k b]
+  rw [List.getElem?_eq_none_iff.mpr (by rw [h.size]; omega),
+    List.getElem?_eq_none_iff.mpr (by rw [k.size]; omega)]
+
+theorem depth {i : Nat} (v : Depth.Valid cs) (h : Consistent hash cs xs) (a : i < cs.length) :
+    (view xs i).1 = Depth.depth (strip cs) (fun _ => []) i := by
+  have e := Visit.listed a
+  have all : (edges cs i).map (fun j => (view xs j).1 + 1) =
+      (edges cs i).map (fun j => Depth.depth (strip cs) (fun _ => []) j + 1) := by
+    refine List.map_congr_left ?_
+    intro j hj
+    obtain ⟨lt,b⟩ := Visit.forward v a hj
+    rw [depth v h b]
+  rw [h.row _ _ e,Depth.depth,Depth.valueEq (forward v) (plainRows cs) _ (listed e)]
+  unfold edges Depth.depth at all
+  simp only [calculate,height,kids,plain,combine,List.map_map,Function.comp_def,all]
+termination_by cs.length - i
+decreasing_by omega
+
+theorem bounded (v : Depth.Valid cs) (h : Consistent hash cs xs) (b : Nat) :
+    Graph.suffixBound cs b = true ↔ ∀ i, i < cs.length → (view xs i).1 ≤ b := by
+  rw [←suffix,Graph.suffixIff (forward v) (plainRows cs) (fun _ => []),
+    show (strip cs).length = cs.length by simp [strip]]
+  exact forall_congr' fun _ => forall_congr' fun a => by rw [depth v h a]
+
+theorem structural (v : Depth.Valid cs) (h : Consistent hash cs xs) (ne : cs ≠ []) :
+    Graph.structural (Special.table xs) cs = true ↔
+      ∀ c ∈ cs, Special.judge xs c = true ∧ Graph.complete c = true := by
+  simp only [Graph.structural,Special.bytes h.valid,h.size,beq_self_eq_true,Bool.or_true,
+    Bool.true_and,Bool.and_eq_true,Bool.not_eq_true',show cs.isEmpty = false ↔ cs ≠ [] by simp,
+    List.all_eq_true,Cells.forward,decide_eq_true_eq,Special.judge]
+  constructor
+  · intro all c hc
+    obtain ⟨i,hi,rfl⟩ := List.mem_iff_getElem.mp hc
+    have j := all.2 _ (Depth.listed (i := i) (c := cs[i]) (by simp))
+    exact ⟨j.1.1,j.2⟩
+  intro all
+  refine ⟨ne,?_⟩
+  rintro ⟨c,i⟩ hi
+  have m := all c (List.mem_of_getElem? (Reindex.listed hi))
+  exact ⟨⟨m.1,v _ hi⟩,m.2⟩
+
+def allowed (rs : List Nat) (cs : List Record) (xs : List Observation) (limit : Nat) :=
+  Graph.rooted rs cs && Graph.validGraph (Special.table xs) cs limit == some true
+
+theorem accepted (h : Consistent hash cs xs) (rs : List Nat) (limit : Nat) :
+    allowed rs cs xs limit = true ↔
+      (rs ≠ [] ∧ Visit.starts cs rs) ∧ Depth.Valid cs ∧
+      (∀ c ∈ cs, Special.judge xs c = true ∧ Graph.complete c = true) ∧
+      ∀ i, i < cs.length → (view xs i).1 ≤ limit := by
+  simp only [allowed,Bool.and_eq_true,beq_iff_eq]
+  by_cases r : Graph.rooted rs cs = true
+  · by_cases v : Depth.Valid cs
+    · rw [deterministic v,Option.some.injEq,Bool.and_eq_true,structural v h (Graph.rootedNonempty r),
+        bounded v h,Graph.rootedIff]
+      simp [v,Visit.starts]
+    simp [noLinks v,v]
+  unfold Visit.starts
+  rw [←Graph.rootedIff]
+  simp [r]
+
+theorem proofAt (h : Consistent hash cs xs) (ok : allowed rs cs xs limit = true)
+    (e : (⟨true,false,3::bs,[i]⟩ : Record) ∈ cs) :
+    bs = Special.entry (view xs i) := by
+  have row := ((accepted h rs limit).mp ok).2.2.1 _ e
+  obtain ⟨x,a,rfl⟩ := (Special.proof h.valid i bs).mp row.1
+  simp [view,a]
+
+theorem updateAt (h : Consistent hash cs xs) (ok : allowed rs cs xs limit = true)
+    (e : (⟨true,false,4::bs,[i,j]⟩ : Record) ∈ cs) :
+    bs = Special.fields [view xs i,view xs j] := by
+  have row := ((accepted h rs limit).mp ok).2.2.1 _ e
+  obtain ⟨x,y,a,b,rfl⟩ := (Special.update h.valid i j bs).mp row.1
+  simp [view,a,b]
+
+def read (mode : Frames.Kind) (crc : Bool) (w z limit : Nat)
+    (xs : List Observation) (raw : List Nat) := do
+  let (rs,cs) ← Frames.read mode crc w z raw
+  if allowed rs cs xs limit then some (rs.map (view xs)) else none
+
+theorem roundTrip (mode : Frames.Kind) (crc : Bool)
+    (w z limit : Nat) (fit : Frames.fits mode w z rs cs) :
+    read mode crc w z limit xs (Frames.write mode crc w z rs cs) =
+      if allowed rs cs xs limit then some (rs.map (view xs)) else none := by
+  simp [read,Frames.reads fit crc]
+
+theorem complete (raw : List Nat) (mode : Frames.Kind) (crc : Bool) (w z limit : Nat)
+    (decoded : Frames.read mode crc w z raw = some (rs,cs)) (h : Consistent hash cs xs) :
+    read mode crc w z limit xs raw = some ys ↔
+      (rs ≠ [] ∧ Visit.starts cs rs) ∧ Depth.Valid cs ∧
+      (∀ c ∈ cs, Special.judge xs c = true ∧ Graph.complete c = true) ∧
+      (∀ i, i < cs.length → (view xs i).1 ≤ limit) ∧ rs.map (view xs) = ys := by
+  simp [read,decoded,accepted h,and_assoc]
+
+-- The executable transcript shares one indexed table of child observations.
+def inputAt (a : Array Observation) (c : Record) :=
+  let children := c.refs.map fun i => a[i]?.getD (0,[])
+  (height children,reprBytes c children)
+
+def trace (cs : List Record) (xs : List Observation) := cs.map (inputAt xs.toArray)
+
+theorem traceRow (xs : List Observation) (e : cs[i]? = some c) :
+    (trace cs xs)[i]? = some (height (kids xs c),reprBytes c (kids xs c)) := by
+  simp [trace,inputAt,kids,e]
+  exact ⟨rfl,rfl⟩
+
+def evaluate (hash : Hash) (cs : List Record) (xs : List Observation) :=
+  (trace cs xs).map fun pair => (pair.1, hash pair.2)
+
+theorem projected (xs : List Observation) (hash : Hash) (e : cs[i]? = some c) :
+    (evaluate hash cs xs)[i]? = some (calculate hash xs c) := by
+  rw [evaluate,List.getElem?_map,traceRow xs e]
+  rfl
+
+theorem fixed (h : Consistent hash cs xs) : evaluate hash cs xs = xs := by
+  apply List.ext_getElem?
+  intro i
+  by_cases b : i < cs.length
+  · rw [projected _ _ (Visit.listed b),lookup h b,h.row i _ (Visit.listed b)]
+  rw [List.getElem?_eq_none_iff.mpr (by simp [evaluate,trace];omega),
+    List.getElem?_eq_none_iff.mpr (by rw [h.size];omega)]
+
+theorem observed (g : Special.valid xs) (eq : evaluate hash cs xs = xs) :
+    Consistent hash cs xs := by
+  have n := congrArg List.length eq
+  refine ⟨by simpa [evaluate,trace] using n.symm,g,?_⟩
+  intro i c e
+  have r := projected xs hash e
+  rw [eq] at r
+  simp [view,r]
+
+theorem uniqueTranscript (v : Depth.Valid cs) (x : Special.valid xs) (y : Special.valid ys)
+    (a : evaluate hash cs xs = xs) (b : evaluate hash cs ys = ys) : xs = ys :=
+  unique v (observed x a) (observed y b)
+
+theorem overLimit (h : Consistent hash cs xs) (a : i < cs.length)
+    (large : b < (view xs i).1) (rs : List Nat) :
+    allowed rs cs xs b = false := by
+  apply Bool.eq_false_iff.mpr
+  intro ok
+  exact Nat.not_le_of_gt large (((accepted h rs b).mp ok).2.2.2 i a)
+
+theorem monotone (h : Consistent hash cs xs) (ok : allowed rs cs xs b = true)
+    (le : b ≤ n) : allowed rs cs xs n = true := by
+  rw [accepted h] at ok ⊢
+  exact ⟨ok.1,ok.2.1,ok.2.2.1,fun j hj => Nat.le_trans (ok.2.2.2 j hj) le⟩
+
+theorem rootOrder (h : Consistent hash cs xs) (ok : allowed rs cs xs b = true)
+    (e : rs[i]? = some j) : (rs.map (view xs))[i]? = xs[j]? := by
+  rw [List.getElem?_map,e,lookup h (((accepted h rs b).mp ok).1.2 j (List.mem_of_getElem? e))]
+  rfl
+
+-- Executable consistency check for any supplied digest operation.
+def good (x : Observation) :=
+  decide (x.1 < 65536) && x.2.length == 32 && x.2.all (· < 256)
+
+def verify (hash : Hash) (cs : List Record) (xs : List Observation) :=
+  xs.all good && evaluate hash cs xs == xs
+
+theorem goodIff (x : Observation) : good x = true ↔ Special.good x := by
+  simp [good,Special.good,Inverse.Bytes,and_assoc]
+
+theorem verifyIff : verify hash cs xs = true ↔ Consistent hash cs xs := by
+  simp only [verify,List.all_eq_true,goodIff,Bool.and_eq_true,beq_iff_eq]
+  exact ⟨fun h => observed h.1 h.2,fun h => ⟨h.valid,fixed h⟩⟩
+
+def certified (hash : Hash) (mode : Frames.Kind) (crc : Bool) (w z limit : Nat)
+    (xs : List Observation) (raw : List Nat) := do
+  let (rs,cs) ← Frames.read mode crc w z raw
+  if verify hash cs xs && allowed rs cs xs limit then some (rs.map (view xs)) else none
+
+theorem certifiedIff {mode : Frames.Kind} {crc : Bool} {raw : List Nat} {w z limit : Nat} :
+    certified hash mode crc w z limit xs raw = some ys ↔
+      ∃ rs cs, Frames.read mode crc w z raw = some (rs,cs) ∧
+      Consistent hash cs xs ∧ (rs ≠ [] ∧ Visit.starts cs rs) ∧ Depth.Valid cs ∧
+      (∀ c ∈ cs, Special.judge xs c = true ∧ Graph.complete c = true) ∧
+      (∀ i, i < cs.length → (view xs i).1 ≤ limit) ∧ rs.map (view xs) = ys := by
+  cases e : Frames.read mode crc w z raw with
+  | none => simp [certified,e]
+  | some q =>
+    obtain ⟨rs,cs⟩ := q
+    by_cases h : Consistent hash cs xs
+    · simp [certified,e,verifyIff,h,accepted h,and_assoc]
+    simp [certified,e,verifyIff,h]
+
+theorem unambiguous {mode : Frames.Kind} {crc : Bool} {raw : List Nat} {w z limit : Nat}
+    {a b : List Observation}
+    (l : certified hash mode crc w z limit xs raw = some a)
+    (r : certified hash mode crc w z limit ys raw = some b) : xs = ys ∧ a = b := by
+  obtain ⟨rs,cs,e,h,_,v,_⟩ := certifiedIff.mp l
+  obtain ⟨ss,ds,f,k,_⟩ := certifiedIff.mp r
+  rw [e] at f
+  cases f
+  obtain rfl := unique v h k
+  rw [l] at r
+  exact ⟨rfl,Option.some.inj r⟩
+
+theorem malformed {mode : Frames.Kind} {crc : Bool} {raw : List Nat} {w z : Nat}
+    (e : Frames.read mode crc w z raw = none) (hash : Hash) (limit : Nat)
+    (xs : List Observation) : certified hash mode crc w z limit xs raw = none := by
+  simp [certified,e]
+
+theorem specialHeader (c : Record) (children : List Observation) (s : c.special = true)
+    (a : c.odd = false) : reprBytes c children =
+    [c.refs.length + 8, 2*c.payload.length] ++ c.payload ++
+    children.flatMap Special.depthBytes ++ children.flatMap Prod.snd := by
+  simp [reprBytes,s,a]
+
+theorem specialPair (c : Record) (x y : Observation) (s : c.special = true)
+    (a : c.odd = false) (r : c.refs.length = 2) : reprBytes c [x,y] =
+    [10,2*c.payload.length] ++ c.payload ++ Special.depthBytes x ++ Special.depthBytes y ++
+    x.2 ++ y.2 := by
+  rw [specialHeader _ _ s a]
+  simp [r,List.append_assoc]
+
+end Cells.Admit
+
+#print axioms Cells.Admit.plainRows
+#print axioms Cells.Admit.listed
+#print axioms Cells.Admit.forward
+#print axioms Cells.Admit.arcs
+#print axioms Cells.Admit.scan
+#print axioms Cells.Admit.suffix
+#print axioms Cells.Admit.scans
+#print axioms Cells.Admit.deterministic
+#print axioms Cells.Admit.noLinks
+#print axioms Cells.Admit.agreed
+#print axioms Cells.Admit.ordinary
+#print axioms Cells.Admit.lookup
+#print axioms Cells.Admit.child
+#print axioms Cells.Admit.uniqueAt
+#print axioms Cells.Admit.unique
+#print axioms Cells.Admit.depth
+#print axioms Cells.Admit.bounded
+#print axioms Cells.Admit.structural
+#print axioms Cells.Admit.accepted
+#print axioms Cells.Admit.proofAt
+#print axioms Cells.Admit.updateAt
+#print axioms Cells.Admit.roundTrip
+#print axioms Cells.Admit.complete
+#print axioms Cells.Admit.traceRow
+#print axioms Cells.Admit.projected
+#print axioms Cells.Admit.fixed
+#print axioms Cells.Admit.observed
+#print axioms Cells.Admit.uniqueTranscript
+#print axioms Cells.Admit.overLimit
+#print axioms Cells.Admit.monotone
+#print axioms Cells.Admit.rootOrder
+#print axioms Cells.Admit.goodIff
+#print axioms Cells.Admit.verifyIff
+#print axioms Cells.Admit.certifiedIff
+#print axioms Cells.Admit.unambiguous
+#print axioms Cells.Admit.malformed
+#print axioms Cells.Admit.specialHeader
+#print axioms Cells.Admit.specialPair
