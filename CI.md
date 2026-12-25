@@ -4,6 +4,11 @@ GitHub Actions checks the nineteen Lean modules, comparator failure controls
 and native quorum on both events. This public job needs only the pinned
 sources and Lean distribution. It has read-only permissions.
 
+The [plain send audit](check/trials/README.md) checks 12 additional Lean
+theorems and compares 17,740 intermediate and final rows with the pinned
+C++ and Rust settlement functions. These declarations and the compound
+stack declarations are counted separately from the nineteen modules.
+
 The hosted [compound stack audit](check/compound/README.md) separately
 checks 70 Lean declarations and a pinned transcript for 40,899 requests.
 It runs on the repository checkout before the nineteen-module check.
