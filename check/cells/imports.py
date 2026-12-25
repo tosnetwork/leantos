@@ -123,9 +123,11 @@ def replay(d, oracle):
                 parts.append([])
             else:
                 parts[-1].append(x)
-        actual, dst, hits, flags = map(bytes, parts)
+        actual, dst, hits, flags, cached = map(bytes, parts)
         if actual != middle or [tokens[i] for i in hits] != expected_hits:
             raise ValueError(("early order", case))
+        if cached != encode(dst, 1, 1, 19):
+            raise ValueError(("cache cycle", case))
         start = 10 + dst[7]
         if flags != encode(dst, 1, 1, 17)[start : start + dst[6]]:
             raise ValueError(("early cache", case))
@@ -153,6 +155,9 @@ def replay(d, oracle):
         raise ValueError(("cache inventory", hit_count, marked))
     print(
         "PASS early 5406 hits 2118 cache flags 2 additional edits rejected and restored"
+    )
+    print(
+        "PASS fixed 384 plain normalizations 384 repeated encodings 384 checksummed cache cycles"
     )
     return pairs
 

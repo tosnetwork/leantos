@@ -842,6 +842,42 @@ hash implementations, the native code or resource limits. The executable
 structural search scans later rows for each candidate and is intended
 for small fixtures.
 
+## Canonical bytes and repeated encoding
+
+[Cells.Fixed](check/cells/Cells.lean) proves that an ordinary graph
+and any target with a valid reindexing certificate have identical
+compact tables and ordered root slots after import. This includes
+discarding unreachable rows, changing physical indices and merging
+equal content. The certificate must preserve the ordered roots, row
+labels, payloads and child slots. Equal root digests alone do not
+supply such a certificate.
+
+The proof compares two ways to name reachable rows. A table without
+duplicate rows has equal slots exactly when the two remapped records
+are equal. Induction on the remaining forward rows shows that both
+tables group the same occurrences. The early lookup traversals agree
+even with different recursion budgets. Both number the same first
+completions consecutively, so their slot numbers and stored rows agree.
+Consequently, weight calculation, traversal, width selection and frame
+encoding yield the same bytes for a fixed mode and checksum choice.
+
+For a forward ordinary table with nonempty in-range roots and fitting
+input widths, reading the canonical output at its selected widths and
+encoding it again gives exactly the same bytes. Switching frame modes
+and back gives those bytes too when both modes have fitting widths for
+the source. The mode and widths are explicit parameters of the reader.
+The proofs use the existing Lean admission and encoding models. They
+do not imply that a client accepts every such frame or that identity
+tokens were computed correctly.
+
+The executable path materializes the import table and final weights.
+Lean proves it agrees with the same encoder. For all 384 import graphs,
+[the replay](check/cells/Import.lean) reads the original plain frame,
+normalizes it, reads and encodes it again, then switches to an indexed
+cache frame with CRC32C and back. Python independently reconstructs
+the intermediate frame and compares every byte. The existing full
+client comparisons include the plain and checksummed cache modes.
+
 ## Storage and compressed reads
 
 The normal Rust codec uses the stream reader. A separate [native
