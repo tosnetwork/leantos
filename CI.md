@@ -50,6 +50,7 @@ Seed and digest operations add 6,596 and public operations add 10,496.
 BLS public fixtures add 1,540 and the PQ and Poseidon2 examples add 252.
 Checkpoint programs add 5,152 calls per client and 20 Lean properties.
 Nested TRY adds 94,728 calls per client and 22 Lean properties.
+Nested REPEAT adds 28,908 calls per client and 20 Lean properties.
 Initial gas credit adds 27,648 calls per client and 34 Lean properties.
 The [signed gas replay](TVM.md#compiled-gas-state-excerpts) checks 13,824
 field rows per compiled excerpt and six source edits separately from
@@ -106,7 +107,7 @@ Three additional controls in the Lean job compile changed printers in
 a temporary directory. Reversing C++ branches, negating the Rust
 condition and changing addition to subtraction must break the matching
 proof. The original module is rebuilt before the final axiom audit.
-These checks run separately from 388 script mutations,
+These checks run separately from 392 script mutations,
 including the standalone quorum case.
 
 ### Attempt and finish
@@ -211,7 +212,7 @@ write permission. No logs, local paths or native material are posted.
 
 The runner requires the eighteen Lean modules, all fourteen theorem artifacts,
 the shared-expression and symbolic checks, native executions, comparator
-failures, the separate quorum failure, 387 other mutation failures and
+failures, the separate quorum failure, 391 other mutation failures and
 restoration. It checks
 the receipt counts and records their digests. See `manifest`, `revision`,
 `suite.log`, `controls.log` and `lean.log` in the output directory. Keep

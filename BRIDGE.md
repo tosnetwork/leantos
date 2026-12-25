@@ -87,11 +87,11 @@ The [fee table](FEES.md) and the decision tables below supply the descriptions.
 | Quorum | 1 | `python3 check/bridge.py --main` |
 | Fees | 7 | `python3 check/round3.py --main` |
 | Other protocol decisions | 53 | `python3 check/decision_map.py` |
-| TVM | 287 | `python3 check/vm_map.py` |
+| TVM | 291 | `python3 check/vm_map.py` |
 
-All 348 functions from 14 public libraries have a decision entry.
-The 15 executable sources contain 78 free functions and four Stack
-methods. These 82 rows have no cross-language proof. Their command runs
+All 352 functions from 14 public libraries have a decision entry.
+The 15 executable sources contain 79 free functions and four Stack
+methods. These 83 rows have no cross-language proof. Their command runs
 the replay suite, which exercises selected paths. The inventory keeps
 equal local names in separate modules and qualifies methods by receiver.
 Duplicate names or overloads in one scope require explicit review.
@@ -264,8 +264,8 @@ preserve these names as identifiers. The
 contracts.
 
 [VMMap](check/bridge/VMDecisions.lean) imports the actual [Lean
-machine](check/vm/Machine.lean). The runner pins 287 Rattle
-declarations and parses 300 corresponding [AnTT definitions](tvm/specs/Lib.antt).
+machine](check/vm/Machine.lean). The runner pins 291 Rattle
+declarations and parses 304 corresponding [AnTT definitions](tvm/specs/Lib.antt).
 Each expression tree supplies both renderings. The Lean proofs use
 unbounded naturals for the values of the unsigned inputs. The
 Rattle contract still requires its declared input widths and any
@@ -645,6 +645,10 @@ profile excludes exhaustion partway through a body.
 | tvm.credit_pay | creditPay | Credit.pay with cumulative charge and both budgets | whether the step is funded |
 | tvm.credit_left | creditLeft | Credit.left with paid selector and outstanding credit | clear on limit update or retain on COMMIT |
 | tvm.credit_snapshot | creditSnapshot | Credit.snapshot with paid selector and saved flag | set on COMMIT or retain |
+| tvm.repeat_route | repeatRoute | RepeatPair.route with inner mode, count and break flag | complete, break locally, escape or throw |
+| tvm.repeat_delta | repeatDelta | RepeatPair.delta with inner mode and count | inner increments per outer visit |
+| tvm.repeat_visits | repeatVisits | RepeatPair.visits with route and outer count | visit count before fuel truncation |
+| tvm.repeat_status | repeatStatus | RepeatPair.status with effective route and outer break flag | normal, alternate or thrown exit |
 
 Three auxiliary proofs relate natural logarithms to magnitude width,
 signed and unsigned widths to mathematical bounds, and multiplication

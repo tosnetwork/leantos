@@ -11,9 +11,9 @@ RATOS does not join a network,
 hold validator keys, or link into the [TOS](https://github.com/tosnetwork/tos)
 or [RTOS](https://github.com/tosnetwork/rtos) clients.
 
-The [function inventory](BRIDGE.md#function-inventory) links the 348
+The [function inventory](BRIDGE.md#function-inventory) links the 352
 public decisions to their Rattle contracts, Lean facts and AnTT expressions.
-It also lists the 82 executable driver functions and methods whose
+It also lists the 83 executable driver functions and methods whose
 composition remains unproved.
 
 ## Quorum threshold
@@ -179,7 +179,7 @@ and hardware assumptions read the pinned [Rattle threat model](https://github.co
 
 ## Reading the results
 
-During a successful `check/verify.sh` run 388 temporary mutants must fail their
+During a successful `check/verify.sh` run 392 temporary mutants must fail their
 functional postconditions. [The mutation test](check/negative.sh) changes a temporary copy to
 return `t / 3`. It requires a failed functional postcondition, then restores
 the code and builds again. [Validator mutations](check/validator-negative.sh)
@@ -245,7 +245,8 @@ selection, budget admission or public output tags and widths.
 Four checkpoint edits change saved roots, publication, resumption or final status.
 Four nested TRY edits change encoding fees, dispatch, resumption or exception charges.
 Four credit mutations affect the limit, funding, credit and saved state.
-The total includes the standalone quorum test plus 387 cases in the
+Four nested loop edits affect routing, increments, visits and exit status.
+The total includes the standalone quorum test plus 391 cases in the
 other negative test scripts. The comparison harness also rejects changed,
 missing, duplicate and extra rows before replaying real inputs.
 

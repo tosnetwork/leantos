@@ -6393,3 +6393,153 @@ end Machine.Credit
 #print axioms Machine.Credit.controlledRange
 #print axioms Machine.Credit.creditWithin
 #print axioms Machine.Credit.terminalRange
+
+namespace Machine.RepeatPair
+open LoopFlow
+
+def route (mode inner : Nat) (brk : Bool) :=
+  if inner = 0 ∨ mode = 0 then 0 else if mode = 2 then 3 else if brk then 1 else 2
+
+def delta (mode inner : Nat) :=
+  if mode = 0 then inner else if mode = 3 ∧ inner ≠ 0 then 1 else 0
+
+def visits (r n : Nat) := if r < 2 then n else min n 1
+
+def status (r : Nat) (outer : Bool) :=
+  if r = 3 then 11 else if r = 2 ∧ !outer then 1 else 0
+
+def width (brk : Bool) := if brk then 26 else 18
+
+def cycle (b : Bool) (k m r : Nat) :=
+  [18,18,width b] ++
+  (if r = 0 then cycles m [18,5]
+   else (if k = 3 then [18] else []) ++ [26] ++ (if r = 3 then [50] else [])) ++
+  (if r < 2 then [18,5] else [])
+
+def path (pre body post : List Nat) (n : Nat) :=
+  (pre ++ cycles n body) ++ post
+
+def outcome (g code value : Nat) (xs : List Nat) : Nat × Nat × List Nat :=
+  let used := Page.charge g 0 xs
+  if used > g then (14,used,[used])
+  else if code = 11 then (11,used,[0])
+  else if code = 1 then (1,used,[100,value])
+  else (0,used,[100,value,9])
+
+def evaluate (a b : Bool) (k m n g f : Nat) :=
+  let r := if n = 0 then 0 else route k m b
+  let code := status r a
+  let val := 42 + f * (delta k m + if r < 2 then 1 else 0)
+  outcome g code val (path [18,width a] (cycle b k m r) (if code = 0 then [18,5] else []) f)
+
+def run (a b k m n g : Nat) :=
+  evaluate (a == 1) (b == 1) k m n g (min (visits (route k m (b == 1)) n) (g/77+1))
+
+theorem repeatAppend (body : List Nat) (x y : Nat) :
+    cycles (x+y) body = cycles x body ++ cycles y body := by
+  induction x with
+  | zero => simp [cycles]
+  | succ x ih =>
+    simp only [cycles,Nat.succ_add,List.replicate_succ,List.flatten_cons,List.append_assoc] at *
+    rw [ih]
+
+theorem cycleBound (b : Bool) (k m r : Nat) :
+    77 ≤ (cycle b k m r).sum := by
+  simp only [cycle,List.sum_append,List.sum_cons,List.sum_nil,width]
+  by_cases h : r = 0
+  · subst r; simp [cycleSum]; split <;> omega
+  simp [h]
+  grind
+
+theorem paidPrefix (pre body post : List Nat) (x y g : Nat)
+    (ok : pre.sum + x*body.sum ≤ g) :
+    Page.charge g 0 (path pre body post (x+y)) =
+      Page.charge g (pre.sum + x*body.sum) (cycles y body ++ post) := by
+  unfold path
+  rw [repeatAppend,← List.append_assoc, List.append_assoc (pre ++ cycles x body)]
+  have h := Nested.funded g 0 (pre ++ cycles x body) (cycles y body ++ post) (by simpa [cycleSum] using ok)
+  simpa [cycleSum] using h
+
+theorem unpaidPrefix (xs ys : List Nat) (g n : Nat) (ok : n ≤ g) (low : g < n + xs.sum) :
+    Page.charge g n (xs ++ ys) = Page.charge g n xs ∧ g < Page.charge g n xs := by
+  induction xs generalizing n with
+  | nil => simp at low; omega
+  | cons x xs ih =>
+    rw [List.sum_cons] at low
+    rw [List.cons_append,Page.charge,Page.charge]
+    split
+    · exact ⟨rfl,by omega⟩
+    · exact ih _ (by omega) (by omega)
+
+theorem boundedOutcome (pre body post : List Nat) (g code x y n : Nat)
+    (price : 77 ≤ body.sum) (long : g/77+1 ≤ n) :
+    outcome g code x (path pre body post (g/77+1)) =
+    outcome g code y (path pre body post n) := by
+  let f := g/77+1
+  have low : g < 0 + (pre ++ cycles f body).sum := by
+    have h := Nat.mul_le_mul_left f price
+    simp only [List.sum_append,cycleSum]
+    unfold f at *
+    omega
+  have h := unpaidPrefix (pre ++ cycles f body) post g 0 (by omega) low
+  have t := unpaidPrefix (pre ++ cycles f body) (cycles (n-f) body ++ post) g 0 (by omega) low
+  have eq : path pre body post n =
+      (pre ++ cycles f body) ++ (cycles (n-f) body ++ post) := by
+    rw [← List.append_assoc,List.append_assoc pre,← repeatAppend,Nat.add_sub_of_le long]
+    rfl
+  rw [eq]
+  change outcome g code x ((pre ++ cycles f body) ++ post) = _
+  simp only [outcome,h.1,t.1,ite_eq_left h.2]
+
+theorem exactRun (a b k m n g : Nat) :
+    run a b k m n g = evaluate (a == 1) (b == 1) k m n g (visits (route k m (b == 1)) n) := by
+  unfold run
+  rcases Nat.le_total (visits (route k m (b == 1)) n) (g/77+1) with h|h
+  · rw [Nat.min_eq_left h]
+  rw [Nat.min_eq_right h]
+  apply boundedOutcome _ _ _ _ _ _ _ _ (cycleBound _ _ _ _) h
+
+theorem affordable (g : Nat) (h : g ≤ 4096) : g / 77 + 1 ≤ 54 := by omega
+
+theorem normalCost (b : Bool) (m : Nat) :
+    (cycle b 0 m 0).sum = 59 + width b + m*23 := by
+  simp [cycle,cycleSum]
+  omega
+
+theorem innerBreak (m : Nat) (h : 0 < m) : route 1 m true = 1 := by simp [route,show m ≠ 0 by omega]
+theorem innerEscape (m : Nat) (h : 0 < m) : route 1 m false = 2 := by simp [route,show m ≠ 0 by omega]
+theorem noBody (k : Nat) (b : Bool) : route k 0 b = 0 ∧ delta k 0 = 0 := by simp [route,delta]
+theorem propagate (m : Nat) (b : Bool) (h : 0 < m) : route 2 m b = 3 := by simp [route,show m ≠ 0 by omega]
+theorem handled (n : Nat) : visits 1 n = n ∧ status 1 true = 0 := by simp [visits,status]
+theorem outerBreak (n : Nat) : visits 2 (n+1) = 1 ∧ status 2 true = 0 := by simp [visits,status]
+theorem alternate (n : Nat) : visits 2 (n+1) = 1 ∧ status 2 false = 1 := by simp [visits,status]
+theorem thrown (n : Nat) (a : Bool) : visits 3 (n+1) = 1 ∧ status 3 a = 11 := by simp [visits,status]
+
+theorem zeroOuter : run 1 1 2 5 0 4096 = (0, 67, [100, 42, 9]) := by decide
+theorem double : run 1 1 3 5 5 4096 = (0, 712, [100, 52, 9]) := by decide
+theorem early : run 1 0 3 1 2 4096 = (0, 165, [100, 43, 9]) := by decide
+set_option maxRecDepth 4096 in
+set_option maxHeartbeats 800000 in
+theorem maximum : run 0 1 0 10 2147483647 4096 = (14, 4103, [4103]) := by decide
+
+end Machine.RepeatPair
+#print axioms Machine.RepeatPair.repeatAppend
+#print axioms Machine.RepeatPair.cycleBound
+#print axioms Machine.RepeatPair.paidPrefix
+#print axioms Machine.RepeatPair.unpaidPrefix
+#print axioms Machine.RepeatPair.boundedOutcome
+#print axioms Machine.RepeatPair.exactRun
+#print axioms Machine.RepeatPair.affordable
+#print axioms Machine.RepeatPair.normalCost
+#print axioms Machine.RepeatPair.innerBreak
+#print axioms Machine.RepeatPair.innerEscape
+#print axioms Machine.RepeatPair.noBody
+#print axioms Machine.RepeatPair.propagate
+#print axioms Machine.RepeatPair.handled
+#print axioms Machine.RepeatPair.outerBreak
+#print axioms Machine.RepeatPair.alternate
+#print axioms Machine.RepeatPair.thrown
+#print axioms Machine.RepeatPair.zeroOuter
+#print axioms Machine.RepeatPair.double
+#print axioms Machine.RepeatPair.early
+#print axioms Machine.RepeatPair.maximum

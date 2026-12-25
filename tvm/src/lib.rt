@@ -2426,3 +2426,37 @@ pub fn credit_snapshot(op: u16, saved: u8) -> u8
 {
     if op == 1 { 1 } else { saved }
 }
+
+// Route 0 completes, 1 breaks the inner loop, 2 reaches the outer c1,
+// and 3 propagates the exception. The caller checks the outer count.
+#[total]
+pub fn repeat_route(mode: u8, inner: u8, brk: bool) -> u8
+    ensures repeat_route { result ≡ specs.repeatRoute mode inner brk }
+{
+    if inner == 0 || mode == 0 { return 0; }
+    if mode == 2 { return 3; }
+    if brk { 1 } else { 2 }
+}
+
+#[total]
+pub fn repeat_delta(mode: u8, inner: u8) -> u8
+    ensures repeat_delta { result ≡ specs.repeatDelta mode inner }
+{
+    if mode == 0 { return inner; }
+    if mode == 3 && inner != 0 { 1 } else { 0 }
+}
+
+#[total]
+pub fn repeat_visits(route: u8, count: u32) -> u32
+    ensures repeat_visits { result ≡ specs.repeatVisits route count }
+{
+    if route < 2 || count == 0 { count } else { 1 }
+}
+
+#[total]
+pub fn repeat_status(route: u8, outer: bool) -> u8
+    ensures repeat_status { result ≡ specs.repeatStatus route outer }
+{
+    if route == 3 { return 11; }
+    if route == 2 && !outer { 1 } else { 0 }
+}

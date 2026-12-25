@@ -1106,3 +1106,18 @@ creditLeft op credit = cond (eqb op 1) credit 0
 
 abbrev pub creditSnapshot : ℕ → ℕ → ℕ
 creditSnapshot op saved = cond (eqb op 1) 1 saved
+
+-- Nested REPEAT. Route 1 catches locally, 2 escapes, 3 throws.
+abbrev pub repeatRoute : ℕ → ℕ → Bool → ℕ
+repeatRoute mode inner brk = cond (eqb inner 0) 0
+  (cond (eqb mode 0) 0 (cond (eqb mode 2) 3 (cond brk 1 2)))
+
+abbrev pub repeatDelta : ℕ → ℕ → ℕ
+repeatDelta mode inner = cond (eqb mode 0) inner
+  (cond (eqb mode 3) (cond (eqb inner 0) 0 1) 0)
+
+abbrev pub repeatVisits : ℕ → ℕ → ℕ
+repeatVisits route count = cond (ltb route 2) count (cond (eqb count 0) 0 1)
+
+abbrev pub repeatStatus : ℕ → Bool → ℕ
+repeatStatus route outer = cond (eqb route 3) 11 (cond (eqb route 2) (cond outer 0 1) 0)

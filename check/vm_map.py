@@ -13,7 +13,7 @@ from bridge import ANTT, LIB
 from compare import ROOT, run
 from decision_map import render_maps
 
-PIN = "2d04fb185ac33c7dbfcd42ebddf242c3db115217a0007762f6b757add12b7523"
+PIN = "301c8bb6712bfd2197d2d2b0b7c6a16019c34a096f14bcf73f91bcad666c7966"
 SPEC = [
     "charge",
     "gate",
@@ -315,6 +315,10 @@ SPEC = [
     "creditPay",
     "creditLeft",
     "creditSnapshot",
+    "repeatRoute",
+    "repeatDelta",
+    "repeatVisits",
+    "repeatStatus",
 ]
 PROOFS = {
     "decode": "decode",
@@ -604,6 +608,10 @@ PROOFS = {
     "credit_pay": "creditPay",
     "credit_left": "creditLeft",
     "credit_snapshot": "creditSnapshot",
+    "repeat_route": "repeatRoute",
+    "repeat_delta": "repeatDelta",
+    "repeat_visits": "repeatVisits",
+    "repeat_status": "repeatStatus",
 }
 AUXILIARY = ["magnitude", "widthRange", "shifted", "wireResult"]
 EDITS = {
@@ -656,6 +664,11 @@ EDITS = {
         "blsEarly",
         "eqb k 17) true (eqb k 22)",
         "eqb k 17) false (eqb k 22)",
+    ),
+    "repeat_delta": (
+        "repeatDelta",
+        "eqb mode 3) (cond (eqb inner 0) 0 1) 0",
+        "eqb mode 3) (cond (eqb inner 0) 0 2) 0",
     ),
     "credit_left": ("creditLeft", "eqb op 1) credit 0", "eqb op 0) credit 0"),
     "nested_width": ("nestedWidth", "ltb level 3) 18 26", "ltb level 2) 18 26"),
@@ -737,6 +750,7 @@ def verify(d):
             "VMCheckpoint.lean",
             "VMNested.lean",
             "VMCredit.lean",
+            "VMRepeatPair.lean",
         )
     )
     for edit in [None, *EDITS, None]:
@@ -779,7 +793,7 @@ def verify(d):
         ):
             raise ValueError(b.stdout)
         print(b.stdout)
-    print("PASS 287 VM decision maps, thirty shared mutants rejected and restored")
+    print("PASS 291 VM decision maps, thirty-one shared mutants rejected and restored")
 
 
 if __name__ == "__main__":

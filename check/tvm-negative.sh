@@ -324,6 +324,10 @@ mutate '/pub fn credit_limit/,/^}/s/{ op-2 }/{ cap }/' credit_limit
 mutate '/pub fn credit_pay/,/^}/s/used <= proposed/used < proposed/' credit_pay
 mutate '/pub fn credit_left/,/^}/s/op == 1/op == 0/' credit_left
 mutate '/pub fn credit_snapshot/,/^}/s/op == 1/op == 2/' credit_snapshot
+mutate '/pub fn repeat_route/,/^}/s/mode == 2/mode == 3/' repeat_route
+mutate '/pub fn repeat_delta/,/^}/s/mode == 3/mode == 2/' repeat_delta
+mutate '/pub fn repeat_visits/,/^}/s/route < 2/route < 1/' repeat_visits
+mutate '/pub fn repeat_status/,/^}/s/!outer/outer/' repeat_status
 cp tvm/src/lib.rt "$sandbox/tvm/src/"
 build
 echo 'PASS: tvm mutants rejected, original restored'
