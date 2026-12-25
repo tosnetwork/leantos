@@ -42,6 +42,7 @@ from cells import (
     admission,
     boundaries,
     compressed,
+    deltas,
     direct,
     forest,
     imports,
@@ -183,7 +184,7 @@ def model(d, rows):
     os.environ["LEAN_PATH"] = str(d)
     (d / "Cells.lean").write_bytes((HERE / "Cells.lean").read_bytes())
     audit = run(d, "lean", "-DwarningAsError=true", "-o", "Cells.olean", "Cells.lean")
-    if b"sorryAx" in audit or audit.count(b"'Cells.") != 1010:
+    if b"sorryAx" in audit or audit.count(b"'Cells.") != 1047:
         raise ValueError(audit)
     print(audit.decode())
     total = len(rows)
@@ -579,6 +580,10 @@ if __name__ == "__main__":
             tools = Path(os.environ["CODEC_TOOLS"]) / "readers"
             lz_blocks.replay(Path(tmp), HERE / "BlockRead.lean", tools, encoded, roots)
             lz_blocks.proofs(Path(tmp), HERE / "Deep.lean", tools)
+            deltas.replay(Path(tmp), HERE / "Edges.lean", tools, roots)
+            print(
+                "PASS improved edges 1732 field and packet checks 89 ordered graphs 99 refusals per reader"
+            )
             print(
                 "PASS LZ4 blocks 4680 emitted 2316 matches 2308 overlaps 136 baseline and 10 improved successes 104 refusals per reader"
             )

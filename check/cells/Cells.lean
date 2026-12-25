@@ -14021,3 +14021,549 @@ end Cells.LZ
 #print axioms Cells.LZ.tailBack
 #print axioms Cells.LZ.complete
 #print axioms Cells.LZ.decodes
+
+
+namespace Cells.Delta
+
+abbrev Bits := List Bool
+
+def put : Nat → Nat → Bits
+  | 0,_ => []
+  | w+1,x => put w (x/2) ++ [decide (x%2=1)]
+
+def get : Nat → Bits → Option (Nat × Bits)
+  | 0,bs => some (0,bs)
+  | w+1,bs => do
+    let (x,b::rest) ← get w bs | none
+    return (2*x+b.toNat,rest)
+
+variable {w x n i p j : Nat} {bs rest : Bits}
+
+theorem bitLength : (put w x).length = w := by
+  induction w generalizing x with
+  | zero => rfl
+  | succ w ih => simp [put,ih]
+
+theorem round (h : x < 2^w) : get w (put w x ++ rest) = some (x,rest) := by
+  induction w generalizing x rest with
+  | zero => simp at h; simp [put,get,show x = 0 by omega]
+  | succ w ih =>
+    rw [Nat.pow_succ] at h
+    simp only [put,List.append_assoc,get,ih (show x/2 < 2^w by omega)]
+    by_cases q : x%2=1 <;> simp [q] <;> omega
+
+theorem inverse (h : get w bs = some (x,rest)) : x < 2^w ∧ bs = put w x ++ rest := by
+  induction w generalizing x rest with
+  | zero => simp [get] at h; simp [put,← h.1,h.2]
+  | succ w ih =>
+    obtain ⟨⟨z,t⟩,a,b⟩ := Option.bind_eq_some_iff.mp h
+    cases t with
+    | nil => contradiction
+    | cons bit tail =>
+      cases b
+      obtain ⟨e,u⟩ := ih a
+      rw [Nat.pow_succ]
+      cases bit <;> simp [u,put,show (2*z+1)/2=z by omega] <;> omega
+
+def width (n i : Nat) := (n-i-3).log2+1
+def room (p : Nat) := 8-(p+1)%8
+
+theorem cap (bound : n ≤ 1048576) : width n i ≤ 20 := by
+  unfold width
+  by_cases h : n-i-3 = 0
+  · rw [h]; decide
+  exact (Nat.log2_lt h).mpr (by omega : n-i-3 < 2^20)
+
+theorem fits (h : j < n) : j-i-2 < 2^width n i := by
+  have lim : n-i-3 < 2^width n i := Nat.lt_log2_self
+  omega
+
+def encode (n i p j : Nat) : Bits :=
+  let w := width n i
+  let a := room p
+  let x := j-i-2
+  if j=i+1 ∨ n≤i+3 then [] else
+  if w < a+1 then put w x else
+  if x < 2^a then true :: put a x else false :: put w x
+
+def field (n i p : Nat) (bits : Bits) :=
+  if n ≤ i+3 then some (0,bits) else
+  if width n i < room p+1 then get (width n i) bits else
+  match bits with
+  | [] => none
+  | b::tail => get (if b then room p else width n i) tail
+
+def read (n i p : Nat) (direct : Bool) (bits : Bits) : Option (Nat × Bits) := do
+  let (j,r) ← (if direct then some (i+1,bits)
+    else (field n i p bits).map (fun (delta,r) => (delta+i+2,r)))
+  if i < j ∧ j < n then some (j,r) else none
+
+theorem skip (h : j < n) (k : i+1 < j) :
+    field n i p (encode n i p j ++ rest) = some (j-i-2,rest) := by
+  simp only [encode,field,show ¬j = i+1 by omega,false_or]
+  split
+  · simp [show j-i-2 = 0 by omega]
+  split
+  · exact round (fits h)
+  by_cases b : j-i-2 < 2^room p
+  · simp [b,round b]
+  simp [b,round (fits (i:=i) h)]
+
+theorem decode (h : j < n) (k : i < j) :
+    read n i p (decide (j=i+1)) (encode n i p j ++ rest) = some (j,rest) := by
+  by_cases direct : j=i+1
+  · subst j
+    simp [read,encode,h]
+  simp [read,direct,skip h (show i+1 < j by omega),show j-i-2+i+2=j by omega,k,h]
+
+variable {flag : Bool}
+
+theorem accepted (a : read n i p flag bs = some (j,rest)) :
+    i < j ∧ j < n ∧ flag = decide (j=i+1) := by
+  unfold read at a
+  obtain ⟨⟨v,r⟩,e,f⟩ := Option.bind_eq_some_iff.mp a
+  dsimp only at f
+  split at f
+  · rename_i valid
+    cases f
+    refine ⟨valid.1,valid.2,?_⟩
+    cases flag with
+    | true => simp at e; simp [← e.1]
+    | false =>
+      simp only [Bool.false_eq_true,↓reduceIte] at e
+      obtain ⟨⟨delta,_⟩,_,g⟩ := Option.map_eq_some_iff.mp e
+      cases g
+      simp [show ¬delta+i+2=i+1 by omega]
+  contradiction
+
+theorem canonicalCost (bound : n ≤ 1048576) : (encode n i p j).length ≤ 21 := by
+  have h := cap (i:=i) bound
+  have g : room p ≤ 8 := Nat.sub_le _ _
+  unfold encode
+  dsimp only
+  split
+  · simp
+  split
+  · rw [bitLength];omega
+  split <;> simp only [List.length_cons,bitLength] <;> omega
+
+abbrev Edge := Nat × Nat
+abbrev Slot := Nat × Bool
+
+def mark (e : Edge) : Slot := (e.1,decide (e.2=e.1+1))
+
+def emit (n : Nat) : Nat → List Edge → Bits
+  | _,[] => []
+  | p,(i,j)::es =>
+    let bits := encode n i p j
+    bits ++ emit n (p+bits.length) es
+
+def scan (n : Nat) : Nat → List Slot → Bits → Option (List Edge × Bits)
+  | _,[],xs => some ([],xs)
+  | p,(i,b)::ss,xs => do
+    let (j,tail) ← read n i p b xs
+    let (es,r) ← scan n (p+(xs.length-tail.length)) ss tail
+    return ((i,j)::es,r)
+
+def Safe (n : Nat) (es : List Edge) := ∀ e ∈ es, e.1 < e.2 ∧ e.2 < n
+
+variable {es : List Edge} {ss : List Slot}
+
+theorem consumed (h : Safe n es) :
+    scan n p (es.map mark) (emit n p es ++ rest) = some (es,rest) := by
+  induction es generalizing p with
+  | nil => rfl
+  | cons e es ih =>
+    obtain ⟨i,j⟩ := e
+    have a := h (i,j) (by simp)
+    have z : Safe n es := fun e u => h _ (by simp [u])
+    simp [mark,emit,scan,decode a.2 a.1,ih z]
+
+theorem audit (h : scan n p ss bs = some (es,rest)) :
+    Safe n es ∧ ss = es.map mark := by
+  induction ss generalizing p bs es with
+  | nil =>
+    simp [scan] at h
+    simp [h.1,Safe]
+  | cons s ss ih =>
+    obtain ⟨i,b⟩ := s
+    obtain ⟨⟨j,t⟩,a,q⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨⟨out,r⟩,d,u⟩ := Option.bind_eq_some_iff.mp q
+    cases u
+    obtain ⟨x,y,z⟩ := accepted a
+    obtain ⟨g,k⟩ := ih d
+    simp [Safe,x,y,z,k,mark] at g ⊢
+    exact g
+
+theorem cost (bound : n ≤ 1048576) : (emit n p es).length ≤ es.length * 21 := by
+  induction es generalizing p with
+  | nil => simp [emit]
+  | cons e es ih =>
+    obtain ⟨i,j⟩ := e
+    have h := canonicalCost (i:=i) (p:=p) (j:=j) bound
+    have g := ih (p:=(p+(encode n i p j).length))
+    simp only [emit,List.length_append,List.length_cons]
+    omega
+
+theorem leastField (a : field n i p bs = some (x,rest)) :
+    (encode n i p (x+i+2)).length + rest.length ≤ bs.length ∧
+    ((encode n i p (x+i+2)).length + rest.length = bs.length →
+      bs = encode n i p (x+i+2) ++ rest) := by
+  have off : x+i+2-i-2=x := by omega
+  simp only [encode,show ¬x+i+2 = i+1 by omega,false_or,off]
+  unfold field at a
+  split at a
+  · rename_i h
+    cases a
+    simp [h]
+  rename_i h
+  simp only [h,↓reduceIte]
+  split at a
+  · rename_i h
+    have e := (inverse a).2
+    simp [h,e]
+  rename_i large
+  simp only [large,↓reduceIte]
+  cases bs with
+  | nil => contradiction
+  | cons b bits =>
+    cases b with
+    | true =>
+      have z : get (room p) bits = some (x,rest) := a
+      obtain ⟨f,e⟩ := inverse z
+      simp [f,e];omega
+    | false =>
+      have z : get (width n i) bits = some (x,rest) := a
+      obtain ⟨f,e⟩ := inverse z
+      by_cases q : x < 2^room p
+      · simp [q,e,bitLength]
+        omega
+      simp [q,e];omega
+
+theorem leastEdge (a : read n i p flag bs = some (j,rest)) :
+    (encode n i p j).length + rest.length ≤ bs.length ∧
+    ((encode n i p j).length + rest.length = bs.length →
+      bs = encode n i p j ++ rest) := by
+  unfold read at a
+  obtain ⟨⟨v,r⟩,e,f⟩ := Option.bind_eq_some_iff.mp a
+  dsimp only at f
+  split at f
+  · cases f
+    cases flag with
+    | true =>
+      simp at e
+      simp [← e.1,e.2,encode]
+    | false =>
+      simp only [Bool.false_eq_true,↓reduceIte] at e
+      obtain ⟨⟨delta,t⟩,q,g⟩ := Option.map_eq_some_iff.mp e
+      cases g
+      exact leastField q
+  contradiction
+
+def bitmap (es : List Edge) := es.map (fun e => (mark e).2)
+def ranks (es : List Edge) := es.map Prod.fst
+
+def slots (is : List Nat) (bits : Bits) : List Slot := is.zip bits
+
+def block (n p : Nat) (es : List Edge) (part : Bits) :=
+  bitmap es ++ part ++ emit n (p+es.length+part.length) es
+
+def openBlock (n p : Nat) (is : List Nat) (size : Nat) (bs : Bits) := do
+  if bs.length < is.length + size then none else
+  let flags := bs.take is.length
+  let rem := bs.drop is.length
+  let (edges,tail) ← scan n (p+is.length+size) (slots is flags) (rem.drop size)
+  return (edges,rem.take size,tail)
+
+theorem marked : slots (ranks es) (bitmap es) = es.map mark := by
+  induction es with
+  | nil => rfl
+  | cons e es ih =>
+    simpa [slots,ranks,bitmap,mark] using ih
+
+theorem reopen (h : Safe n es) :
+    openBlock n p (ranks es) bs.length (block n p es bs ++ rest) = some (es,bs,rest) := by
+  have width : (ranks es).length = (bitmap es).length := by simp [ranks,bitmap]
+  have yes := consumed (p:=p+es.length+bs.length) (rest:=rest) h
+  rw [openBlock,block]
+  simp only [width,List.append_assoc,List.take_left,List.drop_left,marked]
+  have sz : (bitmap es).length = es.length := by simp [bitmap]
+  simp [sz,yes]
+
+variable {is : List Nat} {part : Bits}
+
+theorem preserved (h : (is.length = bs.length)) (e : slots is bs = es.map mark) :
+    is = ranks es ∧ bs = bitmap es := by
+  induction es generalizing is bs with
+  | nil =>
+    have l := congrArg List.length e
+    simp [slots,h] at l
+    simp [bitmap,ranks,l] at h ⊢
+    exact h
+  | cons a es ih =>
+    cases is with
+    | nil => contradiction
+    | cons i is =>
+      cases bs with
+      | nil => contradiction
+      | cons b bs =>
+        simp only [slots,List.zip_cons_cons,List.map_cons,List.cons.injEq] at e
+        have q := ih (is:=is) (bs:=bs) (by simpa using h) e.2
+        obtain ⟨u,v⟩ := Prod.mk.inj e.1
+        simp [u,v,q.1,q.2,ranks,bitmap,mark]
+
+theorem opened (h : openBlock n p is x bs = some (es,part,rest)) :
+    Safe n es ∧ is = ranks es ∧ bs.take is.length = bitmap es ∧
+      part = (bs.drop is.length).take x ∧ part.length=x := by
+  unfold openBlock at h
+  split at h
+  · contradiction
+  rename_i len
+  obtain ⟨⟨a,v⟩,q,g⟩ := Option.bind_eq_some_iff.mp h
+  cases g
+  obtain ⟨s,t⟩ := audit q
+  have big : is.length = (bs.take is.length).length := by rw [List.length_take];omega
+  have e := preserved big t
+  refine ⟨s,e.1,e.2,rfl,?_⟩
+  rw [List.length_take,List.length_drop]
+  omega
+
+def pad (p : Nat) := List.replicate ((8-p%8)%8) false
+def aligned (n p : Nat) (es : List Edge) (part : Bits) :=
+  let body := block n p es part
+  body ++ pad (p+body.length)
+
+def unpack (n p : Nat) (is : List Nat) (size : Nat) (bs : Bits) := do
+  let (edges,chunk,tail) ← openBlock n p is size bs
+  let expected := pad (p+(bs.length-tail.length))
+  if tail.take expected.length = expected then some (edges,chunk,tail.drop expected.length)
+  else none
+
+theorem boundary : (p+(aligned n p es bs).length)%8 = 0 := by
+  simp [aligned,pad]
+  omega
+
+theorem roundTrip :
+    Safe n es →
+    unpack n p (ranks es) part.length (aligned n p es part ++ rest) =
+      some (es,part,rest) := by
+  intro ok
+  simp only [unpack,aligned,List.append_assoc,reopen ok]
+  simp
+
+theorem sound (h : unpack n p is x bs = some (es,part,rest)) :
+    Safe n es ∧ is = ranks es ∧ bs.take is.length = bitmap es ∧ part.length = x := by
+  obtain ⟨⟨a,v,z⟩,q,g⟩ := Option.bind_eq_some_iff.mp h
+  dsimp only at g
+  split at g
+  · cases g
+    obtain ⟨s,t,u,_,w⟩ := opened q
+    exact ⟨s,t,u,w⟩
+  contradiction
+
+theorem truncated (h : bs.length < is.length+x) :
+    unpack n p is x bs = none := by simp [unpack,openBlock,h]
+
+theorem invalid (bad : ¬ Safe n es) :
+    unpack n p is x bs ≠ some (es,part,rest) := fun ok => bad (sound ok).1
+
+theorem missingBit (h : bs.length < w) : get w bs = none := by
+  cases a : get w bs with
+  | none => rfl
+  | some z =>
+    obtain ⟨n,t⟩ := z
+    have e := congrArg List.length (inverse a).2
+    rw [List.length_append,bitLength] at e
+    omega
+
+theorem unflagged (h : i+3 < n) (g : width n i < room p+1)
+    (s : bs.length < width n i) : read n i p false bs = none := by
+  simp [read,field,show ¬ n≤i+3 by omega,g,missingBit s]
+
+theorem noFlag (h : i+3 < n) (g : room p < width n i) :
+    read n i p false [] = none := by
+  simp [read,field,show ¬ n≤i+3 by omega,show ¬width n i < room p+1 by omega]
+
+theorem flagged (h : i+3 < n) (g : room p < width n i)
+    (s : bs.length < if flag then room p else width n i) :
+    read n i p false (flag::bs) = none := by
+  simp [read,field,show ¬ n≤i+3 by omega,show ¬width n i < room p+1 by omega,missingBit s]
+
+theorem lastDefault (h : n ≤ i+2) : read n i p false bs = none := by
+  simp [read,field,show n≤i+3 by omega,h]
+
+theorem lastDirect (h : n ≤ i+1) : read n i p true bs = none := by
+  simp [read,show ¬i+1<n by omega]
+
+
+def octets (bytes : List Nat) := bytes.flatMap (put 8)
+
+def collect : Nat → Bits → Option (List Nat)
+  | 0,xs => if xs.isEmpty then some [] else none
+  | k+1,xs => do
+    let (x,r) ← get 8 xs
+    let ys ← collect k r
+    return x::ys
+
+theorem bytesLength (data : List Nat) : (octets data).length = data.length * 8 := by
+  induction data with
+  | nil => rfl
+  | cons a data ih =>
+    simp only [octets,List.flatMap_cons,List.length_append,bitLength,List.length_cons] at *
+    omega
+
+theorem toBytes {k : Nat} {data : List Nat} (h : collect k bs = some data) :
+    octets data = bs ∧ Inverse.Bytes data ∧ data.length = k := by
+  induction k generalizing data bs with
+  | zero =>
+    simp [collect] at h
+    simp [h.1,h.2,octets,Inverse.Bytes]
+  | succ k ih =>
+    obtain ⟨⟨x,r⟩,a,q⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨ys,b,e⟩ := Option.bind_eq_some_iff.mp q
+    cases e
+    obtain ⟨small,u⟩ := inverse a
+    obtain ⟨f,g,l⟩ := ih b
+    simp [octets,Inverse.Bytes,small,l,u] at f g ⊢
+    exact ⟨f,g⟩
+
+theorem collectAll (h : bs.length = x*8) : ∃ data, collect x bs = some data := by
+  have take : ∀ w : Nat, ∀ b : Bits, w ≤ b.length → ∃ y t, get w b = some (y,t) := by
+    intro w
+    induction w with
+    | zero => exact fun b _ => ⟨0,b,rfl⟩
+    | succ w ih =>
+      intro b len
+      obtain ⟨y,t,e⟩ := ih b (by omega)
+      have sz := congrArg List.length (inverse e).2
+      rw [List.length_append,bitLength] at sz
+      cases t with
+      | nil => simp at sz;omega
+      | cons a t => simp [get,e]
+  induction x generalizing bs with
+  | zero => simp at h; simp [collect,h]
+  | succ x ih =>
+    obtain ⟨y,t,e⟩ := take 8 bs (by omega)
+    have sz := congrArg List.length (inverse e).2
+    rw [List.length_append,bitLength] at sz
+    obtain ⟨data,z⟩ := ih (bs:=t) (by omega)
+    simp [collect,e,z]
+
+theorem alignedBytes :
+    ∃ data, octets data = aligned n 0 es part ∧ Inverse.Bytes data := by
+  have b := boundary (n:=n) (p:=0) (es:=es) (bs:=part)
+  obtain ⟨data,z⟩ := collectAll (bs:=aligned n 0 es part)
+    (x:=(aligned n 0 es part).length/8) (by omega)
+  exact ⟨data,(toBytes z).1,(toBytes z).2.1⟩
+
+def metadata (degrees : List Nat) := degrees.flatMap fun d => [d,128]
+def sources (degrees : List Nat) :=
+  degrees.zipIdx.flatMap fun (d,i) => List.replicate d i
+
+def descriptors : Nat → List Nat → Option (List Nat × List Nat)
+  | 0,raw => some ([],raw)
+  | n+1,d::128::raw => do
+    if d>4 then none else
+    let (ds,z) ← descriptors n raw
+    return (d::ds,z)
+  | _,_ => none
+
+theorem parsed {ds data : List Nat} (ok : ∀ d ∈ ds, d ≤ 4) :
+    descriptors ds.length (metadata ds ++ data) = some (ds,data) := by
+  induction ds with
+  | nil => rfl
+  | cons d ds ih =>
+    have size := ok d (by simp)
+    have t := ih (fun k h => ok k (by simp [h]))
+    simp [descriptors,metadata,Nat.not_lt.mpr size] at t ⊢
+    simp [t]
+
+def parse : Envelope.Header → Option (List Edge)
+  | ([0],n,rest) => do
+    let (ds,wire) ← descriptors n rest
+    let (edges,_,tail) ← unpack n 0 (sources ds) 0 (octets wire)
+    if tail.isEmpty then some edges else none
+  | _ => none
+
+def packet (raw : List Nat) := do
+  let .improved fields ← LZ.receive raw | none
+  parse fields
+
+variable {ds data : List Nat}
+
+theorem sectionRead (ok : ∀ d ∈ ds, d ≤ 4) (same : sources ds = ranks es)
+    (good : Safe ds.length es) (bits : octets data = aligned ds.length 0 es []) :
+    parse ([0],ds.length,metadata ds ++ data) = some es := by
+  have k := roundTrip (p:=0) (part:=[]) (rest:=[]) good
+  simp only [List.append_nil,List.length_nil] at k
+  simp [parse,parsed ok,same,bits,k]
+
+theorem packetRead {links : List LZ.Link} {tail body : List Nat}
+    (ok : ∀ d ∈ ds, d ≤ 4) (same : sources ds = ranks es)
+    (good : Safe ds.length es) (bits : octets data = aligned ds.length 0 es [])
+    (size : 0 < ds.length ∧ ds.length ≤ 1048576)
+    (shape : body = Envelope.headBytes [0] ds.length (metadata ds ++ data))
+    (limit : body.length ≤ 65536)
+    (ex : LZ.Expansion links [] tail body) :
+    packet (LZ.packet 1 body.length links tail) = some es := by
+  have le : ds.length ≤ body.length := by
+    have h : ∀ a : List Nat, (metadata a).length = 2*a.length := by
+      intro a
+      induction a with
+      | nil => rfl
+      | cons d a ih =>
+        simp [metadata] at ih ⊢
+        omega
+    rw [shape]
+    simp only [Envelope.headBytes,List.length_append,h]
+    omega
+  have valid : Envelope.Fits body.length [0] ds.length := by simp [Envelope.Fits];omega
+  have head := Envelope.parse valid shape
+  have chosen := LZ.chosen 1 (cap:=body.length) (by omega) ex (by omega)
+  simp [packet,chosen,Envelope.accept,limit,show 0<body.length by omega,head,
+    sectionRead ok same good bits]
+
+
+theorem compactAligned : 1 ≤ room p ∧ room p ≤ 8 ∧ (p+1+room p)%8 = 0 := by
+  unfold room
+  omega
+
+end Cells.Delta
+
+#print axioms Cells.Delta.bitLength
+#print axioms Cells.Delta.round
+#print axioms Cells.Delta.inverse
+#print axioms Cells.Delta.cap
+#print axioms Cells.Delta.fits
+#print axioms Cells.Delta.skip
+#print axioms Cells.Delta.decode
+#print axioms Cells.Delta.accepted
+#print axioms Cells.Delta.canonicalCost
+#print axioms Cells.Delta.consumed
+#print axioms Cells.Delta.audit
+#print axioms Cells.Delta.cost
+#print axioms Cells.Delta.leastField
+#print axioms Cells.Delta.leastEdge
+#print axioms Cells.Delta.marked
+#print axioms Cells.Delta.reopen
+#print axioms Cells.Delta.preserved
+#print axioms Cells.Delta.opened
+#print axioms Cells.Delta.boundary
+#print axioms Cells.Delta.roundTrip
+#print axioms Cells.Delta.sound
+#print axioms Cells.Delta.truncated
+#print axioms Cells.Delta.invalid
+#print axioms Cells.Delta.missingBit
+#print axioms Cells.Delta.unflagged
+#print axioms Cells.Delta.noFlag
+#print axioms Cells.Delta.flagged
+#print axioms Cells.Delta.lastDefault
+#print axioms Cells.Delta.lastDirect
+#print axioms Cells.Delta.bytesLength
+#print axioms Cells.Delta.toBytes
+#print axioms Cells.Delta.collectAll
+#print axioms Cells.Delta.alignedBytes
+#print axioms Cells.Delta.parsed
+#print axioms Cells.Delta.sectionRead
+#print axioms Cells.Delta.packetRead
+#print axioms Cells.Delta.compactAligned
