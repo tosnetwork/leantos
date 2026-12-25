@@ -768,3 +768,7 @@ JSON arrays of the request without its version, the two original results
 and the two main results. Each line uses sorted keys, compact separators
 and a trailing newline. The profile comparison independently checks both
 protocol versions and the exact set of restored rows.
+
+## Candidate updates
+
+The [candidate update audit](check/updates/README.md) checks 13 Lean declarations separately. It rebuilds 73 summaries from the RTOS revision used by the quorum check and compares 417 predicted event rows with a recorded digest. It includes nine replay controls, five reversed parent pairs and eleven frame edits. It does not run a validator or regenerate the original native receipts.
