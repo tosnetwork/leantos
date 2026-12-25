@@ -1771,8 +1771,10 @@ fn division(key: u64, k: u8, f: u8, t: u8, s: u16, g: u32,
                 carry = (v >> 8) as u8;
             }
         }
-        let a_neg = n[64] == 255;
-        let b_neg = z[64] == 255;
+        // A left shift by 256 followed by a negative addend can
+        // produce a numerator below -2^512, with high byte 0xfe.
+        let a_neg = n[64] >= 128;
+        let b_neg = z[64] >= 128;
         if a_neg { negate(&mut n); }
         if b_neg { negate(&mut z); }
         let zero = vec![0u8;65];

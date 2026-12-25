@@ -41,7 +41,7 @@ Global variable operations with tuple readback add 9,558. Message
 address operations add 26,112 matching executions per client. A separate
 check requires 648 specific address store disagreements across both versions.
 Dictionary wrappers add 12,576 matching calls per client. Signed
-division adds 54,656. Configuration queries add 5,472.
+division adds 55,088. Configuration queries add 5,472.
 Dictionary reads, removals and dispatch add 28,628.
 Dictionary writes add 32,376.
 Prefix, constant and subdictionary operations add 29,530.
