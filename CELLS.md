@@ -570,6 +570,30 @@ inputs and supplies digest values to Lean. The byte inverse is limited
 to the selected canonical representation. General compressed graph
 layouts, non-direct edges, LZ4 matches and predecessor states remain open.
 
+## Combining child level masks
+
+[Union](check/cells/Cells.lean) takes the bitwise union of the child
+masks. Ordinary parents use that mask directly. A Merkle update shifts
+it right once. Each child may omit different levels. The proof shows
+that either endpoint of each occupied parent interval selects the same
+child slot and restricted descriptor. Both sweeps thus produce the same
+observations for any common digest function. The update uses the
+children’s initial digests followed by their depths in its payload.
+The representation input appends depths before digests. With up to four
+children and a payload or prior digest of at most 128 bytes this input
+fits in 266 bytes.
+
+The depth theorem covers each parent level and every subsequent proof
+wrapper. [Replay](check/cells/unions.py) uses all 49 ordered pairs of
+nonzero masks with both parent kinds, plus three and four ordinary
+children. One anchor at a time is raised to depth 1,024. Some updates
+shift past this value. The driver compares each observation with Python
+using a finite digest table. The codecs compare exact normal bytes and
+root digests in six envelopes. Accepted inputs also exercise full
+storage and compressed reads. The projected proofs assume valid anchor
+observations. They do not model virtualization or an unrestricted
+mixed-level graph parser.
+
 ## Stored root metadata
 
 Cells.Stored extends the compact profile to a single level-zero root

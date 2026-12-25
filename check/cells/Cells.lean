@@ -11588,3 +11588,272 @@ end Cells.Direct
 #print axioms Cells.Direct.edgeCount
 #print axioms Cells.Direct.descriptor
 #print axioms Cells.Direct.directFlags
+
+namespace Cells.Union
+open Levels
+open Roots (Observation Hash)
+
+abbrev Child := Nat × List Observation
+
+def mask : List Child → Nat
+  | [] => 0
+  | a::as => a.1 ||| mask as
+
+def output (u : Bool) (xs : List Child) :=
+  if u then mask xs / 2 else mask xs
+
+def fits (xs : List Child) := ∀ a ∈ xs, a.1 < 8
+
+def next (u : Bool) (i : Nat) := min 3 (i+u.toNat)
+
+def lookup (xs : List Child) (i : Nat) := xs.map fun a => get a.1 a.2 i
+
+variable {xs : List Child} {x : Child} {i k m : Nat} {u : Bool}
+
+theorem bounded (ok : fits xs) : mask xs < 8 := by
+  induction xs with
+  | nil => decide
+  | cons a as ih =>
+    exact Nat.or_lt_two_pow (n:=3) (ok a (by simp)) (ih (fun b h => ok b (by simp [h])))
+
+theorem smaller (mem : x ∈ xs) : x.1 ||| mask xs = mask xs := by
+  induction xs with
+  | nil => contradiction
+  | cons a as ih =>
+    rw [mask]
+    rcases List.mem_cons.mp mem with h|h
+    · rw [h,← Nat.or_assoc,Nat.or_self]
+    rw [← Nat.or_assoc,Nat.or_comm x.1 a.1,Nat.or_assoc,ih h]
+
+theorem parent (ok : fits xs) (u : Bool) : output u xs < 8 := by
+  have := bounded ok
+  cases u <;> simp [output] <;> omega
+
+theorem subsetSlots (hm : m < 8) (hk : k < 8) (h : k ||| m = m)
+    (hi : i ≤ 3) (u : Bool) :
+    let p := if u then m/2 else m
+    slot k (next u (low p i)) = slot k (next u i) ∧
+    slot k (next u (high p i)) = slot k (next u i) := by
+  have test : ∀ a b : Fin 8, a.val ||| b.val = b.val →
+      ∀ j : Fin 4, ∀ shift : Bool,
+      let o := if shift then b.val/2 else b.val
+      slot a.val (next shift (low o j.val)) = slot a.val (next shift j.val) ∧
+      slot a.val (next shift (high o j.val)) = slot a.val (next shift j.val) := by decide
+  exact test ⟨k,hk⟩ ⟨m,hm⟩ h ⟨i,by omega⟩ u
+
+theorem levels (ok : fits xs) (hi : i ≤ 3) (u : Bool) :
+    lookup xs (next u (low (output u xs) i)) = lookup xs (next u i) ∧
+    lookup xs (next u (high (output u xs) i)) = lookup xs (next u i) := by
+  have same := fun x h => subsetSlots (bounded ok) (ok x h) (smaller h) hi u
+  constructor
+  · apply List.map_congr_left
+    intro x h
+    simp only [Levels.get,output,(same x h).1]
+  apply List.map_congr_left
+  intro x h
+  simp only [Levels.get,output,(same x h).2]
+
+def payloadAt (u : Bool) (plain : List Nat) (xs : List Child) :=
+  if u then 4::Special.fields (lookup xs 0) else plain
+
+def representation (u : Bool) (xs : List Child) (plain : List Nat) (d2 i : Nat)
+    (prev : Option (List Nat)) :=
+  [8*u.toNat + xs.length + 32*(output u xs % 2^i),d2] ++ prev.getD (payloadAt u plain xs)
+
+def depths (ys : List Observation) := ys.flatMap Special.depthBytes
+def digests (ys : List Observation) := ys.flatMap Prod.snd
+def step (hash : Hash) (u : Bool) (xs : List Child) (plain : List Nat) (d2 i : Nat)
+    (prev : Option (List Nat)) : Observation :=
+  let ys := lookup xs (next u i)
+  (Admit.height ys, hash (representation u xs plain d2 i prev ++ depths ys ++ digests ys))
+
+def observe (hash : Hash) (u : Bool) (xs : List Child) (plain : List Nat) (d2 : Nat) :=
+  sweep (step hash u xs plain d2) (lower (output u xs)) none
+
+variable {hash : Hash} {plain : List Nat} {d2 : Nat}
+
+theorem sameStep (ok : fits xs) (hi : i ≤ 3) (prev : Option (List Nat)) :
+    step hash u xs plain d2 (low (output u xs) i) prev =
+    step hash u xs plain d2 (high (output u xs) i) prev := by
+  have m := (endpoints (parent ok u) hi).bits
+  obtain ⟨a,b⟩ := levels ok hi u
+  simp only [step,representation,m,a,b]
+
+theorem sweepEq (ok : fits xs) (indices : List Nat) (h : ∀ i ∈ indices, i ≤ 3)
+    (prev : Option (List Nat)) :
+    sweep (fun i => step hash u xs plain d2 (low (output u xs) i)) indices prev =
+    sweep (fun i => step hash u xs plain d2 (high (output u xs) i)) indices prev := by
+  induction indices generalizing prev with
+  | nil => rfl
+  | cons i is ih =>
+    simp only [sweep,sameStep ok (h i (by simp)),ih (fun j hj => h j (by simp [hj]))]
+
+theorem agreement (ok : fits xs) :
+    observe hash u xs plain d2 =
+      sweep (step hash u xs plain d2) (upper (output u xs)) none := by
+  have e := enumerate (parent ok u)
+  have b : ∀ i ∈ lower (output u xs), i ≤ 3 := by
+    intro i hi
+    have := List.mem_range.mp (List.mem_filter.mp hi).1
+    omega
+  have lo := reindex (step hash u xs plain d2) (lower (output u xs)) none (g:=low (output u xs))
+  have hi := reindex (step hash u xs plain d2) (lower (output u xs)) none (g:=high (output u xs))
+  rw [e.1] at lo
+  rw [e.2] at hi
+  exact lo.trans ((sweepEq ok _ b none).trans hi.symm)
+
+theorem size (ok : fits xs) :
+    (observe hash u xs plain d2).length = count (output u xs) + 1 := by
+  rw [observe,Levels.size,(lengths (parent ok u)).1]
+
+theorem height (ok : fits xs) (hi : i ≤ 3) :
+    (Levels.get (output u xs) (observe hash u xs plain d2) i).1 =
+    Admit.height (lookup xs (next u i)) := by
+  have m := parent ok u
+  have b := (endpoints m hi).index
+  have a : slot (output u xs) i < (lower (output u xs)).length := by
+    rw [(lengths m).1]
+    omega
+  have e : (lower (output u xs))[slot (output u xs) i]? = some (low (output u xs) i) := by
+    simp [low,a]
+  obtain ⟨prev,h⟩ := sweepAt (step hash u xs plain d2) _ none e
+  unfold Levels.get atSlot observe
+  rw [h]
+  simp only [Option.getD_some,step,(levels ok hi u).1]
+
+theorem limit (ok : fits xs) (hi : i ≤ 3) (b : Nat) :
+    (Levels.get (output u xs) (observe hash u xs plain d2) i).1 ≤ b ↔
+      ∀ c ∈ xs, (Levels.get c.1 c.2 (next u i)).1 < b := by
+  rw [height ok hi,Admit.height,Depth.foldBound]
+  simp [lookup,Nat.lt_iff_add_one_le]
+  grind
+
+theorem largest (ok : fits xs) :
+    (Levels.get (output u xs) (observe hash u xs plain d2) 3).1 =
+    Admit.height (lookup xs 3) := by
+  rw [height ok (by decide),next]
+  simp
+
+theorem maskUpdate (a b : Child) :
+    output true [a,b] = (a.1 ||| b.1)/2 := by simp [output,mask]
+
+theorem childFields (a b : Child) (bs : List Nat) :
+    payloadAt true bs [a,b] =
+      4::Special.fields [atSlot a.2 0,atSlot b.2 0] := by rfl
+
+theorem after (ok : fits xs) (n : Nat) (hi : i ≤ 3) :
+    let q := chain hash n (output u xs) (observe hash u xs plain d2)
+    (Levels.get q.1 q.2 i).1 =
+      Admit.height (lookup xs (min 3 (i+n+u.toNat))) + n := by
+  dsimp only
+  rw [chainDepth hash (parent ok u) hi,height ok (by omega),next]
+  rw [show min 3 (min 3 (i+n)+u.toNat) = min 3 (i+n+u.toNat) by omega]
+
+def wrappers (p : Nat) := if p = 0 then 0 else Levels.height p
+
+theorem stripped (ok : fits xs) (u : Bool) :
+    let p := output u xs
+    (chain hash (wrappers p) p (observe hash u xs plain d2)).1 = 0 := by
+  dsimp only
+  rw [Levels.mask]
+  unfold wrappers
+  split
+  · rename_i h
+    simp [h]
+  exact (top (parent ok u)).2
+
+theorem complete (ok : fits xs) (n b : Nat) :
+    accepted hash b n (output u xs) (observe hash u xs plain d2) = true ↔
+      ∀ k ≤ n, ∀ i ≤ 3, k ≤ b ∧ ∀ c ∈ xs,
+        (Levels.get c.1 c.2 (min 3 (i+k+u.toNat))).1 + k < b := by
+  rw [allLayers hash (parent ok u)]
+  apply forall_congr'
+  intro k
+  apply forall_congr'
+  intro _
+  apply forall_congr'
+  intro i
+  apply forall_congr'
+  intro _
+  have eq := limit (u:=u) (i:=min 3 (i+k)) (hash:=hash) (plain:=plain)
+    (d2:=d2) ok (by omega) (b-k)
+  rw [next,show min 3 (min 3 (i+k)+u.toNat) = min 3 (i+k+u.toNat) by omega] at eq
+  constructor
+  · intro h
+    refine ⟨by omega,?_⟩
+    intro c hc
+    have := eq.mp (by omega) c hc
+    omega
+  rintro ⟨room,good⟩
+  have := eq.mpr (fun c hc => by have := good c hc;omega)
+  omega
+
+theorem costIndependent (a b : Hash) (ok : fits xs) (n bound : Nat) :
+    accepted a bound n (output u xs) (observe a u xs plain d2) =
+    accepted b bound n (output u xs) (observe b u xs plain d2) := by
+  rw [Bool.eq_iff_iff,complete ok,complete ok]
+
+
+theorem ordinary (xs : List Child) (i d : Nat) (plain : List Nat) :
+    representation false xs plain d i none =
+      [xs.length+32*(mask xs%2^i),d] ++ plain := by
+  simp [representation,output,payloadAt]
+
+theorem initial (a b : Child) (plain : List Nat) :
+    representation true [a,b] plain 138 0 none =
+      [10,138,4] ++ Special.fields [atSlot a.2 0,atSlot b.2 0] := by
+  simp [representation,childFields,Nat.mod_one]
+
+theorem subsequent (xs : List Child) (i d : Nat) (prior : List Nat) :
+    representation u xs plain d i (some prior) =
+      [8*u.toNat+xs.length+32*(output u xs % 2^i),d] ++ prior := rfl
+
+theorem roleOrder (hash : Hash) (a b : Child) (i : Nat) (prev : Option (List Nat)) :
+    let left := Levels.get a.1 a.2 (min 3 (i+1))
+    let right := Levels.get b.1 b.2 (min 3 (i+1))
+    step hash true [a,b] plain 138 i prev =
+      (max (left.1+1) (right.1+1), hash
+        (representation true [a,b] plain 138 i prev ++ Special.depthBytes left ++
+          Special.depthBytes right ++ left.2 ++ right.2)) := by
+  simp [step,lookup,next,Admit.height,depths,digests,List.append_assoc]
+
+theorem volume (ys : List Observation) (h : Special.valid ys) :
+    (depths ys).length + (digests ys).length = 34*ys.length := by
+  unfold depths digests
+  rw [Nat.add_comm,←List.length_append]
+  exact Levels.extent h
+
+theorem buffer (ok : xs.length ≤ 4)
+    (ys : List Observation) (h : Special.valid ys) (same : ys.length = xs.length)
+    {prev : Option (List Nat)} (room : (prev.getD (payloadAt u plain xs)).length ≤ 128) :
+    (representation u xs plain d2 i prev ++ depths ys ++ digests ys).length ≤ 266 := by
+  have := volume ys h
+  simp only [representation,List.length_append,List.length_cons,List.length_nil]
+  omega
+
+end Cells.Union
+
+#print axioms Cells.Union.bounded
+#print axioms Cells.Union.smaller
+#print axioms Cells.Union.parent
+#print axioms Cells.Union.subsetSlots
+#print axioms Cells.Union.levels
+#print axioms Cells.Union.sameStep
+#print axioms Cells.Union.sweepEq
+#print axioms Cells.Union.agreement
+#print axioms Cells.Union.size
+#print axioms Cells.Union.height
+#print axioms Cells.Union.limit
+#print axioms Cells.Union.largest
+#print axioms Cells.Union.maskUpdate
+#print axioms Cells.Union.childFields
+#print axioms Cells.Union.after
+#print axioms Cells.Union.stripped
+#print axioms Cells.Union.complete
+#print axioms Cells.Union.costIndependent
+#print axioms Cells.Union.ordinary
+#print axioms Cells.Union.initial
+#print axioms Cells.Union.subsequent
+#print axioms Cells.Union.roleOrder
+#print axioms Cells.Union.volume
+#print axioms Cells.Union.buffer

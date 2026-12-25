@@ -1723,6 +1723,7 @@ for group, markers in GROUPS.items():
         for mark in (
             *readers.MARKERS,
             *payload.MARKERS,
+            "PASS mask unions 357 graphs 2142 frames 1386 refusals 6048 compressed decodes",
             "PASS compressed Merkle 716 direct packets 244 ordered roots 1188 native refusals",
             "PASS argument chains per client 73472 15808 calls 20928 bindings per version",
             "PASS stored recomputation 744 frames 48 accepted 1260 Rust rows 150 mismatches 4 edits restored",
@@ -1858,6 +1859,7 @@ for group, markers in GROUPS.items():
             ("Cells.Reached", 24),
             ("Cells.Recompute", 21),
             ("Cells.Direct", 27),
+            ("Cells.Union", 24),
             ("DecisionMap.cellPayload", 6),
             ("Recovery.Archive", 15),
             ("Recovery.Joint", 17),

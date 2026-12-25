@@ -53,6 +53,7 @@ from cells import (
     reindex,
     special,
     states,
+    unions,
     visit,
     weight,
     width,
@@ -178,7 +179,7 @@ def model(d, rows):
     os.environ["LEAN_PATH"] = str(d)
     (d / "Cells.lean").write_bytes((HERE / "Cells.lean").read_bytes())
     audit = run(d, "lean", "-DwarningAsError=true", "-o", "Cells.olean", "Cells.lean")
-    if b"sorryAx" in audit or audit.count(b"'Cells.") != 849:
+    if b"sorryAx" in audit or audit.count(b"'Cells.") != 873:
         raise ValueError(audit)
     print(audit.decode())
     total = len(rows)
@@ -290,6 +291,7 @@ def native(d, rows, refs, weighted, imported, crossed, extra_graphs, shared_spec
     ]
     if len(extra) != 128:
         raise ValueError("cache mode coverage")
+    joined = unions.replay(d, HERE / "Masks.lean")
     layered = levels.replay(d, HERE / "Layers.lean")
     snapshots = None
     if "BLOCK_LOG" in os.environ:
@@ -417,6 +419,7 @@ def native(d, rows, refs, weighted, imported, crossed, extra_graphs, shared_spec
         mixed.native(d, binary, shared_special, pin in OLD_MERKLE_READERS)
         if snapshots is not None:
             admission.check_native(d, binary, snapshots, False)
+        admission.native(d, binary, joined, False)
         admission.native(d, binary, layered, False)
         print("PASS codec", binary, pin)
     direct.replay(d, HERE / "Compressed.lean", tools / "readers")
@@ -426,6 +429,10 @@ def native(d, rows, refs, weighted, imported, crossed, extra_graphs, shared_spec
     compressed.replay(d, HERE / "Packets.lean", roots, tools / "readers")
     print(
         "PASS stateless envelopes 67 packets 52 native root checks 82 native refusals"
+    )
+    admission.storage(d, joined)
+    print(
+        "PASS mask unions 357 graphs 2142 frames 1386 refusals 6048 compressed decodes"
     )
     admission.storage(d, layered)
     print(
