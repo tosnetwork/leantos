@@ -11857,3 +11857,532 @@ end Cells.Union
 #print axioms Cells.Union.roleOrder
 #print axioms Cells.Union.volume
 #print axioms Cells.Union.buffer
+
+namespace Cells.Layered
+open Roots (Observation Hash)
+open Cells.Union (Child)
+
+inductive Kind where
+  | branch (stored : List Observation)
+  | proof
+  | update
+  | ordinary
+  | library
+
+structure Wire where
+  kind : Kind
+  tag : Nat
+  d2 : Nat
+  payload : List Nat
+  refs : List Nat
+  stored : List Nat
+
+-- Descriptors and completion bits are checked before this projection.
+def layout (row : Wire) (xs : List Child) : Bool :=
+  let n := xs.length
+  match row.kind with
+  | .branch fields =>
+    (n == 0 && row.tag > 0 && fields.length == Levels.count row.tag &&
+      fields.all Admit.good && row.payload == Levels.fields row.tag fields)
+  | .proof =>
+    match xs with
+    | [a] => row.tag == a.1/2 && row.payload == Levels.payload a.2
+    | _ => false
+  | .update =>
+    n == 2 && row.tag == Union.output true xs && row.payload == Union.payloadAt true [] xs
+  | .library => n == 0 && row.tag == 0 && row.payload.length == 33 && row.payload.head? == some 2
+  | .ordinary => n ≤ 4 && row.tag == Union.mask xs
+
+def make (hash : Hash) (back : Bool) (row : Wire) (xs : List Child) : List Observation :=
+  let other := fun u =>
+    let f := Union.step hash u xs row.payload row.d2
+    Levels.sweep f (if back then Levels.upper row.tag else Levels.lower row.tag) none
+  match row.kind with
+  | .branch fields => Levels.anchor hash row.tag fields
+  | .proof =>
+    match xs with
+    | [a] => if back then Levels.sweep (Levels.back hash a.1 a.2) (Levels.upper row.tag) none
+             else Levels.sweep (Levels.front hash a.1 a.2) (Levels.lower row.tag) none
+    | _ => []
+  | .update => other true
+  | .ordinary => other false
+  | .library => [(0,hash ([8,66] ++ row.payload))]
+
+def step (hash : Hash) (back : Bool) (limit : Nat) (row : Wire) (xs : List Child) :
+    Option Child :=
+  if row.tag < 8 && xs.all (fun x => x.1 < 8) && layout row xs then
+    let result := make hash back row xs
+    if result.length == Levels.count row.tag + 1 && result.all Admit.good &&
+        (row.stored.isEmpty || row.stored == Special.fields result) &&
+        Levels.within row.tag result limit then some (row.tag,result) else none
+  else none
+
+variable {row : Wire} {xs : List Child} {hash : Hash} {limit : Nat}
+
+theorem sameRow (fit : Union.fits xs) (ok : layout row xs) :
+    make hash false row xs = make hash true row xs := by
+  cases h : row.kind with
+  | branch => simp [make,h]
+  | library => simp [make,h]
+  | ordinary =>
+    simp [layout,h] at ok
+    have q := Union.agreement (hash:=hash) (u:=false) (plain:=row.payload) (d2:=row.d2) fit
+    simpa [make,h,ok.2,Union.observe,Union.output] using q
+  | update =>
+    simp [layout,h] at ok
+    have q := Union.agreement (hash:=hash) (u:=true) (plain:=row.payload) (d2:=row.d2) fit
+    simpa [make,h,ok.1.2,Union.observe] using q
+  | proof =>
+    simp only [layout,h] at ok
+    split at ok
+    · rename_i a
+      have bound := fit a (by simp)
+      simp at ok
+      simpa [make,h,ok.1] using Levels.agreement hash bound a.2
+    contradiction
+
+theorem sameStep :
+    step hash false limit row xs = step hash true limit row xs := by
+  unfold step
+  split
+  · rename_i h
+    simp only [Bool.and_eq_true,List.all_eq_true,decide_eq_true_eq] at h
+    rw [sameRow h.1.2 h.2]
+  rfl
+
+def children (base : Nat) (suffix : List Child) (refs : List Nat) :=
+  refs.mapM fun i => if i < base then none else suffix[i-base]?
+
+def build (hash : Hash) (back : Bool) (limit : Nat) : Nat → List Wire → Option (List Child)
+  | _, [] => some []
+  | i,c::cs => do
+    let ys ← build hash back limit (i+1) cs
+    let links ← children (i+1) ys c.refs
+    let x ← step hash back limit c links
+    pure (x::ys)
+
+variable {base i : Nat} {back : Bool} {ys : List Child} {c : Wire} {cs : List Wire}
+  {indices rs : List Nat} {x : Child}
+
+theorem agree (hash : Hash) (limit base : Nat) (cs : List Wire) :
+    build hash false limit base cs = build hash true limit base cs := by
+  induction cs generalizing base with
+  | nil => rfl
+  | cons a as ih => simp only [build,ih,sameStep]
+
+theorem rowInfo (ok : step hash back limit row xs = some x) :
+    row.tag < 8 ∧ layout row xs = true ∧ x.1 = row.tag ∧
+    x.2 = make hash back row xs ∧ x.2.length = Levels.count row.tag + 1 ∧
+    Special.valid x.2 ∧ (row.stored = [] ∨ row.stored = Special.fields x.2) ∧
+    ∀ j ≤ 3, (Levels.get x.1 x.2 j).1 ≤ limit := by
+  unfold step at ok
+  split at ok
+  · rename_i h
+    dsimp only at ok
+    split at ok
+    · rename_i q
+      cases ok
+      simp only [Bool.and_eq_true,decide_eq_true_eq] at h
+      simp only [Bool.and_eq_true,Levels.within,List.all_eq_true,beq_iff_eq,Admit.goodIff,
+        Bool.or_eq_true,List.isEmpty_iff,List.mem_range,decide_eq_true_eq] at q
+      exact ⟨h.1.1,h.2,rfl,rfl,q.1.1.1,q.1.1.2,q.1.2,fun j hj => q.2 j (by omega)⟩
+    contradiction
+  contradiction
+
+theorem linkIff :
+    children base xs indices = some ys ↔
+      (∀ j ∈ indices,base ≤ j ∧ j < base+xs.length) ∧
+      ys = indices.map fun j => xs[j-base]?.getD (0,[]) := by
+  induction indices generalizing ys with
+  | nil => simp [children,eq_comm]
+  | cons j js ih =>
+    unfold children
+    rw [List.mapM_cons]
+    change (do let y ← (if j < base then none else xs[j-base]?)
+               let tail ← children base xs js
+               pure (y::tail)) = _ ↔ _
+    by_cases a : j < base
+    · simp [a,Nat.not_le_of_lt a]
+    by_cases b : j-base < xs.length
+    · simp [a,b,Option.bind_eq_some_iff,ih,Nat.le_of_not_lt a,show j < base+xs.length by omega]
+      grind
+    simp [a,List.getElem?_eq_none (Nat.le_of_not_lt b),show ¬j < base+xs.length by omega]
+
+theorem size (ok : build hash back limit base cs = some xs) : xs.length = cs.length := by
+  induction cs generalizing base xs with
+  | nil => simp [build] at ok; simp [ok]
+  | cons c cs ih =>
+    rw [build] at ok
+    obtain ⟨tail,e,more⟩ := Option.bind_eq_some_iff.mp ok
+    obtain ⟨_,_,more⟩ := Option.bind_eq_some_iff.mp more
+    obtain ⟨_,_,eq⟩ := Option.bind_eq_some_iff.mp more
+    cases eq
+    simp [ih e]
+
+theorem atRow (ok : build hash back limit base cs = some xs) (cell : cs[i]? = some c) :
+    ∃ v links, xs[i]? = some v ∧ children (base+i+1) (xs.drop (i+1)) c.refs = some links ∧
+      step hash back limit c links = some v := by
+  induction cs generalizing base xs i with
+  | nil => simp at cell
+  | cons a tail ih =>
+    rw [build] at ok
+    obtain ⟨rest,e,more⟩ := Option.bind_eq_some_iff.mp ok
+    obtain ⟨links,f,more⟩ := Option.bind_eq_some_iff.mp more
+    obtain ⟨v,g,eq⟩ := Option.bind_eq_some_iff.mp more
+    cases eq
+    cases i with
+    | zero =>
+      simp at cell
+      subst c
+      exact ⟨v,links,rfl,by simpa using f,g⟩
+    | succ i =>
+      simpa [show base+i.succ+1=base+1+i+1 by omega] using ih e (i:=i) (by simpa using cell)
+
+def lookup (xs : List Child) (indices : List Nat) : List Child :=
+  indices.map fun j => xs[j]?.getD (0,[])
+
+theorem exactSlot (ok : build hash back limit 0 cs = some xs) (cell : cs[i]? = some c) :
+    (∀ j ∈ c.refs,i < j ∧ j < cs.length) ∧
+    step hash back limit c (lookup xs c.refs) = xs[i]? := by
+  obtain ⟨v,links,entry,link,result⟩ := atRow ok cell
+  obtain ⟨bounds,rfl⟩ := linkIff.mp link
+  have hi := List.getElem?_eq_some_iff.mp entry |>.choose
+  simp only [Nat.zero_add,List.length_drop] at bounds result
+  constructor
+  · intro j hj
+    specialize bounds j hj
+    have z := size ok
+    omega
+  rw [entry,← result]
+  unfold lookup
+  congr 1
+  apply List.map_congr_left
+  intro j hj
+  specialize bounds j hj
+  simp [List.getElem?_drop,Nat.add_sub_of_le bounds.1]
+
+theorem checked (ok : build hash back limit 0 cs = some xs) (cell : cs[i]? = some c)
+    (entry : xs[i]? = some x) :
+    x.2 = make hash back c (lookup xs c.refs) ∧
+    (c.stored = [] ∨ c.stored = Special.fields x.2) ∧
+    ∀ j ≤ 3, (Levels.get x.1 x.2 j).1 ≤ limit := by
+  obtain ⟨_,_,_,a,_,_,b,d⟩ := rowInfo ((exactSlot ok cell).2.trans entry)
+  exact ⟨a,b,d⟩
+
+def roots (hash : Hash) (back : Bool) (limit : Nat) (cs : List Wire) (rs : List Nat) := do
+  let table ← build hash back limit 0 cs
+  let out ← children 0 table rs
+  if !rs.isEmpty && out.all (fun v => v.1 == 0) then some out else none
+
+theorem rootAgreement :
+    roots hash false limit cs rs = roots hash true limit cs rs := by
+  simp only [roots,agree]
+
+theorem rootInfo (ok : roots hash back limit cs rs = some ys) :
+    ∃ table, build hash back limit 0 cs = some table ∧
+      ys = lookup table rs ∧ (∀ j ∈ rs, j < cs.length) ∧
+      rs ≠ [] ∧ (∀ y ∈ ys,y.1 = 0) := by
+  obtain ⟨table,h,rest⟩ := Option.bind_eq_some_iff.mp ok
+  obtain ⟨out,j,e⟩ := Option.bind_eq_some_iff.mp rest
+  split at e
+  · rename_i f
+    cases e
+    simp [List.all_eq_true] at f
+    simp [linkIff,size h] at j
+    exact ⟨table,h,j.2,j.1,f.1,fun y hy => f.2 y.1 y.2 hy⟩
+  contradiction
+
+abbrev Item := Record × Nat × List Nat
+def width (m : Nat) := 34*(Levels.count m + 1)
+def valid (w : Nat) (x : Item) := Wide.valid w x.1 ∧ x.2.1 < 8 ∧
+  (x.2.2 = [] ∨ x.2.2.length = width x.2.1)
+
+def wire (w : Nat) (x : Item) :=
+  let c := x.1
+  let a := 32*x.2.1 + (if x.2.2.isEmpty then 0 else 16) + (c.special.toNat*8 + c.refs.length)
+  a :: (2*c.payload.length-c.odd.toNat) :: (x.2.2 ++ (c.payload ++ Wide.many w c.refs))
+
+def read (w : Nat) : List Nat → Option (Item × List Nat)
+  | a::b::tail => do
+    let n := if a%32 < 16 then 0 else width (a/32)
+    if a ≥ 256 ∨ tail.length < n then none else
+    let (c,rest) ← Wide.read w (a%16::b::tail.drop n)
+    pure ((c,a/32,tail.take n),rest)
+  | _ => none
+
+theorem record (w : Nat) (x : Item) (tail : List Nat) (ok : valid w x) :
+    read w (wire w x ++ tail) = some (x,tail) := by
+  obtain ⟨c,m,stored⟩ := x
+  obtain ⟨h,b,hs⟩ := ok
+  change m < 8 at b
+  let a := 32*m + (if stored.isEmpty then 0 else 16) + (c.special.toNat*8 + c.refs.length)
+  have bound : c.special.toNat*8 + c.refs.length < 16 := by
+    have z : c.refs.length ≤ 4 := h.1.1
+    cases c.special <;> simp <;> omega
+  have facts : a < 256 ∧ a/32 = m ∧ a%16 = c.special.toNat*8 + c.refs.length ∧
+      (if a%32 < 16 then 0 else width (a/32)) = stored.length := by
+    rcases hs with empty | len
+    · change stored = [] at empty
+      simp [a,empty]
+      omega
+    · change stored.length = width m at len
+      have ne : stored.isEmpty = false := by simp; intro e; simp [width,e] at len
+      simp only [a,ne,Bool.false_eq_true,ite_false]
+      split
+      · omega
+      rw [show (32*m+16+(c.special.toNat*8+c.refs.length))/32=m by omega]
+      exact ⟨by omega,by omega,by omega,len.symm⟩
+  obtain ⟨small,mask,low,count⟩ := facts
+  have raw := Wide.record w c tail h
+  simp only [Wide.wire,List.cons_append,List.append_assoc] at raw
+  dsimp only [a] at count small mask low
+  simp only [wire,List.cons_append,List.append_assoc,read,count]
+  simp only [mask,low,Nat.not_le.mpr small,
+    List.length_append,Nat.not_lt.mpr (Nat.le_add_right _ _),or_self,ite_false,List.drop_left,
+    List.take_left,raw]
+  rfl
+
+open Wide (consume takeMany emit many sequence word manySize)
+def scan (w : Nat) : Nat → List Nat → Option (List Item × List Nat)
+  | 0, bs => some ([],bs)
+  | n+1, bs => do
+    let (c,rest) ← read w bs
+    let (cs,tail) ← scan w n rest
+    pure (c::cs,tail)
+
+theorem records (w : Nat) (cs : List Item) (tail : List Nat) (ok : ∀ c ∈ cs, valid w c) :
+    scan w cs.length (cs.flatMap (wire w) ++ tail) = some (cs,tail) := by
+  induction cs with
+  | nil => rfl
+  | cons c cs ih =>
+    simp only [List.forall_mem_cons] at ok
+    simp only [List.length_cons,List.flatMap_cons,List.append_assoc,scan]
+    rw [record w c _ ok.1]
+    simp [ih ok.2]
+
+def fits (w z : Nat) (roots : List Nat) (cs : List Item) : Prop :=
+  0 < w ∧ w ≤ 4 ∧ 0 < z ∧ z ≤ 8 ∧ cs.length < 256^w ∧ roots.length < 256^w ∧
+  (cs.flatMap (wire w)).length < 256^z ∧ (∀ x ∈ roots, x < 256^w) ∧
+  (∀ c ∈ cs, valid w c)
+
+theorem minSize (w : Nat) (cs : List Item) :
+    2*cs.length ≤ (cs.flatMap (wire w)).length := by
+  induction cs with
+  | nil => simp
+  | cons c cs ih =>
+    simp only [List.length_cons,List.flatMap_cons,List.length_append]
+    have : 2 ≤ (wire w c).length := by simp [wire]
+    omega
+
+def entries (cache : Bool) (w : Nat) (refs : List Nat) (i pos : Nat) : List Item → List Nat
+  | [] => []
+  | x::xs =>
+    let next := pos + (wire w x).length
+    (if cache then 2*next + (decide (refs.count i > 1)).toNat else next) ::
+      entries cache w refs (i+1) next xs
+
+def tableBytes (cache : Bool) (w z : Nat) (rs : List Nat) (cells : List Item) :=
+  many z (entries cache w (rs ++ cells.flatMap (fun c => c.1.refs)) 0 0 cells)
+
+theorem indexLength (cache : Bool) (w z : Nat) (rs : List Nat) (cells : List Item) :
+    (tableBytes cache w z rs cells).length = cells.length*z := by
+  have len (refs : List Nat) (i pos : Nat) : (entries cache w refs i pos cells).length = cells.length := by
+    induction cells generalizing i pos with
+    | nil => rfl
+    | cons x xs ih => simp [entries,ih]
+  rw [tableBytes,Frames.manyLength,len]
+
+def frame (idx crc cache : Bool) (w z : Nat) (roots : List Nat) (cs : List Item) :=
+  let body := cs.flatMap (wire w)
+  let index := if idx then tableBytes cache w z roots cs else []
+  let raw := [181,238,156,114,Frame.flag idx crc w + cache.toNat*32,z] ++ (emit w cs.length ++
+    (emit w roots.length ++ (emit w 0 ++ (emit z body.length ++
+      (many w roots ++ (index ++ body))))))
+  if crc then raw ++ Frame.checksum raw else raw
+
+-- Decode counts and body, then compare the regenerated envelope including
+-- every index entry and checksum byte. Check sizes before traversing lists.
+def candidate (idx : Bool) (w z : Nat) (raw : List Nat) : Option (List Nat × List Item) := do
+  let (n,b) ← consume w (raw.drop 6)
+  let (r,b) ← consume w b
+  let (_,b) ← consume w b
+  let (size,b) ← consume z b
+  if r > b.length then none else
+    let (roots,b) ← takeMany w r b
+    let data := b.drop (if idx then n*z else 0)
+    if n > data.length/2 then none else
+      let (cs,rest) ← scan w n data
+      if data.length = size + rest.length then some (roots,cs) else none
+
+def parse (idx crc cache : Bool) (w z : Nat) (raw : List Nat) :=
+  match candidate idx w z raw with
+  | some (roots,cs) => if frame idx crc cache w z roots cs = raw then some (roots,cs) else none
+  | none => none
+
+theorem exactFrame (idx crc cache : Bool) (w z : Nat) (raw roots : List Nat) (cs : List Item)
+    (ok : parse idx crc cache w z raw = some (roots,cs)) :
+    frame idx crc cache w z roots cs = raw := by
+  unfold parse at ok
+  split at ok
+  · split at ok
+    · simp at ok; obtain ⟨rfl,rfl⟩ := ok; assumption
+    · contradiction
+  · contradiction
+
+theorem readBody (idx cache : Bool) (w z : Nat) (roots : List Nat) (cs : List Item)
+    (flags : Nat) (tail : List Nat) (ok : fits w z roots cs) :
+    let body := cs.flatMap (wire w)
+    let table := if idx then tableBytes cache w z roots cs else []
+    let raw := [181,238,156,114,flags,z] ++ (emit w cs.length ++ (emit w roots.length ++
+      (emit w 0 ++ (emit z body.length ++ (many w roots ++ (table ++ (body ++ tail)))))))
+    candidate idx w z raw = some (roots,cs) := by
+  obtain ⟨p,_,_,_,n,r,size,rf,cf⟩ := ok
+  have zero : 0 < 256^w := by omega
+  have a := manySize w roots p
+  have b := minSize w cs
+  have h2 : ¬ cs.length > ((cs.flatMap (wire w)).length + tail.length) / 2 := by omega
+  have drop : ∀ t xs : List Nat, List.drop t.length (t ++ xs) = xs := by simp
+  cases idx <;> simp [-List.length_flatMap,-List.append_assoc,candidate,word _ _ n,
+    word _ _ r,word _ _ zero,word _ _ size,sequence w roots _ rf,
+    records w cs tail cf,h2,← indexLength cache w z roots cs,drop]
+  all_goals omega
+
+theorem roundtrip (idx crc cache : Bool) (w z : Nat) (roots : List Nat) (cs : List Item)
+    (ok : fits w z roots cs) :
+    parse idx crc cache w z (frame idx crc cache w z roots cs) = some (roots,cs) := by
+  have h : candidate idx w z (frame idx crc cache w z roots cs) = some (roots,cs) := by
+    let body := cs.flatMap (wire w)
+    let index := if idx then tableBytes cache w z roots cs else []
+    let tagged := [181,238,156,114,Frame.flag idx true w + cache.toNat*32,z] ++ (emit w cs.length ++
+      (emit w roots.length ++ (emit w 0 ++ (emit z body.length ++
+        (many w roots ++ (index ++ body))))))
+    cases crc
+    · simpa only [frame,Bool.false_eq_true,ite_false,List.append_nil] using
+        readBody idx cache w z roots cs (Frame.flag idx false w + cache.toNat*32) [] ok
+    · simpa only [frame,ite_true,List.append_assoc] using
+        readBody idx cache w z roots cs (Frame.flag idx true w + cache.toNat*32) (Frame.checksum tagged) ok
+  simp [parse,h]
+
+
+def values (m : Nat) (bs : List Nat) : List Observation :=
+  let n := Levels.count m
+  (List.range n).map fun i =>
+    (bs[32*n+2*i]?.getD 0 * 256 + bs[32*n+2*i+1]?.getD 0,(bs.drop (32*i)).take 32)
+
+def project (x : Item) : Option Wire := do
+  let (c,m,s) := x
+  if !Graph.complete c then none else
+  let k ← if !c.special then some Kind.ordinary else if c.odd then none else
+    match c.payload with
+    | 1::_::data => some (.branch (values m data))
+    | 2::_ => some .library
+    | 3::_ => some .proof
+    | 4::_ => some .update
+    | _ => none
+  pure ⟨k,m,2*c.payload.length-c.odd.toNat,c.payload,c.refs,s⟩
+
+def load (hash : Hash) (back : Bool) (limit : Nat) (idx crc cache : Bool) (w z : Nat)
+    (raw : List Nat) := do
+  let (rs,items) ← parse idx crc cache w z raw
+  if cache && !idx || w == 0 || w > 4 || z == 0 || z > 8 ||
+      (idx && !(entries cache w (rs ++ items.flatMap (fun (x : Item) => x.1.refs)) 0 0 items).all
+        (· < 256^z)) then none else
+  let cells ← items.mapM project
+  roots hash back limit cells rs
+
+variable {w z : Nat} {idx crc cache : Bool} {raw : List Nat} {items : List Item}
+
+theorem fullAgreement :
+    load hash false limit idx crc cache w z raw = load hash true limit idx crc cache w z raw := by
+  simp only [load,rootAgreement]
+
+theorem readExact (ok : load hash back limit idx crc cache w z raw = some ys) :
+    ∃ rs items cells, frame idx crc cache w z rs items = raw ∧
+      items.mapM project = some cells ∧ roots hash back limit cells rs = some ys := by
+  obtain ⟨⟨starts,rows⟩,h,e⟩ := Option.bind_eq_some_iff.mp ok
+  dsimp only at e
+  split at e
+  · contradiction
+  obtain ⟨cells,a,b⟩ := Option.bind_eq_some_iff.mp e
+  exact ⟨starts,rows,cells,exactFrame _ _ _ _ _ _ _ _ h,a,b⟩
+
+theorem accepted (fit : fits w z rs items) (mode : cache = true → idx = true)
+    (room : idx = true → ∀ x ∈ entries cache w (rs ++ items.flatMap (fun (x : Item) => x.1.refs)) 0 0 items,
+      x < 256^z) (graph : items.mapM project = some cs) :
+    load hash back limit idx crc cache w z (frame idx crc cache w z rs items) =
+      roots hash back limit cs rs := by
+  have h := roundtrip idx crc cache w z rs items fit
+  obtain ⟨a,b,d,e,_⟩ := fit
+  have hw : w ≠ 0 := by omega
+  have hz : z ≠ 0 := by omega
+  cases idx
+  · have no : cache = false := by cases cache <;> simp_all
+    subst cache
+    simp [load,h,hw,hz,Nat.not_lt_of_le b,Nat.not_lt_of_le e,graph]
+  · simp [load,h,hw,hz,Nat.not_lt_of_le b,Nat.not_lt_of_le e,graph]
+    exact fun x hx bad => False.elim (Nat.not_lt_of_le bad (room rfl x hx))
+
+-- Changing metadata at one physical row leaves its whole suffix unchanged.
+theorem suffix (ok : build hash back limit base cs = some xs) (n : Nat) (h : n ≤ cs.length) :
+    build hash back limit (base+n) (cs.drop n) = some (xs.drop n) := by
+  induction n generalizing cs base xs with
+  | zero => simpa
+  | succ n ih =>
+    cases cs with
+    | nil => simp at h
+    | cons a tail =>
+      rw [build] at ok
+      obtain ⟨rest,e,more⟩ := Option.bind_eq_some_iff.mp ok
+      obtain ⟨_,_,more⟩ := Option.bind_eq_some_iff.mp more
+      obtain ⟨_,_,eq⟩ := Option.bind_eq_some_iff.mp more
+      cases eq
+      simpa [show base+n.succ=base+1+n by omega] using ih e (by simpa using h)
+
+theorem rejectStored (ok : build hash back limit 0 cs = some xs)
+    (cell : cs[i]? = some c) (entry : xs[i]? = some x)
+    (marked : raw ≠ []) (wrong : raw ≠ Special.fields x.2) :
+    build hash back limit 0 (cs.set i {c with stored := raw}) = none := by
+  cases e : build hash back limit 0 (cs.set i {c with stored := raw}) with
+  | none => rfl
+  | some table =>
+    have hi := (List.getElem?_eq_some_iff.mp cell).choose
+    obtain ⟨v,links,f,p,q⟩ := atRow ok cell
+    have eq : v = x := Option.some.inj (f.symm.trans entry)
+    subst v
+    have changed : (cs.set i {c with stored := raw})[i]? = some {c with stored := raw} := by
+      simp [hi]
+    obtain ⟨y,other,_,a,b⟩ := atRow e changed
+    have same := suffix ok (i+1) hi
+    have tail := suffix e (i+1) (by rw [List.length_set]; omega)
+    rw [List.drop_set_of_lt (by omega)] at tail
+    rw [Option.some.inj (tail.symm.trans same)] at a
+    rw [Option.some.inj (a.symm.trans p)] at b
+    obtain ⟨_,_,_,k,_,_,s,_⟩ := rowInfo b
+    have obs : y.2 = x.2 := k.trans (rowInfo q).2.2.2.1.symm
+    exact False.elim (wrong ((s.resolve_left marked).trans (congrArg Special.fields obs)))
+
+end Cells.Layered
+
+#print axioms Cells.Layered.sameRow
+#print axioms Cells.Layered.sameStep
+#print axioms Cells.Layered.agree
+#print axioms Cells.Layered.rowInfo
+#print axioms Cells.Layered.linkIff
+#print axioms Cells.Layered.size
+#print axioms Cells.Layered.atRow
+#print axioms Cells.Layered.exactSlot
+#print axioms Cells.Layered.checked
+#print axioms Cells.Layered.rootAgreement
+#print axioms Cells.Layered.rootInfo
+#print axioms Cells.Layered.record
+#print axioms Cells.Layered.records
+#print axioms Cells.Layered.minSize
+#print axioms Cells.Layered.indexLength
+#print axioms Cells.Layered.exactFrame
+#print axioms Cells.Layered.readBody
+#print axioms Cells.Layered.roundtrip
+#print axioms Cells.Layered.fullAgreement
+#print axioms Cells.Layered.readExact
+#print axioms Cells.Layered.accepted
+#print axioms Cells.Layered.suffix
+#print axioms Cells.Layered.rejectStored

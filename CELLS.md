@@ -594,6 +594,58 @@ storage and compressed reads. The projected proofs assume valid anchor
 observations. They do not model virtualization or an unrestricted
 mixed-level graph parser.
 
+## Complete mixed-level frames
+
+[Layered](check/cells/Cells.lean) reads a whole generic BOC. Each
+first descriptor supplies its three mask bits, metadata flag, kind
+and reference count. Each stored table takes 34 bytes per significant
+slot, including the final slot on a pruned branch. The payload has
+its own completion rule. Optional index and cache entries use the end
+of each row and the number of incoming references including roots.
+The parser compares the regenerated frame, including CRC when present.
+
+For widths 1–4 and 1–8 with fitting counts, offsets and references,
+`roundtrip` and `accepted` reduce loading an encoded table to its
+projected graph decision. `readExact` recovers the exact encoding
+after success. On any list of mixed cells, `exactSlot` shows that
+physical children resolve in order to strictly later rows, including
+repeated references. `checked` requires every visible depth to fit and
+every stored field to match. `rejectStored` proves that replacing one
+row's fields by any different nonempty table fails regardless of the
+prefix. `fullAgreement` includes refusal and ordered zero-mask roots.
+Both sweeps share the layout and parser. They differ in how they
+select endpoints of each level interval.
+
+[Replay](check/cells/layered_graph.py) tests all seven branch masks
+under shared ordinary and proof parents, a library, an update and any
+proof wrappers needed to reduce the root mask. For 336 frames Lean
+checks every observation against a Python calculation with fixed
+representation-to-digest pairs. The codecs report the expected root
+and digest of the unmarked normal encoding. Full storage and two
+compressed formats give 2,688 cross-decodes. A further 182 inputs
+alter one hash or depth at each possible stored slot. The Lean driver
+also requires the graph without those fields to succeed. The historical
+Rust pins listed in `OLD_PRUNED` reject 168 otherwise valid inputs
+carrying a marked pruned cell. The replay checks those refusals
+separately. The correction in 817db5ca matches the C++ size rule.
+
+## R13 evidence inventory
+
+The [target list](check/cells/paths.tsv) binds 22 review areas to
+named Lean results and mandatory replay receipts. The CI controls
+check each name, declaration audit and receipt against the live gates.
+This inventory records evidence and its limits. It does not infer
+production equivalence from the presence of a test.
+
+The general mixed-frame model assumes bytes, exact consumption, the
+specified widths and a common digest function. It leaves out permissive
+trailing data, virtual cells, state-dependent compression, callback
+interruptions and storage faults. General weight-based normalization
+of arbitrary mixed graphs is still separate from the ordinary graph
+proof. Native coverage of mixed canonical bytes, decompression and
+reader variants is finite. A proof for every legal LZ4 match sequence
+and every native I/O path remains open.
+
 ## Stored root metadata
 
 Cells.Stored extends the compact profile to a single level-zero root
