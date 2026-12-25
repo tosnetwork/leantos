@@ -1552,7 +1552,8 @@ for group, markers in GROUPS.items():
             fails(validate, group, data.replace(marker, ""))
         for namespace, count in [
             ("Machine.Store", 13),
-            ("Machine.IntegerStore", 15),
+            ("Machine.Numbers", 27),
+            ("Machine.IntegerStore", 41),
             ("Machine.BitStore", 16),
             ("Machine.SpecialEnd", 16),
             ("Machine.DataPush", 16),
@@ -1563,7 +1564,7 @@ for group, markers in GROUPS.items():
             ("Machine.LoopFlow", 16),
             ("Machine.Register", 16),
             ("Machine.ExitFlow", 20),
-            ("Machine.VarInteger", 16),
+            ("Machine.VarInteger", 31),
             ("Machine.Page", 18),
             ("Machine.CatchFlow", 18),
             ("Machine.ClosureFlow", 20),

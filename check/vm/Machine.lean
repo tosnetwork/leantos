@@ -8132,3 +8132,649 @@ end Machine.Literal
 #print axioms Machine.Division.absolute
 #print axioms Machine.Division.unsignedRead
 #print axioms Machine.Division.driver
+
+namespace Machine.IntegerStore
+
+-- Interpret a serialized payload as unsigned bits. The suffix stands for
+-- the untouched part of a larger slice.
+def bits (le : Bool) (w : Nat) (x : Int) := (payload le w x).map Int.toNat
+def msb (w u : Nat) := (List.range w).map fun i => if u.testBit (w-1-i) then 1 else 0
+
+theorem bitLength (le : Bool) (w : Nat) (x : Int) : (bits le w x).length = w := by
+  simp [bits,payload]
+
+theorem headBits (le : Bool) (w : Nat) (x : Int) (tail : List Nat) :
+    ((bits le w x) ++ tail).take w = bits le w x := by
+  rw [List.take_append_of_le_length (by simp [bitLength]),List.take_of_length_le (by simp [bitLength])]
+
+theorem tailBits (le : Bool) (w : Nat) (x : Int) (tail : List Nat) :
+    ((bits le w x) ++ tail).drop w = tail := by
+  simp [bitLength]
+
+theorem bigForm (w : Nat) (x : Int) : bits false w x = msb w (x % 2^w).toNat := by
+  simp [bits,payload,List.map_map,Function.comp_def,index,msb,apply_ite Int.toNat]
+
+theorem msbStep (w u : Nat) :
+    msb (w+1) u = msb w (u/2) ++ [u%2] := by
+  rw [msb,msb,List.range_succ,List.map_append]
+  congr 1
+  · apply List.map_congr_left
+    intro i hi
+    have := List.mem_range.mp hi
+    rw [show u/2 = u/2^1 from rfl,Nat.testBit_div_two_pow]
+    rw [show w+1-1-i = w-1-i+1 by omega]
+  · simp [Nat.testBit_eq_decide_div_mod_eq]
+    split <;> omega
+
+theorem msbRead (w u : Nat) : Numbers.big (msb w u) = u % 2^w := by
+  induction w generalizing u with
+  | zero => simp [Numbers.big,msb,Nat.mod_one]
+  | succ w ih =>
+    rw [msbStep,Numbers.big,List.foldl_append,List.foldl_cons,List.foldl_nil]
+    change 2*Numbers.big (msb w (u/2))+u%2 = _
+    rw [ih,Nat.pow_succ',Nat.mod_mul]
+    omega
+
+theorem littleBlock (m i : Nat) (x : Int) (tail : List Nat) (hi : i < m) :
+    (((bits true (8*m) x) ++ tail).drop (8*i)).take 8 =
+      msb 8 ((x % 2^(8*m)).toNat / 2^(8*i)) := by
+  apply List.ext_getElem
+  · simp [bitLength,msb];omega
+  intro j hj hk
+  have h : j < 8 := by simpa [msb] using hk
+  rw [List.getElem_take,List.getElem_drop,List.getElem_append_left (by rw [bitLength];omega)]
+  simp only [bits,payload,List.getElem_map,List.getElem_range,msb,index,ite_true,
+    Nat.testBit_div_two_pow]
+  rw [show ((8*i+j)/8*8+(7-(8*i+j)%8)) = (8-1-j)+8*i by omega]
+  split <;> rfl
+
+def collect (m u : Nat) :=
+  (List.range m).foldr (fun i n => (u / 2^(8*i)) % 2^8 + 256*n) 0
+
+theorem collectStep (m u : Nat) :
+    collect (m+1) u = u%256 + 256 * collect m (u/256) := by
+  rw [collect,collect,List.range_succ_eq_map,List.foldr_cons,List.foldr_map]
+  have e (j : Nat) : u / 2^(8*(j+1)) = u/256/2^(8*j) := by
+    rw [Nat.mul_succ,Nat.pow_add,Nat.mul_comm _ (2^8),Nat.div_div_eq_div_mul]
+  simp only [e,Nat.mul_zero,Nat.pow_zero,Nat.div_one,show 2^8 = 256 by decide]
+
+theorem collectValue (m u : Nat) : collect m u = u % 2^(8*m) := by
+  induction m generalizing u with
+  | zero => simp [collect,Nat.mod_one]
+  | succ m ih =>
+    rw [collectStep,ih,Nat.mul_succ,Nat.pow_add,Nat.mul_comm _ (2^8),Nat.mod_mul]
+
+theorem littleRead (m : Nat) (x : Int) (tail : List Nat) :
+    Numbers.little m (bits true (8*m) x ++ tail) = (x%2^(8*m)).toNat % 2^(8*m) := by
+  rw [←collectValue,Numbers.little,collect]
+  generalize eq : List.range m = is
+  have bound : ∀ i ∈ is, i < m := by rw [←eq];simp
+  clear eq
+  induction is with
+  | nil => rfl
+  | cons i is ih =>
+    rw [List.foldr_cons,List.foldr_cons,littleBlock _ _ _ _ (bound i (by simp)),msbRead]
+    rw [ih (fun j hj => bound j (by simp [hj]))]
+
+theorem trunc (w : Nat) (x : Int) :
+    (x % 2^w).toNat % 2^w = (x % 2^w).toNat := by
+  have h : (0:Int) < 2^w := Int.pow_pos (by decide)
+  have := Int.emod_lt_of_pos x h
+  apply Nat.mod_eq_of_lt
+  rw [←Int.ofNat_lt,Int.natCast_pow, show ((2:Nat):Int) = 2 by decide]
+  omega
+
+theorem bigRead (w : Nat) (x : Int) :
+    Numbers.big (bits false w x) = (x % 2^w).toNat := by
+  rw [bigForm,msbRead,trunc]
+
+end Machine.IntegerStore
+
+namespace Machine.IntegerStore
+
+variable {s le : Bool} {x : Int} {w : Nat}
+
+theorem signedResidue (n : Nat) (h : Bits.fits true (n+1) x) :
+    Literal.signed (x%2^(n+1)).toNat (2^n) = x := by
+  simp only [Bits.fits,ite_true,Int.pow_succ] at h
+  have pos : (0:Int) < 2^n := Int.pow_pos (by decide)
+  have cast : ((2^n:Nat):Int) = 2^n := Int.natCast_pow 2 n
+  have rem : x%2^(n+1) = (if x < 0 then x + 2^(n+1) else x) := by
+    rw [Int.pow_succ]
+    split
+    · have t := Int.add_emod_right x (2^n*2)
+      exact t.symm.trans (Int.emod_eq_of_lt (by omega) (by omega))
+    · exact Int.emod_eq_of_lt (by omega) (by omega)
+  rw [Literal.signed,rem,Int.pow_succ]
+  split <;> split <;> omega
+
+theorem interpret (h : Bits.fits s w x) :
+    (if s && w != 0 then Literal.signed (x%2^w).toNat (2^(w-1)) else
+      Int.ofNat (x%2^w).toNat) = x := by
+  cases s with
+  | false =>
+    simp [Bits.fits] at h
+    rw [Int.emod_eq_of_lt h.1 h.2]
+    exact Int.toNat_of_nonneg h.1
+  | true =>
+    cases w with
+    | zero => rw [(zeroFits ..).mp h]; rfl
+    | succ n => exact signedResidue n h
+
+theorem bigRoundTrip (h : Bits.fits s w x) (tail : List Nat) :
+    Numbers.value false s w (bits false w x ++ tail) = x := by
+  simp only [Numbers.value,Bool.false_eq_true,ite_false,headBits,bigRead,List.length_append,
+    bitLength,show w-(w+tail.length) = 0 by omega,Nat.pow_zero,Nat.mul_one]
+  exact interpret h
+
+theorem littleRoundTrip (h : Bits.fits s w x) (align : w%8 = 0) (tail : List Nat) :
+    Numbers.value true s w (bits true w x ++ tail) = x := by
+  have eq : Numbers.little (w/8) (bits true w x ++ tail) = (x%2^w).toNat := by
+    have t := littleRead (w/8) x tail
+    rw [show 8*(w/8) = w by omega,trunc] at t
+    exact t
+  simp only [Numbers.value,ite_true,eq]
+  exact interpret h
+
+theorem valueRoundTrip (h : Bits.fits s w x) (aligned : le = true → w%8 = 0) (tail : List Nat) :
+    Numbers.value le s w (bits le w x ++ tail) = x := by
+  cases le
+  · exact bigRoundTrip h tail
+  · exact littleRoundTrip h (aligned rfl) tail
+
+theorem loadRoundTrip (h : Bits.fits s w x) (aligned : le = true → w%8 = 0) (tail : List Nat)
+    (refs : Nat) (pre quiet : Bool) :
+    Numbers.load le s pre quiet w refs (bits le w x ++ tail) =
+      (0,Numbers.encode x ++ (if pre then [] else
+        [Int.ofNat w,Int.ofNat (w+tail.length),0,Int.ofNat refs]) ++ if quiet then [-1] else []) := by
+  simp only [Numbers.load,List.length_append,bitLength,valueRoundTrip h aligned,
+    ite_eq_left (Nat.le_add_right w tail.length)]
+
+theorem writeRead (h : Bits.fits s w x) (aligned : le = true → w%8 = 0)
+    (tail : List Nat) (n refs : Nat) (room : n+w ≤ 1023) (rev : Bool) :
+    let out := write false rev le s false n w x
+    out.1 = 0 ∧ out.2.head? = some 0 ∧
+    Numbers.load le s false false w refs (out.2.tail.map Int.toNat ++ tail) =
+      (0,Numbers.encode x ++ [Int.ofNat w,Int.ofNat (w+tail.length),0,Int.ofNat refs]) := by
+  have t := loadRoundTrip h aligned tail refs false false
+  simpa [write,Nat.not_lt.mpr room,h,bits] using t
+
+end Machine.IntegerStore
+
+namespace Machine.VarInteger
+open IntegerStore
+
+variable {x : Int} {s : Bool} {w m : Nat}
+
+def encoded (w m : Nat) (x : Int) := bits false w m ++ bits false (8*m) x
+
+theorem encodeLength (w m : Nat) (x : Int) : (encoded w m x).length = w+8*m := by
+  simp [encoded,bitLength]
+
+theorem prefixSize (ok : m < 2^w) (tail : List Nat) :
+    Numbers.big ((encoded w m x ++ tail).take w) = m := by
+  rw [encoded,List.append_assoc,headBits,bigRead]
+  have h : (m:Int) < 2^w := by simpa using Int.ofNat_lt.mpr ok
+  rw [Int.emod_eq_of_lt (by omega) h,Int.toNat_natCast]
+
+theorem consume (len : lengthFor s w x = some m) (tail : List Nat) (r : Nat) :
+    read s w r (encoded w m x ++ tail) =
+      (0,Numbers.encode x ++ [Int.ofNat (w+8*m), Int.ofNat (w+8*m+tail.length),0,Int.ofNat r]) := by
+  obtain ⟨h,ok,_⟩ := (shortest ..).mp len
+  rw [remainder s w r m _ (prefixSize ok tail) (by simp [encodeLength])]
+  rw [List.length_append,encodeLength,encoded,List.append_assoc,tailBits,bigRoundTrip h]
+
+theorem storeRead (len : lengthFor s w x = some m) (used : Nat) (room : used+w+8*m ≤ 1023)
+    (tail : List Nat) (r : Nat) :
+    let out := store s w used x
+    out.1 = 0 ∧ read s w r (out.2.map Int.toNat ++ tail) =
+      (0,Numbers.encode x ++ [Int.ofNat (w+8*m),Int.ofNat (w+8*m+tail.length),0,Int.ofNat r]) := by
+  simpa [store,len,Nat.not_lt.mpr room,encoded,bits] using consume len tail r
+
+end Machine.VarInteger
+
+namespace Machine.Numbers
+
+def binary (xs : List Nat) := ∀ a ∈ xs, a < 2
+variable {xs ys : List Nat} {n m : Nat}
+
+theorem binaryTake (h : binary xs) (n : Nat) : binary (xs.take n) :=
+  fun _ ha => h _ (List.mem_of_mem_take ha)
+
+theorem binaryDrop (h : binary xs) (n : Nat) : binary (xs.drop n) :=
+  fun _ ha => h _ (List.mem_of_mem_drop ha)
+
+theorem bigAppend (xs ys : List Nat) :
+    big (xs ++ ys) = big xs * 2^ys.length + big ys := by
+  unfold big
+  rw [List.foldl_append]
+  suffices aux : ∀ a b, ys.foldl (fun v i => 2*v+i) (a+b) =
+      a*2^ys.length + ys.foldl (fun v i => 2*v+i) b by
+    exact aux _ 0
+  intro a b
+  induction ys generalizing a b with
+  | nil => simp
+  | cons x ys ih =>
+    rw [List.foldl_cons,List.foldl_cons,List.length_cons,Nat.pow_succ,
+      show 2*(a+b)+x = 2*a+(2*b+x) by omega,ih]
+    grind
+
+theorem bigUnique (h : binary xs) (k : binary ys) (len : xs.length = ys.length)
+    (eq : big xs = big ys) : xs = ys := by
+  induction xs generalizing ys with
+  | nil => cases ys <;> simp_all
+  | cons a xs ih =>
+    cases ys with
+    | nil => simp at len
+    | cons b ys =>
+      have l := Nat.succ.inj len
+      have ha : binary xs := fun _ hx => h _ (by simp [hx])
+      have hb : binary ys := fun _ hy => k _ (by simp [hy])
+      have ta := bigBound xs ha
+      have tb := bigBound ys hb
+      change big ([a]++xs) = big ([b]++ys) at eq
+      rw [bigAppend,bigAppend,l] at eq
+      rw [l] at ta
+      have one (d : Nat) : big [d] = d := by simp [big]
+      rw [one,one] at eq
+      have qa : a < 2 := h _ (by simp)
+      have qb : b < 2 := k _ (by simp)
+      have ea : a = b := by
+        have ea : a = 0 ∨ a = 1 := by omega
+        have eb : b = 0 ∨ b = 1 := by omega
+        rcases ea with rfl|rfl <;> rcases eb with rfl|rfl <;>
+          simp at eq <;> omega
+      rw [ea] at eq
+      exact List.cons.injEq .. |>.mpr ⟨ea,ih ha hb l (Nat.add_left_cancel eq)⟩
+
+theorem littleStep (m : Nat) (xs : List Nat) :
+    little (m+1) xs = big (xs.take 8) + 256*little m (xs.drop 8) := by
+  rw [little,little,List.range_succ_eq_map,List.foldr_cons,List.foldr_map]
+  have eq (i : Nat) : 8*(i+1) = 8+8*i := by omega
+  simp only [Nat.mul_zero,List.drop_zero,List.drop_drop,eq]
+
+theorem littleBound (h : binary xs) (m : Nat) : little m xs < 2^(8*m) := by
+  induction m generalizing xs with
+  | zero => simp [little]
+  | succ m ih =>
+    rw [littleStep,Nat.mul_succ,Nat.pow_add]
+    have b := bigBound _ (binaryTake h 8)
+    have t := Nat.pow_le_pow_right (show 0 < 2 by decide) (show (xs.take 8).length ≤ 8 by simp; omega)
+    have := ih (binaryDrop h 8)
+    omega
+
+theorem littleUnique (h : binary xs) (k : binary ys)
+    (a : xs.length = 8*m) (b : ys.length = 8*m) (eq : little m xs = little m ys) : xs = ys := by
+  induction m generalizing xs ys with
+  | zero => simp_all
+  | succ m ih =>
+    rw [littleStep,littleStep] at eq
+    have la : (xs.take 8).length = 8 := by simp [a]; omega
+    have lb : (ys.take 8).length = 8 := by simp [b]; omega
+    have pa := bigBound _ (binaryTake h 8)
+    have pb := bigBound _ (binaryTake k 8)
+    rw [la] at pa
+    rw [lb] at pb
+    have top := bigUnique (binaryTake h 8) (binaryTake k 8) (la.trans lb.symm) (by omega)
+    have rest := ih (binaryDrop h 8) (binaryDrop k 8)
+      (by simp [a];omega) (by simp [b];omega) (by omega)
+    exact (List.take_append_drop 8 xs).symm.trans
+      ((congr (congrArg List.append top) rest).trans (List.take_append_drop 8 ys))
+
+end Machine.Numbers
+
+namespace Machine.IntegerStore
+open Numbers
+variable {s le : Bool} {w n : Nat} {xs : List Nat}
+
+theorem legalBits (le : Bool) (w : Nat) (x : Int) : binary (bits le w x) := by
+  intro i hi
+  obtain ⟨a,ha,rfl⟩ := List.mem_map.mp hi
+  obtain ⟨j,_,rfl⟩ := List.mem_map.mp ha
+  split <;> decide
+
+def recover (s : Bool) (w u : Nat) : Int :=
+  if s && w != 0 then Literal.signed u (2^(w-1)) else Int.ofNat u
+
+theorem fitsRecovered (s : Bool) (h : n < 2^w) :
+    Bits.fits s w (recover s w n) := by
+  have b : (n:Int) < 2^w := by simpa using Int.ofNat_lt.mpr h
+  cases s with
+  | false => simp [recover,Bits.fits,b]
+  | true =>
+    cases w with
+    | zero => rw [zeroFits];simp [recover];omega
+    | succ w =>
+      have u := signBoundary n (w+1) (by omega) h
+      simp only [recover,Bits.fits,ite_true,Int.pow_succ]
+      change -(2^w * 2 : Int) ≤ 2 * Literal.signed n (2^w) ∧ 2 * Literal.signed n (2^w) < 2^w * 2
+      change -(2^w : Int) ≤ Literal.signed n (2^w) ∧ Literal.signed n (2^w) < 2^w at u
+      omega
+
+theorem recoverLow (s : Bool) (h : n < 2^w) :
+    (recover s w n % 2^w).toNat = n := by
+  have b : (n:Int) < 2^w := by simpa using Int.ofNat_lt.mpr h
+  unfold recover
+  split
+  · cases w with
+    | zero => simp_all
+    | succ w =>
+      simp only [Literal.signed,Nat.succ_sub_one]
+      split
+      · rw [Int.emod_eq_of_lt (by omega) b,Int.toNat_natCast]
+      · have p : 2*((2^w:Nat):Int) = 2^(w+1) := by rw [Int.pow_succ',Int.natCast_pow];rfl
+        rw [p,Int.sub_emod_right,Int.emod_eq_of_lt (by omega) b,Int.toNat_natCast]
+  · change ((n:Int) % 2^w).toNat = _
+    rw [Int.emod_eq_of_lt (by omega) b];rfl
+
+def raw (le : Bool) (w : Nat) (xs : List Nat) :=
+  if le then little (w/8) xs else big xs
+
+theorem fitRaw (le : Bool) (h : binary xs) (l : xs.length = w) :
+    raw le w xs < 2^w := by
+  unfold raw
+  split
+  · exact Nat.lt_of_lt_of_le (littleBound h _) (Nat.pow_le_pow_right (by decide) (by omega))
+  · rw [←l];exact bigBound xs h
+
+theorem readRaw (le s : Bool) (l : xs.length = w) :
+    value le s w xs = recover s w (raw le w xs) := by
+  simp [value,recover,raw,l,List.take_of_length_le (show xs.length ≤ w by omega)]
+
+theorem fitsRead (le s : Bool) (h : binary xs) (l : xs.length = w) :
+    Bits.fits s w (value le s w xs) := by
+  rw [readRaw le s l]
+  exact fitsRecovered s (fitRaw le h l)
+
+theorem exactBits (s : Bool) (h : binary xs) (l : xs.length = w)
+    (aligned : le = true → w%8 = 0) : bits le w (value le s w xs) = xs := by
+  have t := recoverLow s (fitRaw le h l)
+  rw [readRaw le s l]
+  cases le with
+  | false =>
+    exact bigUnique (legalBits _ _ _) h (by rw [bitLength,l]) ((bigRead ..).trans t)
+  | true =>
+    have a := aligned rfl
+    apply littleUnique (m := w/8) (legalBits _ _ _) h (by rw [bitLength];omega) (by omega)
+    have r := littleRead (w/8) (recover s w (raw true w xs)) []
+    rw [List.append_nil,show 8*(w/8) = w by omega,trunc,t] at r
+    exact r
+
+end Machine.IntegerStore
+
+namespace Machine.VarInteger
+open IntegerStore
+variable {s : Bool} {w m : Nat} {x : Int}
+
+def bytes (s : Bool) (x : Int) := (Bits.width s x + 7)/8
+
+theorem required (s : Bool) (x : Int) (m : Nat) :
+    Bits.fits s (8*m) x ↔ (s = false → 0 ≤ x) ∧ bytes s x ≤ m := by
+  cases s
+  · rw [←Bits.unsigned]
+    simp [bytes]
+    omega
+  · rw [←Bits.signed]
+    simp [bytes]
+    omega
+
+theorem selected (s : Bool) (w m : Nat) (x : Int) :
+    lengthFor s w x = some m ↔ (s = false → 0 ≤ x) ∧ m = bytes s x ∧ m < 2^w := by
+  rw [shortest,required]
+  constructor
+  · rintro ⟨⟨ok,le⟩,fit,least⟩
+    have eq : m ≤ bytes s x := Nat.le_of_not_gt (fun h =>
+      least _ h ((required ..).mpr ⟨ok,Nat.le_refl _⟩))
+    exact ⟨ok,Nat.le_antisymm eq le,fit⟩
+  · rintro ⟨ok,rfl,fit⟩
+    refine ⟨⟨ok,Nat.le_refl _⟩,fit,?_⟩
+    intro j lt h
+    exact Nat.not_le_of_gt lt ((required ..).mp h).2
+
+theorem compressed (h : Numbers.binary xs) (l : xs.length = 8*m)
+    (fit : m < 2^w) (s : Bool) :
+    let x := Numbers.value false s (8*m) xs
+    lengthFor s w x = some (bytes s x) ∧ bytes s x ≤ m := by
+  have h1 := (required ..).mp (fitsRead false s h l)
+  exact ⟨(selected ..).mpr ⟨h1.1,rfl,Nat.lt_of_le_of_lt h1.2 fit⟩, h1.2⟩
+
+theorem prefixRoundTrip (h : Numbers.binary xs) (l : xs.length = w) :
+    bits false w (Numbers.big xs) = xs := by
+  have e : Numbers.value false false w xs = Numbers.big xs := by
+    rw [readRaw _ _ l]
+    rfl
+  rw [←e]
+  exact exactBits false h l (by simp)
+
+theorem complete (h : Numbers.binary xs) (l : xs.length = 8*m)
+    (ok : m < 2^w) (s : Bool) :
+    let x := Numbers.value false s (8*m) xs
+    lengthFor s w x = some m ↔ bytes s x = m := by
+  have t := compressed h l ok s
+  dsimp only at *
+  constructor
+  · intro eq
+    exact Option.some.inj (t.1.symm.trans eq)
+  · intro eq
+    exact t.1.trans (congrArg some eq)
+
+theorem normal (s : Bool) (w : Nat) (data body : List Nat) (h : Numbers.binary data)
+    (p : Numbers.binary body) (l : data.length = w) (span : body.length = 8*Numbers.big data) :
+    let x := Numbers.value false s body.length body
+    let reduced := encoded w (bytes s x) x
+    reduced.length ≤ (data ++ body).length ∧
+    (reduced = data ++ body ↔ lengthFor s w x = some (Numbers.big data)) := by
+  have cap : Numbers.big data < 2^w := by rw [←l];exact Numbers.bigBound data h
+  have small := compressed p span cap s
+  have t := complete p span cap s
+  dsimp only at *
+  rw [encodeLength,List.length_append,l,span]
+  refine ⟨by omega,?_⟩
+  rw [t]
+  constructor
+  · intro e
+    have le := congrArg List.length e
+    rw [encodeLength,List.length_append,l,span] at le
+    omega
+  · intro eq
+    rw [encoded,eq,prefixRoundTrip h l,exactBits s p span (by simp)]
+
+theorem normalizedRead (s : Bool) (w r : Nat) (data body tail : List Nat)
+    (h : Numbers.binary data) (p : Numbers.binary body) (l : data.length = w)
+    (span : body.length = 8*Numbers.big data) :
+    let x := Numbers.value false s body.length body
+    let reduced := encoded w (bytes s x) x
+    (read s w r (data ++ body ++ tail)).2.take 33 = Numbers.encode x ∧
+    (read s w r (reduced ++ tail)).2.take 33 = Numbers.encode x := by
+  have cap : Numbers.big data < 2^w := by rw [←l];exact Numbers.bigBound data h
+  have small := compressed p span cap s
+  dsimp only at *
+  rw [span,consume small.1,List.append_assoc]
+  have head : (data ++ (body ++ tail)).take w = data := by
+    rw [←l,List.take_left]
+  rw [remainder s w r _ _ (congrArg Numbers.big head) (by simp [span,l])]
+  have v : Numbers.value false s (8*Numbers.big data) ((data ++ (body ++ tail)).drop w) =
+      Numbers.value false s (8*Numbers.big data) body := by
+    rw [show (data ++ (body ++ tail)).drop w = body ++ tail by rw [←l,List.drop_left]]
+    simp [Numbers.value,List.take_append_of_le_length (show 8*Numbers.big data ≤ body.length by omega),
+       span,Nat.sub_eq_zero_of_le (show 8*Numbers.big data ≤ 8*Numbers.big data+tail.length by omega)]
+  rw [v]
+  simp [Numbers.encodeWidth]
+
+end Machine.VarInteger
+
+namespace Machine.Numbers
+
+-- Decode the signed response bytes separately from the original bit slice.
+def lowBytes (n u : Nat) : List Int :=
+  (List.range n).map fun i => Int.ofNat (u / 256^i % 256)
+
+def response (xs : List Int) :=
+  let n := Arithmetic.value xs.reverse
+  if n < 2^263 then n else n - 2^264
+
+theorem lowStep (n u : Nat) :
+    lowBytes (n+1) u = (Int.ofNat (u % 256)) :: lowBytes n (u/256) := by
+  rw [lowBytes,lowBytes,List.range_succ_eq_map,List.map_cons,List.map_map]
+  simp only [Function.comp_def,Nat.pow_zero,Nat.div_one,Nat.div_div_eq_div_mul,Nat.pow_succ']
+
+theorem lowValue (n u : Nat) : Arithmetic.value (lowBytes n u) = ((u%256^n:Nat):Int) := by
+  induction n generalizing u with
+  | zero => simp [Arithmetic.value,lowBytes,Nat.mod_one]
+  | succ n ih =>
+    rw [lowStep,Arithmetic.value,ih,Nat.pow_succ',Nat.mod_mul,Int.natCast_add,Int.natCast_mul]
+    rfl
+
+theorem responseValue (x : Int) : Arithmetic.value (encode x).reverse = x % 256^33 := by
+  have e : (encode x).reverse = lowBytes 33 (x%256^33).toNat := by
+    simp [encode,lowBytes,List.map_reverse]
+  rw [e,lowValue]
+  have := Int.emod_nonneg x (show (256:Int)^33 ≠ 0 by decide)
+  have := Int.emod_lt_of_pos x (show (0:Int) < 256^33 by decide)
+  omega
+
+theorem decoded (x : Int) (lo : -(2^263) ≤ x) (hi : x < 2^263) : response (encode x) = x := by
+  rw [response,responseValue]
+  dsimp only
+  split <;> omega
+
+set_option exponentiation.threshold 257 in
+theorem decodedFit {x : Int} {w : Nat} {s : Bool} (h : Bits.fits s w x) (limit : w ≤ 257) :
+    response (encode x) = x := by
+  have b : (2:Int)^w ≤ 2^257 := by
+    have := Int.ofNat_le.mpr (Nat.pow_le_pow_right (show 0 < 2 by decide) limit)
+    rw [Int.natCast_pow,Int.natCast_pow] at this
+    exact this
+  apply decoded
+  all_goals unfold Bits.fits at h;split at h <;> omega
+
+theorem headResponse (x : Int) (tail : List Int) :
+    (encode x ++ tail).take 33 = encode x := by simp [encodeWidth]
+
+theorem paddedSuffix (n : Nat) (xs : List Nat) (h : xs.length ≤ n) :
+    value false false n xs = value false false n (xs ++ List.replicate (n-xs.length) 0) := by
+  have len : (xs ++ List.replicate (n-xs.length) 0).length = n := by simp; omega
+  have zero (i : Nat) : big (List.replicate i 0) = 0 := by
+    induction i with
+    | zero => rfl
+    | succ i ih => rw [List.replicate_succ];exact ih
+  rw [padded n xs h,padded n _ (by omega),bigAppend,zero,len,List.length_replicate]
+  simp
+
+theorem loaded {s le : Bool} {w : Nat} {x : Int} (h : Bits.fits s w x) (limit : w ≤ 257)
+    (aligned : le = true → w%8 = 0) (tail : List Nat) (refs : Nat) (pre quiet : Bool) :
+    let out := load le s pre quiet w refs (IntegerStore.bits le w x ++ tail)
+    out.1 = 0 ∧ response (out.2.take 33) = x := by
+  rw [IntegerStore.loadRoundTrip h aligned]
+  simp only [List.append_assoc,headResponse,decodedFit h limit,and_self]
+
+end Machine.Numbers
+
+namespace Machine.VarInteger
+open IntegerStore
+variable {s : Bool} {x : Int} {k m : Nat}
+
+theorem readWritten (len : lengthFor s (width k) x = some m)
+    (used : Nat) (room : used+width k+8*m ≤ 1023) (tail : List Nat) (r : Nat) :
+    let out := store s (width k) used x
+    let loaded := read s (width k) r (out.2.map Int.toNat ++ tail)
+    out.1 = 0 ∧ loaded.1 = 0 ∧ Numbers.response (loaded.2.take 33) = x ∧
+      loaded.2.drop 33 =
+        [Int.ofNat (width k+8*m),Int.ofNat (width k+8*m+tail.length),0,Int.ofNat r] := by
+  have t := storeRead len used room tail r
+  have h := (shortest ..).mp len
+  have b := limit _ _ _ _ len
+  dsimp only at *
+  rw [t.2]
+  simp [t.1,Numbers.decodedFit h.1 (by split at b <;> omega),Numbers.encodeWidth]
+
+theorem enough (s : Bool) (k : Nat) (x : Int) (ok : Bits.fits s (if k < 4 then 120 else 248) x) :
+    lengthFor s (width k) x = some (bytes s x) := by
+  rw [selected]
+  by_cases small : k < 4
+  · rw [ite_eq_left small] at ok
+    have := (required s x 15).mp ok
+    refine ⟨this.1,rfl,?_⟩
+    simp [width,small]
+    omega
+  · rw [ite_eq_right small] at ok
+    have := (required s x 31).mp ok
+    refine ⟨this.1,rfl,?_⟩
+    simp [width,small]
+    omega
+
+theorem precisely (s : Bool) (k : Nat) (x : Int) :
+    (∃ m, lengthFor s (width k) x = some m) ↔
+      Bits.fits s (if k < 4 then 120 else 248) x := by
+  constructor
+  · rintro ⟨m,h⟩
+    have b := limit _ _ _ _ h
+    have sel := (selected ..).mp h
+    split <;> split at b <;> try contradiction
+    · exact (required s x 15).mpr ⟨sel.1,by omega⟩
+    · exact (required s x 31).mpr ⟨sel.1,by omega⟩
+  · intro ok;exact ⟨_,enough _ _ _ ok⟩
+
+theorem nonminimalZero (r : Nat) (s : Bool) :
+    read s 4 r ([0,0,0,1] ++ List.replicate 8 0) =
+      (0,Numbers.encode 0 ++ [12,12,0,Int.ofNat r]) ∧ store s 4 0 0 = (0,[0,0,0,0]) := by
+  cases s <;> exact ⟨rfl,rfl⟩
+
+end Machine.VarInteger
+
+#print axioms Machine.Numbers.binaryTake
+#print axioms Machine.Numbers.binaryDrop
+#print axioms Machine.Numbers.bigAppend
+#print axioms Machine.Numbers.bigUnique
+#print axioms Machine.Numbers.littleStep
+#print axioms Machine.Numbers.littleBound
+#print axioms Machine.Numbers.littleUnique
+#print axioms Machine.Numbers.lowStep
+#print axioms Machine.Numbers.lowValue
+#print axioms Machine.Numbers.responseValue
+#print axioms Machine.Numbers.decoded
+#print axioms Machine.Numbers.decodedFit
+#print axioms Machine.Numbers.headResponse
+#print axioms Machine.Numbers.paddedSuffix
+#print axioms Machine.Numbers.loaded
+#print axioms Machine.IntegerStore.bitLength
+#print axioms Machine.IntegerStore.headBits
+#print axioms Machine.IntegerStore.tailBits
+#print axioms Machine.IntegerStore.bigForm
+#print axioms Machine.IntegerStore.msbStep
+#print axioms Machine.IntegerStore.msbRead
+#print axioms Machine.IntegerStore.littleBlock
+#print axioms Machine.IntegerStore.collectStep
+#print axioms Machine.IntegerStore.collectValue
+#print axioms Machine.IntegerStore.littleRead
+#print axioms Machine.IntegerStore.trunc
+#print axioms Machine.IntegerStore.bigRead
+#print axioms Machine.IntegerStore.signedResidue
+#print axioms Machine.IntegerStore.interpret
+#print axioms Machine.IntegerStore.bigRoundTrip
+#print axioms Machine.IntegerStore.littleRoundTrip
+#print axioms Machine.IntegerStore.valueRoundTrip
+#print axioms Machine.IntegerStore.loadRoundTrip
+#print axioms Machine.IntegerStore.writeRead
+#print axioms Machine.IntegerStore.legalBits
+#print axioms Machine.IntegerStore.fitsRecovered
+#print axioms Machine.IntegerStore.recoverLow
+#print axioms Machine.IntegerStore.fitRaw
+#print axioms Machine.IntegerStore.readRaw
+#print axioms Machine.IntegerStore.fitsRead
+#print axioms Machine.IntegerStore.exactBits
+#print axioms Machine.VarInteger.encodeLength
+#print axioms Machine.VarInteger.prefixSize
+#print axioms Machine.VarInteger.consume
+#print axioms Machine.VarInteger.storeRead
+#print axioms Machine.VarInteger.required
+#print axioms Machine.VarInteger.selected
+#print axioms Machine.VarInteger.compressed
+#print axioms Machine.VarInteger.prefixRoundTrip
+#print axioms Machine.VarInteger.complete
+#print axioms Machine.VarInteger.normal
+#print axioms Machine.VarInteger.normalizedRead
+#print axioms Machine.VarInteger.readWritten
+#print axioms Machine.VarInteger.enough
+#print axioms Machine.VarInteger.precisely
+#print axioms Machine.VarInteger.nonminimalZero
