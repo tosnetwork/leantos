@@ -10778,3 +10778,602 @@ end Machine.Store
 #print axioms Machine.BitStore.recheckPrefix
 #print axioms Machine.BitStore.appendChain
 #print axioms Machine.BitStore.exactInline
+
+namespace Machine.Tuples
+
+-- Quiet read observes a missing index as null. Quiet replacement with
+-- null may change an existing element but cannot grow the tuple.
+def get (xs : List Nat) (i : Nat) := xs[i]?.getD nil
+
+theorem before (xs : List Nat) (i : Nat) (h : i < xs.length) :
+    get xs i = xs[i] := by simp [get,List.getElem?_eq_getElem h]
+
+theorem beyond (xs : List Nat) (i : Nat) (h : xs.length ≤ i) :
+    get xs i = nil := by simp [get,List.getElem?_eq_none h]
+
+theorem filler (xs : List Nat) (i n : Nat) :
+    get (xs ++ List.replicate n nil) i = get xs i := by
+  by_cases h : i < xs.length
+  · simp [get,List.getElem?_append,h]
+  · rw [beyond xs _ (by omega)]
+    simp [get,List.getElem?_append,h,List.getElem?_replicate]
+    split <;> rfl
+
+theorem old (xs : List Nat) (i v : Nat) (h : i < xs.length) :
+    update xs i v = xs.set i v := by
+  simp [update,Nat.not_le.mpr h,show i+1-xs.length = 0 by omega]
+
+theorem replace (xs : List Nat) (i v : Nat) (h : xs.length ≤ i) (h' : v ≠ nil) :
+    update xs i v = xs ++ List.replicate (i-xs.length) nil ++ [v] := by
+  have l : i+1-xs.length = (i-xs.length)+1 := by omega
+  have add : List.replicate (i+1-xs.length) nil =
+      List.replicate (i-xs.length) nil ++ [nil] := by
+    rw [l]
+    simpa using congrArg List.reverse (List.replicate_succ (n := i-xs.length) (a := nil))
+  simp only [update,h',and_false,ite_false,add,← List.append_assoc]
+  rw [List.set_append_right _ _ (by simp;omega)]
+  simp [show i-(xs.length+(i-xs.length))=0 by omega]
+
+theorem writes (xs : List Nat) (i v : Nat) :
+    get (update xs i v) i = v := by
+  by_cases h : i < xs.length
+  · simp [get,old _ _ _ h,List.getElem?_set_self h]
+  · by_cases eq : v = nil
+    · subst v
+      rw [quietNull _ _ (by omega),beyond _ _ (by omega)]
+    · rw [replace _ _ _ (by omega) eq,get,List.getElem?_append_right (by simp;omega)]
+      simp [show i-(xs.length+(i-xs.length)) = 0 by omega]
+
+theorem others (xs : List Nat) (i j v : Nat) (h : i ≠ j) :
+    get (update xs i v) j = get xs j := by
+  unfold update
+  split
+  · rfl
+  · rw [← filler xs j (i+1-xs.length)]
+    simp [get,h]
+
+theorem readAfter (xs : List Nat) (i j v : Nat) :
+    get (update xs i v) j = if j = i then v else get xs j := by
+  by_cases h : j = i
+  · subst j;simp [writes]
+  · simp [others _ _ _ _ (Ne.symm h),h]
+
+theorem extensional (xs ys : List Nat) (l : xs.length = ys.length)
+    (eq : ∀ i, get xs i = get ys i) : xs = ys := by
+  apply List.ext_getElem l
+  intro i hx hy
+  rw [← before _ _ hx,← before _ _ hy,eq]
+
+theorem stable (xs : List Nat) (i : Nat) : update xs i (get xs i) = xs := by
+  by_cases h : i < xs.length
+  · simp [old _ _ _ h,before _ _ h]
+  · rw [beyond _ _ (by omega),quietNull _ _ (by omega)]
+
+theorem idempotent (xs : List Nat) (i v : Nat) :
+    update (update xs i v) i v = update xs i v := by
+  simpa [writes] using stable (update xs i v) i
+
+theorem commute (xs : List Nat) (i j a b : Nat) (h : i ≠ j) :
+    update (update xs i a) j b = update (update xs j b) i a := by
+  apply extensional
+  · simp only [updateLength]
+    repeat' first | omega | split
+  · intro k
+    simp only [readAfter]
+    split <;> split <;> first | rfl | omega
+
+def edit (xs : List Nat) (action : Nat × Nat) := update xs action.1 action.2
+
+def readEdits (edits : List (Nat × Nat)) (i : Nat) :=
+  (edits.reverse.find? (fun e => e.1 == i)).map Prod.snd
+
+theorem appendEdit (edits : List (Nat × Nat)) (i j v : Nat) :
+    readEdits (edits++[(j,v)]) i =
+      if i = j then some v else readEdits edits i := by
+  by_cases eq : i = j
+  · subst j;simp [readEdits]
+  · simp [readEdits,eq,Ne.symm eq]
+
+theorem latest (xs : List Nat) (edits : List (Nat × Nat)) (i : Nat) :
+    get (edits.foldl edit xs) i = (readEdits edits i).getD (get xs i) := by
+  generalize e : edits.reverse = es
+  rw [show edits = es.reverse from by rw [← e,List.reverse_reverse]]
+  clear e edits
+  induction es with
+  | nil => rfl
+  | cons a es ih =>
+    obtain ⟨j,v⟩ := a
+    rw [List.reverse_cons,List.foldl_append,List.foldl_cons,List.foldl_nil,edit,readAfter,appendEdit]
+    rw [ih];split <;> rfl
+
+theorem bound (xs : List Nat) (edits : List (Nat × Nat)) (cap : Nat) :
+    (edits.foldl edit xs).length ≤ cap ↔
+      xs.length ≤ cap ∧ ∀ a ∈ edits, a.2 ≠ nil → a.1 < cap := by
+  induction edits generalizing xs with
+  | nil => simp
+  | cons e es ih =>
+    rw [List.foldl_cons,ih,edit,updateLength]
+    simp only [List.forall_mem_cons]
+    split <;> grind
+
+theorem covered (xs : List Nat) (edits : List (Nat × Nat)) :
+    xs.length ≤ (edits.foldl edit xs).length := by
+  exact ((bound xs edits _).mp (Nat.le_refl _)).1
+
+theorem bounded (xs : List Nat) (edits : List (Nat × Nat)) (ok : xs.length ≤ 255)
+    (h : ∀ e ∈ edits, e.1 < 255) : (edits.foldl edit xs).length ≤ 255 :=
+  (bound xs edits _).mpr ⟨ok,fun a ha _ => h a ha⟩
+
+theorem unique (xs : List Nat) (a b : List (Nat × Nat)) (perm : a.Perm b)
+    (same : ∀ i, readEdits a i = readEdits b i) :
+    a.foldl edit xs = b.foldl edit xs := by
+  have eq (k : Nat) : (a.foldl edit xs).length ≤ k ↔ (b.foldl edit xs).length ≤ k := by
+    simp only [bound,perm.mem_iff]
+  apply extensional
+  · exact Nat.le_antisymm ((eq _).mpr (Nat.le_refl _)) ((eq _).mp (Nat.le_refl _))
+  · intro i;rw [latest,latest,same]
+
+theorem typedQuietRead (n i : Nat) (h : i < 255) :
+    typed 6 n i 0 = (0,0,[get (List.range n) i]) := by
+  simp [typed,get,show ¬i>255 by omega,show i ≠ 255 by omega]
+
+theorem typedQuietWrite (n i : Nat) (h : i < 255) (v : Bool) :
+    let val := if v then nil else 777
+    let xs := List.range n
+    let ys := update xs i val
+    typed 7 n i (if v then 4 else 0) =
+      (0,if v ∧ n ≤ i then 0 else ys.length,wrap ys) := by
+  cases v <;> by_cases hit : n ≤ i
+  · simp [typed,show ¬i>255 by omega,show i ≠ 255 by omega,nil]
+  · simp [typed,show ¬i>255 by omega,show i ≠ 255 by omega,hit]
+  · simp [typed,show ¬i>255 by omega,show i ≠ 255 by omega,hit,
+      quietNull (List.range n) i (by simpa)]
+  · simp [typed,show ¬i>255 by omega,show i ≠ 255 by omega,hit]
+
+theorem nullOnNull (i : Nat) (h : i < 255) :
+    typed 7 0 i 5 = (0,0,[nil]) := by
+  simp [typed,show ¬i>255 by omega,show i ≠ 255 by omega]
+
+theorem nullExtend (i : Nat) (h : i < 255) :
+    typed 7 0 i 1 = (0,i+1,wrap (List.replicate i nil ++ [777])) := by
+  have eq : update [] i 777 = List.replicate i nil ++ [777] := by
+    simpa using replace [] i 777 (by simp) (by decide)
+  simp [typed,show ¬i>255 by omega,show i ≠ 255 by omega,eq]
+  decide
+
+theorem strictReplace (n i : Nat) (h : i < 255) :
+    typed 5 n i 0 = if i < n then typed 7 n i 0 else (5,0,[]) := by
+  have bound : ¬ i > 255 := by omega
+  have ne : i ≠ 255 := by omega
+  by_cases inside : i < n
+  · simp [typed,bound,ne,inside,Nat.not_le.mpr inside,old _ _ _ (show i < (List.range n).length from by simpa)]
+  · simp [typed,bound,ne,inside]
+
+theorem indexBound (i n shape k : Nat) (large : i ≥ 255)
+    (mode : k = 1 ∨ 5 ≤ k ∧ k ≤ 7) : typed k n i shape = (5,0,[]) := by
+  have limit : i > 255 ∨ i = 255 := by omega
+  simp [typed,mode,limit]
+
+theorem quietGas (base g n i : Nat) (h : i < 255) (null : Bool) :
+    (meter base g (typed 7 n i (if null then 4 else 0))).1 = 0 ↔
+      base + (if null then if n ≤ i then 0 else n else max n (i+1)) + 5 ≤ g := by
+  rw [typedQuietWrite _ _ h,completes,updateLength,List.length_range]
+  cases null <;> simp [nil]
+
+-- Concrete non-shared nesting. A successful walk counts each edge once
+-- and uses the child value stored at the selected position.
+inductive Node where
+  | leaf (value : Nat)
+  | tuple (children : List Node)
+
+def tree (n : Nat) : Nat → Nat → Node
+  | 0, value => .leaf value
+  | d+1, value => .tuple ((List.range n).map (fun i => tree n d (value*4+i)))
+
+def follow : List Nat → Node → Option Nat
+  | [], .leaf x => some x
+  | [], .tuple _ => none
+  | _::_, .leaf _ => none
+  | i::rest, .tuple ys => ys[i]?.bind (follow rest)
+
+def number (value : Nat) (digits : List Nat) :=
+  digits.foldl (fun a x => 4*a+x) value
+
+theorem lookup (n value : Nat) (digits : List Nat) :
+    follow digits (tree n digits.length value) =
+      if digits.all (· < n) then some (number value digits) else none := by
+  induction digits generalizing value with
+  | nil => rfl
+  | cons i rest ih =>
+    by_cases h : i < n
+    · simp [tree,follow,ih,h]
+      simp [number,Nat.mul_comm]
+    ·
+      simp [tree,follow,h]
+
+theorem numberStep (value i : Nat) (ds : List Nat) :
+    number value (ds++[i]) = 4*number value ds+i := by simp [number]
+
+theorem uniquePath (xs ys : List Nat) (hx : ∀ i ∈ xs, i < 4) (hy : ∀ i ∈ ys, i < 4)
+    (l : xs.length = ys.length) (v : number 0 xs = number 0 ys) : xs = ys := by
+  generalize ex : xs.reverse = a
+  generalize ey : ys.reverse = b
+  rw [show xs = a.reverse from by rw [← ex,List.reverse_reverse]] at hx l v ⊢
+  rw [show ys = b.reverse from by rw [← ey,List.reverse_reverse]] at hy l v ⊢
+  clear xs ys ex ey
+  induction a generalizing b with
+  | nil => simp at l; exact congrArg List.reverse (List.length_eq_zero_iff.mp l.symm).symm
+  | cons i a ih =>
+    cases b with
+    | nil => simp at l
+    | cons j b =>
+      simp only [List.reverse_cons,List.forall_mem_append,List.forall_mem_singleton,
+        List.length_append,List.length_cons,List.length_nil,numberStep] at hx hy l v
+      have eq := ih hx.1 b (by omega) (by omega) hy.1
+      rw [List.reverse_cons,List.reverse_cons,eq,show i = j by omega]
+
+theorem pathBound (ds : List Nat) (h : ∀ i ∈ ds, i < 4) :
+    number 0 ds < 4^ds.length := by
+  generalize ex : ds.reverse = a
+  rw [show ds = a.reverse from by rw [← ex,List.reverse_reverse]] at h ⊢
+  clear ds ex
+  induction a with
+  | nil => decide
+  | cons i a ih =>
+    simp only [List.reverse_cons,List.forall_mem_append,List.forall_mem_singleton] at h
+    rw [List.reverse_cons,numberStep,List.length_append,List.length_singleton,Nat.pow_succ]
+    specialize ih h.1
+    omega
+
+def digits (op : Nat) :=
+  if op < 192 then [op%16/4,op%4] else [op%64/16,op%16/4,op%4]
+
+theorem digitRange (op : Nat) : ∀ i ∈ digits op, i < 4 := by
+  unfold digits
+  split <;> simp <;> omega
+
+theorem depth (op : Nat) : (digits op).length = if op < 192 then 2 else 3 := by
+  unfold digits;split <;> rfl
+
+theorem nested (op n arg : Nat) (lo : 176 ≤ op) (hi : op < 256) :
+    trial op n arg 0 =
+      match follow (digits op) (tree n (digits op).length 0) with
+      | some value => (0,0,[value])
+      | none => (5,0,[]) := by
+  rw [lookup]
+  simp [trial,show op ≠ 256 by omega,show op ≠ 257 by omega,lo,digits,number]
+  split <;> split <;> rfl
+
+theorem code (op : Nat) (lo : 176 ≤ op) (hi : op < 256) :
+    number 0 (digits op) + (if op < 192 then 176 else 192) = op := by
+  simp [number,digits]
+  split <;> simp <;> omega
+
+theorem distinct (x y : Nat) (hx : 176 ≤ x ∧ x < 256) (hy : 176 ≤ y ∧ y < 256)
+    (same : digits x = digits y) : x = y := by
+  have a := code x hx.1 hx.2
+  have b := code y hy.1 hy.2
+  have l := congrArg List.length same
+  rw [depth,depth] at l
+  rw [same] at a
+  split at l <;> split at l <;> simp_all
+
+theorem nestedValue (op n value : Nat)
+    (ok : follow (digits op) (tree n (digits op).length 0) = some value) :
+    value < 64 := by
+  rw [lookup] at ok
+  split at ok
+  · cases ok
+    have q := pathBound (digits op) (digitRange op)
+    rw [depth] at q
+    split at q <;> omega
+  · contradiction
+
+theorem wide (op arg : Nat) (lo : 176 ≤ op) (hi : op < 256) :
+    trial op 4 arg 0 = (0,0,[op - (if op < 192 then 176 else 192)]) := by
+  have ready : (digits op).all (· < 4) := List.all_eq_true.mpr
+    (fun i hi => decide_eq_true (digitRange op i hi))
+  rw [nested _ _ _ lo hi,lookup]
+  simp only [ready,↓reduceIte]
+  have a := code op lo hi
+  rw [show op - (if op < 192 then 176 else 192) = number 0 (digits op) by omega]
+
+theorem nestedFailure (op n arg : Nat) (lo : 176 ≤ op) (hi : op < 256) :
+    trial op n arg 0 = (5,0,[]) ↔ ∃ i ∈ digits op, n ≤ i := by
+  rw [nested _ _ _ lo hi,lookup]
+  split <;> simp_all
+
+theorem baseFailure (base g : Nat) (t : Trial) (low : g < base) :
+    meter base g t = (14,base,[base]) := by simp [meter,low]
+
+theorem costFailure (base g k : Nat) (xs : List Nat) (ok : base ≤ g)
+    (low : g < base + k) : meter base g (0,k,xs) = (14,base+k,[base+k]) := by
+  simp [meter,Nat.not_lt.mpr ok,low]
+
+theorem returnFailure (base g k : Nat) (xs : List Nat) (ok : base+k ≤ g)
+    (low : g < base+k+5) : meter base g (0,k,xs) = (14,base+k+5,[base+k+5]) := by
+  simp [meter,show ¬g < base by omega,Nat.not_lt.mpr ok,low]
+
+theorem faultFailure (base g f : Nat) (ok : base ≤ g) (low : g < base+50)
+    (err : f ≠ 0) : meter base g (f,0,[]) = (14,base+50,[base+50]) := by
+  simp [meter,Nat.not_lt.mpr ok,err,low]
+
+theorem returns (base g k : Nat) (xs : List Nat) (ok : base+k+5 ≤ g) :
+    meter base g (0,k,xs) = (0,base+k+5,xs) := by
+  simp [meter,show ¬g < base by omega,show ¬g < base+k by omega,Nat.not_lt.mpr ok]
+
+theorem pack (n k : Nat) (ok : k ≤ 255) (enough : k ≤ n) :
+    typed 0 n k 0 = (0,k,(List.range n).take (n-k) ++ wrap ((List.range n).drop (n-k))) := by
+  simp [typed,show ¬k > 255 by omega,enough]
+
+theorem packShort (n k : Nat) (ok : k ≤ 255) (short : n < k) :
+    typed 0 n k 0 = (2,0,[]) := by simp [typed,show ¬k > 255 by omega,Nat.not_le.mpr short]
+
+theorem packFull (n : Nat) (ok : n ≤ 255) :
+    typed 0 n n 0 = (0,n,wrap (List.range n)) ∧ typed 2 n n 0 = (0,n,List.range n) := by
+  simp [typed,show ¬n > 255 by omega]
+
+theorem packMetered (n k base g : Nat) (ok : k ≤ 255) :
+    (meter base g (typed 0 n k 0)).1 = 0 ↔ k ≤ n ∧ base+k+5 ≤ g := by
+  by_cases enough : k ≤ n
+  · rw [pack _ _ ok enough,completes]
+    simp [enough]
+  · rw [packShort _ _ ok (by omega)]
+    simp [meter,enough]
+    split <;> first | simp | split <;> simp
+
+end Machine.Tuples
+namespace Machine.GlobalReg
+
+-- Decode the quiet tuple representation into the c7 projection.
+def decode (x : Nat) := if x = Tuples.nil then 0 else x
+def seed (n : Nat) := (List.range n).map (·+1)
+def action (i s : Nat) := (i, if s = 1 then Tuples.nil else 999)
+
+def applySlot (k i n s : Nat) :=
+  if k < 2 then seed n else Tuples.edit (seed n) (action i s)
+
+theorem source (n i : Nat) (ok : n ≤ 255) :
+    decode (Tuples.get (seed n) i) = old n i := by
+  by_cases h : i < n
+  · simp [decode,Tuples.get,seed,old,h,Tuples.nil]
+    omega
+  · simp [decode,Tuples.get,seed,old,h]
+
+theorem actionValue (s : Nat) : decode (if s = 1 then Tuples.nil else 999) =
+    if s = 1 then 0 else 999 := by split <;> rfl
+
+theorem slot (k i n s j : Nat) (ok : n ≤ 255) :
+    decode (Tuples.get (applySlot k i n s) j) = item k i n s j := by
+  by_cases read : k < 2
+  · simp [applySlot,read,source _ _ ok,item,show ¬k ≥ 2 by omega]
+  · rw [applySlot,ite_eq_right read,Tuples.edit,Tuples.readAfter]
+    by_cases h : j = i
+    · subst j; simp [action,actionValue,replacement _ _ _ _ (show k ≥ 2 by omega)]
+    · simp [action,h,source _ _ ok,item,Ne.symm h]
+
+theorem resultSize (k i n s : Nat) :
+    (applySlot k i n s).length = size k i n s := by
+  by_cases read : k < 2
+  · simp [applySlot,read,getSize _ _ _ _ read,seed]
+  · by_cases clear : s = 1
+    · simp [applySlot,read,Tuples.edit,action,Tuples.updateLength,seed,size,charge,clear]
+      split <;> omega
+    · simp [applySlot,read,Tuples.edit,action,Tuples.updateLength,seed,size,charge,clear,Tuples.nil]
+      split <;> omega
+
+theorem registers (k i n s : Nat) (ok : n ≤ 255) :
+    (applySlot k i n s).map decode = values k i n s := by
+  apply List.ext_getElem
+  · rw [List.length_map,resultSize,width]
+  · intro j hj hy
+    have h : j < (applySlot k i n s).length := by simpa using hj
+    have h' := slot k i n s j ok
+    rw [Tuples.before _ _ h] at h'
+    simp [values,h']
+
+theorem observe (k i n s : Nat) (ok : n ≤ 255) :
+    let ys := applySlot k i n s
+    let output := ys.length :: ys.map decode
+    stack k i n s = if k < 2 then decode (Tuples.get (seed n) i) :: output else output := by
+  simp [stack,registers _ _ _ _ ok,source _ _ ok,resultSize,width]
+
+theorem fee (k i n s : Nat) :
+    charge k i n s =
+    if k < 2 ∨ n ≤ i ∧ s = 1 then 0 else (applySlot k i n s).length := by
+  rw [resultSize]
+  simp only [size,charge]
+  repeat' first | omega | split
+
+theorem paid (k i n s g : Nat) :
+    (run k i n s g).1 = 0 ↔ fault s = 0 ∧ 57 + charge k i n s ≤ g := by
+  simp [run]
+  repeat' first | omega | split
+
+theorem readbackExhaustion (k i n s g : Nat) (e : fault s = 0) (ok : 26+charge k i n s ≤ g)
+    (low : g < 52+charge k i n s) :
+    run k i n s g = (14,52+charge k i n s,[52+charge k i n s]) := by
+  simp [run,e]
+  repeat' first | omega | split | congr 1
+
+theorem returnExhaustion (k i n s g : Nat) (e : fault s = 0) (ok : 52+charge k i n s ≤ g)
+    (low : g < 57+charge k i n s) :
+    run k i n s g = (14,57+charge k i n s,[57+charge k i n s]) := by
+  simp [run,e]
+  repeat' first | omega | split | congr 1
+
+-- One write costs 26 plus the tuple charge. Only the final PUSH c7
+-- and implicit return cost the additional 31. Inputs are already supplied.
+abbrev Write := Nat × Nat
+
+def stepCost (xs : List Nat) (a : Write) :=
+  26 + if xs.length ≤ a.1 ∧ a.2 = Tuples.nil then 0 else (Tuples.edit xs a).length
+
+def charges (xs : List Nat) : List Write → Nat
+  | [] => 0
+  | e::es => stepCost xs e + charges (Tuples.edit xs e) es
+
+def advance (xs : List Nat) (g : Nat) : List Write → Receipt
+  | [] => if g < 26 then (14,26,[26])
+          else if g < 31 then (14,31,[31])
+          else (0,31,xs.length :: xs.map decode)
+  | e::es =>
+    if g < 26 then (14,26,[26])
+    else if g < stepCost xs e then (14,stepCost xs e,[stepCost xs e])
+    else
+      let (code,cost,out) := advance (Tuples.edit xs e) (g-stepCost xs e) es
+      let total := stepCost xs e + cost
+      (code,total,if code = 0 then out else [total])
+
+theorem singleCost (k i n s : Nat) (h : k ≥ 2) :
+    stepCost (seed n) (action i s) = 26 + charge k i n s := by
+  rw [fee]
+  simp [stepCost,applySlot,show ¬k < 2 by omega,action,seed,Tuples.nil]
+
+theorem single (k i n s g : Nat) (h : k ≥ 2) (ok : n ≤ 255) (e : fault s = 0) :
+    advance (seed n) g [action i s] = run k i n s g := by
+  rw [run,observe _ _ _ _ ok,advance,singleCost _ _ _ _ h]
+  simp only [advance,applySlot,show ¬k < 2 by omega,e,ne_eq,not_true_eq_false,↓reduceIte]
+  repeat' first | rfl | omega | split
+
+theorem appendCharges (xs : List Nat) (a b : List Write) :
+    charges xs (a++b) = charges xs a + charges (a.foldl Tuples.edit xs) b := by
+  induction a generalizing xs with
+  | nil => simp [charges]
+  | cons e es ih => simp [charges,ih,Nat.add_assoc]
+
+theorem chargeLower (xs : List Nat) (es : List Write) :
+    26 * es.length ≤ charges xs es := by
+  induction es generalizing xs with
+  | nil => simp
+  | cons e es ih =>
+    have h := ih (Tuples.edit xs e)
+    rw [charges,stepCost,List.length_cons]
+    omega
+
+theorem chargeUpper (xs : List Nat) (es : List Write) (ok : xs.length ≤ 255)
+    (indices : ∀ a ∈ es, a.1 < 255) : charges xs es ≤ 281 * es.length := by
+  induction es generalizing xs with
+  | nil => simp [charges]
+  | cons e es ih =>
+    simp only [List.forall_mem_cons] at indices
+    have one : (Tuples.edit xs e).length ≤ 255 := by
+      rw [Tuples.edit,Tuples.updateLength]
+      have := indices.1
+      split <;> omega
+    have rest := ih _ one indices.2
+    rw [charges,stepCost,List.length_cons]
+    split <;> omega
+
+theorem funded (xs : List Nat) (g : Nat) (es : List Write)
+    (ok : charges xs es + 31 ≤ g) :
+    let last := es.foldl Tuples.edit xs
+    advance xs g es = (0,charges xs es + 31,last.length :: last.map decode) := by
+  induction es generalizing xs g with
+  | nil => simp [charges] at ok;simp [advance,charges,show ¬g < 26 by omega,Nat.not_lt.mpr ok]
+  | cons e es ih =>
+    rw [charges] at ok
+    have first : 26 ≤ stepCost xs e := by unfold stepCost;omega
+    simp only [advance,charges,show ¬g < 26 by omega,show ¬g < stepCost xs e by omega,
+      ↓reduceIte,ih (Tuples.edit xs e) (g-stepCost xs e) (by omega),List.foldl_cons,Nat.add_assoc]
+
+theorem unpaidChain (xs : List Nat) (g : Nat) (es : List Write)
+    (low : g < charges xs es + 31) :
+    ∃ c, g < c ∧ c ≤ charges xs es + 31 ∧ advance xs g es = (14,c,[c]) := by
+  induction es generalizing xs g with
+  | nil =>
+    simp [charges] at low
+    by_cases h : g < 26
+    · exact ⟨26,h,by simp [charges],by simp [advance,h]⟩
+    · exact ⟨31,low,by simp [charges],by simp [advance,h,low]⟩
+  | cons e es ih =>
+    rw [charges] at low ⊢
+    by_cases h : g < 26
+    · exact ⟨26,h,by unfold stepCost;omega,by simp [advance,h]⟩
+    by_cases j : g < stepCost xs e
+    · exact ⟨_,j,by omega,by simp [advance,h,j]⟩
+    obtain ⟨c,p,q,r⟩ := ih (Tuples.edit xs e) (g-stepCost xs e) (by omega)
+    exact ⟨stepCost xs e+c,by omega,by omega,by simp [advance,h,j,r]⟩
+
+theorem accepted (xs : List Nat) (g : Nat) (es : List Write) :
+    (advance xs g es).1 = 0 ↔ charges xs es + 31 ≤ g := by
+  by_cases h : charges xs es + 31 ≤ g
+  · simp [funded _ _ _ h,h]
+  · obtain ⟨c,_,_,r⟩ := unpaidChain xs g es (by omega)
+    simp [r,h]
+
+theorem lastRead (xs : List Nat) (g : Nat) (es : List Write) (i : Nat)
+    (ok : (advance xs g es).1 = 0) :
+    ((advance xs g es).2.2[i+1]?).getD 0 =
+      decode ((Tuples.readEdits es i).getD (Tuples.get xs i)) := by
+  rw [funded _ _ _ ((accepted _ _ _).mp ok),← Tuples.latest]
+  simp [Tuples.get]
+  cases (es.foldl Tuples.edit xs)[i]? <;> rfl
+
+end Machine.GlobalReg
+
+#print axioms Machine.Tuples.before
+#print axioms Machine.Tuples.beyond
+#print axioms Machine.Tuples.filler
+#print axioms Machine.Tuples.old
+#print axioms Machine.Tuples.replace
+#print axioms Machine.Tuples.writes
+#print axioms Machine.Tuples.others
+#print axioms Machine.Tuples.readAfter
+#print axioms Machine.Tuples.extensional
+#print axioms Machine.Tuples.stable
+#print axioms Machine.Tuples.idempotent
+#print axioms Machine.Tuples.commute
+#print axioms Machine.Tuples.appendEdit
+#print axioms Machine.Tuples.latest
+#print axioms Machine.Tuples.bound
+#print axioms Machine.Tuples.covered
+#print axioms Machine.Tuples.bounded
+#print axioms Machine.Tuples.unique
+#print axioms Machine.Tuples.typedQuietRead
+#print axioms Machine.Tuples.typedQuietWrite
+#print axioms Machine.Tuples.nullOnNull
+#print axioms Machine.Tuples.nullExtend
+#print axioms Machine.Tuples.strictReplace
+#print axioms Machine.Tuples.indexBound
+#print axioms Machine.Tuples.quietGas
+#print axioms Machine.Tuples.lookup
+#print axioms Machine.Tuples.numberStep
+#print axioms Machine.Tuples.uniquePath
+#print axioms Machine.Tuples.pathBound
+#print axioms Machine.Tuples.digitRange
+#print axioms Machine.Tuples.depth
+#print axioms Machine.Tuples.nested
+#print axioms Machine.Tuples.code
+#print axioms Machine.Tuples.distinct
+#print axioms Machine.Tuples.nestedValue
+#print axioms Machine.Tuples.wide
+#print axioms Machine.Tuples.nestedFailure
+#print axioms Machine.Tuples.baseFailure
+#print axioms Machine.Tuples.costFailure
+#print axioms Machine.Tuples.returnFailure
+#print axioms Machine.Tuples.faultFailure
+#print axioms Machine.Tuples.returns
+#print axioms Machine.Tuples.pack
+#print axioms Machine.Tuples.packShort
+#print axioms Machine.Tuples.packFull
+#print axioms Machine.Tuples.packMetered
+#print axioms Machine.GlobalReg.source
+#print axioms Machine.GlobalReg.actionValue
+#print axioms Machine.GlobalReg.slot
+#print axioms Machine.GlobalReg.resultSize
+#print axioms Machine.GlobalReg.registers
+#print axioms Machine.GlobalReg.observe
+#print axioms Machine.GlobalReg.fee
+#print axioms Machine.GlobalReg.paid
+#print axioms Machine.GlobalReg.readbackExhaustion
+#print axioms Machine.GlobalReg.returnExhaustion
+#print axioms Machine.GlobalReg.singleCost
+#print axioms Machine.GlobalReg.single
+#print axioms Machine.GlobalReg.appendCharges
+#print axioms Machine.GlobalReg.chargeLower
+#print axioms Machine.GlobalReg.chargeUpper
+#print axioms Machine.GlobalReg.funded
+#print axioms Machine.GlobalReg.unpaidChain
+#print axioms Machine.GlobalReg.accepted
+#print axioms Machine.GlobalReg.lastRead

@@ -4,7 +4,7 @@ Small	a00000,a80000	2	finish,calc	round12	arithmetic	small ADD and MUL operands	
 Shuffle	single-byte shuffle	10	shape,slot	round12	shuffle	single-byte shuffles	compiled stack operations and aliasing
 Compound	compound stack projection	29	exchange,meter	round12	compound	encoded stack projections	three model-only rows and compiled stack operations
 Dynamic	dynamic stack up to 255 inputs	11	operand,room	round12	dynamic	initial stack up to 255	compiled moves and gas above 255 input slots
-Tuples	null and tuple tags	34	tuple_meter,tuple_width	tuple_cases	tuple	flat and selected nested tuples	arbitrary nesting and sharing
+Tuples	null and tuple tags	34	tuple_meter,tuple_width	tuple_cases	tuple	flat and selected nested tuples	irregular nesting and native sharing
 Literal	integer literals	8	padding,long_fault	literal_cases	literal	fixed long payload patterns	compiled byte stores and arbitrary trailers
 Arithmetic	signed arithmetic	18	limb,arithmetic_fault	arithmetic_cases	signed integer operations	signed boundary examples	compiled loop correspondence and general metering
 Comparison	signed comparison and NaN	26	refine,predicate	arithmetic_cases	signed integer operations	signed and NaN witnesses	compiled loops and surrounding stack frames
@@ -40,7 +40,7 @@ ClosureFlow	closure flow	8	closure_literal,closure_operand,closure_pair,closure_
 DataSize	data size	4	size_type,size_entry,size_branches,size_cells,size_bits,size_links,size_refs,size_visits	data_size_cases	data size	ordinary cell graphs and slice roots	arbitrary graph traversal
 GasFlow	gas flow	4	gas_prefix,gas_operand,gas_bound,gas_budget,gas_early_commit,gas_suffix,gas_finish,gas_fault	gas_cases	gas flow	zero credit and default registers	general credit and register states
 ParamRead	parameter read	30	param_slot,param_cost,param_outer,param_error,param_value,param_charge,param_status,param_width	param_cases	parameter read	scalar c7 examples	arbitrary transaction contexts
-GlobalReg	global tuple access	4	global_fault,global_fee,global_size,global_read,global_value,global_suffix,global_cost,global_status	global_cases	global register	global slot readback probes	arbitrary c7 update histories
+GlobalReg	global tuple access	4	global_fault,global_fee,global_size,global_read,global_value,global_suffix,global_cost,global_status	global_cases	global register	global slot readback probes	native c7 histories and arbitrary types
 Address	message address	16	address_span,address_kind,address_shape,address_entry,address_space,address_fault,address_flag,address_workchain	address_cases	address	ordinary slices	all address layouts
 DictWire	dictionary wrapper	8	wire_entry,wire_valid,wire_fault,wire_form,wire_flag,wire_bits,wire_refs,wire_cost	dict_wire_cases	dictionary wrapper	tags and references	general dictionary contents
 Division	signed division	13	div_entry,div_width,div_product,div_power,div_select,div_diff,div_round,div_status	division_cases	division	signed extrema and shifted pre-add boundaries	compiled div loops and NaN propagation
