@@ -462,3 +462,200 @@ end Cells.Prefixes
 #print axioms Cells.Prefixes.capacity
 #print axioms Cells.Prefixes.nativeLimits
 #print axioms Cells.Prefixes.correspondence
+
+namespace Cells.Prefixes
+open Layered (Item fits frame wire entries)
+variable {w z i pos n : Nat} {rs refs tail bs tab : List Nat} {items : List Item}
+  {crc cache back : Bool} {h : Roots.Hash} {lim : Nat} {ys : List Cells.Union.Child}
+
+def stop (cache : Bool) (e : Nat) := if cache then e/2 else e
+
+def marker (cache : Bool) (refs : List Nat) (i e : Nat) : Prop :=
+  cache = true → e%2 = (decide (refs.count i > 1)).toNat
+
+theorem decodeEntry (cache : Bool) (refs : List Nat) (i e n : Nat) :
+    stop cache e = n ∧ marker cache refs i e ↔
+      e = if cache then 2*n + (decide (refs.count i > 1)).toNat else n := by
+  cases cache <;> by_cases b : refs.count i > 1 <;> simp [stop,marker,b] <;> omega
+
+-- A streaming reader checks its position after each record and checks
+-- the cache bit against the combined root and child occurrences.
+def aligned (cache : Bool) (w : Nat) (refs : List Nat) (i pos : Nat) :
+    List Item → List Nat → Prop
+  | [], es => es = []
+  | _::_, [] => False
+  | x::xs, e::es =>
+    stop cache e = pos + (wire w x).length ∧ marker cache refs i e ∧
+    aligned cache w refs (i+1) (stop cache e) xs es
+
+theorem canonical :
+    aligned cache w refs i pos items tab ↔ tab = entries cache w refs i pos items := by
+  induction items generalizing i pos tab with
+  | nil => simp [aligned,entries]
+  | cons a xs ih =>
+    cases tab with
+    | nil => simp [aligned,entries]
+    | cons e es =>
+      rw [aligned,ih,entries,List.cons.injEq]
+      constructor
+      · rintro ⟨eq,tag,t⟩
+        exact ⟨(decodeEntry _ _ _ _ _).mp ⟨eq,tag⟩,eq ▸ t⟩
+      · rintro ⟨code,t⟩
+        obtain ⟨eq,tag⟩ := (decodeEntry _ _ _ _ _).mpr code
+        exact ⟨eq,tag,by rw [eq]; exact t⟩
+
+-- The random access reader uses consecutive end offsets, bounds each
+-- slice and requires the record to occupy that slice exactly.
+def slices (cache : Bool) (w pos total : Nat) : List Nat → List Nat → Option (List Item)
+  | [], _ => if pos = total then some [] else none
+  | e::es, bs => do
+    let next := stop cache e
+    if next > total || next < pos + 2 then none else
+    let (x,left) ← Layered.read w (bs.take (next-pos))
+    if !left.isEmpty then none else
+    let xs ← slices cache w next total es (bs.drop (next-pos))
+    return x::xs
+
+theorem sliced (ok : ∀ a ∈ items, Layered.valid w a)
+    (matchIndex : aligned cache w refs i pos items tab) :
+    slices cache w pos (pos + (items.flatMap (wire w)).length) tab
+      (items.flatMap (wire w) ++ tail) = some items := by
+  induction items generalizing pos i tab with
+  | nil =>
+    simp [aligned] at matchIndex
+    simp [matchIndex,slices]
+  | cons x xs ih =>
+    rw [List.forall_mem_cons] at ok
+    cases tab with
+    | nil => contradiction
+    | cons e es =>
+      obtain ⟨eq,_,more⟩ := matchIndex
+      have len : 2 ≤ (wire w x).length := by simp [wire]
+      have read : Layered.read w (wire w x) = some (x,[]) := by
+        simpa using Layered.record w x [] ok.1
+      have step := ih ok.2 more
+      rw [eq] at step
+      rw [List.flatMap_cons,List.length_append,List.append_assoc,slices,eq]
+      have lower : ¬ pos + (wire w x).length < pos+2 := by omega
+      simp [-List.length_flatMap,lower,read,← Nat.add_assoc,step]
+
+theorem countEntries :
+    (entries cache w refs i pos items).length = items.length := by
+  induction items generalizing i pos with
+  | nil => rfl
+  | cons a xs ih => simp [entries,ih]
+
+def uses (rs : List Nat) (items : List Item) := rs ++ items.flatMap (fun x => x.1.refs)
+
+theorem afterRoots (fit : fits w z rs items)
+    (room : ∀ e ∈ entries cache w (uses rs items) 0 0 items, e < 256^z) :
+    let b := frame true crc cache w z rs items
+    let x := fields true crc cache w z rs items
+    let data := items.flatMap (wire w)
+    ∃ raw extra, parseGeneric (b ++ tail) = some (x,raw) ∧
+      Wide.takeMany z items.length raw =
+        some (entries cache w (uses rs items) 0 0 items,data ++ extra) ∧
+      extra.length = (if crc then 4 else 0) + tail.length := by
+  intro b x data
+  obtain ⟨rest,p,rfl⟩ := generic (tail:=tail) (idx:=true) (crc:=crc) (cache:=cache) fit
+  have step (k m t : Nat) (v : List Nat) :
+      (Wide.emit k m ++ v).drop (k+t) = v.drop t := by
+    rw [←List.drop_drop,show (Wide.emit k m ++ v).drop k = v from by
+      simpa only [Frame.emitLength] using (List.drop_append_length (l₁:=Wide.emit k m) (l₂:=v))]
+  have last (v : List Nat) : (Wide.many w rs ++ v).drop (rs.length*w) = v := by
+    rw [← Frames.manyLength]
+    simp
+  have decode (v : List Nat) : Wide.takeMany z items.length
+      (Layered.tableBytes cache w z rs items ++ v) =
+        some (entries cache w (uses rs items) 0 0 items,v) := by
+    simpa only [countEntries,Layered.tableBytes,uses] using
+      Wide.sequence z (entries cache w (uses rs items) 0 0 items) v room
+  suffices aux : ∃ extra, Wide.takeMany z items.length ((b ++ tail).drop x.cursor) =
+      some (entries cache w (uses rs items) 0 0 items,data ++ extra) ∧
+      extra.length = (if crc then 4 else 0) + tail.length by
+    obtain ⟨extra,a,c⟩ := aux
+    exact ⟨_,extra,p,a,c⟩
+  unfold b x Fields.cursor fields data
+  rw [show 6+w+w+w+z+rs.length*w = 6+(w+(w+(w+(z+rs.length*w)))) by omega]
+  rw [←List.drop_drop]
+  cases crc <;>
+    simp only [frame,ite_true,ite_false,Bool.false_eq_true,List.append_assoc,List.cons_append,
+      List.nil_append,List.drop_succ_cons,List.drop_zero,step,last,decode]
+  · exact ⟨tail,rfl,by simp⟩
+  · refine ⟨_,rfl,?_⟩
+    simp [Frames.checksumLength]
+
+
+-- Compute each next position from the bytes left by the stream reader,
+-- independently of the offset word and of wire lengths.
+def streamEnds (cache : Bool) (w : Nat) (refs : List Nat) (i pos : Nat) :
+    Nat → List Nat → List Nat → Prop
+  | 0, _, es => es = []
+  | _+1, _, [] => False
+  | n+1, input, e::es =>
+    match Layered.read w input with
+    | none => False
+    | some (_,rest) =>
+      let next := pos + (input.length - rest.length)
+      stop cache e = next ∧ marker cache refs i e ∧
+      streamEnds cache w refs (i+1) next n rest es
+
+theorem streamExact (ok : ∀ a ∈ items, Layered.valid w a) :
+    streamEnds cache w refs i pos items.length (items.flatMap (wire w) ++ tail) tab ↔
+    aligned cache w refs i pos items tab := by
+  induction items generalizing i pos tab with
+  | nil => simp [streamEnds,aligned]
+  | cons x xs ih =>
+    rw [List.forall_mem_cons] at ok
+    cases tab with
+    | nil => simp [streamEnds,aligned]
+    | cons e es =>
+      simp only [List.length_cons,List.flatMap_cons,List.append_assoc,streamEnds,
+        Layered.record w x _ ok.1,List.length_append,Nat.add_sub_cancel,ih ok.2,aligned]
+      constructor
+      · rintro ⟨eq,tag,t⟩
+        exact ⟨eq,tag,by rw [eq];exact t⟩
+      · rintro ⟨eq,tag,t⟩
+        exact ⟨eq,tag,by rw [eq] at t;exact t⟩
+
+theorem indexed (data : Inverse.Bytes bs)
+    (ok : Layered.load h back lim true crc cache w z bs = some ys)
+    (tail : List Nat) :
+    ∃ x raw table body items extra,
+      parseGeneric (bs ++ tail) = some (x,raw) ∧
+      Wide.takeMany x.z x.n raw = some (table,body) ∧
+      Layered.scan x.w x.n body = some (items,extra) ∧
+      body.length = x.data + extra.length ∧
+      extra.length = (if crc then 4 else 0) + tail.length ∧
+      slices x.cache x.w 0 x.data table body = some items ∧
+      (∀ t, streamEnds x.cache x.w (uses x.roots items) 0 0 x.n body t ↔ t = table) ∧
+      Normal.read h lim items x.roots = some ys := by
+  obtain ⟨rs,items,p,fit,read⟩ := Normal.source data ok
+  have room : ∀ e ∈ entries cache w (uses rs items) 0 0 items, e < 256^z := by
+    obtain ⟨⟨r,c⟩,q,e⟩ := Option.bind_eq_some_iff.mp ok
+    rw [p] at q
+    cases q
+    dsimp only at e
+    split at e
+    · contradiction
+    rename_i guard
+    simp at guard
+    exact guard.2
+  rw [←Layered.exactFrame _ _ _ _ _ _ _ _ p]
+  obtain ⟨raw,extra,parsed,table,len⟩ := afterRoots (crc:=crc) (tail:=tail) fit room
+  have valid := fit.2.2.2.2.2.2.2.2
+  have al : aligned cache w (uses rs items) 0 0 items
+      (entries cache w (uses rs items) 0 0 items) := canonical.mpr rfl
+  exact ⟨fields true crc cache w z rs items,raw,_,_,items,extra,parsed,table,
+    Layered.records w items extra valid,List.length_append,len,
+    by simpa only [fields,Nat.zero_add] using sliced (tail:=extra) valid al,
+    fun _ => (streamExact valid).trans canonical,read⟩
+
+end Cells.Prefixes
+#print axioms Cells.Prefixes.decodeEntry
+#print axioms Cells.Prefixes.canonical
+#print axioms Cells.Prefixes.sliced
+#print axioms Cells.Prefixes.countEntries
+#print axioms Cells.Prefixes.afterRoots
+#print axioms Cells.Prefixes.indexed
+#print axioms Cells.Prefixes.streamExact
