@@ -110,3 +110,143 @@ end StoreOrder
 #print axioms StoreOrder.observable
 #print axioms StoreOrder.exactGap
 #print axioms StoreOrder.replayGap
+
+namespace StoreOrder.Aliases
+open Machine Machine.Builder
+
+-- Top first. The instruction subset below is partial. In particular the
+-- quiet link is defined only on the full-destination branch.
+inductive Value (α : Type) where
+  | slice (d : Data α)
+  | builder (d : Data α)
+  | num (i : Int)
+
+open Value
+variable {α : Type}
+abbrev Stack (α : Type) := List (Value α)
+
+def empty : Data α := ⟨[],[]⟩
+
+def link (take rev : Bool) (a b : Data α) (rest : Stack α) : Option (Stack α) :=
+  let (src,dst) := if rev then (a,b) else (b,a)
+  let pair := Store.result dst src 1 rev true
+  let returned := if take then empty else src
+  match pair with
+  | (0,[0,1,-1]) => some (num (-1) :: builder dst :: builder returned :: rest)
+  | (0,[1,0,-1]) => some (num (-1) :: builder returned :: builder dst :: rest)
+  | _ => none
+
+-- The decoded PUSHREFSLICE supplies d. NEWC and STSLICE build the
+-- operand before either DUP. The two-byte instructions use whole words.
+def exec (d : Data α) (take : Bool) : Nat → Stack α → Option (Stack α)
+  | 0x89, xs => some (slice d :: xs)
+  | 0xc8, xs => some (builder empty :: xs)
+  | 0xce, builder b :: slice s :: xs => do
+    let out ← chain b [s]
+    some (builder out :: xs)
+  | 0x20, a :: xs => some (a :: a :: xs)
+  | 0xcf19, builder a :: builder b :: xs => link take false a b xs
+  | 0xcf1d, builder a :: builder b :: xs => link take true a b xs
+  | 0x30, _ :: xs => some xs
+  | 0x31, a :: _ :: xs => some (a :: xs)
+  | 0xcf33, builder b :: xs =>
+    let counts := Builder.step 0x33 2 b.bits.length b.refs.length 0 0
+    some (counts.2.reverse.map Value.num ++ xs)
+  | _, _ => none
+
+def prepare := [0x89,0xc8,0xce,0x20,0x20]
+def put (rev : Bool) := if rev then 0xcf1d else 0xcf19
+
+inductive Readout where
+  | raw | source | destination | copy
+
+def suffix (rev : Bool) : Readout → List Nat
+  | .raw => []
+  | .source => [0x30,if rev then 0x31 else 0x30,0xcf33]
+  | .destination => [0x30,if rev then 0x30 else 0x31,0xcf33]
+  | .copy => [0x30,0x30,0x30,0xcf33]
+
+def program (rev : Bool) (r : Readout) := prepare ++ put rev :: suffix rev r
+
+def evaluate (d : Data α) (take : Bool) (ops : List Nat) (xs : Stack α) :=
+  ops.foldlM (fun s op => exec d take op s) xs
+
+theorem reached (d : Data α) (ok : valid d) (take : Bool) (xs : Stack α) :
+    evaluate d take prepare xs = some (builder d :: builder d :: builder d :: xs) := by
+  have h : fits 0 0 d.bits.length d.refs.length := by simpa [fits,valid] using ok
+  have made : chain empty [d] = some d := by
+    simp [chain,empty,Builder.append,h,join]
+  simp [evaluate,prepare,exec,made]
+
+def counts (d : Data α) : Stack α := [num d.refs.length,num d.bits.length]
+
+def observed (d : Data α) (take rev : Bool) (r : Readout) : Stack α :=
+  let src := if take then empty else d
+  match r with
+  | .raw => [num (-1)] ++ (if rev then [builder src,builder d] else [builder d,builder src]) ++
+      [builder d]
+  | .source => counts src ++ [builder d]
+  | .destination => counts d ++ [builder d]
+  | .copy => counts d
+
+theorem readback (d : Data α) (ok : valid d) (full : d.refs.length = 4)
+    (take rev : Bool) (r : Readout) (xs : Stack α) :
+    evaluate d take (program rev r) xs = some (observed d take rev r ++ xs) := by
+  unfold evaluate program
+  rw [List.foldlM_append]
+  have ready := reached d ok take xs
+  unfold evaluate at ready
+  rw [ready]
+  have rollback : Store.result d d 1 rev true = (0,Store.rollback rev) := by
+    simp [Store.result,Store.store,Store.room,full]
+  cases rev <;> cases r <;>
+    simp [put,suffix,exec,link,rollback,Store.rollback,observed,counts,Builder.step]
+
+-- A cold reference costs 100 after the PUSHREFSLICE instruction.
+def charge (op : Nat) : List Nat :=
+  if op = 0x89 then [18,100] else [if op < 256 then 18 else 26]
+
+def plan (rev : Bool) (r : Readout) := (program rev r).flatMap charge ++ [5]
+
+def cutoff : Readout → Nat
+  | .raw => 221
+  | .source | .destination => 283
+  | .copy => 301
+
+theorem bill (rev : Bool) (r : Readout) : (plan rev r).sum = cutoff r := by
+  cases rev <;> cases r <;> decide
+
+def reply (d : Data α) (take rev : Bool) (r : Readout) (g : Nat) (xs : Stack α) :=
+  let used := spend g 0 (plan rev r)
+  if g < used then (14,used,some [num (Int.ofNat used)])
+  else (0,used,evaluate d take (program rev r) xs)
+
+theorem distinct (d : Data α) (full : d.refs.length = 4) (rev : Bool) (r : Readout)
+    (xs : Stack α) :
+    observed d false rev r ++ xs ≠ observed d true rev r ++ xs ↔ r = .raw ∨ r = .source := by
+  have ne : d ≠ empty := by
+    intro e
+    rw [e] at full
+    contradiction
+  cases rev <;> cases r <;> simp [observed,counts,full,empty] at * <;> exact ne
+
+theorem visible (d : Data α) (ok : valid d) (full : d.refs.length = 4) (rev : Bool)
+    (r : Readout) (g : Nat) (xs : Stack α) :
+    reply d false rev r g xs ≠ reply d true rev r g xs ↔
+      cutoff r ≤ g ∧ (r = .raw ∨ r = .source) := by
+  have paid : spend g 0 (plan rev r) ≤ g ↔ cutoff r ≤ g := by
+    rw [threshold,bill,Nat.zero_add]
+  simp only [reply,readback d ok full]
+  split
+  · rename_i h
+    simp [← paid,Nat.not_le.mpr h]
+  · rename_i h
+    simpa [paid.mp (Nat.le_of_not_gt h)] using distinct d full rev r xs
+
+end StoreOrder.Aliases
+
+#print axioms StoreOrder.Aliases.reached
+#print axioms StoreOrder.Aliases.readback
+#print axioms StoreOrder.Aliases.bill
+#print axioms StoreOrder.Aliases.distinct
+#print axioms StoreOrder.Aliases.visible
