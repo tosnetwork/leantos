@@ -30,7 +30,7 @@ EXPECTED = {
     "vm/StoreOrder": 23,
     "cells/Cells": 1098,
     "cells/Overlay": 43,
-    "cells/Prefixes": 208,
+    "cells/Prefixes": 224,
     "recovery/Recovery": 92,
     "recovery/ArchiveQueue": 9,
     "recovery/Catchup": 18,

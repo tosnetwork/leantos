@@ -3949,3 +3949,247 @@ theorem result (data : Inverse.Bytes bs)
 #print axioms suffixNeeded
 #print axioms result
 end Cells.Whole
+
+
+namespace Cells.FramesRun
+
+structure Frame where
+  input : List Nat
+  view : Entry.View
+  events : List Replay.Event
+  phases : List Stages.Phase
+  output : List Nat
+
+def bytes (fs : List Frame) := fs.flatMap Frame.input
+
+def Valid (h : Roots.Hash) (lim : Nat) (idx crc cache : Bool) (f : Frame) :=
+  Inverse.Bytes f.input ∧ Entry.Source h lim f.input f.view ∧
+  Entry.run h lim idx crc cache f.input =
+    some (f.view,[],f.events,f.phases,f.output)
+
+abbrev Step := List Nat → Option (Frame × List Nat)
+
+def scan (step : Step) : Nat → List Nat → Option (List Frame × List Nat)
+  | 0, bs => some ([],bs)
+  | n+1, bs => do
+    let (f,rest) ← step bs
+    let (fs,tail) ← scan step n rest
+    return (f::fs,tail)
+
+def decode (h : Roots.Hash) (lim : Nat) (idx crc cache : Bool) (bs : List Nat) := do
+  let (a,rest,es,ts,out) ← Entry.run h lim idx crc cache bs
+  return (Frame.mk (bs.take a.head.total) a es ts out,rest)
+
+def read (k : Boundary.Reader) (h : Roots.Hash) (lim : Nat) (idx crc cache : Bool)
+    (bs : List Nat) := do
+  let (n,rest,a,es,ts,out) ← Whole.observe k h lim idx crc cache bs
+  return (Frame.mk (bs.take n) a es ts out,rest)
+
+def bounded (h : Roots.Hash) (lim : Nat) (idx crc cache : Bool) (bs : List Nat) := do
+  let (hdr,_) ← Prefixes.parseGeneric bs
+  let (f,_) ← read .memory h lim idx crc cache (bs.take hdr.total)
+  return (f,bs.drop hdr.total)
+
+variable {h : Roots.Hash} {lim n : Nat} {idx crc cache : Bool}
+  {f : Frame} {fs : List Frame} {bs rest : List Nat} {step : Step}
+
+theorem single (data : Inverse.Bytes bs)
+    (ok : decode h lim idx crc cache bs = some (f,rest)) :
+    bs = f.input ++ rest ∧ Valid h lim idx crc cache f := by
+  unfold decode at ok
+  obtain ⟨⟨a,t,es,ts,out⟩,p,e⟩ := Option.bind_eq_some_iff.mp ok
+  obtain ⟨x,rfl,q,all⟩ := Whole.split data p
+  have one := all []
+  rw [List.append_nil] at one
+  simp [q.extent] at e
+  obtain ⟨rfl,rfl⟩ := e
+  exact ⟨rfl,fun i hi => data i (List.mem_append_left _ hi),q,one⟩
+
+theorem validRead (v : Valid h lim idx crc cache f) (tail : List Nat) :
+    decode h lim idx crc cache (f.input ++ tail) = some (f,tail) ∧
+    read .stream h lim idx crc cache (f.input ++ tail) = some (f,tail) ∧
+    bounded h lim idx crc cache (f.input ++ tail) = some (f,tail) := by
+  obtain ⟨data,q,ok⟩ := v
+  obtain ⟨x,e,_,all⟩ := Whole.split data ok
+  rw [List.append_nil] at e
+  subst x
+  simp [decode,all tail,read,Whole.stream q ok tail,bounded,Whole.header q tail,
+    q.extent,Whole.alone q ok .memory]
+
+theorem scanCons :
+    scan step (n+1) bs = some (f::fs,rest) ↔
+      ∃ t, step bs = some (f,t) ∧ scan step n t = some (fs,rest) := by
+  simp [scan,Option.bind_eq_some_iff]
+  constructor
+  · rintro ⟨_,t,p,r,rfl⟩
+    exact ⟨t,p,r⟩
+  · rintro ⟨t,p,r⟩
+    exact ⟨_,t,p,r,rfl⟩
+
+theorem replay (one : ∀ x ∈ fs, ∀ t, step (x.input ++ t) = some (x,t)) (tail : List Nat) :
+    scan step fs.length (bytes fs ++ tail) = some (fs,tail) := by
+  induction fs with
+  | nil => rfl
+  | cons x xs ih =>
+    simp only [List.length_cons,bytes,List.flatMap_cons,List.append_assoc]
+    exact scanCons.mpr ⟨_,one x (by simp) _,ih (fun y hy => one y (by simp [hy]))⟩
+
+theorem recover (data : Inverse.Bytes bs)
+    (ok : scan (decode h lim idx crc cache) n bs = some (fs,rest)) :
+    fs.length = n ∧ bs = bytes fs ++ rest ∧ ∀ x ∈ fs, Valid h lim idx crc cache x := by
+  induction n generalizing bs fs with
+  | zero =>
+    simp [scan] at ok
+    obtain ⟨rfl,rfl⟩ := ok
+    simp [bytes]
+  | succ n ih =>
+    cases fs with
+    | nil => simp [scan,Option.bind_eq_some_iff] at ok
+    | cons x xs =>
+      obtain ⟨t,p,r⟩ := scanCons.mp ok
+      obtain ⟨rfl,v⟩ := single data p
+      obtain ⟨len,e,vs⟩ := ih (fun i hi => data i (List.mem_append_right _ hi)) r
+      subst t
+      simp [bytes,len,v]
+      exact vs
+
+theorem exact (data : Inverse.Bytes bs) :
+    scan (decode h lim idx crc cache) n bs = some (fs,rest) ↔
+    fs.length = n ∧ bs = bytes fs ++ rest ∧ ∀ x ∈ fs, Valid h lim idx crc cache x := by
+  refine ⟨recover data,?_⟩
+  rintro ⟨rfl,rfl,all⟩
+  exact replay (fun x hx t => (validRead (all x hx) t).1) _
+
+theorem readers (data : Inverse.Bytes bs)
+    (ok : scan (decode h lim idx crc cache) n bs = some (fs,rest)) (tail : List Nat) :
+    scan (decode h lim idx crc cache) n (bytes fs ++ tail) = some (fs,tail) ∧
+    scan (read .stream h lim idx crc cache) n (bytes fs ++ tail) = some (fs,tail) ∧
+    scan (bounded h lim idx crc cache) n (bytes fs ++ tail) = some (fs,tail) := by
+  obtain ⟨rfl,_,vs⟩ := recover data ok
+  exact ⟨replay (fun x hx t => (validRead (vs x hx) t).1) _,
+    replay (fun x hx t => (validRead (vs x hx) t).2.1) _,
+    replay (fun x hx t => (validRead (vs x hx) t).2.2) _⟩
+
+theorem outputs (data : Inverse.Bytes bs)
+    (ok : scan (decode h lim idx crc cache) n bs = some (fs,rest)) :
+    ∀ x ∈ fs, x.view.head.cpp ∧ x.view.head.rust ∧
+      Output.captured x.view.items x.view.roots x.view.labels x.events x.phases = true ∧
+      Output.matchesBytes h lim idx crc cache x.view.items x.view.roots x.phases x.output = true ∧
+      (∃ u off, ∀ direction, Layered.load h direction lim idx crc cache u off x.output =
+        some x.view.values) ∧ Prefixes.convert h lim x.output = some (x.view.values,x.view.plain) := by
+  intro x hx
+  obtain ⟨d,_,p⟩ := (recover data ok).2.2 x hx
+  obtain ⟨c,r,_,_,_,a,b,l,e⟩ := Entry.result d p
+  exact ⟨c,r,a,b,l,e⟩
+
+theorem append (left : scan step n bs = some (fs,rest)) (m : Nat) :
+    scan step (n+m) bs = do
+      let (more,t) ← scan step m rest
+      return (fs ++ more,t) := by
+  induction n generalizing bs fs with
+  | zero =>
+    simp [scan] at left
+    obtain ⟨rfl,rfl⟩ := left
+    simp
+    cases scan step m bs <;> rfl
+  | succ n ih =>
+    cases fs with
+    | nil => simp [scan,Option.bind_eq_some_iff] at left
+    | cons x xs =>
+      obtain ⟨t,p,r⟩ := scanCons.mp left
+      rw [Nat.succ_add,scan,p]
+      simp [ih r]
+      cases scan step m rest <;> simp
+
+theorem cut (xs ys : List Frame) (data : Inverse.Bytes bs)
+    (ok : scan (decode h lim idx crc cache) n bs = some (xs ++ ys,rest)) :
+    scan (decode h lim idx crc cache) xs.length bs = some (xs,bytes ys ++ rest) ∧
+    scan (decode h lim idx crc cache) ys.length (bytes ys ++ rest) = some (ys,rest) := by
+  obtain ⟨_,rfl,vs⟩ := recover data ok
+  have e : bytes (xs ++ ys) ++ rest = bytes xs ++ (bytes ys ++ rest) := by simp [bytes]
+  rw [e]
+  exact ⟨replay (fun x hx t => (validRead (vs x (by simp [hx])) t).1) _,
+    replay (fun x hx t => (validRead (vs x (by simp [hx])) t).1) _⟩
+
+open Prefixes (convert ready pieces readMany)
+
+def packets (out : Bool) (xs : List Frame) : List Prefixes.Packet :=
+  xs.map fun x => (if out then x.output else x.input,x.view.values,x.view.plain)
+
+theorem source (v : Valid h lim idx crc cache f) :
+    convert h lim f.input = some (f.view.values,f.view.plain) := by
+  obtain ⟨d,_,p⟩ := v
+  obtain ⟨x,e,_,i⟩ := Whole.front d (Entry.admission p).1
+  rw [List.append_nil] at e
+  subst x
+  exact (Entry.sound d i).2
+
+theorem inputs (vs : ∀ x ∈ fs, Valid h lim idx crc cache x) :
+    ready h lim (packets false fs) := by
+  intro p hp
+  obtain ⟨x,hx,rfl⟩ := List.mem_map.mp hp
+  exact ⟨(vs x hx).1,source (vs x hx)⟩
+
+theorem destinations (vs : ∀ x ∈ fs, Valid h lim idx crc cache x)
+    (data : ∀ x ∈ fs, Inverse.Bytes x.output) :
+    ready h lim (packets true fs) := by
+  intro p hp
+  obtain ⟨x,hx,rfl⟩ := List.mem_map.mp hp
+  obtain ⟨d,_,ok⟩ := vs x hx
+  obtain ⟨_,_,_,_,_,_,_,_,c⟩ := Entry.result d ok
+  exact ⟨data x hx,c⟩
+
+theorem roundtrip (data : Inverse.Bytes bs)
+    (ok : scan (decode h lim idx crc cache) n bs = some (fs,rest))
+    (dst : ∀ x ∈ fs, Inverse.Bytes x.output) (tail : List Nat) :
+    readMany h lim n (fs.flatMap Frame.output ++ tail) =
+      readMany h lim n (bytes fs ++ tail) := by
+  obtain ⟨rfl,_,vs⟩ := recover data ok
+  have a := Prefixes.batch (inputs vs) false tail
+  have b := Prefixes.batch (destinations vs dst) false tail
+  simp [packets,pieces,List.flatMap_map,Function.comp_def] at a b
+  exact b.trans a.symm
+
+theorem truncated {src : List UInt8} {k : Nat}
+    (v : Valid h lim idx crc cache f) (e : f.input = src.map UInt8.toNat)
+    (lt : k < src.length) (other : Roots.Hash) (cap : Nat) (i c b : Bool) :
+    decode other cap i c b ((src.take k).map UInt8.toNat) = none := by
+  have conv := source v
+  rw [e] at conv
+  have fail := Prefixes.firstCut conv lt other cap
+  cases p : decode other cap i c b ((src.take k).map UInt8.toNat) with
+  | none => rfl
+  | some z =>
+    obtain ⟨x,t⟩ := z
+    unfold decode at p
+    obtain ⟨⟨a,r,es,ts,out⟩,one,_⟩ := Option.bind_eq_some_iff.mp p
+    obtain ⟨_,_,_,read,_⟩ := Entry.result (Prefixes.bytes _) one
+    rw [read] at fail
+    contradiction
+
+theorem stop {src : List UInt8} {k : Nat}
+    (vs : ∀ x ∈ fs, Valid h lim idx crc cache x)
+    (v : Valid h lim idx crc cache f) (e : f.input = src.map UInt8.toNat)
+    (lt : k < src.length) (extra : Nat) :
+    scan (decode h lim idx crc cache) (fs.length + (extra+1))
+      (bytes fs ++ (src.take k).map UInt8.toNat) = none := by
+  rw [append (replay (fun x hx t => (validRead (vs x hx) t).1) _)]
+  rw [scan,truncated v e lt]
+  rfl
+end Cells.FramesRun
+#print axioms Cells.FramesRun.single
+#print axioms Cells.FramesRun.validRead
+#print axioms Cells.FramesRun.scanCons
+#print axioms Cells.FramesRun.replay
+#print axioms Cells.FramesRun.recover
+#print axioms Cells.FramesRun.exact
+#print axioms Cells.FramesRun.readers
+#print axioms Cells.FramesRun.outputs
+#print axioms Cells.FramesRun.append
+#print axioms Cells.FramesRun.cut
+#print axioms Cells.FramesRun.source
+#print axioms Cells.FramesRun.inputs
+#print axioms Cells.FramesRun.destinations
+#print axioms Cells.FramesRun.roundtrip
+#print axioms Cells.FramesRun.truncated
+#print axioms Cells.FramesRun.stop

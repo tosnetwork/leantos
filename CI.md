@@ -20,7 +20,7 @@ The [extension pair audit](check/extensions/README.md) checks another
 The hosted job uses the same pinned public TOS object already fetched for
 round 2 to reconstruct all 14 plans. It also checks 25 synthetic
 repeated-read rows. Neither native VM nor the Rattle compiler runs in
-this hosted step. Its declarations are separate from the 4,429 in the
+this hosted step. Its declarations are separate from the 4,445 in the
 thirty modules.
 
 Hosted controls check the [function inventory](BRIDGE.md#function-inventory)

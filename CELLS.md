@@ -1989,3 +1989,23 @@ memory read fails exactly when the first header requests a CRC and
 the checksum over the entire buffer fails. A suffix alone does not
 imply failure. These statements concern the modeled readers. The hash
 and general correspondence to native implementations remain assumptions.
+
+### Reading and resuming a sequence of generic frames
+
+[FramesRun.scan](check/cells/Prefixes.lean) requests a specified
+number of frames. A successful decode on bytes is equivalent to a
+decomposition into that many independently valid frames and the exact
+unconsumed tail. Each frame contains the input bytes, parsed view,
+event and phase lists, and generated output. The stream reader and the
+memory reader limited to each declared extent reproduce the sequence
+with any replacement tail. An unrestricted memory reader is outside
+this statement because its CRC may cover the tail.
+
+A scan can be split at any frame boundary. The first call retains
+the remaining bytes and the second resumes on that suffix. Given
+byte-valued outputs, reading the concatenated generated frames with
+the same count recovers the original ordered values and canonical
+encodings while leaving the suffix intact. Requesting even one frame
+beyond a valid sequence ending in a strict prefix of the next valid
+frame fails. This is an all-or-nothing model result. It specifies
+neither native cursor positions after errors nor crash persistence.
