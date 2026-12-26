@@ -53,6 +53,11 @@ EXTENSION_PAIRS = (
     "PASS extension pair mutations 9 rejected and restored",
 )
 
+REPEATED_COMMIT = {
+    "proofs": "PASS repeated commit projections 18300",
+    "native": "PASS repeated commit native calls per client 36600",
+}
+
 GROUPS = {
     "proofs": [
         "LEANTOS 94 PASS",
@@ -1994,6 +1999,7 @@ GROUPS = {
         "'Machine.Checkpoint.uncommitted'",
         "'Machine.Checkpoint.mixed'",
         "PASS slice checkpoint rows 2576",
+        REPEATED_COMMIT["proofs"],
         "'Machine.Nested.compose'",
         "'Machine.Nested.exitCode'",
         "'Machine.Nested.bypass'",
@@ -4001,6 +4007,7 @@ GROUPS = {
             "ebf3863464e4dc1a63bab9ef06ea2c3bae2c5df9 "
             "2a8bc571a73739d7c1d5fb78eaa70f5faf1d2cb161847721b645464a828f6991"
         ),
+        REPEATED_COMMIT["native"],
         (
             "PASS slice checkpoint calls per client 5152 "
             "ebf3863464e4dc1a63bab9ef06ea2c3bae2c5df9 "
@@ -4252,6 +4259,8 @@ def validate(group, text):
     statuses = [line.strip() for line in lines if "Exit status:" in line]
     if "SKIPPED" in text or "sorryAx" in text or statuses != ["Exit status: 0"]:
         raise ValueError("missing or skipped suite")
+    if group in REPEATED_COMMIT and lines.count(REPEATED_COMMIT[group]) != 1:
+        raise ValueError(REPEATED_COMMIT[group])
     # The omission controls replay the full proof list once per theorem.
     # Index complete lines and keep the substring check for annotated logs.
     complete = set(lines) if group == "proofs" else set()
