@@ -3045,3 +3045,520 @@ theorem pipeline {cs : List Record} {d : Classes.Names} {seen : List (List Nat)}
 #print axioms assignAt
 #print axioms pipeline
 end Cells.Stages
+
+namespace Cells.Output
+open Stages
+open Layered (Item)
+variable {cs : List Record} {rs : List Nat} {ts : List Phase} {es : List Replay.Event}
+  {items : List Item} {ys : List Union.Child} {seen : List (List Nat)}
+  {h : Roots.Hash} {lim w z : Nat} {idx crc cache : Bool}
+
+-- Reconstruct the write plan from the recorded roots, assignments and weights.
+def flagged : Phase → Option Bool
+  | .assign _ _ weight => some (weight == 0)
+  | _ => none
+
+def fromTrace (ds : List Record) (log : List Phase) : Weighed.Plan :=
+  let old := (log.filterMap start).map (flip ds.length)
+  let ids := decode ds log
+  ⟨old.map (Reindex.slot ids.zipIdx),(Visit.rewrite ds ids).map Normal.restore,
+    (log.filterMap flagged).reverse⟩
+
+private theorem erase {α β : Type} (xs : List α) :
+    xs.filterMap (fun _ => (none : Option β)) = [] := by simp
+
+theorem flags (eq : ts = suffix cs rs es) :
+    (ts.filterMap flagged).reverse = (order cs rs).map (Weight.labels cs) := by
+  subst ts
+  simp only [suffix,Weight.stagesEq,List.filterMap_append,
+    List.filterMap_map,Function.comp_def,flagged,erase,List.nil_append]
+  change (List.filterMap (some ∘ (Weight.labels cs ∘ Prod.fst))
+    (order cs rs).reverse.zipIdx).reverse = _
+  rw [List.filterMap_eq_map,← List.map_map,List.zipIdx_map_fst,List.map_reverse,List.reverse_reverse]
+
+theorem oldRoots (r : Visit.starts cs rs) (eq : ts = suffix cs rs es) :
+    (ts.filterMap start).map (flip cs.length) = rs := by
+  rw [begins eq,List.map_map]
+  conv => rhs; rw [← List.map_id rs]
+  apply List.map_congr_left
+  intro j hj
+  have b := r j hj
+  simp only [Function.comp_apply,id_eq,Stages.flip]
+  omega
+
+theorem plan (g : Forest.Good cs rs) (eq : ts = suffix cs rs es) :
+    fromTrace cs ts = Weighed.plan cs rs := by
+  simp only [fromTrace,oldRoots g.starts eq,recover g.valid g.starts eq,flags eq,
+    Weighed.plan,Weight.stagesEq]
+  rfl
+
+def captured (items : List Item) (rs : List Nat) (seen : List (List Nat))
+    (es : List Replay.Event) (ts : List Phase) :=
+  let q := Import.post (items.map Normal.key) rs
+  Stages.check q.2 seen q.1 es ts
+
+def restored (items : List Item) (rs : List Nat) (ts : List Phase) :=
+  let q := Import.post (items.map Normal.key) rs
+  fromTrace (Import.prepare q.2).2 ts
+
+theorem suffixEq (tr : captured items rs seen es ts = true) :
+    let q := Import.load (items.map Normal.key) rs
+    ts = suffix q.2 q.1 es := by
+  simp only [captured,Stages.check,Import.prepareEq,Stages.accept,
+    Bool.and_eq_true] at tr
+  exact of_decide_eq_true tr.2
+
+theorem same (ok : Normal.read h lim items rs = some ys)
+    (tr : captured items rs seen es ts = true) :
+    restored items rs ts = Weighed.arrange items rs := by
+  rw [Weighed.schedule]
+  have good := (Weighed.imported (Normal.successful ok).1).1
+  exact plan good (suffixEq tr)
+
+def write (h : Roots.Hash) (lim : Nat) (idx crc cache : Bool) (items : List Item)
+    (rs : List Nat) (ts : List Phase) := do
+  let a := restored items rs ts
+  let edited ← Weighed.decorate h lim a.body a.flags
+  return Normal.emit idx crc cache a.starts edited
+
+theorem equalBytes (ok : Normal.read h lim items rs = some ys)
+    (tr : captured items rs seen es ts = true) :
+    write h lim idx crc cache items rs ts = Weighed.write h lim idx crc cache items rs := by
+  simp only [write,Weighed.write,same ok tr]
+
+theorem row {j k : Nat} (atSlot : (ts.filterMap alloc)[j]? = some k) :
+    let ids := decode cs ts
+    let pos := ids.length - 1 - j
+    let old := Stages.flip cs.length k
+    (fromTrace cs ts).body[pos]? =
+      some (Normal.restore (Reindex.move ids.zipIdx (Visit.cell cs old))) := by
+  have b := (List.getElem?_eq_some_iff.mp atSlot).choose
+  have e : (decode cs ts)[(decode cs ts).length - 1 - j]? = some (Stages.flip cs.length k) := by
+    simp only [decode,List.length_reverse,List.length_map]
+    rw [List.getElem?_reverse (by rw [List.length_map];omega),List.length_map,
+      show (ts.filterMap alloc).length-1-((ts.filterMap alloc).length-1-j) = j by omega,
+      List.getElem?_map,atSlot,Option.map_some]
+  simp only [fromTrace,Visit.rewrite,List.getElem?_map,e,Option.map_some]
+
+theorem flagAt {j : Nat} {bit : Bool} (eq : ts = suffix cs rs es)
+    (atBit : (ts.filterMap flagged)[j]? = some bit) :
+    (fromTrace cs ts).flags[(decode cs ts).length - 1 - j]? = some bit := by
+  have lt := (List.getElem?_eq_some_iff.mp atBit).choose
+  have sameLength : (ts.filterMap flagged).length = (decode cs ts).length := by
+    have a := congrArg List.length (flags eq)
+    simp only [List.length_reverse,List.length_map] at a
+    simp only [decode,assignments eq,List.length_reverse,List.length_map,a]
+  simp only [fromTrace]
+  rw [List.getElem?_reverse (by omega),
+    show (ts.filterMap flagged).length-1-((decode cs ts).length-1-j) = j by omega,atBit]
+
+variable {edited : List Item} {bytes : List Nat}
+
+theorem decorated {j k : Nat} {bit : Bool}
+    (ok : Normal.read h lim items rs = some ys)
+    (tr : captured items rs seen es ts = true)
+    (e : Weighed.decorate h lim (restored items rs ts).body (restored items rs ts).flags = some edited)
+    (atSlot : (ts.filterMap alloc)[j]? = some k)
+    (atBit : (ts.filterMap flagged)[j]? = some bit) :
+    let ds := (Import.load (items.map Normal.key) rs).2
+    let ids := decode ds ts
+    let pos := ids.length-1-j
+    let entry := Normal.restore (Reindex.move ids.zipIdx (Visit.cell ds (Stages.flip ds.length k)))
+    (edited[pos]?.map fun x => (x.1,x.2.1)) = some (entry.1,entry.2.1) ∧
+    ((edited[pos]?.map fun x => x.2.2.isEmpty) = some false ↔ bit = true) := by
+  let ds := (Import.load (items.map Normal.key) rs).2
+  let pos := (decode ds ts).length-1-j
+  let a := restored items rs ts
+  have rd := Normal.preserved ok
+  rw [← Weighed.canonical,← same ok tr] at rd
+  obtain ⟨ws,p,r⟩ := Option.bind_eq_some_iff.mp rd
+  obtain ⟨xs,b,_⟩ := Layered.rootInfo r
+  have eq := row (cs:=ds) atSlot
+  have lt : pos < xs.length := by
+    rw [Layered.size b,(Normal.projectAt p).1]
+    exact (List.getElem?_eq_some_iff.mp eq).choose
+  obtain ⟨out,d,atPos,has⟩ := Weighed.marked p b eq (List.getElem?_eq_getElem lt) a.flags
+  rw [e] at d
+  cases d
+  have sel : Weighed.selected a.flags pos = bit :=
+    congrArg (fun x : Option Bool => x.getD false) (flagAt (suffixEq tr) atBit)
+  rw [sel] at has
+  refine ⟨?_,has⟩
+  exact congrArg (Option.map (fun x : Item => (x.1,x.2.1))) atPos
+
+def matchesBytes (hash : Roots.Hash) (limit : Nat) (index check bits : Bool)
+    (source : List Item) (roots : List Nat) (log : List Phase) (raw : List Nat) :=
+  decide (write hash limit index check bits source roots log = some raw)
+
+theorem matchesIff (ok : Normal.read h lim items rs = some ys)
+    (tr : captured items rs seen es ts = true) :
+    matchesBytes h lim idx crc cache items rs ts bytes = true ↔
+    Weighed.write h lim idx crc cache items rs = some bytes := by
+  rw [matchesBytes,decide_eq_true_eq,equalBytes ok tr]
+
+theorem readback (fit : Layered.fits w z rs items) (ok : Normal.read h lim items rs = some ys)
+    (mode : cache = true → idx = true) (tr : captured items rs seen es ts = true)
+    (m : matchesBytes h lim idx crc cache items rs ts bytes = true) :
+    let a := restored items rs ts
+    ∃ out, Weighed.decorate h lim a.body a.flags = some out ∧
+      let u := Normal.width a.starts a.body
+      let off := Normal.offset cache a.starts out
+      bytes = Normal.emit idx crc cache a.starts out ∧
+      Layered.parse idx crc cache u off bytes = some (a.starts,out) ∧
+      (∀ direction, Layered.load h direction lim idx crc cache u off bytes = some ys) ∧
+      Prefixes.convert h lim bytes = some (ys,Normal.encode true true true items rs) := by
+  have actual := (matchesIff ok tr).mp m
+  obtain ⟨out,e,written,_,_,parsed,both,converted⟩ :=
+    Weighed.internal (crc:=crc) fit ok mode
+  rw [actual] at written
+  rw [same ok tr,Option.some.inj written]
+  exact ⟨out,e,rfl,parsed,both,converted⟩
+#print axioms flags
+#print axioms oldRoots
+#print axioms plan
+#print axioms suffixEq
+#print axioms same
+#print axioms equalBytes
+#print axioms row
+#print axioms flagAt
+#print axioms decorated
+#print axioms matchesIff
+#print axioms readback
+end Cells.Output
+
+namespace Cells.Generate
+open Replay Reindex Early
+variable {n k : Nat} {xs cs₀ : List Nat}
+
+theorem slotAt (h : xs <:+ List.range n) (k : Nat) (b : k < n) :
+    k ∈ xs ↔ Stages.flip n k < xs.length := by
+  obtain ⟨ys,e⟩ := h
+  have len := congrArg List.length e
+  rw [List.length_append,List.length_range] at len
+  have drop : xs = (List.range n).drop ys.length := by rw [← e,List.drop_left]
+  unfold Stages.flip
+  rw [List.mem_iff_getElem?]
+  constructor
+  · rintro ⟨i,hi⟩
+    rw [drop,List.getElem?_drop] at hi
+    have lt := (List.getElem?_eq_some_iff.mp hi).choose
+    rw [List.length_range] at lt
+    rw [List.getElem?_range lt,Option.some.injEq] at hi
+    omega
+  · intro lt
+    refine ⟨k-ys.length,?_⟩
+    rw [drop,List.getElem?_drop,show ys.length + (k-ys.length) = k by omega,List.getElem?_range b]
+
+theorem next (h : (k::xs) <:+ List.range n) :
+    Stages.flip n k = xs.length := by
+  obtain ⟨ys,e⟩ := h
+  have len := congrArg List.length e
+  rw [List.length_append,List.length_cons,List.length_range] at len
+  have eq := List.getElem?_range (show ys.length < n by omega)
+  rw [← e,List.getElem?_append_right (by omega),Nat.sub_self,List.getElem?_cons_zero,
+    Option.some.injEq] at eq
+  unfold Stages.flip
+  omega
+
+variable {cs : List Record} {rs : List Nat} {f : Nat → Nat}
+  {s : Memo} {g : Replay.Graph} {t : Bool}
+
+theorem grows (cs : List Record) (f : Nat → Nat) (n : Nat) (xs : List Nat) (s : Memo) :
+    s.order <:+ (xs.foldl (Early.walk cs f n) s).order := by
+  induction n generalizing xs s with
+  | zero =>
+    induction xs generalizing s with
+    | nil => exact List.suffix_refl _
+    | cons i ys ih => exact ih s
+  | succ n step =>
+    induction xs generalizing s with
+    | nil => exact List.suffix_refl _
+    | cons i ys ih =>
+      rw [List.foldl_cons]
+      refine List.IsSuffix.trans ?_ (ih _)
+      rw [Early.walk]
+      split
+      · exact List.suffix_refl _
+      · exact (step _ _).trans (List.suffix_cons _ _)
+
+def physical (g : Replay.Graph) (f : Nat → Nat) (i : Nat) := Stages.flip g.names.length (f i)
+
+structure Model (cs : List Record) (rs : List Nat) (f : Nat → Nat) (g : Replay.Graph) : Prop where
+  good : Forest.Good cs rs
+  nd : g.names.Nodup
+  bound : ∀ i, Reach cs rs i → f i < g.names.length
+  refs : ∀ i, Reach cs rs i → g.refs (physical g f i) = (Visit.edges cs i).map (physical g f)
+
+theorem forest (m : Model cs rs f g) (n : Nat)
+    (live : ∀ i ∈ xs, Reach cs rs i ∧ cs.length ≤ i+n)
+    (last : (xs.foldl (Early.walk cs f n) s).order <:+ List.range g.names.length) :
+    ∃ es, Walk g t (xs.map (physical g f)) s.order.length
+      (xs.foldl (Early.walk cs f n) s).order.length es := by
+  induction n generalizing xs s t with
+  | zero =>
+    cases xs with
+    | nil => exact ⟨[],.empty⟩
+    | cons i ys =>
+      obtain ⟨r,b⟩ := live i (by simp)
+      have hi := Visit.reachBound m.good.valid m.good.starts r
+      omega
+  | succ n step =>
+    induction xs generalizing s with
+    | nil => exact ⟨[],.empty⟩
+    | cons i ys ih =>
+      obtain ⟨r,b⟩ := live i (by simp)
+      have hi := Visit.reachBound m.good.valid m.good.starts r
+      have bi := m.bound i r
+      have lt : physical g f i < g.names.length := by unfold physical Stages.flip; omega
+      have pre := (grows _ _ _ _ _).trans last
+      have mem := (slotAt pre _ bi).trans (Replay.lookup m.nd lt).symm
+      rw [List.foldl_cons] at last ⊢
+      rw [List.map_cons]
+      obtain ⟨tail,ht⟩ := ih (fun j hj => live j (List.mem_cons_of_mem _ hj)) last
+      have mid := (grows _ _ _ _ _).trans last
+      rw [Early.walk] at ht mid ⊢
+      split at ht
+      next hit =>
+        rw [ite_eq_left hit]
+        exact ⟨_,.hit lt (mem.mp hit) ht⟩
+      next miss =>
+        rw [ite_eq_right miss] at mid ⊢
+        let u := (Visit.edges cs i).foldl (Early.walk cs f n) s
+        have pos : physical g f i = u.order.length := next mid
+        have previous : u.order <:+ List.range g.names.length :=
+          (List.suffix_cons _ _).trans mid
+        obtain ⟨body,hb⟩ := step (t:=false) (xs:=Visit.edges cs i) (s:=s)
+          (fun j hj => ⟨.edge r (Visit.listed hi) hj,by
+            have ltj := (Visit.forward m.good.valid hi hj).1
+            omega⟩) previous
+        refine ⟨_,Walk.miss (xs:=body) (ys:=tail) lt (mt mem.mpr miss) ?_ ?_⟩
+        · rw [m.refs i r,pos]; exact hb
+        · rw [pos]; exact ht
+
+variable {seen : List (List Nat)} {es : List Event} {a b : Nat}
+
+theorem length (w : Walk g t xs a b es) :
+    es.length = xs.length + (if t then xs.length else 0) +
+      (es.filterMap added).length + ((es.filterMap added).flatMap g.refs).length := by
+  induction w with
+  | empty => simp
+  | hit _ _ _ ih =>
+    cases ‹Bool› <;> simp [List.filterMap_cons,mark,added] at ih ⊢ <;> omega
+  | miss _ _ _ _ l r =>
+    cases ‹Bool› <;>
+      simp [List.filterMap_cons,List.filterMap_append,mark,appendRow,added] at l r ⊢ <;> omega
+
+def budget (g : Replay.Graph) (roots : List Nat) :=
+  2 * roots.length + g.names.length + ((List.range g.names.length).flatMap g.refs).length
+
+def generate (g : Replay.Graph) (roots : List Nat) :=
+  Replay.run g (budget g roots + 1) true roots 0
+
+theorem total (nd : g.names.Nodup) (w : Walk g true xs 0 g.names.length es) :
+    es.length = budget g xs ∧ generate g xs = some (g.names.length,es) := by
+  have ins : es.filterMap added = List.range g.names.length := by
+    rw [List.range_eq_range'];exact (inserted w).2
+  have len := length w
+  rw [ins,List.length_range] at len
+  simp only [ite_true] at len
+  have eq : es.length = budget g xs := by unfold budget;omega
+  exact ⟨eq,sufficient nd w (by omega)⟩
+
+def rows (cs : List Record) (rs : List Nat) := (Import.post cs rs).2
+
+theorem faithful (good : Forest.Good cs rs) (nd : seen.Nodup)
+    (size : seen.length = (Import.load cs rs).2.length) :
+    Model cs rs (Early.code cs rs) (Replay.graph (rows cs rs) seen) := by
+  have bound : ∀ i, Reach cs rs i → Early.code cs rs i < seen.length := by
+    intro i hi
+    rw [size]
+    exact (List.getElem?_eq_some_iff.mp
+      (Early.record good.valid good.plain good.starts good.nonempty hi)).choose
+  refine ⟨good,nd,bound,?_⟩
+  intro i hi
+  let ds := (Import.load cs rs).2
+  have lt : Early.code cs rs i < ds.length := by rw [← show seen.length = ds.length from size]; exact bound i hi
+  have eq := (Early.plan good.valid good.plain good.starts good.nonempty).link i hi
+  have back : Visit.edges ds.reverse (Stages.flip ds.length (Early.code cs rs i)) =
+      Visit.edges ds (Early.code cs rs i) := by
+    unfold Visit.edges Visit.cell Stages.flip
+    rw [List.getElem?_reverse (by omega),
+      show ds.length-1-(ds.length-1-Early.code cs rs i) = Early.code cs rs i by omega]
+  change (Visit.edges ds.reverse (Stages.flip seen.length (Early.code cs rs i))).map
+      (Stages.flip ds.length) =
+    (Visit.edges cs i).map (fun j => Stages.flip seen.length (Early.code cs rs j))
+  rw [size,back,eq,List.map_map]
+  rfl
+
+def roots (cs : List Record) (rs : List Nat) :=
+  let q := Import.load cs rs
+  q.1.map (Stages.flip q.2.length)
+
+theorem existsWalk (good : Forest.Good cs rs) (nd : seen.Nodup)
+    (size : seen.length = (Import.load cs rs).2.length) :
+    ∃ es, Walk (Replay.graph (rows cs rs) seen) true (roots cs rs) 0 seen.length es := by
+  let g := Replay.graph (rows cs rs) seen
+  have last : (Early.run cs rs (Early.code cs rs)).order = List.range seen.length := by
+    rw [Early.sameOrder good.valid good.plain good.starts good.nonempty,size]
+  have pre : (rs.foldl (Early.walk cs (Early.code cs rs) cs.length) Early.empty).order <:+
+      List.range g.names.length := by
+    rw [show g.names.length = seen.length from rfl,← last]
+    exact List.suffix_refl _
+  obtain ⟨es,w⟩ := forest (t:=true) (faithful good nd size) cs.length
+    (fun i hi => ⟨.root hi,by omega⟩) pre
+  have eq : rs.map (physical g (Early.code cs rs)) = roots cs rs := by
+    simp only [roots]
+    rw [← Early.rootSlots,List.map_map,← size]
+    rfl
+  change Walk g true (rs.map (physical g (Early.code cs rs))) 0
+    (Early.run cs rs (Early.code cs rs)).order.length es at w
+  rw [last,List.length_range,eq] at w
+  exact ⟨es,w⟩
+
+def make (cs : List Record) (rs : List Nat) (seen : List (List Nat)) :=
+  let q := Import.post cs rs
+  let (slots,ds) := Import.prepare q.2
+  let old := q.1.map (Reindex.slot slots)
+  let g := Replay.graph q.2 seen
+  generate g (old.map (Stages.flip ds.length))
+
+theorem produced (good : Forest.Good cs rs) (nd : seen.Nodup)
+    (size : seen.length = (Import.load cs rs).2.length) :
+    ∃ es, make cs rs seen = some (seen.length,es) ∧
+      Replay.accept (Replay.graph (rows cs rs) seen) (roots cs rs) es = true ∧
+      es.filterMap added = List.range seen.length ∧ es.filterMap finished = roots cs rs := by
+  obtain ⟨es,w⟩ := existsWalk good nd size
+  refine ⟨es,(total nd w).2,(exactTrace nd).mpr w,?_,Replay.roots w⟩
+  rw [List.range_eq_range']; exact (inserted w).2
+
+def labels (ds : List Record) (d : Classes.Names) :=
+  let key := Weight.right ds.length (Import.assignKey ds) (List.range ds.length) (Weight.cache ds.length id)
+  (((List.range ds.length).filter fun i => Weight.read key i == i).map d).reverse
+
+def build (cs : List Record) (rs : List Nat) (d : Classes.Names) := do
+  let q := Import.post cs rs
+  let names := labels q.2 d
+  let (_,es) ← make cs rs names
+  let (slots,ds) := Import.prepare q.2
+  return (es,Stages.suffix ds (q.1.map (Reindex.slot slots)) es)
+
+variable {d : Classes.Names}
+
+theorem generated (good : Forest.Good cs rs)
+    (nd : (labels (rows cs rs) d).Nodup) :
+    ∃ es ts, build cs rs d = some (es,ts) ∧
+      Stages.check (rows cs rs) (labels (rows cs rs) d) (Import.post cs rs).1 es ts = true ∧
+      es.filterMap added = List.range (labels (rows cs rs) d).length ∧
+      es.filterMap finished = roots cs rs := by
+  have size : (labels (rows cs rs) d).length = (Import.load cs rs).2.length := by
+    simp only [labels,List.length_reverse,List.length_map,rows,Import.load,Import.merge,
+      Import.compact,Import.kept,Import.keys]
+  obtain ⟨es,eq,yes,ins,fin⟩ := produced good nd size
+  let q := Import.load cs rs
+  let ts := Stages.suffix q.2 q.1 es
+  refine ⟨es,ts,?_,?_,ins,fin⟩
+  · simp only [build,← show rows cs rs = (Import.post cs rs).2 from rfl,eq,
+      Option.bind_eq_bind,Option.bind]
+    rfl
+  · change Stages.accept (Replay.graph (rows cs rs) (labels (rows cs rs) d)) q.2 q.1 es ts = true
+    rw [Stages.accept,Bool.and_eq_true]
+    exact ⟨yes,decide_eq_true rfl⟩
+
+theorem labelOrder (good : Forest.Good cs rs) (s : Classes.Stable (rows cs rs) d)
+    (nd : (labels (rows cs rs) d).Nodup) :
+    Physical.check (rows cs rs) d (labels (rows cs rs) d) = true :=
+  (Physical.ordered (Forest.initial good).dst s).mpr ⟨nd,rfl⟩
+
+variable {items : List Layered.Item} {h : Roots.Hash} {lim w z : Nat}
+    {ys : List Union.Child} {idx crc cache : Bool}
+
+theorem wire (fit : Layered.fits w z rs items) (ok : Normal.read h lim items rs = some ys)
+    (mode : cache = true → idx = true)
+    (nd : (labels (rows (items.map Normal.key) rs) d).Nodup) :
+    ∃ es ts raw, build (items.map Normal.key) rs d = some (es,ts) ∧
+      Output.write h lim idx crc cache items rs ts = some raw ∧
+      Weighed.write h lim idx crc cache items rs = some raw ∧
+      Prefixes.convert h lim raw = some (ys,Normal.encode true true true items rs) := by
+  obtain ⟨es,ts,eq,tr,_,_⟩ := generated (Normal.successful ok).1 nd
+  have cap : Output.captured items rs (labels (rows (items.map Normal.key) rs) d) es ts = true := tr
+  obtain ⟨out,_,write,_,_,_,_,read⟩ := Weighed.internal (crc:=crc) fit ok mode
+  exact ⟨es,ts,_,eq,(Output.equalBytes ok cap).trans write,write,read⟩
+
+theorem comparison {ts : List Stages.Phase} (good : Forest.Good cs rs)
+    (nd : (labels (rows cs rs) d).Nodup) :
+    build cs rs d = some (es,ts) ↔
+    Stages.check (rows cs rs) (labels (rows cs rs) d) (Import.post cs rs).1 es ts = true := by
+  obtain ⟨xs,ys,eq,h,_,_⟩ := generated good nd
+  rw [eq,Option.some.injEq,Prod.mk.injEq]
+  constructor
+  · rintro ⟨rfl,rfl⟩;exact h
+  · intro tr
+    let g := Replay.graph (rows cs rs) (labels (rows cs rs) d)
+    let q := Import.load cs rs
+    change Stages.accept g q.2 q.1 xs ys = true at h
+    change Stages.accept g q.2 q.1 es ts = true at tr
+    obtain ⟨left,a⟩ := (Stages.combined nd).mp h
+    obtain ⟨right,b⟩ := (Stages.combined nd).mp tr
+    have same := (Replay.unique nd left right).2
+    exact ⟨same,by rw [a,b,same]⟩
+#print axioms slotAt
+#print axioms next
+#print axioms grows
+#print axioms forest
+#print axioms length
+#print axioms total
+#print axioms faithful
+#print axioms existsWalk
+#print axioms produced
+#print axioms generated
+#print axioms labelOrder
+#print axioms wire
+#print axioms comparison
+end Cells.Generate
+
+namespace Cells.Generate
+
+-- The trace and its serialized bytes are a single observation.
+def record (h : Roots.Hash) (lim : Nat) (idx crc cache : Bool)
+    (items : List Layered.Item) (rs : List Nat) (d : Classes.Names) := do
+  let (es,ts) ← build (items.map Normal.key) rs d
+  let raw ← Output.write h lim idx crc cache items rs ts
+  return (es,ts,raw)
+
+variable {items : List Layered.Item} {h : Roots.Hash} {lim w z : Nat}
+    {ys : List Union.Child} {idx crc cache : Bool} {rs raw : List Nat}
+    {d : Classes.Names} {es : List Replay.Event} {ts : List Stages.Phase}
+
+theorem recordIff (ok : Normal.read h lim items rs = some ys)
+    (nd : (labels (rows (items.map Normal.key) rs) d).Nodup) :
+    record h lim idx crc cache items rs d = some (es,ts,raw) ↔
+      Output.captured items rs (labels (rows (items.map Normal.key) rs) d) es ts = true ∧
+      Output.matchesBytes h lim idx crc cache items rs ts raw = true := by
+  change _ ↔ Stages.check (rows (items.map Normal.key) rs) _ _ es ts = true ∧ _
+  rw [← comparison (Normal.successful ok).1 nd,Output.matchesBytes,decide_eq_true_eq]
+  unfold record
+  simp only [Option.bind_eq_bind,Option.pure_def,Option.bind_eq_some_iff]
+  constructor
+  · rintro ⟨⟨a,b⟩,eq,c,hc,he⟩
+    cases he
+    exact ⟨eq,hc⟩
+  · rintro ⟨eq,hc⟩
+    exact ⟨(es,ts),eq,raw,hc,rfl⟩
+
+theorem roundtrip (fit : Layered.fits w z rs items) (ok : Normal.read h lim items rs = some ys)
+    (mode : cache = true → idx = true)
+    (nd : (labels (rows (items.map Normal.key) rs) d).Nodup) :
+    ∃ events phases bytes u off,
+      record h lim idx crc cache items rs d = some (events,phases,bytes) ∧
+      (∀ direction, Layered.load h direction lim idx crc cache u off bytes = some ys) ∧
+      Prefixes.convert h lim bytes = some (ys,Normal.encode true true true items rs) := by
+  obtain ⟨events,phases,bytes,e,_,write,_⟩ := wire (crc:=crc) fit ok mode nd
+  have t : Output.captured items rs (labels (rows (items.map Normal.key) rs) d) events phases = true :=
+    (comparison (Normal.successful ok).1 nd).mp e
+  have m := (Output.matchesIff ok t).mpr write
+  obtain ⟨out,_,_,_,both,canonical⟩ := Output.readback fit ok mode t m
+  exact ⟨events,phases,bytes,_,_,(recordIff ok nd).mpr ⟨t,m⟩,both,canonical⟩
+
+#print axioms recordIff
+#print axioms roundtrip
+end Cells.Generate

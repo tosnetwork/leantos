@@ -1939,3 +1939,28 @@ The pipeline theorem requires a valid plain graph, a nonempty list of
 valid roots, stable names and successful order and trace checks. The
 theorem does not establish that every native execution supplies such
 a trace or that the native writer emits the modeled bytes.
+
+### Generating a trace and checking the resulting bytes
+
+[Generate.generated](check/cells/Prefixes.lean) constructs the import
+and reordering events from a valid plain forest. The labels on the
+retained rows must be distinct. No recorded event is an input to the
+generator. The import portion contains two events per root position,
+one per retained row and one per outgoing reference of those rows.
+This count plus one suffices as fuel for the recursive interpreter.
+
+[Output.write](check/cells/Prefixes.lean) takes the preordering root
+positions and the assignment sequence from the trace. Assignment j
+occupies output row n − 1 − j among n rows. References are rewritten
+using those positions and the observed final weights select the stored
+fields. [Generate.recordIff](check/cells/Prefixes.lean) relates the
+generated record to two checks on a supplied record. The events must
+describe the same traversal and reordering, and the bytes must match
+the writer applied to that record.
+
+[Generate.roundtrip](check/cells/Prefixes.lean) proves that the generated
+bytes recover the ordered roots in either reading direction and convert
+to the canonical encoding. This requires a fitting table, a successful
+semantic read, distinct retained labels and an index when cache bits are
+enabled. Native traversal, label production and byte emission still
+require separate correspondence checks.
