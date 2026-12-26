@@ -2056,3 +2056,23 @@ This is accounting after successful decoding. It assumes natural
 number arithmetic and a supplied hash function. It does not establish
 a native peak memory bound, equivalence of early exits, or the charges
 for malformed frames.
+
+### History admission before the first graph lookup
+
+For a decoded generic frame, `Cells.History.beginGraph` models a fresh
+history parser with remaining step, byte and cell allowances. The
+outer header costs one step plus one per root and four bytes per root.
+At that point both declared sizes must fit. This check reserves no
+space. The inner reader charges its own header again as part of
+`Cells.Charges.costs`. The first graph stack allocation costs 32 bytes
+for four eight-byte entries, followed by one traversal step.
+
+The model stops there, immediately before the first table lookup. It
+assumes a materialized first root within the depth limit, room for
+four stack entries, a 64-bit build and no competing charges. The
+`explain` theorem characterizes a refusal by its accepted prefix and
+the first unaffordable event. Later events preserve the refusal and
+the balance. For an already recorded single root, `reuseBounds`
+assumes the successful lookup takes between one probe and the number
+of distinct entries. It does not derive the table layout or model
+insertion, graph expansion, multi-root extraction or malformed input.
