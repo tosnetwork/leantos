@@ -166,7 +166,11 @@ def model(d, sizes):
         d / "Recovery.olean",
         HERE / "Recovery.lean",
     )
-    if proofs.count(b"'Recovery.") != 92 or b"sorryAx" in proofs:
+    if (
+        proofs.count(b"'Recovery.") != 103
+        or proofs.count(b"'Recovery.Rescan.") != 11
+        or b"sorryAx" in proofs
+    ):
         raise ValueError(proofs)
     print(proofs.decode(), flush=True)
     archive = run(

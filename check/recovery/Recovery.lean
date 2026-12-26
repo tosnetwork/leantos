@@ -957,3 +957,166 @@ end Recovery.Close
 #print axioms Recovery.Close.staleRequest
 #print axioms Recovery.Close.noRepeat
 #print axioms Recovery.Close.retry
+
+namespace Recovery.Rescan
+
+-- A serial scan of references into one immutable history. Positions are
+-- zero based. Each observation includes an existing handle. The applied
+-- bit must describe the committed prefix at that step. A durable result
+-- means the new work survived recovery, independent of any reply.
+structure Seen (α : Type) where
+  pos : Nat
+  item : α
+  applied : Bool
+  durable : Bool
+
+variable {α β : Type}
+
+def event (x : Seen α) : Event := ⟨x.pos, true, x.durable⟩
+
+def last (h : List α) (d : Nat) (xs : List (Seen α)) :=
+  run h.length d (xs.map event)
+
+-- Reject conflicting old references and gaps before projecting to Event.
+def valid [DecidableEq α] (h : List α) (d : Nat) : List (Seen α) → Bool
+  | [] => true
+  | x :: xs =>
+    h[x.pos]? == some x.item && x.pos ≤ d && x.applied == decide (x.pos < d) &&
+    valid h (advance h.length d (event x)) xs
+
+-- The shard client skips an applied handle. The engine's ordinary apply
+-- loop also skips it. Pre-application has an additional state check.
+def shard (x : Seen α) := if x.applied then false else true
+
+def engine (pre : Bool) (hasState : Seen α → Bool) (x : Seen α) :=
+  !((pre && hasState x) || x.applied)
+
+def commits (start : Seen α → Bool) (xs : List (Seen α)) : List α :=
+  (xs.filter fun x => start x && x.durable).map Seen.item
+
+theorem ordinary (hasState : Seen α → Bool) (xs : List (Seen α)) :
+    commits (engine false hasState) xs = commits shard xs := by
+  have eq : engine false hasState = shard := by
+    funext x
+    cases a : x.applied <;> simp [engine, shard, a]
+  rw [eq]
+
+variable [DecidableEq α] {h : List α} {d : Nat} {xs ys zs : List (Seen α)}
+
+theorem project (ok : valid h d xs) :
+    commits shard xs = replay h d (xs.map event) := by
+  induction xs generalizing d with
+  | nil => rfl
+  | cons x xs ih =>
+    simp only [valid, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at ok
+    obtain ⟨⟨⟨same, le⟩, applied⟩, rest⟩ := ok
+    obtain ⟨lt, item⟩ := List.getElem?_eq_some_iff.mp same
+    rw [List.map_cons, replay, ← ih rest]
+    by_cases eq : x.pos = d
+    · subst d
+      cases saved : x.durable <;> simp [commits, shard, applied, emit, event, saved, lt, item]
+    · have old : x.pos < d := by omega
+      simp [commits, shard, applied, old, emit, event, eq]
+
+theorem committedPrefix (ok : valid h d xs) :
+    h.take d ++ commits shard xs = h.take (last h d xs) := by
+  rw [project ok, resumed]
+  rfl
+
+theorem count (bound : d ≤ h.length) (ok : valid h d xs) :
+    last h d xs = d + (commits shard xs).length := by
+  have cap : last h d xs ≤ h.length := (range bound (xs.map event)).2
+  have size := congrArg List.length (committedPrefix ok)
+  simpa [List.length_take, Nat.min_eq_left cap, Nat.min_eq_left bound] using size.symm
+
+-- Each new identity occurs once and has no earlier committed receipt.
+theorem distinct (effects : α → List β) (ok : valid h d xs)
+    (unique : ((h.take (last h d xs)).flatMap effects).Nodup) :
+    ((commits shard xs).flatMap effects).Nodup ∧
+    ∀ t ∈ (h.take d).flatMap effects, t ∉ (commits shard xs).flatMap effects := by
+  rw [← committedPrefix ok, List.flatMap_append, List.nodup_append] at unique
+  exact ⟨unique.2.1, fun t before after => unique.2.2 t before t after rfl⟩
+
+theorem charges (fee : α → Nat) (ok : valid h d xs) :
+    ((h.take d).map fee).sum + ((commits shard xs).map fee).sum =
+      ((h.take (last h d xs)).map fee).sum := by
+  rw [← List.sum_append, ← List.map_append, committedPrefix ok]
+
+theorem ledger (apply : β → α → β) (initial : β) (ok : valid h d xs) :
+    (commits shard xs).foldl apply (observe h apply initial d) =
+      observe h apply initial (last h d xs) := by
+  rw [project ok, resumedState]
+  rfl
+
+-- Repeated references and interrupted attempts may differ between scans.
+theorem equivalent (hasState : Seen α → Bool) (bound : d ≤ h.length)
+    (a : valid h d xs) (b : valid h d ys)
+    (same : (commits shard xs).length = (commits (engine false hasState) ys).length) :
+    commits shard xs = commits (engine false hasState) ys := by
+  rw [ordinary] at same ⊢
+  apply List.append_cancel_left (as := h.take d)
+  rw [committedPrefix a, committedPrefix b, count bound a, count bound b, same]
+
+theorem join (h : List α) (d : Nat) (xs ys : List (Seen α)) :
+    valid h d (xs ++ ys) = (valid h d xs && valid h (last h d xs) ys) ∧
+    last h d (xs ++ ys) = last h (last h d xs) ys := by
+  induction xs generalizing d with
+  | nil => simp [valid, last, run]
+  | cons x xs ih =>
+    obtain ⟨a, b⟩ := ih (advance h.length d (event x))
+    rw [List.cons_append, valid, valid, a, ← Bool.and_assoc]
+    exact ⟨rfl, b⟩
+
+theorem inert (bound : d ≤ h.length) (ok : valid h d ys)
+    (empty : ∀ y ∈ ys, y.applied ∨ y.durable = false) :
+    last h d ys = d ∧ commits shard ys = [] := by
+  have zero : commits shard ys = [] := by
+    have f : ys.filter (fun y => shard y && y.durable) = [] := by
+      apply List.filter_eq_nil_iff.mpr
+      intro y hy
+      rcases empty y hy with a | e
+      · simp [shard, a]
+      · simp [e]
+    simp [commits, f]
+  exact ⟨by rw [count bound ok, zero]; rfl, zero⟩
+
+-- Insert a rescan at any cut without losing the validity of the suffix.
+theorem interrupt (bound : d ≤ h.length) (ok : valid h d (xs ++ zs))
+    (extra : valid h (last h d xs) ys)
+    (empty : ∀ y ∈ ys, y.applied ∨ y.durable = false) :
+    valid h d (xs ++ ys ++ zs) ∧ last h d (xs ++ ys ++ zs) = last h d (xs ++ zs) ∧
+    commits shard (xs ++ ys ++ zs) = commits shard (xs ++ zs) := by
+  have cap : last h d xs ≤ h.length := (range bound (xs.map event)).2
+  obtain ⟨same, zero⟩ := inert cap extra empty
+  rw [(join ..).1, Bool.and_eq_true] at ok
+  refine ⟨?_, ?_, ?_⟩
+  · rw [(join ..).1, (join h d xs ys).1, (join h d xs ys).2, same, ok.1, ok.2, extra]
+    rfl
+  · rw [(join ..).2, (join h d xs ys).2, same, (join h d xs zs).2]
+  · unfold commits at zero ⊢
+    simp [zero]
+
+-- An old block, an interrupted attempt, its committed retry and a duplicate.
+section
+private def sample : List (Seen Nat) :=
+  [⟨0,10,true,true⟩, ⟨1,20,false,false⟩, ⟨1,20,false,true⟩, ⟨1,20,true,true⟩]
+
+#guard valid [10,20] 1 sample
+#guard commits shard sample == [20]
+#guard commits (engine false fun _ => true) sample == [20]
+#guard !valid [10,20] 1 [⟨0,20,true,true⟩]
+#guard !valid [10,20] 0 [⟨1,20,false,true⟩]
+#guard !valid [10,20] 1 [⟨0,10,false,true⟩]
+end
+end Recovery.Rescan
+#print axioms Recovery.Rescan.ordinary
+#print axioms Recovery.Rescan.project
+#print axioms Recovery.Rescan.committedPrefix
+#print axioms Recovery.Rescan.count
+#print axioms Recovery.Rescan.distinct
+#print axioms Recovery.Rescan.charges
+#print axioms Recovery.Rescan.ledger
+#print axioms Recovery.Rescan.equivalent
+#print axioms Recovery.Rescan.join
+#print axioms Recovery.Rescan.inert
+#print axioms Recovery.Rescan.interrupt

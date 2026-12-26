@@ -20,7 +20,7 @@ The [extension pair audit](check/extensions/README.md) checks another
 The hosted job uses the same pinned public TOS object already fetched for
 round 2 to reconstruct all 14 plans. It also checks 25 synthetic
 repeated-read rows. Neither native VM nor the Rattle compiler runs in
-this hosted step. Its declarations are separate from the 4,528 in the
+this hosted step. Its declarations are separate from the 4,539 in the
 thirty modules.
 
 Hosted controls check the [function inventory](BRIDGE.md#function-inventory)
@@ -721,6 +721,8 @@ and 138 Rattle counter transitions.
 The [partial directory check](RECOVERY.md#recovery-after-partial-directory-removal)
 compares 15 frozen observations with Lean and rejects seven edits in
 both the hosted Lean audit and round 14.
+The [rescan proof](RECOVERY.md#rescanning-committed-shard-references) adds
+eleven results and six compile-time checks of replay and refusal in both gates.
 The [outbound queue checks](RECOVERY.md#outbound-queue-admission-and-dispatch)
 require C++17, 64-bit Rust, 38,528 decision rows, 11 native edits,
 eight Rust fixtures, 28,086 scans and 20 Rattle cursor checks.

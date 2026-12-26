@@ -1536,3 +1536,40 @@ The order and transaction identifiers are inputs. These results do not
 infer a global execution order from two chains, validate the contents
 of a row, or assert that a node stores this membership mask. The proof
 covers a master chain and one shard with the same assumptions as Cut.
+
+## Rescanning committed shard references
+
+[Recovery.Rescan](check/recovery/Recovery.lean) relates two ways of
+handling a reference to a block with an existing handle. In 31cad433
+the shard client skips an applied handle in
+`rtos/src/full_node/shard_client.rs`. Ordinary engine application also
+skips it in `rtos/src/engine_operations.rs`. The corresponding checks
+in 60298de3 have the same guards. Pre-application has a separate state
+condition and is outside the equivalence result.
+
+For a serial scan of one immutable history, positions start at zero.
+The initial cursor counts committed entries and must be in range.
+Each observation supplies a position, an item, the applied bit and a
+durability bit. Use an item that identifies the entire effect, including
+its block identity. The validity check compares it with the history,
+rejects gaps and requires the applied bit to match the current prefix.
+Durability describes what survived recovery. A successful reply alone
+cannot establish it.
+
+* The selection of new durable work equals the ordered suffix emitted
+  by Recovery.replay. Given the same initial cursor and history, two
+  valid scans that commit the same number of new items commit the same
+  list in the same order.
+* At any cut, inserting a valid sequence of old references or attempts
+  without a durable effect preserves the suffix's validity, the final
+  cursor and the committed list.
+* Folding that list from the saved state yields the same state as
+  folding the full committed prefix. Charges add across the cut. If the
+  prefix has distinct effect IDs, the new list cannot repeat a receipt
+  from the saved prefix.
+
+Six compile-time checks cover the two selectors, an interrupted retry,
+a conflicting old item, a gap and a stale applied bit. The proof assumes
+the supplied observations are accurate. It does not derive them from
+database writes or cover concurrent changes to a handle, missing parents
+or network delivery.
