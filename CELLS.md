@@ -1840,3 +1840,21 @@ preserves a strict prefix of a known next frame. An arbitrary failed
 read alone cannot distinguish damage from truncation. The results cover
 generic frames and exclude the optional metadata byte. They assume a
 fixed hash function and depth limit throughout the read.
+
+### Optional fields on shared graphs
+
+[StoredGraph.transform](check/cells/Prefixes.lean) starts from a byte
+sequence accepted by the generic converter. Select any subset of cell
+slots. In those slots the writer includes the computed hashes and depths.
+It omits the optional fields elsewhere. The index and checksum can change.
+Cache bits require an index, and the scaled payload size must fit the
+retained offset width. Both traversal directions recover the same ordered
+roots. Converting the new frame yields the original canonical output,
+even when several parents share a child.
+
+[StoredGraph.mismatch](check/cells/Prefixes.lean) isolates a different
+case. A well-shaped replacement with a nonempty field that disagrees
+with its computed value can pass frame parsing. Both semantic readers
+and the converter reject it. These results assume a fixed hash function
+and depth limit. They cover the Lean format model. The writer does not
+select a wider offset when the edited payload exceeds its capacity.

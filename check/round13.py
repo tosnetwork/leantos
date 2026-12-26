@@ -202,7 +202,11 @@ def model(d, rows):
         raise ValueError(overlay)
     print(overlay.decode())
     prefixes = run(d, "lean", "-DwarningAsError=true", HERE / "Prefixes.lean")
-    if b"sorryAx" in prefixes or prefixes.count(b"'Cells.Prefixes.") != 82:
+    if (
+        b"sorryAx" in prefixes
+        or prefixes.count(b"'Cells.Prefixes.") != 82
+        or prefixes.count(b"'Cells.StoredGraph.") != 14
+    ):
         raise ValueError(prefixes)
     print(prefixes.decode())
     total = len(rows)
