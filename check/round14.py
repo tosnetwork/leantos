@@ -167,8 +167,9 @@ def model(d, sizes):
         HERE / "Recovery.lean",
     )
     if (
-        proofs.count(b"'Recovery.") != 103
+        proofs.count(b"'Recovery.") != 120
         or proofs.count(b"'Recovery.Rescan.") != 11
+        or proofs.count(b"'Recovery.Applied.") != 17
         or b"sorryAx" in proofs
     ):
         raise ValueError(proofs)
