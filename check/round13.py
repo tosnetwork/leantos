@@ -221,6 +221,7 @@ def model(d, rows):
         or prefixes.count(b"'Cells.Charges.") != 19
         or prefixes.count(b"'Cells.History.") != 13
         or prefixes.count(b"'Cells.Traversal.") != 10
+        or prefixes.count(b"'Cells.Counters.") != 10
     ):
         raise ValueError(prefixes)
     print(prefixes.decode())

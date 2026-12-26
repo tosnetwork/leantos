@@ -2096,3 +2096,19 @@ membership. The visitation order and the cost of table probes may
 change. A list of pending roots models visit order across roots. Its
 length is not the capacity of the native per-root stack. The model
 does not derive native labels or prove a particular table layout.
+
+### Checked 64-bit accounting
+
+`Cells.Counters.addWord` accepts a wrapping sum only if it has not
+wrapped below the old counter and is within the limit. Its result
+agrees with natural addition checked against both the word size and
+the limit. With a valid reservation, the remaining allowance excludes
+both the reservation and the amount already spent.
+
+For any finite list of step and workspace charges whose individual
+amounts fit in 64 bits, `wordTrace` relates two running counters to
+natural-number spending. With initially admitted counters,
+`machineEquivalent` characterizes success by the residual balances
+of `Cells.Charges.run`. The proof assumes fixed limits and serialized
+charges. It does not prove the sizes passed by each native caller,
+lock behavior or failure of external storage.
