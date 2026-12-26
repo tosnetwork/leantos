@@ -1858,3 +1858,27 @@ with its computed value can pass frame parsing. Both semantic readers
 and the converter reject it. These results assume a fixed hash function
 and depth limit. They cover the Lean format model. The writer does not
 select a wider offset when the edited payload exceeds its capacity.
+
+### Selecting internal fields by weight
+
+[Weighed.production](check/cells/Prefixes.lean) tracks an imported cell
+through the writer's visitation order and reference renumbering. When
+internal hashes are enabled, the destination slot carries hashes and
+depths exactly when the final weight is zero. The comparison uses the
+assigned cap and the final child weights. A flag attached to an input
+position cannot simply be reused at that position after reordering.
+
+[Weighed.internal](check/cells/Prefixes.lean) starts with a fitting
+table and a successful semantic read. It recomputes the offset width
+after adding fields, including the extra bit for cached indices when
+enabled. The resulting width is between one and eight bytes. Both
+traversals recover the ordered roots. Conversion gives the same
+canonical encoding. Unlike the fixed-width edit above, this writer can
+widen the offsets. Cache bits still require an index.
+
+[Weighed.policySlot](check/cells/Prefixes.lean) relates the modeled flag
+tests for the two writers. The C++ root-marking pass starts with false
+flags and only sets an already marked root. The Rust constructor clears
+the top-hash bit. The proof compares slot selection for five-bit modes.
+It assumes the modeled import keys and reference ordering and does not
+verify every native entry point or its resource limits.

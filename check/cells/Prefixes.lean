@@ -1896,3 +1896,323 @@ theorem transform (bytes : Inverse.Bytes src)
 #print axioms mismatch
 #print axioms transform
 end Cells.StoredGraph
+
+namespace Cells.Weighed
+open Layered (Item Wire)
+open Cells.Union (Child)
+variable {cs : List Record} {rs : List Nat} {items : List Item} {ys : List Child}
+  {i j w z lim : Nat} {h : Roots.Hash} {idx crc cache : Bool}
+
+structure Plan where
+  starts : List Nat
+  body : List Item
+  flags : List Bool
+
+def plan (cs : List Record) (rs : List Nat) : Plan :=
+  let weights := (Weight.stages cs).2.2
+  let zero := fun i => weights i == 0
+  let order := (Visit.run cs rs zero).order
+  ⟨rs.map (Reindex.slot order.zipIdx), (Visit.rewrite cs order).map Normal.restore,
+    order.map zero⟩
+
+def arrange (items : List Item) (rs : List Nat) : Plan :=
+  let (starts,ordered) := Import.post (items.map Normal.key) rs
+  let (t,cs) := Import.prepare ordered
+  plan cs (starts.map (Reindex.slot t))
+
+theorem schedule (items : List Item) (rs : List Nat) :
+    arrange items rs = plan (Import.load (items.map Normal.key) rs).2
+      (Import.load (items.map Normal.key) rs).1 := by
+  simp only [arrange,Import.prepareEq,Import.load,Import.merge]
+
+theorem canonical (items : List Item) (rs : List Nat) :
+    ((arrange items rs).starts,(arrange items rs).body) = Normal.normalize items rs := by
+  rw [schedule]
+  simp only [plan,Normal.normalize,Fixed.canonical,Visit.reorder,Weight.stagesEq]
+  rfl
+
+theorem flags (cs : List Record) (rs : List Nat) :
+    (plan cs rs).flags.length = (plan cs rs).body.length := by
+  simp [plan,Visit.rewrite]
+
+theorem imported (g : Forest.Good cs rs) :
+    Forest.Good (Import.load cs rs).2 (Import.load cs rs).1 ∧
+    ∀ i < (Import.load cs rs).2.length,
+      Reindex.Reach (Import.load cs rs).2 (Import.load cs rs).1 i := by
+  have q := Import.loaded (Forest.initial g)
+  have s := Graph.rootedIff.mp (Graph.targetRoots q)
+  exact ⟨⟨q.dst,q.dstPlain,s.2,s.1⟩,fun _ hi => Reindex.noDead q hi⟩
+
+def order (cs : List Record) (rs : List Nat) :=
+  (Visit.run cs rs (Weight.labels cs)).order
+
+theorem tracked (g : Forest.Good cs rs) (mem : Reindex.Reach cs rs i) :
+    let ids := order cs rs
+    let atWire := Reindex.slot ids.zipIdx i
+    (ids[atWire]? = some i) ∧
+    (plan cs rs).body[atWire]? = some (Normal.restore (Reindex.move ids.zipIdx (Visit.cell cs i))) ∧
+    (plan cs rs).flags[atWire]? = some (Weight.labels cs i) ∧
+    ((plan cs rs).flags[atWire]? = some true ↔
+       Weight.caps cs (Weight.initial cs) i <
+       1 + Weight.total (Weight.final cs (Weight.caps cs (Weight.initial cs))) (Visit.edges cs i)) := by
+  have m : i ∈ order cs rs := (Visit.exactDomain g.valid g.starts _).mpr mem
+  have e : (order cs rs)[Reindex.slot (order cs rs).zipIdx i]? = some i := by
+    rw [Visit.position m,List.getElem?_eq_getElem (List.idxOf_lt_length_of_mem m)]
+    simp [List.getElem_idxOf]
+  have p : plan cs rs =
+    ⟨rs.map (Reindex.slot (order cs rs).zipIdx),
+      (Visit.rewrite cs (order cs rs)).map Normal.restore,(order cs rs).map (Weight.labels cs)⟩ := by
+    simp only [plan,Weight.stagesEq]
+    rfl
+  dsimp only
+  rw [p]
+  simp only [List.getElem?_map, Visit.mapped m, e,Option.map_some,Option.some.injEq,
+    Weight.zeroIff g.valid (Visit.reachBound g.valid g.starts mem), and_self]
+
+theorem importedSlot (g : Forest.Good (items.map Normal.key) rs)
+    (hi : i < (Import.load (items.map Normal.key) rs).2.length) :
+    let q := Import.load (items.map Normal.key) rs
+    let slot := Reindex.slot (order q.2 q.1).zipIdx i
+    (arrange items rs).flags[slot]? = some (Weight.labels q.2 i) := by
+  rw [schedule]
+  exact (tracked (imported g).1 ((imported g).2 i hi)).2.2.1
+
+theorem volume (valid : ∀ a ∈ items, Layered.valid w a) (hw : w ≤ 4) :
+    (items.flatMap (Layered.wire w)).length ≤ 282*items.length := by
+  induction items with
+  | nil => simp
+  | cons x tail ih =>
+    obtain ⟨⟨⟨r,_,d,_⟩,_⟩,m,s⟩ := valid x (by simp)
+    have marked : x.2.2.length ≤ 136 := by
+      have small : Levels.count x.2.1 ≤ 3 := by
+        have test : ∀ v : Fin 8, Levels.count v.val ≤ 3 := by decide
+        exact test ⟨_,m⟩
+      rcases s with e|e
+      · simp [e]
+      · rw [e,Layered.width]; omega
+    have bits : x.1.odd.toNat ≤ 1 := by cases x.1.odd <;> decide
+    have refs := Nat.mul_le_mul r hw
+    specialize ih (fun y a => valid y (by simp [a]))
+    simp only [List.flatMap_cons,List.length_append,List.length_cons]
+    have e : (Layered.wire w x).length =
+        x.1.payload.length + x.1.refs.length*w + 2 + x.2.2.length := by
+      simp [Layered.wire,Frames.manyLength]
+      omega
+    omega
+
+def selected (flags : List Bool) (i : Nat) := flags[i]?.getD false
+
+def decorate (hash : Roots.Hash) (cap : Nat) (xs : List Item) (flags : List Bool) := do
+  let cs ← xs.mapM Layered.project
+  let table ← Layered.build hash false cap 0 cs
+  return StoredGraph.put (StoredGraph.supply (selected flags) table) 0 xs
+
+theorem marked (p : items.mapM Layered.project = some wires)
+    (b : Layered.build h false lim 0 wires = some xs)
+    (a : items[i]? = some entry) (v : xs[i]? = some child) (flags : List Bool) :
+    ∃ edited, decorate h lim items flags = some edited ∧
+      edited[i]? = some (entry.1,entry.2.1,
+        if selected flags i then Special.fields child.2 else []) ∧
+      ((edited[i]?.map fun x => x.2.2.isEmpty) = some false ↔ selected flags i = true) := by
+  let f := StoredGraph.supply (selected flags) xs
+  have eq := (StoredGraph.shape f 0).2.2 i entry a
+  simp only [f,StoredGraph.supply,Nat.zero_add,v,Option.getD_some] at eq
+  obtain ⟨c,t,_⟩ := (Normal.projectAt p).2 _ _ a
+  obtain ⟨y,links,loc,_,stepOK⟩ := Layered.atRow b t
+  rw [v] at loc
+  cases loc
+  obtain ⟨_,_,_,_,len,good,_⟩ := Layered.rowInfo stepOK
+  have e := (StoredGraph.lengths good).1
+  rw [len] at e
+  have nonempty : Special.fields child.2 ≠ [] := by intro z; rw [z,List.length_nil] at e; omega
+  refine ⟨StoredGraph.put f 0 items,?_,eq,?_⟩
+  · simp only [decorate,p,Option.bind_eq_bind,Option.bind,b]; rfl
+  · change ((StoredGraph.put (StoredGraph.supply (selected flags) xs) 0 items)[i]?.map _ = _) ↔ _
+    rw [eq]
+    cases selected flags i <;> simp [nonempty]
+
+theorem offsets (fit : Layered.fits w z rs items)
+    (width : w = Normal.width rs items)
+    (ok : Normal.read h lim items rs = some ys) (flags : List Bool)
+    (mode : cache = true → idx = true) :
+    ∃ edited, decorate h lim items flags = some edited ∧
+      let off := Normal.offset cache rs edited
+      let bs := Normal.emit idx crc cache rs edited
+      0 < off ∧ off ≤ 8 ∧
+      Layered.parse idx crc cache w off bs = some (rs,edited) ∧
+      (∀ direction, Layered.load h direction lim idx crc cache w off bs = some ys) ∧
+      Prefixes.convert h lim bs = some (ys,Normal.encode true true true items rs) := by
+  obtain ⟨ws,p,r⟩ := Option.bind_eq_some_iff.mp ok
+  obtain ⟨xs,b,_⟩ := Layered.rootInfo r
+  let f := StoredGraph.supply (selected flags) xs
+  let edited := StoredGraph.put f 0 items
+  let off := Normal.offset cache rs edited
+  have eq : edited.length = items.length := (StoredGraph.shape _ _).1
+  have weq : Normal.width rs edited = w := by rw [width]; simp only [Normal.width,eq]
+  have agreed := StoredGraph.supplied (selected flags) xs
+  obtain ⟨a,d,_,_,n,nr,_,refs,v⟩ := fit
+  have good : ∀ x ∈ edited, Layered.valid w x :=
+    fun x mem => (StoredGraph.preserve p b v f agreed x mem).1
+  have volumeBound := volume good d
+  have starts := (Normal.successful (hash:=h) (limit:=lim) (items:=items) (rs:=rs) (ys:=ys)
+    (by simp only [Normal.read,p,Option.bind_eq_bind,Option.bind]; exact r)).1
+  obtain ⟨j,hj⟩ := List.exists_mem_of_ne_nil rs starts.nonempty
+  have pos : j < items.length := by simpa only [List.length_map] using starts.starts _ hj
+  have mini := Layered.minSize w edited
+  have maxItems := (Width.capacity _ 4).mp (Nat.le_trans ((Width.capacity _ w).mpr n) d)
+  have bounds : 0 < Normal.lengthOf cache rs edited ∧ Normal.lengthOf cache rs edited < 256^8 := by
+    unfold Normal.lengthOf Normal.scale
+    rw [weq]
+    split <;> omega
+  have lo : 0 < off := Width.positive bounds.1
+  have hi : off ≤ 8 := (Width.capacity _ _).mpr bounds.2
+  have space : StoredGraph.limitOK cache w off edited := by
+    have q := Width.fit (Normal.lengthOf cache rs edited)
+    change Normal.lengthOf cache rs edited < 256^off at q
+    unfold Normal.lengthOf at q
+    rw [weq] at q
+    exact q
+  have body : (edited.flatMap (Layered.wire w)).length < 256^off := by
+    unfold StoredGraph.limitOK Normal.scale at space
+    split at space <;> omega
+  have dst : Layered.fits w off rs edited := ⟨a,d,lo,hi,eq ▸ n,nr,body,refs,good⟩
+  have loaded : ∀ direction, Layered.load h direction lim idx crc cache w off
+      (Layered.frame idx crc cache w off rs edited) = some ys := by
+    intro direction
+    rw [StoredGraph.framed dst mode space p b r,agreed]
+    rfl
+  have parsed := Layered.roundtrip idx crc cache w off rs edited dst
+  have conv := Prefixes.feed dst parsed (loaded false)
+  rw [Normal.verified] at conv
+  refine ⟨edited,?_,lo,hi,?_⟩
+  · simp only [decorate,p,Option.bind_eq_bind,Option.bind,b]; rfl
+  · simp only [Normal.emit,weq]
+    refine ⟨parsed,loaded,?_⟩
+    have keys : edited.map Normal.key = items.map Normal.key := (StoredGraph.shape f 0).2.1
+    simpa only [Normal.encode,Normal.normalize,keys] using conv
+
+def write (hash : Roots.Hash) (cap : Nat) (index check bits : Bool)
+    (items : List Item) (rs : List Nat) := do
+  let a := arrange items rs
+  let edited ← decorate hash cap a.body a.flags
+  return Normal.emit index check bits a.starts edited
+
+theorem internal (fit : Layered.fits w z rs items)
+    (ok : Normal.read h lim items rs = some ys)
+    (mode : cache = true → idx = true) :
+    let a := arrange items rs
+    ∃ edited, decorate h lim a.body a.flags = some edited ∧
+      let u := Normal.width a.starts a.body
+      let off := Normal.offset cache a.starts edited
+      let dst := Normal.emit idx crc cache a.starts edited
+      write h lim idx crc cache items rs = some dst ∧
+      0 < off ∧ off ≤ 8 ∧
+      Layered.parse idx crc cache u off dst = some (a.starts,edited) ∧
+      (∀ direction, Layered.load h direction lim idx crc cache u off dst = some ys) ∧
+      Prefixes.convert h lim dst = some (ys,Normal.encode true true true items rs) := by
+  have g := (Normal.successful ok).1
+  have f := Normal.fits (Normal.available g) (Normal.outputLegal (cache:=cache) g fit)
+  obtain ⟨edited,e,lo,hi,parsed,loaded,converted⟩ :=
+    offsets (crc:=crc) f rfl (Normal.preserved ok) (arrange items rs).flags mode
+  rw [Normal.repeatBytes _ _ _ ok] at converted
+  dsimp only
+  rw [← canonical] at e parsed loaded converted lo hi
+  refine ⟨edited,e,?_,lo,hi,parsed,loaded,converted⟩
+  simp only [write,e,Option.bind_eq_bind,Option.bind]
+  rfl
+
+theorem production (ok : Normal.read h lim items rs = some ys)
+    (e : decorate h lim (arrange items rs).body (arrange items rs).flags = some edited)
+    (hi : i < (Import.load (items.map Normal.key) rs).2.length) :
+    let q := Import.load (items.map Normal.key) rs
+    let slot := Reindex.slot (order q.2 q.1).zipIdx i
+    (edited[slot]?.map fun a => a.2.2.isEmpty) = some false ↔
+      Weight.caps q.2 (Weight.initial q.2) i <
+      1 + Weight.total (Weight.final q.2 (Weight.caps q.2 (Weight.initial q.2))) (Visit.edges q.2 i) := by
+  have g := (Normal.successful ok).1
+  let q := Import.load (items.map Normal.key) rs
+  let slot := Reindex.slot (order q.2 q.1).zipIdx i
+  have atFlag := importedSlot g hi
+  have bounded : slot < (arrange items rs).body.length := by
+    obtain ⟨a,_⟩ := List.getElem?_eq_some_iff.mp atFlag
+    rw [schedule,flags] at a
+    rw [schedule]
+    exact a
+  have read := Normal.preserved ok
+  rw [← canonical] at read
+  obtain ⟨ws,p,r⟩ := Option.bind_eq_some_iff.mp read
+  obtain ⟨xs,b,_⟩ := Layered.rootInfo r
+  have enough : slot < xs.length := by
+    rw [Layered.size b,(Normal.projectAt p).1]
+    exact bounded
+  obtain ⟨table,loaded,_,markedAt⟩ := marked p b
+    (List.getElem?_eq_getElem bounded) (List.getElem?_eq_getElem enough) (arrange items rs).flags
+  rw [e] at loaded
+  cases loaded
+  have imp := (imported g).1
+  have yes : selected (arrange items rs).flags slot = Weight.labels q.2 i := by
+    exact congrArg (fun x : Option Bool => x.getD false) atFlag
+  rw [yes, Weight.zeroIff imp.valid hi] at markedAt
+  exact markedAt
+
+-- Root flags are initialized to false. C++ only assigns true inside a
+-- branch guarded by that same flag. Rust clears bit 2 at construction.
+def rootPass (starts : List Nat) :=
+  starts.foldl (fun (flags : Nat → Bool) i =>
+    if flags i then (fun j => if j = i then true else flags j) else flags) (fun _ => false)
+
+theorem rootDisabled (starts : List Nat) : rootPass starts = fun _ => false := by
+  induction starts with
+  | nil => rfl
+  | cons i tail ih => exact ih
+
+def cppMark (starts : List Nat) (internalHash topHash : Bool) (weight j : Nat) :=
+  (internalHash && weight == 0) || (topHash && rootPass starts j)
+
+def rustMark (starts : List Nat) (mode : Nat) (weight j : Nat) :=
+  let clean := mode &&& 27
+  (clean.testBit 3 && weight == 0) || (clean.testBit 2 && starts.contains j)
+
+theorem policies (starts : List Nat) (mode : Fin 32) (weight j : Nat) :
+    cppMark starts (mode.val.testBit 3) (mode.val.testBit 2) weight j =
+      (mode.val.testBit 3 && weight == 0) ∧
+    rustMark starts mode.val weight j = (mode.val.testBit 3 && weight == 0) := by
+  have bits : ∀ m : Fin 32, (m.val &&& 27).testBit 3 = m.val.testBit 3 ∧
+      (m.val &&& 27).testBit 2 = false := by decide
+  simp [cppMark,rootDisabled,rustMark,(bits mode).1,(bits mode).2]
+
+theorem policySlot (ok : Normal.read h lim items rs = some ys)
+    (e : decorate h lim (arrange items rs).body (arrange items rs).flags = some edited)
+    (hi : i < (Import.load (items.map Normal.key) rs).2.length)
+    (mode : Fin 32) (on : mode.val.testBit 3 = true) :
+    let q := Import.load (items.map Normal.key) rs
+    let slot := Reindex.slot (order q.2 q.1).zipIdx i
+    let weight := (Weight.stages q.2).2.2 i
+    let has := (edited[slot]?.map fun a => a.2.2.isEmpty) = some false
+    (has ↔ cppMark q.1 true (mode.val.testBit 2) weight i = true) ∧
+    (has ↔ rustMark q.1 mode.val weight i = true) := by
+  let q := Import.load (items.map Normal.key) rs
+  have imp := (imported (Normal.successful ok).1).1
+  have rules := policies q.1 mode ((Weight.stages q.2).2.2 i) i
+  rw [on] at rules
+  have markedAt := production ok e hi
+  dsimp only at markedAt
+  rw [← Weight.zeroIff imp.valid hi] at markedAt
+  dsimp only
+  rw [rules.1,rules.2,Weight.stagesEq]
+  exact ⟨markedAt,markedAt⟩
+#print axioms rootDisabled
+#print axioms policies
+#print axioms policySlot
+#print axioms schedule
+#print axioms canonical
+#print axioms flags
+#print axioms imported
+#print axioms tracked
+#print axioms importedSlot
+#print axioms volume
+#print axioms marked
+#print axioms offsets
+#print axioms internal
+#print axioms production
+end Cells.Weighed
