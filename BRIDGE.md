@@ -721,13 +721,14 @@ It does not verify the text parser, extraction from Rattle or compiled code.
 
 ### Mixed replay records
 
-The restored TVM pass composes the division model with seventeen more
+The restored TVM pass composes the division model with nineteen more
 commands. Each route uses the earlier route as its fallback. Each
 `routeExact` proof relates the driver calculations to their Machine
 counterparts at the same decoded inputs.
 
 | Commands | Lean namespace | Operations |
 |---|---|---|
+| 2022–2023 | ReplayControl | Registers and exit flow |
 | 2030–2035 | ReplayState | Parameters, globals, addresses, dictionary wire fields, division and configuration queries |
 | 2036–2038 | ReplayDict | Dictionary reads, updates and prefix operations |
 | 2039–2040 | ReplayEffects | Actions and child execution |
@@ -735,14 +736,24 @@ counterparts at the same decoded inputs.
 | 2026–2027 | ReplayBinding | Exceptions and closures |
 | 2045–2047 | ReplayCheckpoint | Checkpoints, nested exceptions and initial credit |
 
-[ReplayCheckpoint](check/bridge/ReplayCheckpoint.lean) proves that both
+[ReplayStream](check/bridge/ReplayStream.lean) proves that both
 streams agree on every list of natural numbers at every fuel limit.
 `boundary` shows that a row consumes exactly its declared width.
 `mixed` relates rows to their concatenated tokens given sufficient fuel.
 `retained` preserves the outputs of a completed prefix when the remaining
 tokens are rejected or outside these routes. An unknown opcode with fuel
 remaining is outside this model. A truncated record or invalid key is
-refused. The two streams share framing, so five independent compile-time
+refused. The two streams share framing, so six independent compile-time
 checks fix the widths, two-record output, truncated suffix, key limit and
-outside case. The inventory now checks 131 replay results including the
+outside case. The inventory now checks 145 replay results including the
 40 for division. Text parsing and source extraction remain separate.
+
+For 2022 and 2023 the [control projections](check/bridge/ReplayControl.lean)
+require additional shape conditions beyond the source range checks.
+For registers, either the kind is at least 9 or the register is legal.
+Kinds 12 and 13 require an index at most 7. Mode 3 requires kind 2 or a
+kind at least 11. For exit flow the model accepts modes 0 and 1, modes
+2 through 5 for kinds below 12, and mode 6 for kinds 3 through 5.
+A refusal outside these shapes makes no prediction about the native
+driver. The register loop proof relates repeated charging to the gas
+limit. The exit proof checks the marker, cost and output together.
