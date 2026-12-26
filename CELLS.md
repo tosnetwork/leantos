@@ -2076,3 +2076,23 @@ the balance. For an already recorded single root, `reuseBounds`
 assumes the successful lookup takes between one probe and the number
 of distinct entries. It does not derive the table layout or model
 insertion, graph expansion, multi-root extraction or malformed input.
+
+### Shared graph traversal
+
+`Cells.Traversal.walk` takes a list of node indices in processing
+order. On a new label it records the label and visits the children
+last reference first. On a repeated label it skips the children.
+With valid indices and at most four references per node, the initial
+number of pending indices plus four times the node count suffices,
+even for a cyclic abstract graph. This does not admit cyclic wire
+encodings. A visit records the index, whether the label was new,
+the prior label count and the number of remaining indices.
+
+For an initially duplicate-free, closed set of labels, assume that
+nodes carrying the same label have identical reference lists.
+The final labels form the least closed set containing the initial
+labels and all requested roots. Permuting or repeating roots preserves
+membership. The visitation order and the cost of table probes may
+change. A list of pending roots models visit order across roots. Its
+length is not the capacity of the native per-root stack. The model
+does not derive native labels or prove a particular table layout.
