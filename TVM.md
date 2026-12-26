@@ -1600,8 +1600,31 @@ cached. The fixed cost is 93 gas.
 The 16-bit bound does not extend to this program. With 512 initially
 cold cells of 127 bytes each, the program charges exactly 68,189 gas.
 A budget of 68,188 fails on the last five-gas return and still incurs
-the entire charge. A budget of 68,189 succeeds. The proof leaves
-cell decoding, cache membership and digest primitives to the caller.
+the entire charge. A budget of 68,189 succeeds.
+
+### Cache state across digest calls
+
+For ordinary byte-aligned linear chains, the model uses the entire
+remaining chain as a cache key. Equal data in the current cell alone
+does not imply a hit. The first visit registers a key before checking
+whether the budget covers the load. If a fee is unpaid, execution
+stops with the cache as of that event. Later planned visits have no
+effect on that state. These rules assume the native cache identifies
+two cells exactly when their full suffixes match.
+
+`DigestInput.repeatedCharge` proves that the stateful execution and
+the repeated fee plan charge the same amount at every budget, starting
+from any cache. A completed first walk makes every second visit a hit.
+Starting empty and preloading a suffix of `k` cells gives exactly `k`
+hits on the first walk of a chain with `p` additional cells before it.
+The two walks together with DUP, SWAP and return then charge at most
+`93 + 133 * p + 58 * k` gas, excluding the preload.
+
+`DigestInput.preludeFees` also covers a leading SHA256C and DROP on
+a different chain. It passes the cache from this walk to the repeated
+program. The same well-formedness and size conditions apply throughout.
+The model leaves native cell decoding, special cells, cache identity
+and the digest primitive to the caller.
 
 ### General budgets for the public fixtures
 

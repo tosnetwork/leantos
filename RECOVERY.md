@@ -1275,6 +1275,34 @@ admitted retirement, an accurate directory check and durable writes.
 The experiments inject file loss between processes. They leave live
 authentication, concurrent deletion and power failure open.
 
+### Identity checks after a restart
+
+The same [Lean module](check/recovery/PartialCleanup.lean) checks
+agreement between the live and cold scans on runtime identity, manifest
+digest and inventory digest. All seven transitions require a matching
+authenticated runtime. The first three also require each journal entry
+to match a released close. Lookup takes the first close with that
+delivery ID and checks both generations, both digests and the runtime
+bound to the close. A missing or mismatched entry keeps the current
+snapshot. The last four transitions follow the removal of the closes.
+Their remaining lease obligations are distinct from the close checks.
+
+The model takes the journal links and authentication results as inputs.
+It does not infer completeness from a count of matching records. Lean
+examples use synthetic labels to exercise both release orders, reversed
+lookup order, altered identities and missing or stale bindings. They
+require no additional captured data.
+
+A separate offline check at `cc1e5ef1` ran the live teardown scan and
+the reserved cold scan in 15 private databases per run. A single
+confirmation was insufficient. After both confirmations, the manifest
+and inventory digests agreed. The recovery harness used externally
+pinned block commitments and the identity checks in
+`retired_session_auth.rs`. It checked two bindings per database at
+each of the first three transitions. The repository checks the model
+and examples. Reconstructing trusted history, proving the source of each
+digest and replaying the native harness remain outside those checks.
+
 ## Outbound queue admission and dispatch
 
 A pending dispatch reserves space before it reaches the outbound queue.

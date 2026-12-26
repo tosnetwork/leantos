@@ -185,7 +185,7 @@ def model(d, sizes):
         raise ValueError(catchup)
     print(catchup.decode(), flush=True)
     partial = run(ROOT, "lean", "-DwarningAsError=true", HERE / "PartialCleanup.lean")
-    if partial.count(b"'Recovery.PartialCleanup.") != 9 or b"sorryAx" in partial:
+    if partial.count(b"'Recovery.PartialCleanup.") != 16 or b"sorryAx" in partial:
         raise ValueError(partial)
     recovery_partial.check(partial.decode())
     print(partial.decode(), flush=True)
