@@ -1120,3 +1120,196 @@ end Recovery.Rescan
 #print axioms Recovery.Rescan.join
 #print axioms Recovery.Rescan.inert
 #print axioms Recovery.Rescan.interrupt
+
+namespace Recovery.Applied
+open Rescan
+
+-- The applied bit is bit 10 of the high 32-bit flags field. On disk
+-- it is bit 2 of the byte at offset 5 in the little-endian first word.
+-- stripState may clear the separate flag for a state still being saved.
+abbrev Word := BitVec 64
+
+def flag (w : Word) := ((w >>> 32) &&& 0x400) == 0x400
+
+def marked (w : Word) : Word := w ||| (0x400 <<< 32)
+
+def encode (w : Word) (stripState : Bool) : Word :=
+  let low := w &&& 0x0FFFFFFFFFFFFFFF
+  if stripState then low &&& ~~~((0x10 : Word) <<< 32) else low
+
+def decode (w : Word) : Word := w ||| (0x20000 <<< 32)
+
+def byte5 (w : Word) : BitVec 8 := (w >>> 40).truncate 8
+
+theorem unpack (w : Word) : flag w = w.getLsbD 42 := by
+  change ((w >>> 32) &&& BitVec.twoPow 64 10 == BitVec.twoPow 64 10) = _
+  rw [BitVec.and_twoPow, BitVec.getLsbD_ushiftRight]
+  change ((if w.getLsbD 42 then BitVec.twoPow 64 10 else 0) == _) = _
+  cases w.getLsbD 42 <;> decide
+
+theorem preserved (w : Word) (stripState : Bool) :
+    flag (decode (encode w stripState)) = flag w := by
+  rw [unpack, unpack]
+  cases stripState <;> simp [decode, encode]
+
+theorem setBit (w : Word) (stripState : Bool) :
+    flag (decode (encode (marked w) stripState)) = true := by
+  rw [preserved, unpack]
+  simp [marked]
+
+theorem byteTest (w : Word) : flag (decode w) = ((byte5 w &&& 4) == 4) := by
+  change _ = ((byte5 w &&& BitVec.twoPow 8 2) == BitVec.twoPow 8 2)
+  rw [BitVec.and_twoPow, unpack]
+  simp [decode, byte5]
+  cases w[42] <;> decide
+
+theorem reapply (w : Word) : marked (marked w) = marked w := by
+  simp [marked, BitVec.or_assoc]
+
+abbrev Disk := Nat → Word
+
+def contains (s : Disk) (p : Nat) := flag (decode (s p))
+
+def exactAt (s : Disk) (d : Nat) := ∀ p, contains s p = decide (p < d)
+
+-- An applied snapshot is either visible after recovery or absent.
+-- Other writes may change metadata, but preserve the application bit.
+def commit (s : Disk) (p : Nat) (visible strip : Bool) : Disk :=
+  fun k => if visible && k == p then encode (marked (s p)) strip else s k
+
+theorem update (s : Disk) (p k : Nat) (visible strip : Bool) :
+    contains (commit s p visible strip) k = (contains s k || (visible && k == p)) := by
+  unfold contains commit
+  cases visible && k == p <;> simp [setBit]
+
+theorem grows {s : Disk} {d p : Nat} (start : exactAt s d) (allowed : p ≤ d)
+    (visible strip : Bool) :
+    exactAt (commit s p visible strip) (if visible && p == d then d + 1 else d) := by
+  intro k
+  rw [update, start k]
+  cases visible <;> simp
+  by_cases e : p = d <;> simp [e] <;> grind
+
+theorem blank (s : Disk) (clean : ∀ k, (byte5 (s k) &&& 4) = 0) : exactAt s 0 := by
+  intro k
+  rw [contains, byteTest, clean]
+  simp
+
+theorem inertWrite (s : Disk) (strip : Nat → Bool) (k : Nat) :
+    contains (fun j => encode (decode (s j)) (strip j)) k = contains s k := by
+  unfold contains
+  exact preserved _ _
+
+-- A queued snapshot alone gives no cold evidence before the barrier.
+theorem pending : flag (marked 0) = true ∧
+    contains (commit (fun _ => 0) 0 false false) 0 = false := by decide
+
+theorem visibleIff {s : Disk} {d : Nat} (start : exactAt s d)
+    (visible strip : Bool) :
+    contains (commit s d visible strip) d = true ↔ visible = true := by
+  simp [update, start d]
+
+theorem snapshot {s : Disk} {d p : Nat} (start : exactAt s d) (le : p ≤ d)
+    (visible strip : Bool) (rest : Nat → Bool) :
+    exactAt (fun k => encode (decode ((commit s p visible strip) k)) (rest k))
+      (if visible && p == d then d + 1 else d) := by
+  intro k
+  rw [inertWrite]
+  exact grows start le visible strip k
+
+variable {α : Type}
+
+-- Rescan checks the position and item against one immutable history.
+theorem advanceAt {h : List α} {d : Nat} {x : Seen α}
+    (id : h[x.pos]? = some x.item) :
+    advance h.length d (event x) = if x.durable && x.pos == d then d + 1 else d := by
+  have lt := (List.getElem?_eq_some_iff.mp id).choose
+  unfold advance event
+  simp
+  cases bit : x.durable <;> simp <;> grind
+
+-- A Disk represents the application bits for the verified chain.
+-- The relation exposes the final snapshot. For each serial observation
+-- we require the cold bit to match its loaded handle, and the next
+-- snapshot to agree at every application bit with the visible write.
+-- Other metadata can change. No request or reply implies durability.
+inductive Trace (h : List α) : Nat → Disk → List (Seen α) → Disk → Prop
+  | done (d s) : Trace h d s [] s
+  | step {d s x xs out} (id : h[x.pos]? = some x.item) (le : x.pos ≤ d)
+      (read : x.applied = contains s x.pos)
+      (strip : Bool) (next : Disk)
+      (same : ∀ p, contains next p = contains (commit s x.pos x.durable strip) p)
+      (rest : Trace h (advance h.length d (event x)) next xs out) :
+      Trace h d s (x::xs) out
+
+variable [DecidableEq α] {h : List α} {d : Nat} {s out : Disk} {xs : List (Seen α)}
+
+theorem accept (start : exactAt s d) (tr : Trace h d s xs out) :
+    valid h d xs ∧ exactAt out (last h d xs) := by
+  induction tr with
+  | done => exact ⟨rfl, start⟩
+  | @step d s x xs out id le read strip next same rest ih =>
+    have ok : exactAt next (advance h.length d (event x)) := by
+      rw [advanceAt id]
+      intro k
+      rw [same]
+      exact grows start le x.durable strip k
+    obtain ⟨tail, final⟩ := ih ok
+    refine ⟨?_, final⟩
+    simp only [valid, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq]
+    exact ⟨⟨⟨id, le⟩, read.trans (start x.pos)⟩, tail⟩
+
+theorem recover (start : exactAt s d) (tr : Trace h d s xs out) :
+    h.take d ++ commits shard xs = h.take (last h d xs) :=
+  committedPrefix (accept start tr).1
+
+theorem fold (start : exactAt s d) (tr : Trace h d s xs out)
+    (apply : β → α → β) (init : β) :
+    (commits shard xs).foldl apply (observe h apply init d) =
+      observe h apply init (last h d xs) :=
+  ledger apply init (accept start tr).1
+
+-- The converse constructs one abstract sequence of snapshots.
+-- It does not identify the actual final database of any implementation.
+theorem modelIff (start : exactAt s d) :
+    (∃ final, Trace h d s xs final) ↔ valid h d xs := by
+  refine ⟨fun ⟨_, tr⟩ => (accept start tr).1, ?_⟩
+  induction xs generalizing d s with
+  | nil => exact fun _ => ⟨s, .done d s⟩
+  | cons x xs ih =>
+    intro ok
+    simp only [valid, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at ok
+    obtain ⟨⟨⟨id, le⟩, read⟩, rest⟩ := ok
+    have next : exactAt (commit s x.pos x.durable false) (advance h.length d (event x)) := by
+      rw [advanceAt id]
+      exact grows start le x.durable false
+    obtain ⟨final, tail⟩ := ih next rest
+    exact ⟨final, .step id le (read.trans (start x.pos).symm) false
+      (commit s x.pos x.durable false) (fun _ => rfl) tail⟩
+
+-- Pin the physical layout separately from the abstract trace proofs.
+#guard marked 0 == 0x0000040000000000
+#guard byte5 (marked 0) == 4
+#guard encode 0xF000041000000003 true == 0x0000040000000003
+#guard encode 0xF000041000000003 false == 0x0000041000000003
+#guard decode 3 == 0x0002000000000003
+#guard !flag (decode 0x0000001000000000)
+
+end Recovery.Applied
+#print axioms Recovery.Applied.unpack
+#print axioms Recovery.Applied.preserved
+#print axioms Recovery.Applied.setBit
+#print axioms Recovery.Applied.byteTest
+#print axioms Recovery.Applied.reapply
+#print axioms Recovery.Applied.update
+#print axioms Recovery.Applied.grows
+#print axioms Recovery.Applied.blank
+#print axioms Recovery.Applied.inertWrite
+#print axioms Recovery.Applied.pending
+#print axioms Recovery.Applied.visibleIff
+#print axioms Recovery.Applied.snapshot
+#print axioms Recovery.Applied.advanceAt
+#print axioms Recovery.Applied.accept
+#print axioms Recovery.Applied.recover
+#print axioms Recovery.Applied.fold
+#print axioms Recovery.Applied.modelIff
