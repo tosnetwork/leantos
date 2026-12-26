@@ -19157,3 +19157,226 @@ end Machine.Checkpoint.Packet
 #print axioms Machine.Checkpoint.Packet.price
 #print axioms Machine.Checkpoint.Packet.executes
 #print axioms Machine.Checkpoint.Packet.roots
+
+namespace Machine.Checkpoint.Meter
+open LastPaid Multi
+
+-- Final event is the exception surcharge. All earlier events are instructions.
+def counter (g n : Nat) : List Event → Nat
+  | [] => 0
+  | x::xs =>
+    if g < n+x.1 then (if xs.isEmpty then 1 else 2)
+    else (if xs.isEmpty then 0 else 1) + counter g (n+x.1) xs
+
+def observe (g n : Nat) (s : State) (es : List Event) :=
+  (counter g n es,exec g 16 [0] n s es)
+
+theorem samePrefix (g h n : Nat) (s : State) (es : List Event)
+    (same : paid g n es = paid h n es) :
+    observe g n s es = observe h n s es := by
+  induction es generalizing n s with
+  | nil => rfl
+  | cons e es ih =>
+    by_cases lo : g < n+e.1 <;> by_cases hi : h < n+e.1 <;>
+      simp [paid,lo,hi] at same
+    · simp [observe,counter,exec,lo,hi]
+    · have t := ih (n+e.1) (advance s e) same
+      simp only [observe,Prod.mk.injEq] at t
+      simp [observe,counter,exec,lo,hi,t.1,t.2]
+
+theorem normalize (g n : Nat) (es : List Event) (ok : n ≤ g) :
+    paid (n + cost (paid g n es)) n es = paid g n es := by
+  let h := n + cost (paid g n es)
+  have le : h ≤ g := budget g n es ok
+  have one := (maximal h n (paid g n es) es (by unfold h; omega) (fundedPrefix _ _ _)).mpr (Nat.le_refl _)
+  have two := (maximal g n (paid h n es) es ok (fundedPrefix _ _ _)).mpr
+    (Nat.le_trans (budget h n es (by unfold h; omega)) le)
+  exact two.eq_of_length_le one.length_le
+
+theorem representative (g : Nat) (s : State) (es : List Event) :
+    let h := cost (paid g 0 es)
+    h ≤ g ∧ h ≤ cost es ∧ observe g 0 s es = observe h 0 s es := by
+  have b := budget g 0 es (by omega)
+  have t := normalize g 0 es (by omega)
+  simp only [Nat.zero_add] at b t
+  obtain ⟨ys,eq⟩ := fundedPrefix g 0 es
+  have c := congrArg cost eq
+  rw [appendCost] at c
+  exact ⟨b,by omega,samePrefix _ _ _ _ _ t.symm⟩
+
+theorem countClosed (g n : Nat) (es : List Event) (ok : n ≤ g) :
+    counter g n es = if n + cost es ≤ g then es.length-1
+      else min es.length ((paid g n es).length+2) := by
+  induction es generalizing n with
+  | nil => simp [counter,cost,paid]
+  | cons e es ih =>
+    have c : cost (e::es) = e.1 + cost es := by simp [cost]
+    rw [counter,paid,c,← Nat.add_assoc]
+    by_cases low : g < n+e.1
+    · cases es <;> simp [low] <;> omega
+    · rw [ite_eq_right low,ite_eq_right low,ih _ (by omega)]
+      cases es <;> simp [cost,paid] <;> first | omega | (split <;> simp_all <;> omega)
+
+def summary (r : Receipt) := (r.1,r.2.1)
+
+theorem status (g n : Nat) (s : State) (es : List Event) (ok : n ≤ g) :
+    let r := exec g 16 [0] n s es
+    if n + cost es ≤ g then summary r = (16,n + cost es) ∧ r.2.2.drop 2 = [0]
+    else r.1 = 14 ∧ g < r.2.1 ∧ r.2.1 ≤ n + cost es ∧ r.2.2.drop 2 = [r.2.1] := by
+  induction es generalizing s n with
+  | nil => simp [cost,ok,exec,summary,finish]
+  | cons e es ih =>
+    have c : cost (e::es) = e.1 + cost es := by simp [cost]
+    rw [exec,c,← Nat.add_assoc]
+    by_cases low : g < n+e.1
+    · simp [low,finish,show ¬ n+e.1+cost es ≤ g by omega]
+    · rw [ite_eq_right low]
+      exact ih _ _ (by omega)
+
+theorem chargeBound (g n : Nat) (s : State) (es : List Event)
+    (ok : n ≤ g) (out : (exec g 16 [0] n s es).1 = 14) :
+    g < (exec g 16 [0] n s es).2.1 := by
+  have t := status g n s es ok
+  dsimp only at t
+  split at t
+  · have h := congrArg Prod.fst t.1
+    simp [summary,out] at h
+  · exact t.2.1
+
+theorem identified (g h n : Nat) (s : State) (es : List Event)
+    (eq : summary (exec g 16 [0] n s es) = summary (exec h 16 [0] n s es)) :
+    paid g n es = paid h n es := by
+  induction es generalizing s n with
+  | nil => rfl
+  | cons e es ih =>
+    rw [exec,exec] at eq
+    rw [paid,paid]
+    by_cases a : g < n+e.1 <;> by_cases b : h < n+e.1
+    · simp [a,b]
+    · simp [a,b,summary,finish] at eq
+      have z := chargeBound h (n+e.1) (advance s e) es (by omega) eq.1.symm
+      omega
+    · simp [a,b,summary,finish] at eq
+      have z := chargeBound g (n+e.1) (advance s e) es (by omega) eq.1
+      omega
+    · simp only [ite_eq_right a,ite_eq_right b] at eq ⊢
+      rw [ih _ _ eq]
+
+theorem equivalence (g h n : Nat) (s : State) (es : List Event) :
+    observe g n s es = observe h n s es ↔
+      summary (exec g 16 [0] n s es) = summary (exec h 16 [0] n s es) := by
+  exact ⟨fun eq => congrArg (fun x => summary x.2) eq,
+    fun eq => samePrefix _ _ _ _ _ (identified _ _ _ _ _ eq)⟩
+
+theorem separated (es : List Event) (xs ys : List Event) (s : State)
+    (py : ys <+: es) (lt : cost xs < cost ys) :
+    summary (exec (cost xs) 16 [0] 0 s es) ≠ summary (exec (cost ys) 16 [0] 0 s es) := by
+  intro same
+  have eq := identified _ _ _ _ _ same
+  have hz := (maximal (cost ys) 0 ys es (by omega) py).mpr (by omega)
+  rw [← eq] at hz
+  have := (maximal (cost xs) 0 ys es (by omega) py).mp hz
+  omega
+
+theorem packetClass {bs : List Nat} {es : List Event}
+    (dec : Packet.decode bs = some es) (g : Nat) :
+    ∃ xs, xs <+: es ∧ cost xs ≤ g ∧
+      Packet.run bs g = Packet.run bs (cost xs) ∧
+      counter g 0 es = counter (cost xs) 0 es := by
+  obtain ⟨le,_,eq⟩ := representative g initial es
+  simp only [observe,Prod.mk.injEq] at eq
+  exact ⟨_,fundedPrefix g 0 es,le,by simp [Packet.run,dec,eq.2],eq.1⟩
+
+theorem packetCount {bs : List Nat} {es : List Event} {p : Packet.Plan}
+    (parsed : Packet.parse bs = some p) (dec : Packet.decode bs = some es) :
+    es.length = 10 + p.i + p.j + p.k ∧ es.length ≤ 66 := by
+  have bound := ((Packet.accepted bs p).mp parsed).2
+  simp [Packet.decode,parsed,Packet.generated] at dec
+  rw [← dec]
+  simp only [trace,lastWrites,write,saves,List.length_append,List.length_cons,
+    List.length_nil,List.length_replicate]
+  omega
+
+end Machine.Checkpoint.Meter
+#print axioms Machine.Checkpoint.Meter.samePrefix
+#print axioms Machine.Checkpoint.Meter.normalize
+#print axioms Machine.Checkpoint.Meter.representative
+#print axioms Machine.Checkpoint.Meter.countClosed
+#print axioms Machine.Checkpoint.Meter.status
+#print axioms Machine.Checkpoint.Meter.chargeBound
+#print axioms Machine.Checkpoint.Meter.identified
+#print axioms Machine.Checkpoint.Meter.equivalence
+#print axioms Machine.Checkpoint.Meter.separated
+#print axioms Machine.Checkpoint.Meter.packetClass
+#print axioms Machine.Checkpoint.Meter.packetCount
+namespace Machine.Checkpoint.Meter
+open LastPaid Multi
+
+def starts (n : Nat) : List Event → List Nat
+| [] => [n]
+| e::es => n :: starts (n+e.1) es
+
+theorem startsCount (n : Nat) (es : List Event) :
+    (starts n es).length = es.length+1 := by
+  induction es generalizing n with
+  | nil => rfl
+  | cons e es ih => simp [starts,ih]
+
+theorem startsIff (n g : Nat) (es : List Event) :
+    g ∈ starts n es ↔ ∃ xs, xs <+: es ∧ g = n+cost xs := by
+  induction es generalizing n with
+  | nil => simp [starts,cost]
+  | cons e es ih =>
+    rw [starts,List.mem_cons,ih]
+    constructor
+    · rintro (rfl | ⟨xs,pre,rfl⟩)
+      · exact ⟨[],by simp [cost]⟩
+      · exact ⟨e::xs,by simpa using pre, by simp [cost,Nat.add_assoc]⟩
+    · rintro ⟨xs,pre,rfl⟩
+      cases xs with
+      | nil => simp [cost]
+      | cons a xs =>
+        simp only [List.cons_prefix_cons] at pre
+        obtain ⟨rfl,pre⟩ := pre
+        exact Or.inr ⟨xs,pre,by simp [cost,Nat.add_assoc]⟩
+
+theorem increasing (es : List Event) (n : Nat) (pos : ∀ e ∈ es, 0 < e.1) :
+    (starts n es).Pairwise (· < ·) := by
+  induction es generalizing n with
+  | nil => simp [starts]
+  | cons e es ih =>
+    rw [starts,List.pairwise_cons]
+    refine ⟨?_,ih _ (fun x h => pos x (by simp [h]))⟩
+    intro k h
+    obtain ⟨xs,_,rfl⟩ := (startsIff _ _ _).mp h
+    have := pos e (by simp)
+    omega
+
+theorem uniqueStart (es : List Event) (s : State) (g : Nat) :
+    ∃ h ∈ starts 0 es, observe h 0 s es = observe g 0 s es ∧
+      ∀ k ∈ starts 0 es, observe k 0 s es = observe g 0 s es → k = h := by
+  obtain ⟨_,_,eq⟩ := representative g s es
+  refine ⟨cost (paid g 0 es),(startsIff _ _ _).mpr ⟨_,fundedPrefix g 0 es,by simp⟩,eq.symm,?_⟩
+  intro k hk ok
+  obtain ⟨xs,pre,rfl⟩ := (startsIff _ _ _).mp hk
+  rw [Nat.zero_add] at ok ⊢
+  have same := (equivalence _ _ _ _ _).mp (ok.trans eq)
+  exact Nat.le_antisymm (Nat.le_of_not_lt (fun h => separated _ _ _ _ pre h same.symm))
+    (Nat.le_of_not_lt (fun h => separated _ _ _ _ (fundedPrefix g 0 es) h same))
+
+theorem packetStarts {bs : List Nat} {es : List Event} {p : Packet.Plan}
+    (parsed : Packet.parse bs = some p) (dec : Packet.decode bs = some es) :
+    (starts 0 es).Pairwise (· < ·) ∧
+    (starts 0 es).length = 11+p.i+p.j+p.k ∧ (starts 0 es).length ≤ 67 := by
+  have c := packetCount parsed dec
+  refine ⟨increasing es 0 ?_,by rw [startsCount];omega⟩
+  simp [Packet.decode,parsed,Packet.generated] at dec
+  rw [← dec]
+  simp [trace,lastWrites,saves,write,List.mem_replicate]
+  grind
+end Machine.Checkpoint.Meter
+#print axioms Machine.Checkpoint.Meter.startsCount
+#print axioms Machine.Checkpoint.Meter.startsIff
+#print axioms Machine.Checkpoint.Meter.increasing
+#print axioms Machine.Checkpoint.Meter.uniqueStart
+#print axioms Machine.Checkpoint.Meter.packetStarts
