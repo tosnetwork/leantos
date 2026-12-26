@@ -1440,11 +1440,22 @@ Use the first matching row, starting at the top.
 | i > 0 | 114 | Initial writes |
 | Otherwise | 0 | No saved pair |
 
+[Packet.accepted](check/vm/Machine.lean) characterizes the exact
+five-cell encoding used here. The four leaves carry one-byte labels.
+The root code uses 14 + 2(i + j + k) bytes, so at most 56 commits fit
+in its 127 whole bytes. The two write orders give 65,018 distinct
+encodings. Packet.domain proves that decoding succeeds exactly on
+these encodings and yields the corresponding event list. Packet.roots
+then gives the visible pair from a successful byte-level model run.
+This decoder covers the specified layout only. Other encodings of
+the same semantics and general native decoding remain separate work.
+
 These costs assume zero credit and the specified event prices. Native
 code size and depth limits still apply. [Round 12](check/commit_cases.py)
 uses 0, 1, 2, 7 and 14 for each count and tests each cumulative charge
-at the boundary and one unit on either side. The Lean driver checks
-18,300 projections. Full replay checks the status, steps, charge,
+at the boundary and one unit on either side. The Lean driver parses
+the same packet bytes supplied to both engines, checks the recovered
+plan against the row and evaluates 18,300 projections. Full replay checks the status, steps, charge,
 stack, commit flag and both roots against 36,600 responses per native
 engine across versions 16 and 17. These additional observations use
 Lean and the two engines. The existing 2,576 call and jump projections

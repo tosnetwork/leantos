@@ -176,8 +176,8 @@ def repeated_rows():
                 yield (rev, i, j, k, g), (16 if done else 14, fee, steps)
 
 
-def repeated_request(row, version):
-    rev, i, j, k, g = row
+def repeated_packet(row):
+    rev, i, j, k, _ = row
     a, b = (5, 4) if rev else (4, 5)
 
     def put(register):
@@ -188,13 +188,17 @@ def repeated_request(row, version):
     )
     leaves = LEAVES if rev else (*LEAVES[:2], LEAVES[3], LEAVES[2])
     body = bytes([4, 2 * len(code)]) + code + bytes([1, 2, 3, 4])
+    return bag([body, *leaves])
+
+
+def repeated_request(packet, gas, version):
     return (
         json.dumps(
             {
                 "global_version": version,
-                "gas": {"limit": g, "max": g},
+                "gas": {"limit": gas, "max": gas},
                 "stack": [],
-                "code": base64.b64encode(bag([body, *leaves])).decode(),
+                "code": base64.b64encode(packet).decode(),
             }
         )
         + "\n"
@@ -205,8 +209,10 @@ def repeated(d, native):
     rows = list(repeated_rows())
     if len(rows) != 18300 or len({row for row, _ in rows}) != len(rows):
         raise ValueError("repeated commit inventory")
+    packets = [repeated_packet(row) for row, _ in rows]
     payload = "".join(
-        " ".join(map(str, (n, *row))) + "\n" for n, (row, _) in enumerate(rows)
+        " ".join(map(str, (n, *row, *packets[n]))) + "\n"
+        for n, (row, _) in enumerate(rows)
     )
     oracle = Path(__file__).parent / "vm/Checkpoint.lean"
     lines = subprocess.check_output(
@@ -239,7 +245,10 @@ def repeated(d, native):
     if hashlib.sha256(rust.read_bytes()).hexdigest() != VM:
         raise ValueError(rust)
     for version in (16, 17):
-        requests = [repeated_request(row, version) for row, _ in rows]
+        requests = [
+            repeated_request(packet, row[-1], version)
+            for packet, (row, _) in zip(packets, rows, strict=True)
+        ]
         if len(set(requests)) != len(rows):
             raise ValueError("repeated commit duplicate input")
         data = "".join(requests).encode()
