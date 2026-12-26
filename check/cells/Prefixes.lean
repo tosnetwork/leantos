@@ -4986,3 +4986,285 @@ end Cells.History
 #print axioms Cells.History.reuseBounds
 #print axioms Cells.History.frame
 #print axioms Cells.History.rejected
+
+
+namespace Cells.Traversal
+
+structure Node where
+  tag : List Nat
+  bytes : Nat
+  refs : List Nat
+
+structure Visit where
+  index : Nat
+  fresh : Bool
+  slots : Nat
+  waiting : Nat
+  deriving Repr
+
+abbrev Seen := List (List Nat)
+
+def walk (nodes : List Node) : Nat → List Nat → Seen → Option (List Visit × Seen)
+  | _, [], seen => some ([],seen)
+  | 0, _::_, _ => none
+  | fuel+1, i::rest, seen => do
+    let x ← nodes[i]?
+    let fresh := !seen.contains x.tag
+    let next := if fresh then x.refs.reverse ++ rest else rest
+    let keys := if fresh then x.tag::seen else seen
+    let (tr,final) ← walk nodes fuel next keys
+    return (⟨i,fresh,seen.length,rest.length⟩::tr,final)
+
+def wellFormed (nodes : List Node) :=
+  ∀ x ∈ nodes, x.refs.length ≤ 4 ∧ ∀ j ∈ x.refs, j < nodes.length
+
+variable {nodes : List Node} {todo : List Nat} {seen : Seen} {fuel : Nat}
+
+theorem smaller (k : List Nat) (keys : Seen) (rest : Seen)
+    (mem : k ∈ keys) (absent : ¬ rest.contains k = true) :
+    (keys.filter (fun a => !((k::rest).contains a))).length <
+    (keys.filter (fun a => !(rest.contains a))).length := by
+  induction keys with
+  | nil => simp at mem
+  | cons a keys ih =>
+    by_cases e : a = k
+    · subst a
+      have le : (keys.filter (fun a => !((k::rest).contains a))).length ≤
+          (keys.filter (fun a => !(rest.contains a))).length := by
+        have eq : keys.filter (fun a => !((k::rest).contains a)) =
+            (keys.filter (fun a => !(rest.contains a))).filter (fun a => !decide (a = k)) := by
+          rw [List.filter_filter]
+          congr 1
+          funext b
+          simp
+        rw [eq]
+        exact List.length_filter_le _ _
+      simp at absent le
+      simp [absent]
+      omega
+    · have hm : k ∈ keys := by simp [Ne.symm e] at mem; exact mem
+      have h := ih hm
+      simp at h
+      simp [List.filter_cons,e]
+      split <;> simp_all
+
+theorem terminates (ok : wellFormed nodes)
+    (valid : ∀ i ∈ todo, i < nodes.length)
+    (enough : todo.length + 4*(nodes.map Node.tag |>.filter (fun k => !(seen.contains k))).length ≤ fuel) :
+    ∃ tr final, walk nodes fuel todo seen = some (tr,final) := by
+  induction fuel generalizing todo seen with
+  | zero =>
+    cases todo with
+    | nil => exact ⟨[],seen,rfl⟩
+    | cons => simp at enough
+  | succ fuel ih =>
+    cases todo with
+    | nil => exact ⟨[],seen,rfl⟩
+    | cons i rest =>
+      have lt := valid i (by simp)
+      let x := nodes[i]
+      have mem : x ∈ nodes := List.getElem_mem lt
+      have tail : ∀ j ∈ rest, j < nodes.length := fun j hj => valid j (by simp [hj])
+      rw [walk,List.getElem?_eq_getElem lt]
+      by_cases prior : seen.contains x.tag = true
+      · simp only [List.length_cons] at enough
+        obtain ⟨tr,final,e⟩ := ih (todo:=rest) (seen:=seen) tail (by omega)
+        exact ⟨⟨i,false,seen.length,rest.length⟩::tr,final,by simp [x] at prior; simp [prior,e]⟩
+      · have refs := ok x mem
+        have all : ∀ j ∈ x.refs.reverse ++ rest, j < nodes.length := by
+          intro j hj
+          simp only [List.mem_append,List.mem_reverse] at hj
+          exact hj.elim (refs.2 j) (tail j)
+        have decrease : ((nodes.map Node.tag).filter (fun k => !((x.tag::seen).contains k))).length <
+            ((nodes.map Node.tag).filter (fun k => !(seen.contains k))).length := by
+          exact smaller x.tag _ _ (List.mem_map_of_mem mem) prior
+        obtain ⟨tr,final,e⟩ := ih (todo:=x.refs.reverse ++ rest) (seen:=x.tag::seen) all (by
+          simp only [List.length_cons,List.length_append,List.length_reverse] at enough ⊢
+          omega)
+        refine ⟨⟨i,true,seen.length,rest.length⟩::tr,final,?_⟩
+        simp [x] at prior e
+        simp [prior,e]
+
+theorem bound (ok : wellFormed nodes)
+    (valid : ∀ i ∈ todo, i < nodes.length) :
+    ∃ tr final, walk nodes (todo.length+4*nodes.length) todo seen = some (tr,final) := by
+  apply terminates ok valid
+  have h := List.length_filter_le (fun a => !(seen.contains a)) (nodes.map Node.tag)
+  rw [List.length_map] at h
+  omega
+
+def freshCount (tr : List Visit) := (tr.filter Visit.fresh).length
+
+theorem accounts {tr : List Visit} {final : Seen} (nd : seen.Nodup)
+    (done : walk nodes fuel todo seen = some (tr,final)) :
+    final.Nodup ∧ final.length = seen.length + freshCount tr ∧ tr.length ≤ fuel ∧
+    (∀ k ∈ seen, k ∈ final) := by
+  induction fuel generalizing todo seen tr with
+  | zero =>
+    cases todo with
+    | nil => simp [walk] at done; obtain ⟨rfl,rfl⟩ := done; simp [freshCount,nd]
+    | cons => simp [walk] at done
+  | succ fuel ih =>
+    cases todo with
+    | nil => simp [walk] at done; obtain ⟨rfl,rfl⟩ := done; simp [freshCount,nd]
+    | cons i rest =>
+      simp only [walk,Option.bind_eq_bind,Option.bind_eq_some_iff,Option.pure_def,Option.some.injEq,Prod.mk.injEq] at done
+      obtain ⟨x,hx,⟨ts,ks⟩,e,rfl,rfl⟩ := done
+      by_cases h : x.tag ∈ seen
+      · simp [h] at e
+        obtain ⟨a,b,c,d⟩ := ih nd e
+        simp [freshCount] at b
+        simp [h,freshCount,a,b,c]
+        exact d
+      · simp [h] at e
+        obtain ⟨a,b,c,d⟩ := ih (by simp [h,nd]) e
+        simp [freshCount] at b
+        simp [h,freshCount,a,b,c]
+        exact ⟨by omega,fun k hk => d k (List.mem_cons_of_mem _ hk)⟩
+
+def pendingBound (n : Nat) (tr : List Visit) :=
+  ∀ v ∈ tr, v.waiting < n
+
+theorem pending {tr : List Visit} {final : Seen} (ok : wellFormed nodes)
+    (done : walk nodes fuel todo seen = some (tr,final)) :
+    pendingBound (todo.length+4*(final.length-seen.length)) tr ∧ seen.length ≤ final.length := by
+  induction fuel generalizing todo seen tr with
+  | zero =>
+    cases todo with
+    | nil => simp [walk] at done; obtain ⟨rfl,rfl⟩ := done; simp [pendingBound]
+    | cons => simp [walk] at done
+  | succ fuel ih =>
+    cases todo with
+    | nil => simp [walk] at done; obtain ⟨rfl,rfl⟩ := done; simp [pendingBound]
+    | cons i rest =>
+      simp only [walk,Option.bind_eq_bind,Option.bind_eq_some_iff,Option.pure_def,Option.some.injEq,Prod.mk.injEq] at done
+      obtain ⟨x,hx,⟨ts,ks⟩,e,rfl,rfl⟩ := done
+      have size := (ok x (List.mem_of_getElem? hx)).1
+      obtain ⟨a,b⟩ := ih e
+      simp only [pendingBound,List.mem_cons,List.length_cons] at a ⊢
+      constructor
+      · intro v hv
+        rcases hv with rfl|tail
+        · simp only; omega
+        · have q := a v tail
+          by_cases h : x.tag ∈ seen <;> simp [h] at q b <;> omega
+      · by_cases h : x.tag ∈ seen <;> simp [h] at b <;> omega
+
+def covered (nodes : List Node) (keys : Seen) (idx : Nat) :=
+  ∃ x, nodes[idx]? = some x ∧ x.tag ∈ keys
+
+theorem visits {tr : List Visit} {final : Seen} (nd : seen.Nodup)
+    (done : walk nodes fuel todo seen = some (tr,final)) :
+    (∀ i ∈ todo, covered nodes final i) ∧
+    (∀ k ∈ final, k ∉ seen → ∃ x ∈ nodes, x.tag = k ∧ ∀ j ∈ x.refs, covered nodes final j) := by
+  induction fuel generalizing todo seen tr with
+  | zero =>
+    cases todo with
+    | nil => simp [walk] at done; obtain ⟨rfl,rfl⟩ := done; simp; grind
+    | cons => simp [walk] at done
+  | succ fuel ih =>
+    cases todo with
+    | nil => simp [walk] at done; obtain ⟨rfl,rfl⟩ := done; simp; grind
+    | cons i rest =>
+      simp only [walk,Option.bind_eq_bind,Option.bind_eq_some_iff,Option.pure_def,Option.some.injEq,Prod.mk.injEq] at done
+      obtain ⟨x,hx,⟨ts,ks⟩,e,rfl,rfl⟩ := done
+      by_cases h : x.tag ∈ seen
+      · simp [h] at e
+        obtain ⟨a,b⟩ := ih nd e
+        refine ⟨?_,b⟩
+        intro j hj
+        rcases List.mem_cons.mp hj with rfl|t
+        · exact ⟨x,hx,(accounts nd e).2.2.2 _ h⟩
+        exact a _ t
+      · simp [h] at e
+        have fresh : (x.tag::seen).Nodup := by simp [h,nd]
+        obtain ⟨a,b⟩ := ih fresh e
+        constructor
+        · intro j hj
+          rcases List.mem_cons.mp hj with rfl|t
+          · exact ⟨x,hx,(accounts fresh e).2.2.2 _ (by simp)⟩
+          exact a _ (List.mem_append_right _ t)
+        · intro k hk absent
+          by_cases eq : k = x.tag
+          · exact ⟨x,List.mem_of_getElem? hx,eq.symm,fun j hj => a j (by simp [hj])⟩
+          exact b k hk (by simp [eq,absent])
+
+def closed (nodes : List Node) (keys : Seen) :=
+  ∀ x ∈ nodes, x.tag ∈ keys → ∀ j ∈ x.refs, covered nodes keys j
+
+def consistent (nodes : List Node) :=
+  ∀ x ∈ nodes, ∀ y ∈ nodes, x.tag = y.tag → x.refs = y.refs
+
+theorem closure {tr : List Visit} {final : Seen} (nd : seen.Nodup)
+    (valid : closed nodes seen) (labels : consistent nodes)
+    (done : walk nodes fuel todo seen = some (tr,final)) : closed nodes final := by
+  intro x hx hk j hj
+  by_cases h : x.tag ∈ seen
+  · obtain ⟨y,hy,mem⟩ := valid x hx h j hj
+    exact ⟨y,hy,(accounts nd done).2.2.2 _ mem⟩
+  · obtain ⟨y,hy,e,refs⟩ := (visits nd done).2 x.tag hk h
+    exact refs j (by rw [labels y hy x hx e]; exact hj)
+
+theorem least {tr : List Visit} {final target : Seen}
+    (valid : closed nodes target) (old : ∀ k ∈ seen, k ∈ target)
+    (start : ∀ i ∈ todo, covered nodes target i)
+    (done : walk nodes fuel todo seen = some (tr,final)) : ∀ k ∈ final, k ∈ target := by
+  induction fuel generalizing todo seen tr with
+  | zero =>
+    cases todo with
+    | nil => simp [walk] at done; obtain ⟨rfl,rfl⟩ := done; exact old
+    | cons => simp [walk] at done
+  | succ fuel ih =>
+    cases todo with
+    | nil => simp [walk] at done; obtain ⟨rfl,rfl⟩ := done; exact old
+    | cons i rest =>
+      simp only [walk,Option.bind_eq_bind,Option.bind_eq_some_iff,Option.pure_def,Option.some.injEq,Prod.mk.injEq] at done
+      obtain ⟨x,hx,⟨ts,ks⟩,e,rfl,rfl⟩ := done
+      obtain ⟨y,hy,m⟩ := start i (by simp)
+      rw [hx] at hy
+      cases hy
+      have refs := valid x (List.mem_of_getElem? hx) m
+      apply ih _ _ e
+      · intro k hk
+        split at hk
+        · rcases List.mem_cons.mp hk with rfl | hm
+          · exact m
+          exact old k hm
+        exact old k hk
+      · intro j hj
+        split at hj
+        · simp only [List.mem_append,List.mem_reverse] at hj
+          exact hj.elim (refs j) (fun t => start j (by simp [t]))
+        exact start j (by simp [hj])
+
+theorem exactSet {tr : List Visit} {final : Seen} (nd : seen.Nodup)
+    (valid : closed nodes seen) (labels : consistent nodes)
+    (done : walk nodes fuel todo seen = some (tr,final)) (k : List Nat) :
+    k ∈ final ↔ ∀ target, closed nodes target → (∀ a ∈ seen, a ∈ target) →
+        (∀ i ∈ todo, covered nodes target i) → k ∈ target := by
+  constructor
+  · exact fun hk _ h a b => least h a b done k hk
+  · exact fun h => h final (closure nd valid labels done)
+      (accounts nd done).2.2.2 (visits nd done).1
+
+theorem reorder {other : List Nat} {tr tr' : List Visit} {final final' : Seen} {fuel' : Nat}
+    (nd : seen.Nodup) (valid : closed nodes seen) (labels : consistent nodes)
+    (roots : ∀ i, i ∈ todo ↔ i ∈ other)
+    (a : walk nodes fuel todo seen = some (tr,final))
+    (b : walk nodes fuel' other seen = some (tr',final')) :
+    ∀ k, k ∈ final ↔ k ∈ final' := by
+  intro k
+  rw [exactSet nd valid labels a,exactSet nd valid labels b]
+  simp only [roots]
+
+end Cells.Traversal
+#print axioms Cells.Traversal.smaller
+#print axioms Cells.Traversal.terminates
+#print axioms Cells.Traversal.bound
+#print axioms Cells.Traversal.accounts
+#print axioms Cells.Traversal.pending
+#print axioms Cells.Traversal.visits
+#print axioms Cells.Traversal.closure
+#print axioms Cells.Traversal.least
+#print axioms Cells.Traversal.exactSet
+#print axioms Cells.Traversal.reorder
