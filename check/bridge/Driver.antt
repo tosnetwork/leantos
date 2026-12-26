@@ -1,0 +1,12 @@
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌
+from native.Bool use eqb
+from std.Bool use Bool, cond
+
+abbrev pub complementByte : ℕ → ℕ → ℕ
+complementByte a c = (255 - a) + c
+
+abbrev pub signByte : ℕ → ℕ
+signByte s = cond (eqb s 0) 1 (cond (eqb s 255) 1 0)
+
+abbrev pub outputByte : Bool → ℕ → ℕ → ℕ
+outputByte valid k a = cond valid a (cond (eqb k 32) 1 0)
