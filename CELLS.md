@@ -871,6 +871,27 @@ among all roots and child references, including repeated roots. This
 uniqueness concerns table words for a fixed frame. It does not establish
 general native reader equivalence or bound allocation and execution time.
 
+## Indexed reads and canonical writeback
+
+[Prefixes.agree](check/cells/Prefixes.lean) starts with an arbitrary
+byte sequence and a decoded list of index words. With the declared
+extent bounded by the available input, reading exact intervals and
+checking the cache markers accepts the same records as scanning forward
+and comparing each recorded end. The proof recovers each consumed byte,
+including stored hashes and depths. It applies before graph validation
+and allows an unread suffix. The explicit extent check matters because
+taking three bytes from a two-byte list returns only those two bytes.
+[Prefixes.short](check/cells/Prefixes.lean) exhibits this case.
+
+For an isolated cell body, representable fields and successful graph
+evaluation, [Prefixes.writeback](check/cells/Prefixes.lean) rebuilds
+the generic indexed frame with its optional checksum. Either sweep
+recovers the ordered roots. Canonical output with a legal choice of
+index, checksum and cache flags preserves those observations and is
+byte-stable on a second write. The theorem starts after header and
+index decoding. It does not validate an incoming checksum or establish
+the native implementation's behavior on every input.
+
 ## Boundaries of the first bag in a buffer
 
 [Boundary](check/cells/Cells.lean) derives the end position from the

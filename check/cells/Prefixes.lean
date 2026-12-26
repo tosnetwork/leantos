@@ -659,3 +659,250 @@ end Cells.Prefixes
 #print axioms Cells.Prefixes.afterRoots
 #print axioms Cells.Prefixes.indexed
 #print axioms Cells.Prefixes.streamExact
+
+namespace Cells.Prefixes
+open Layered (Item wire)
+variable {w i pos total n : Nat} {rs refs rest bs tab : List Nat} {items : List Item}
+  {cache : Bool} {x : Item}
+
+-- Recover actual input bytes, including every stored observation between
+-- the descriptor and the payload. No successful full-frame load is assumed.
+theorem record (data : Inverse.Bytes bs) (ok : Layered.read w bs = some (x,rest)) :
+    bs = wire w x ++ rest := by
+  match bs with
+  | [] | [_] => simp [Layered.read] at ok
+  | a::b::tail =>
+    rw [Layered.read] at ok
+    dsimp only at ok
+    generalize hn : (if a%32 < 16 then 0 else Layered.width (a/32)) = n at ok
+    split at ok
+    · contradiction
+    rename_i guard
+    obtain ⟨⟨c,t⟩,q,e⟩ := Option.bind_eq_some_iff.mp ok
+    cases e
+    have bytes : Inverse.Bytes (a%16::b::tail.drop n) := by
+      have y := data b (by simp)
+      have suffix : Inverse.Bytes tail := Inverse.dropBytes data 2
+      simpa [Inverse.Bytes,y,show a%16 < 256 by omega] using
+        (show Inverse.Bytes (tail.drop n) from Inverse.dropBytes suffix n)
+    have eq := (Inverse.recordRead bytes q).2.1
+    simp only [Wide.wire,List.cons_append,List.cons.injEq] at eq
+    have desc : 32*(a/32) + (if (tail.take n).isEmpty then 0 else 16) + a%16 = a := by
+      have len : (tail.take n).length = n := List.length_take_of_le (by omega)
+      split at hn
+      · subst n
+        simp only [List.take_zero,List.isEmpty_nil,ite_true]
+        omega
+      · have : 0 < n := by rw [← hn];unfold Layered.width;omega
+        have nonempty : (tail.take n).isEmpty = false := by
+          cases z : tail.take n with
+          | nil => rw [z,List.length_nil] at len;omega
+          | cons => rfl
+        rw [nonempty,ite_eq_right (by decide)]
+        omega
+    simp only [wire,List.cons_append,List.append_assoc,← eq.1,desc,← eq.2.1]
+    rw [← List.append_assoc c.payload,← eq.2.2,List.take_append_drop]
+
+theorem scanned (data : Inverse.Bytes bs) (ok : Layered.scan w n bs = some (items,rest)) :
+    bs = items.flatMap (wire w) ++ rest := by
+  induction n generalizing bs items with
+  | zero =>
+    simp [Layered.scan] at ok
+    obtain ⟨rfl,rfl⟩ := ok
+    rfl
+  | succ n ih =>
+    rw [Layered.scan] at ok
+    obtain ⟨⟨a,t⟩,ha,ok⟩ := Option.bind_eq_some_iff.mp ok
+    obtain ⟨⟨as,u⟩,hu,ok⟩ := Option.bind_eq_some_iff.mp ok
+    simp at ok
+    obtain ⟨rfl,rfl⟩ := ok
+    rw [record data ha,ih (Normal.recordRead data ha).2.2 hu,List.flatMap_cons,List.append_assoc]
+
+def tags (cache : Bool) (refs : List Nat) : Nat → List Nat → Prop
+  | _, [] => True
+  | j, e::es => marker cache refs j e ∧ tags cache refs (j+1) es
+
+def written (cache : Bool) (w : Nat) (refs : List Nat) (i pos total : Nat)
+    (tab bs : List Nat) (items : List Item) : Prop :=
+  (∀ a ∈ items, Layered.valid w a) ∧
+  tab = Layered.entries cache w refs i pos items ∧
+  total = pos + (items.flatMap (wire w)).length ∧
+  ∃ tail, bs = items.flatMap (wire w) ++ tail
+
+def bounded (cache : Bool) (w : Nat) (refs : List Nat) (i pos total : Nat)
+    (tab bs : List Nat) (items : List Item) : Prop :=
+  total ≤ pos + bs.length ∧ slices cache w pos total tab bs = some items ∧ tags cache refs i tab
+
+theorem intervals (data : Inverse.Bytes bs)
+    (ok : bounded cache w refs i pos total tab bs items) :
+    written cache w refs i pos total tab bs items := by
+  induction tab generalizing items bs i pos with
+  | nil =>
+    obtain ⟨_,read,_⟩ := ok
+    rw [slices] at read
+    split at read
+    · cases read
+      simp [written,Layered.entries, *]
+    contradiction
+  | cons e es ih =>
+    obtain ⟨bound,read,tag,more⟩ := ok
+    rw [slices] at read
+    dsimp only at read
+    split at read
+    · contradiction
+    rename_i guard
+    simp only [Bool.or_eq_true,decide_eq_true_eq] at guard
+    obtain ⟨⟨a,left⟩,cell,read⟩ := Option.bind_eq_some_iff.mp read
+    dsimp only at read
+    split at read
+    · contradiction
+    rename_i done
+    simp at done
+    subst left
+    obtain ⟨xs,tailRead,r⟩ := Option.bind_eq_some_iff.mp read
+    cases r
+    let next := stop cache e
+    have room : next-pos ≤ bs.length := by unfold next;omega
+    have chunk : Inverse.Bytes (bs.take (next-pos)) :=
+      fun b hb => data b (List.mem_of_mem_take hb)
+    have head := record chunk cell
+    rw [List.append_nil] at head
+    have len : next = pos + (wire w a).length := by
+      rw [← head,List.length_take_of_le room]
+      unfold next
+      omega
+    obtain ⟨valid,table,size,tail,raw⟩ := ih (Inverse.dropBytes data (next-pos))
+      (i:=i+1) (pos:=next) ⟨by rw [List.length_drop];omega,tailRead,more⟩
+    refine ⟨List.forall_mem_cons.mpr ⟨(Normal.recordRead chunk cell).1,valid⟩,
+      canonical.mp ⟨len,tag,canonical.mpr table⟩,?_,tail,?_⟩
+    · rw [List.flatMap_cons,List.length_append,size,len,Nat.add_assoc]
+    · rw [List.flatMap_cons,List.append_assoc,← raw,← head,List.take_append_drop]
+
+theorem markers : tags cache refs i (Layered.entries cache w refs i pos items) := by
+  induction items generalizing i pos with
+  | nil => trivial
+  | cons a xs ih =>
+    rw [Layered.entries,tags]
+    exact ⟨((decodeEntry _ _ _ _ _).mpr rfl).2,ih⟩
+
+theorem randomAccess (data : Inverse.Bytes bs) :
+    bounded cache w refs i pos total tab bs items ↔
+      written cache w refs i pos total tab bs items := by
+  refine ⟨intervals data,?_⟩
+  rintro ⟨v,rfl,rfl,tail,rfl⟩
+  exact ⟨by rw [List.length_append];omega,
+    sliced v ((canonical (refs:=refs) (i:=i)).mpr rfl),markers⟩
+
+def streaming (cache : Bool) (w : Nat) (refs : List Nat) (i pos total : Nat)
+    (tab bs : List Nat) (items : List Item) : Prop :=
+  ∃ tail, Layered.scan w tab.length bs = some (items,tail) ∧
+    total = pos + (bs.length - tail.length) ∧
+    streamEnds cache w refs i pos tab.length bs tab
+
+theorem sequential (data : Inverse.Bytes bs) :
+    streaming cache w refs i pos total tab bs items ↔
+      written cache w refs i pos total tab bs items := by
+  constructor
+  · rintro ⟨tail,r,size,offsets⟩
+    obtain ⟨len,valid,_,_⟩ := Normal.scanRead data r
+    have raw := scanned data r
+    rw [raw,← len] at offsets
+    rw [raw,List.length_append,Nat.add_sub_cancel] at size
+    exact ⟨valid,canonical.mp ((streamExact valid).mp offsets),size,tail,raw⟩
+  · rintro ⟨v,rfl,rfl,tail,rfl⟩
+    unfold streaming
+    rw [countEntries]
+    exact ⟨tail,Layered.records _ _ _ v,by rw [List.length_append,Nat.add_sub_cancel],
+      (streamExact v).mpr (canonical.mpr rfl)⟩
+
+theorem agree (data : Inverse.Bytes bs) :
+    bounded cache w (uses rs items) 0 0 total tab bs items ↔
+      streaming cache w (uses rs items) 0 0 total tab bs items :=
+  (randomAccess data).trans (sequential data).symm
+
+-- Truncating take alone can accept a span whose end is past the input.
+theorem short :
+    let row : Item := (⟨false,false,[],[]⟩,0,[])
+    slices false 1 0 3 [3] [0,0] = some [row] ∧
+    ¬ bounded false 1 [] 0 0 3 [3] [0,0] [row] := by
+  exact ⟨rfl,fun h => (by decide : ¬ 3 ≤ 0 + [0,0].length) h.1⟩
+
+theorem unique {other : List Item} (data : Inverse.Bytes bs)
+    (a : bounded cache w (uses rs items) 0 0 total tab bs items)
+    (b : streaming cache w (uses rs other) 0 0 total tab bs other) :
+    items = other :=
+  Option.some.inj (a.2.1.symm.trans ((agree data).mpr b).2.1)
+
+-- The fixed header and index have been decoded. The cell data is the
+-- exact declared span, separated from any checksum and following frames.
+def envelope (crc cache : Bool) (w z : Nat) (rs tab bs : List Nat) :=
+  let raw := [181,238,156,114,Frame.flag true crc w + cache.toNat*32,z] ++
+    (Wide.emit w tab.length ++ (Wide.emit w rs.length ++ (Wide.emit w 0 ++
+      (Wide.emit z bs.length ++ (Wide.many w rs ++ (Wide.many z tab ++ bs))))))
+  if crc then raw ++ Frame.checksum raw else raw
+
+variable {z : Nat} {crc back outIdx outCrc outCache : Bool} {hash : Roots.Hash}
+  {limit : Nat} {ys : List Cells.Union.Child}
+
+def shape (w z : Nat) (rs tab bs : List Nat) : Prop :=
+  0 < w ∧ w ≤ 4 ∧ 0 < z ∧ z ≤ 8 ∧ tab.length < 256^w ∧
+  rs.length < 256^w ∧ bs.length < 256^z ∧ (∀ r ∈ rs, r < 256^w) ∧
+  ∀ e ∈ tab, e < 256^z
+
+theorem recover (data : Inverse.Bytes bs)
+    (read : bounded cache w (uses rs items) 0 0 bs.length tab bs items) :
+    bs = items.flatMap (wire w) ∧ tab = Layered.entries cache w (uses rs items) 0 0 items ∧
+    (∀ a ∈ items, Layered.valid w a) := by
+  obtain ⟨v,eq,len,t,raw⟩ := intervals data read
+  have sz := congrArg List.length raw
+  rw [List.length_append] at sz
+  have empty : t = [] := List.length_eq_zero_iff.mp (by omega)
+  exact ⟨by simpa [empty] using raw,eq,v⟩
+
+theorem rebuild (data : Inverse.Bytes bs)
+    (read : bounded cache w (uses rs items) 0 0 bs.length tab bs items)
+    (dim : shape w z rs tab bs) :
+    envelope crc cache w z rs tab bs = Layered.frame true crc cache w z rs items ∧
+    Layered.fits w z rs items := by
+  obtain ⟨rfl,rfl,v⟩ := recover data read
+  obtain ⟨a,b,c,d,e,f,g,h,_⟩ := dim
+  rw [countEntries] at e
+  exact ⟨by simp only [envelope,countEntries,Layered.frame,ite_true,Layered.tableBytes,uses],
+    a,b,c,d,e,f,g,h,v⟩
+
+theorem writeback (data : Inverse.Bytes bs)
+    (read : streaming cache w (uses rs items) 0 0 bs.length tab bs items)
+    (dim : shape w z rs tab bs)
+    (ok : Normal.read hash limit items rs = some ys) (mode : outCache → outIdx) :
+    Layered.load hash back limit true crc cache w z (envelope crc cache w z rs tab bs) = some ys ∧
+    let q := Normal.normalize items rs
+    let bytes := Normal.fastBytes outIdx outCrc outCache items rs
+    Layered.load hash true limit outIdx outCrc outCache (Normal.width q.1 q.2)
+      (Normal.offset outCache q.1 q.2) bytes = some ys ∧
+      Normal.fastBytes outIdx outCrc outCache q.2 q.1 = bytes := by
+  have physical := (agree data).mpr read
+  obtain ⟨eq,fit⟩ := rebuild (crc:=crc) data physical dim
+  have room := dim.2.2.2.2.2.2.2.2
+  rw [(recover data physical).2.1] at room
+  obtain ⟨cs,proj,roots⟩ := Option.bind_eq_some_iff.mp ok
+  rw [eq,Layered.accepted fit (fun _ => rfl) (fun _ => room) proj]
+  constructor
+  · cases back
+    · exact roots
+    rw [← Layered.rootAgreement]
+    exact roots
+  · simp only [Normal.verified]
+    exact ⟨Normal.encoded fit ok mode,Normal.repeatBytes _ _ _ ok⟩
+end Cells.Prefixes
+#print axioms Cells.Prefixes.record
+#print axioms Cells.Prefixes.scanned
+#print axioms Cells.Prefixes.intervals
+#print axioms Cells.Prefixes.markers
+#print axioms Cells.Prefixes.randomAccess
+#print axioms Cells.Prefixes.sequential
+#print axioms Cells.Prefixes.agree
+#print axioms Cells.Prefixes.short
+#print axioms Cells.Prefixes.unique
+#print axioms Cells.Prefixes.recover
+#print axioms Cells.Prefixes.rebuild
+#print axioms Cells.Prefixes.writeback
