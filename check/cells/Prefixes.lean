@@ -1051,3 +1051,178 @@ end Cells.Prefixes
 #print axioms Cells.Prefixes.shorter
 #print axioms Cells.Prefixes.invalid
 #print axioms Cells.Prefixes.certified
+namespace Cells.Prefixes
+open Layered (Item)
+open Cells.Union (Child)
+variable {i j w z n lim : Nat} {refs tab rs bs out : List Nat} {items : List Item}
+  {h : Roots.Hash} {ys : List Child}
+
+-- The C++ reader increments only below two. The Rust reader saturates
+-- a byte before clamping to two. Counters start at zero in both cases.
+def bump (rust : Bool) (x : Nat) : Nat :=
+  if rust then min (min (x+1) 255) 2 else if x < 2 then x+1 else x
+
+def tally (rust : Bool) : List Nat → List Nat → Option (List Nat)
+  | a, [] => some a
+  | a, k::ks => if k < a.length then tally rust (a.modify k (bump rust)) ks else none
+
+def tracks (a : List Nat) : Prop := ∀ x ∈ a, x ≤ 2
+
+theorem step (rust : Bool) (a : List Nat) (ok : tracks a) (i : Nat) :
+    tracks (a.modify i (bump rust)) := by
+  intro x hx
+  obtain ⟨k,hk⟩ := List.mem_iff_getElem?.mp hx
+  rw [List.getElem?_modify] at hk
+  obtain ⟨v,hv,rfl⟩ := Option.map_eq_some_iff.mp hk
+  have b := ok _ (List.mem_iff_getElem?.mpr ⟨_,hv⟩)
+  unfold bump
+  repeat' first | omega | split
+
+theorem counted (rust : Bool) (a : List Nat) (ok : tracks a)
+    (bound : ∀ k ∈ refs, k < a.length) :
+    ∃ b, tally rust a refs = some b ∧ b.length = a.length ∧
+      ∀ i x, a[i]? = some x → b[i]? = some (min (x + refs.count i) 2) := by
+  induction refs generalizing a with
+  | nil =>
+    refine ⟨a,rfl,rfl,?_⟩
+    intro i x e
+    have b := ok _ (List.mem_iff_getElem?.mpr ⟨_,e⟩)
+    simpa [Nat.min_eq_left b] using e
+  | cons k ks ih =>
+    have pos := bound k (by simp)
+    obtain ⟨b,p,s,t⟩ := ih _ (step rust a ok k)
+      (by simpa using fun i (hi : i ∈ ks) => bound i (by simp [hi]))
+    refine ⟨b,by simp [tally,pos,p],by simpa using s,?_⟩
+    intro i x e
+    have h := ok _ (List.mem_iff_getElem?.mpr ⟨_,e⟩)
+    have u := t i (if k = i then bump rust x else x) (by simp [List.getElem?_modify,e])
+    rw [u,List.count_cons]
+    by_cases eq : k = i
+    · simp only [beq_iff_eq,eq,ite_true,Option.some.injEq,bump]
+      repeat' first | omega | split
+    simp [eq]
+
+def schedule (back : Bool) (rs : List Nat) (items : List Item) :=
+  uses rs (if back then items.reverse else items)
+
+theorem orders (back : Bool) : (schedule back rs items).Perm (uses rs items) := by
+  unfold schedule uses
+  apply List.Perm.append_left
+  apply List.Perm.flatMap_right
+  cases back <;> simp
+
+theorem safe (ok : ¬badRefs rs items) : ∀ k ∈ uses rs items, k < items.length := by
+  intro k hk
+  apply Nat.lt_of_not_ge
+  intro ge
+  apply ok
+  rcases List.mem_append.mp hk with ha|hb
+  · exact .inr (.inl ⟨k,ha,ge⟩)
+  obtain ⟨x,hx,hk⟩ := List.mem_flatMap.mp hb
+  obtain ⟨i,hi⟩ := List.mem_iff_getElem?.mp hx
+  exact .inr (.inr ⟨i,x,hi,k,hk,.inr ge⟩)
+
+def counters (rust back : Bool) (rs : List Nat) (items : List Item) :=
+  tally rust (List.replicate items.length 0) (schedule back rs items)
+
+theorem totals (ok : ¬badRefs rs items) (rust back : Bool) :
+    ∃ a, counters rust back rs items = some a ∧ a.length = items.length ∧
+      ∀ i, i < items.length → a[i]? = some (min ((uses rs items).count i) 2) := by
+  have perm := orders (rs:=rs) (items:=items) back
+  obtain ⟨b,p,s,t⟩ := counted (refs:=schedule back rs items) rust
+    (List.replicate items.length 0) (by simp [tracks])
+    (fun k hk => by simpa using safe ok k (perm.mem_iff.mp hk))
+  refine ⟨b,p,by simpa using s,?_⟩
+  intro i hi
+  simpa [perm.count_eq i] using t i 0 (by simp [hi])
+
+theorem atTag {e : Nat} (valid : tags true refs j tab) (get : tab[i]? = some e) :
+    e % 2 = (decide (refs.count (j+i) > 1)).toNat := by
+  induction tab generalizing i j with
+  | nil => simp at get
+  | cons x xs ih =>
+    rw [tags] at valid
+    cases i with
+    | zero =>
+      simp at get
+      subst x
+      exact valid.1 rfl
+    | succ i =>
+      rw [List.getElem?_cons_succ] at get
+      rw [show j+i.succ = j+1+i by omega]
+      exact ih valid.2 get
+
+-- One slot per cell. A row can be referenced both as a root and as a
+-- child. The same child repeated in a row contributes once per edge.
+def checkedBits (w : Nat) (rs : List Nat) (items : List Item) : Prop :=
+  ∀ rust back, ∃ a, counters rust back rs items = some a ∧ a.length = items.length ∧
+    ∀ i, i < items.length → ∃ x e, a[i]? = some x ∧
+      (Layered.entries true w (uses rs items) 0 0 items)[i]? = some e ∧
+      x = min ((uses rs items).count i) 2 ∧
+      (∀ candidate : Nat, (candidate % 2 = (decide (x > 1)).toNat ↔ candidate % 2 = e % 2))
+
+theorem counterBits (ok : ¬badRefs rs items) : checkedBits w rs items := by
+  intro rust back
+  obtain ⟨a,p,s,t⟩ := totals ok rust back
+  refine ⟨a,p,s,?_⟩
+  intro i hi
+  have get := List.getElem?_eq_getElem (l:=Layered.entries true w (uses rs items) 0 0 items)
+    (i:=i) (by rw [countEntries];exact hi)
+  refine ⟨_,_,t i hi,get,rfl,?_⟩
+  have mark := atTag markers get
+  rw [Nat.zero_add] at mark
+  intro candidate
+  simp only [mark,show (min ((uses rs items).count i) 2 > 1) ↔ ((uses rs items).count i > 1) by omega]
+
+theorem fromBytes (data : Inverse.Bytes bs) (ok : convert h lim bs = some (ys,out)) :
+    ∃ x rs items, parseGeneric bs = some (x,bs.drop x.cursor) ∧
+      Layered.frame x.idx x.crc x.cache x.w x.z rs items = bs ∧
+      (x.cache = true → checkedBits x.w rs items) ∧
+      Normal.read h lim items rs = some ys ∧
+      (let q := Normal.normalize items rs
+       out = Normal.emit true true true q.1 q.2 ∧
+       checkedBits (Normal.width q.1 q.2) q.1 q.2 ∧
+       Normal.read h lim q.2 q.1 = some ys ∧ convert h lim out = some (ys,out)) := by
+  obtain ⟨x,r,a,p,_,_,_,src,_,good,read,e⟩ := certified data ok
+  have dest := Normal.preserved read
+  refine ⟨x,r,a,p,src,fun _ => counterBits good,read,?_,counterBits (Prefixes.forward dest),dest,stable data ok⟩
+  exact e
+
+-- Changing a cache bit while keeping the body and number of entries
+-- fixed cannot be explained by choosing a different set of cell rows.
+theorem mismatch {a : List Nat} {rust back : Bool} {e x : Nat}
+    (data : Inverse.Bytes bs) (valid : ¬badRefs rs items)
+    (scan : Layered.scan w tab.length bs = some (items,[]))
+    (done : counters rust back rs items = some a)
+    (slot : a[i]? = some x) (get : tab[i]? = some e)
+    (bad : e % 2 ≠ (decide (x > 1)).toNat) (other : List Item) :
+    ¬bounded true w (uses rs other) 0 0 bs.length tab bs other ∧
+    ¬streaming true w (uses rs other) 0 0 bs.length tab bs other := by
+  rw [agree data,and_self]
+  intro accept
+  have same := (recover data ((agree data).mpr accept)).2.1
+  obtain ⟨tail,p,_⟩ := accept
+  rw [scan] at p
+  cases p
+  obtain ⟨b,t,s,check⟩ := counterBits (w:=w) valid rust back
+  rw [done] at t
+  cases t
+  have lt : i < items.length := by rw [← s];exact (List.getElem?_eq_some_iff.mp slot).choose
+  obtain ⟨y,f,q,u,_,test⟩ := check i lt
+  rw [slot] at q
+  cases q
+  rw [same] at get
+  rw [get] at u
+  cases u
+  exact bad ((test e).mpr rfl)
+
+end Cells.Prefixes
+#print axioms Cells.Prefixes.step
+#print axioms Cells.Prefixes.counted
+#print axioms Cells.Prefixes.orders
+#print axioms Cells.Prefixes.safe
+#print axioms Cells.Prefixes.totals
+#print axioms Cells.Prefixes.atTag
+#print axioms Cells.Prefixes.counterBits
+#print axioms Cells.Prefixes.fromBytes
+#print axioms Cells.Prefixes.mismatch

@@ -913,6 +913,23 @@ These results use a shared deterministic hash function and depth bound.
 Native header policies, memory usage and the implementation of the hash
 function remain separate obligations.
 
+### Shared cell references and index bits
+
+[Prefixes.fromBytes](check/cells/Prefixes.lean) relates a successful
+conversion to two ways of counting references. Both start with the
+ordered root list. One visits the cell rows in wire order and the other
+in reverse order. Repeated roots and repeated child references count
+once per occurrence. Each counter stops at two.
+
+For an input with cache bits and for the canonical output, each low
+index bit is set exactly when the corresponding cell occurs more than
+once. The proof recomputes the counts after normalization, which may
+change the numbering and sharing of cells. Given a complete scan of the
+declared body and legal references, [mismatch](check/cells/Prefixes.lean)
+rules out both indexed and streaming acceptance if a cache bit disagrees
+with the counter. This applies to the decoded table and body. It assumes
+neither a particular checksum verdict nor a native error order.
+
 ## Boundaries of the first bag in a buffer
 
 [Boundary](check/cells/Cells.lean) derives the end position from the
