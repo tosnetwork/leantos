@@ -2624,3 +2624,424 @@ theorem readback {items : List Layered.Item} {rs : List Nat} {w z lim : Nat}
 #print axioms rootSlots
 #print axioms readback
 end Cells.Physical
+
+namespace Cells.Replay
+open Import Classes
+
+structure Graph where
+  names : List (List Nat)
+  refs : Nat → List Nat
+  seed : Nat → Nat
+
+def graph (cs : List Record) (seen : List (List Nat)) : Graph :=
+  let body := (prepare cs).2
+  let rev := body.reverse
+  let flip := fun k => body.length - 1 - k
+  let weight := (Weight.stages body).1
+  ⟨seen, fun k => (Visit.edges rev k).map flip, fun k => weight (flip k)⟩
+
+variable {cs : List Record} {d : Names} {seen : List (List Nat)}
+theorem link (v : Depth.Valid cs) (s : Stable cs d)
+    (ok : Physical.check cs d seen = true) {i : Nat} (hi : i < cs.length) :
+    (graph cs seen).refs (Physical.slot cs i) =
+      ((Visit.edges cs i).map d).map (fun name => seen.idxOf name) := by
+  obtain ⟨a,b⟩ := Physical.outgoing v s ok hi
+  rw [b]
+  simp only [graph,prepareEq,Visit.edges,Visit.cell,a,Option.getD_some,Reindex.move,
+    List.map_map,Function.comp_def]
+  rfl
+
+inductive Event where
+  | hit (k : Nat) (name : List Nat)
+  | miss (name : List Nat)
+  | insert (k : Nat) (name : List Nat) (weight : Nat) (refs : List Nat)
+  | root (k : Nat)
+  deriving DecidableEq
+
+def name (g : Graph) (k : Nat) := g.names[k]?.getD []
+def appendRow (g : Graph) (k : Nat) := Event.insert k (name g k) (g.seed k) (g.refs k)
+def mark (top : Bool) (k : Nat) := if top then [Event.root k] else []
+
+-- A hit is a successful lookup in the prefix already inserted. On a miss
+-- all children must complete before the new row can occupy its slot.
+inductive Walk (g : Graph) : Bool → List Nat → Nat → Nat → List Event → Prop where
+  | empty : Walk g t [] a a []
+  | hit : k < g.names.length → name g k ∈ g.names.take a → Walk g t ks a b ys →
+      Walk g t (k::ks) a b (Event.hit k (name g k) :: (mark t k ++ ys))
+  | miss : k < g.names.length → name g k ∉ g.names.take a →
+      Walk g false (g.refs k) a k xs → Walk g t ks (k+1) b ys →
+      Walk g t (k::ks) a b
+        (Event.miss (name g k) :: (xs ++ [appendRow g k] ++ mark t k ++ ys))
+
+variable {g : Graph} {a b k fuel : Nat} {t : Bool} {ks : List Nat} {es : List Event}
+
+theorem lookup (nd : g.names.Nodup) (h : k < g.names.length) :
+    name g k ∈ g.names.take a ↔ k < a := by
+  rw [List.mem_iff_getElem?,name,List.getElem?_eq_getElem h,Option.getD_some]
+  constructor
+  · rintro ⟨i,e⟩
+    rw [List.getElem?_take] at e
+    split at e
+    · obtain ⟨p,q⟩ := List.getElem?_eq_some_iff.mp e
+      have eq := congrArg (fun x => g.names.idxOf x) q
+      simp only [nd.idxOf_getElem] at eq
+      omega
+    · contradiction
+  · intro lt
+    exact ⟨k,by rw [List.getElem?_take,ite_eq_left lt,List.getElem?_eq_getElem h]⟩
+
+def run (g : Graph) : Nat → Bool → List Nat → Nat → Option (Nat × List Event)
+  | 0, _, _, _ => none
+  | _+1, _, [], a => some (a,[])
+  | f+1, t, k::ks, a => do
+    if k ≥ g.names.length then none else
+    if k < a then
+      let (b,ys) ← run g f t ks a
+      return (b,Event.hit k (name g k) :: (mark t k ++ ys))
+    else
+      let (j,xs) ← run g f false (g.refs k) a
+      if j != k then none else
+      let (b,ys) ← run g f t ks (k+1)
+      return (b,Event.miss (name g k) :: (xs ++ [appendRow g k] ++ mark t k ++ ys))
+
+theorem sound (nd : g.names.Nodup) (ok : run g fuel t ks a = some (b,es)) :
+    Walk g t ks a b es := by
+  induction fuel generalizing ks a b t es with
+  | zero => simp [run] at ok
+  | succ f ih =>
+    cases ks with
+    | nil =>
+      simp only [run,Option.some.injEq,Prod.mk.injEq] at ok
+      obtain ⟨rfl,rfl⟩ := ok
+      exact .empty
+    | cons k ks =>
+      rw [run] at ok
+      split at ok
+      · contradiction
+      next h =>
+        have bound := Nat.lt_of_not_ge h
+        split at ok
+        next lt =>
+          cases e : run g f t ks a with
+          | none => simp [e] at ok
+          | some pair =>
+            obtain ⟨j,ys⟩ := pair
+            simp [e] at ok
+            obtain ⟨rfl,rfl⟩ := ok
+            exact .hit bound ((lookup nd bound).mpr lt) (ih e)
+        next ge =>
+          cases e : run g f false (g.refs k) a with
+          | none => simp [e] at ok
+          | some pair =>
+            obtain ⟨j,xs⟩ := pair
+            by_cases eq : j = k
+            · subst j
+              cases p : run g f t ks (k+1) with
+              | none => simp [e,p] at ok
+              | some pair =>
+                obtain ⟨l,ys⟩ := pair
+                simp [e,p] at ok
+                obtain ⟨rfl,rfl⟩ := ok
+                simpa using Walk.miss bound (mt (lookup nd bound).mp ge) (ih e) (ih p)
+            · simp [e,eq] at ok
+
+theorem sufficient (nd : g.names.Nodup) (w : Walk g t ks a b es)
+    (long : es.length < fuel) : run g fuel t ks a = some (b,es) := by
+  induction w generalizing fuel with
+  | empty =>
+    cases fuel with
+    | zero => omega
+    | succ => rfl
+  | hit bound mem _ ih =>
+    simp only [List.length_cons,List.length_append] at long
+    cases fuel with
+    | zero => omega
+    | succ j =>
+      simp [run,Nat.not_le_of_lt bound,(lookup nd bound).mp mem,ih (fuel:=j) (by omega)]
+  | miss bound absent _ _ l r =>
+    simp only [List.length_cons,List.length_append] at long
+    cases fuel with
+    | zero => omega
+    | succ j =>
+      simp [run,Nat.not_le_of_lt bound,mt (lookup nd bound).mpr absent,
+        l (fuel:=j) (by omega),r (fuel:=j) (by omega)]
+
+theorem complete (nd : g.names.Nodup) (w : Walk g t ks a b es) :
+    ∃ n, ∀ f ≥ n, run g f t ks a = some (b,es) := by
+  exact ⟨es.length+1,fun _ h => sufficient nd w h⟩
+
+theorem unique (nd : g.names.Nodup) (w : Walk g t ks a b es)
+    {c : Nat} {ys : List Event} (other : Walk g t ks a c ys) : b = c ∧ es = ys := by
+  obtain ⟨n,l⟩ := complete nd w
+  obtain ⟨m,r⟩ := complete nd other
+  exact Prod.mk.inj (Option.some.inj ((l (max n m) (by omega)).symm.trans (r _ (by omega))))
+
+def added : Event → Option Nat
+  | .insert j .. => some j
+  | _ => none
+def finished : Event → Option Nat
+  | .root j => some j
+  | _ => none
+
+theorem inserted (w : Walk g t ks a b es) :
+    a ≤ b ∧ es.filterMap added = List.range' a (b-a) := by
+  induction w with
+  | empty => simp
+  | hit _ _ _ ih =>
+    exact ⟨ih.1,by cases ‹Bool› <;> simp [List.filterMap_cons,mark,added,ih.2]⟩
+  | @miss k a xs t ks b ys _ _ _ _ l r =>
+    have p := l.1
+    have q := r.1
+    refine ⟨by omega,?_⟩
+    have join : List.range' a (k-a) ++ [k] ++ List.range' (k+1) (b-(k+1)) =
+        List.range' a (b-a) := by
+      have h := List.range'_append_1 (s:=a) (m:=k-a+1) (n:=b-(k+1))
+      rw [List.range'_1_concat,show a+(k-a+1) = k+1 by omega,
+        show a+(k-a) = k by omega,show k-a+1+(b-(k+1)) = b-a by omega] at h
+      exact h
+    cases t <;> simpa [List.filterMap_cons,List.filterMap_append,mark,appendRow,added,l.2,r.2] using join
+
+theorem roots (w : Walk g t ks a b es) :
+    es.filterMap finished = if t then ks else [] := by
+  induction w with
+  | empty => simp
+  | hit _ _ _ ih =>
+    cases ‹Bool› <;> simp [List.filterMap_cons,finished,mark,ih]
+  | miss _ _ _ _ l r =>
+    cases ‹Bool› <;> simp [List.filterMap_cons,List.filterMap_append,finished,mark,appendRow,l,r]
+
+def accept (g : Graph) (rs : List Nat) (xs : List Event) :=
+  decide (run g (xs.length+1) true rs 0 = some (g.names.length,xs))
+
+theorem exactTrace (nd : g.names.Nodup) :
+    accept g ks es = true ↔ Walk g true ks 0 g.names.length es := by
+  rw [accept,decide_eq_true_eq]
+  exact ⟨sound nd,fun w => sufficient nd w (by omega)⟩
+
+theorem certificate (v : Depth.Valid cs) (s : Stable cs d)
+    (ok : Physical.check cs d seen = true) {rs : List Nat} (hr : Visit.starts cs rs)
+    (trace : accept (graph cs seen) (rs.map (Physical.slot cs)) es = true) :
+    Walk (graph cs seen) true (rs.map (Physical.slot cs)) 0 seen.length es ∧
+    es.filterMap added = List.range' 0 seen.length ∧
+    (es.filterMap finished).map (fun k => seen[k]?) = (rs.map d).map some ∧
+    (∀ i, i < cs.length → (graph cs seen).refs (Physical.slot cs i) =
+      ((Visit.edges cs i).map d).map (fun x => seen.idxOf x)) := by
+  have nd : (graph cs seen).names.Nodup := ((Physical.ordered v s).mp ok).1
+  have w := (exactTrace nd).mp trace
+  have r : es.filterMap finished = rs.map (Physical.slot cs) := roots w
+  exact ⟨w,(inserted w).2,by rw [r]; exact (Physical.rootSlots v s ok rs hr).2,
+    fun _ hi => link v s ok hi⟩
+
+#print axioms link
+#print axioms lookup
+#print axioms sound
+#print axioms complete
+#print axioms unique
+#print axioms inserted
+#print axioms roots
+#print axioms sufficient
+#print axioms exactTrace
+#print axioms certificate
+end Cells.Replay
+
+namespace Cells.Stages
+open Replay
+
+def hit : Event → Option Nat
+  | .hit k _ => some k
+  | _ => none
+
+variable {g : Graph} {a b i : Nat} {t : Bool} {ks : List Nat} {es : List Event}
+
+theorem balance (w : Walk g t ks a b es) (k : Nat) :
+    (es.filterMap hit).count k + (es.filterMap added).count k =
+    ks.count k + ((es.filterMap added).flatMap g.refs).count k := by
+  induction w with
+  | empty => simp
+  | hit _ _ _ ih =>
+    cases ‹Bool› <;> simp [List.filterMap_cons,hit,added,mark,List.count_cons] <;> omega
+  | miss _ _ _ _ l r =>
+    cases ‹Bool› <;>
+      simp [List.filterMap_cons,List.filterMap_append,hit,added,mark,appendRow,List.count_cons] <;> omega
+
+def uses (g : Graph) (ks : List Nat) := ks ++ (List.range g.names.length).flatMap g.refs
+
+theorem cached (w : Walk g true ks 0 g.names.length es) (h : i < g.names.length) :
+    i ∈ es.filterMap hit ↔ (uses g ks).count i > 1 := by
+  have e := balance w i
+  have ins : es.filterMap added = List.range g.names.length := by
+    rw [List.range_eq_range']; exact (inserted w).2
+  rw [ins,Early.one h] at e
+  rw [← List.count_pos_iff,uses,List.count_append,← e]
+  omega
+
+inductive Phase where
+  | cap (slot weight : Nat) (cache : Bool)
+  | start (slot : Nat)
+  | assign (idx slot weight : Nat)
+  deriving DecidableEq
+
+def flip (n i : Nat) := n-1-i
+def order (ds : List Record) (rs : List Nat) :=
+  (Visit.run ds rs (Weight.labels ds)).order
+
+def suffix (ds : List Record) (rs : List Nat) (es : List Event) :=
+  let rev := flip ds.length
+  let (_,cap,final) := Weight.stages ds
+  let xs := (Visit.run ds rs (fun j => final j == 0)).order
+  let hits := es.filterMap hit
+  (List.range ds.length).map (fun k => Phase.cap k (cap (rev k)) (hits.contains k)) ++
+    rs.map (fun j => Phase.start (rev j)) ++
+    xs.reverse.zipIdx.map (fun (p : Nat × Nat) => Phase.assign p.2 (rev p.1) (final p.1))
+
+def alloc : Phase → Option Nat
+  | .assign _ k _ => some k
+  | _ => none
+def start : Phase → Option Nat
+  | .start k => some k
+  | _ => none
+
+def decode (ds : List Record) (ts : List Phase) :=
+  ((ts.filterMap alloc).map (flip ds.length)).reverse
+
+variable {ds : List Record} {rs : List Nat} {ts : List Phase}
+
+private theorem erase {α β : Type} (xs : List α) :
+    xs.filterMap (fun _ => (none : Option β)) = [] := by simp
+private theorem retain {α β : Type} (xs : List α) (f : α → β) :
+    xs.filterMap (fun x => some (f x)) = xs.map f := by
+  exact congrFun (List.filterMap_eq_map (f:=f)) xs
+
+theorem assignments (eq : ts = suffix ds rs es) :
+    ts.filterMap alloc = (order ds rs).reverse.map (flip ds.length) := by
+  subst ts
+  simp only [suffix,Weight.stagesEq,List.filterMap_append,
+    List.filterMap_map,Function.comp_def,alloc,erase,List.nil_append]
+  change List.filterMap (fun x : Nat × Nat => some (flip ds.length x.1))
+    (order ds rs).reverse.zipIdx = _
+  rw [retain _ (fun x : Nat × Nat => flip ds.length x.1)]
+  simpa only [List.map_map,Function.comp_def] using
+    congrArg (List.map (flip ds.length)) (List.zipIdx_map_fst 0 (order ds rs).reverse)
+
+theorem begins (eq : ts = suffix ds rs es) :
+    ts.filterMap start = rs.map (flip ds.length) := by
+  subst ts
+  simp only [suffix,List.filterMap_append,List.filterMap_map,Function.comp_def,
+    start,erase,List.nil_append,List.append_nil]
+  exact retain _ _
+
+theorem recover (v : Depth.Valid ds) (r : Visit.starts ds rs) (eq : ts = suffix ds rs es) :
+    decode ds ts = order ds rs := by
+  rw [decode,assignments eq,List.map_map,List.map_reverse,List.reverse_reverse]
+  have good := (Visit.rootPass v r (Weight.labels ds)).1
+  conv => rhs; rw [← List.map_id (order ds rs)]
+  apply List.map_congr_left
+  intro j hj
+  have lt := Visit.reachBound v r (good.live _ (good.finished _ hj))
+  simp only [Function.comp_apply,id_eq,flip]
+  omega
+
+theorem verified (v : Depth.Valid ds) (p : Depth.Plain ds) (r : Visit.starts ds rs)
+    (ne : rs ≠ []) (eq : ts = suffix ds rs es) :
+    let xs := decode ds ts
+    Reindex.verify ds (Visit.rewrite ds xs) rs (rs.map (Reindex.slot xs.zipIdx)) xs.zipIdx = true := by
+  rw [recover v r eq]
+  exact Visit.accepts v p r ne (Weight.labels ds)
+
+def index : Phase → Option Nat
+  | .assign j _ _ => some j
+  | _ => none
+
+theorem indices (eq : ts = suffix ds rs es) :
+    ts.filterMap index = List.range (order ds rs).length := by
+  subst ts
+  simp only [suffix,Weight.stagesEq,List.filterMap_append,
+    List.filterMap_map,Function.comp_def,index,erase,List.nil_append]
+  change List.filterMap (fun x : Nat × Nat => some x.2)
+    (order ds rs).reverse.zipIdx = _
+  rw [retain _ Prod.snd,List.zipIdx_map_snd,List.length_reverse,List.range_eq_range']
+
+theorem limits (w : Walk g true ks 0 g.names.length es) (n : g.names.length = ds.length)
+    (eq : ts = suffix ds rs es) (bound : i < ds.length) :
+    ts[i]? = some (.cap i (Weight.caps ds (Weight.initial ds) (flip ds.length i))
+      (decide ((uses g ks).count i > 1))) := by
+  have e : (es.filterMap hit).contains i = decide ((uses g ks).count i > 1) := by
+    simp [cached w (show i < g.names.length by omega)]
+  subst ts
+  rw [suffix,Weight.stagesEq]
+  simp only
+  rw [List.getElem?_append_left (by simp;omega),List.getElem?_append_left (by simp;omega),
+    List.getElem?_map,List.getElem?_eq_getElem (by simp;omega),List.getElem_range,Option.map_some,e]
+
+def accept (g : Graph) (ds : List Record) (rs : List Nat) (es : List Event) (ts : List Phase) :=
+  Replay.accept g (rs.map (flip ds.length)) es && decide (ts = suffix ds rs es)
+
+theorem combined (nd : g.names.Nodup) :
+    accept g ds rs es ts = true ↔
+    Walk g true (rs.map (flip ds.length)) 0 g.names.length es ∧ ts = suffix ds rs es := by
+  rw [accept,Bool.and_eq_true,exactTrace nd,decide_eq_true_eq]
+
+theorem joined (nd : g.names.Nodup) (n : g.names.length = ds.length)
+    (v : Depth.Valid ds) (p : Depth.Plain ds) (r : Visit.starts ds rs) (ne : rs ≠ [])
+    (ok : accept g ds rs es ts = true) :
+    es.filterMap finished = ts.filterMap start ∧
+    ts.filterMap index = List.range (decode ds ts).length ∧
+    (∀ k, k < ds.length → ts[k]? = some (.cap k
+      (Weight.caps ds (Weight.initial ds) (flip ds.length k))
+      (decide ((uses g (rs.map (flip ds.length))).count k > 1)))) ∧
+    Reindex.verify ds (Visit.rewrite ds (decode ds ts)) rs
+      (rs.map (Reindex.slot (decode ds ts).zipIdx)) (decode ds ts).zipIdx = true := by
+  obtain ⟨w,eq⟩ := (combined nd).mp ok
+  exact ⟨by rw [begins eq]; exact roots w,by rw [recover v r eq]; exact indices eq,
+    fun _ h => limits w n eq h,verified v p r ne eq⟩
+
+theorem assignAt (eq : ts = suffix ds rs es) (h : i < (order ds rs).reverse.length) :
+    let j := (order ds rs).reverse[i]
+    ts[ds.length + rs.length + i]? =
+      some (.assign i (flip ds.length j) (Weight.final ds (Weight.caps ds (Weight.initial ds)) j)) := by
+  subst ts
+  simp only [suffix,Weight.stagesEq]
+  rw [List.getElem?_append_right (by simp),List.length_append,List.length_map,
+      List.length_range,List.length_map,Nat.add_sub_cancel_left,List.getElem?_map,List.getElem?_zipIdx]
+  change Option.map _ (Option.map _ ((order ds rs).reverse[i]?)) = _
+  rw [List.getElem?_eq_getElem h,Option.map_some,Option.map_some,Nat.zero_add]
+
+open Import
+def check (cs : List Record) (seen : List (List Nat)) (rs : List Nat)
+    (es : List Event) (ts : List Phase) :=
+  let (slots,body) := prepare cs
+  accept (graph cs seen) body (rs.map (Reindex.slot slots)) es ts
+
+theorem pipeline {cs : List Record} {d : Classes.Names} {seen : List (List Nat)}
+    (v : Depth.Valid cs) (p : Depth.Plain cs) (r : Visit.starts cs rs) (ne : rs ≠ [])
+    (s : Classes.Stable cs d) (ok : Physical.check cs d seen = true)
+    (trace : check cs seen rs es ts = true) :
+    let ds := compact cs
+    let old := rs.map (Reindex.slot (table cs))
+    let xs := decode ds ts
+    (ts.filterMap start).map (fun k => seen[k]?) = (rs.map d).map some ∧
+    ts.filterMap index = List.range xs.length ∧
+    Reindex.verify ds (Visit.rewrite ds xs) old (old.map (Reindex.slot xs.zipIdx)) xs.zipIdx = true := by
+  have nd : (graph cs seen).names.Nodup := ((Physical.ordered v s).mp ok).1
+  have q : Visit.starts (compact cs) (rs.map (Reindex.slot (table cs))) := by
+    intro i hi
+    obtain ⟨j,hj,rfl⟩ := List.mem_map.mp hi
+    exact (List.getElem?_eq_some_iff.mp (stored v (r _ hj))).choose
+  have tr : accept (graph cs seen) (compact cs) (rs.map (Reindex.slot (table cs))) es ts = true := trace
+  have a := joined nd (Physical.covered ok).2 (valid v) (plain p) q (by simp [ne]) tr
+  refine ⟨?_,a.2.1,a.2.2.2⟩
+  rw [begins ((combined nd).mp tr).2]
+  simpa only [List.map_map,Function.comp_def,flip,Physical.slot] using (Physical.rootSlots v s ok rs r).2
+#print axioms balance
+#print axioms cached
+#print axioms assignments
+#print axioms begins
+#print axioms recover
+#print axioms verified
+#print axioms indices
+#print axioms limits
+#print axioms combined
+#print axioms joined
+#print axioms assignAt
+#print axioms pipeline
+end Cells.Stages

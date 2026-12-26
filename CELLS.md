@@ -1919,3 +1919,23 @@ multiplicity of child references and roots. Readback still needs the
 width, evaluation, semantic read and mode conditions above. These
 statements concern the observed insertion sequence before reordering.
 They assume the native traversal supplies that sequence.
+
+### Checking import and reordering in one trace
+
+[Replay.exactTrace](check/cells/Prefixes.lean) checks a sequence of
+lookups, insertions and root completions. A miss visits the children
+in reference order before inserting the parent. A hit uses an existing
+slot. The inductive walk and the executable checker agree. A successful
+walk inserts consecutive slots and preserves repeated roots.
+
+[Stages.balance](check/cells/Prefixes.lean) counts each slot's uses
+across roots and child references. Its insertion accounts for the first
+use. Further hits explain the cache bit. The same trace records the
+weight limits, roots before reordering and final slot assignments.
+[Stages.pipeline](check/cells/Prefixes.lean) recovers the permutation
+from the assignments and verifies the rewritten table and root indices.
+
+The pipeline theorem requires a valid plain graph, a nonempty list of
+valid roots, stable names and successful order and trace checks. The
+theorem does not establish that every native execution supplies such
+a trace or that the native writer emits the modeled bytes.
