@@ -1,4 +1,4 @@
-"""Recheck twenty-nine Lean modules without needing the private native replay corpus."""
+"""Recheck thirty Lean modules without needing the private native replay corpus."""
 
 import os
 import re
@@ -35,6 +35,7 @@ EXPECTED = {
     "recovery/ArchiveQueue": 9,
     "recovery/Catchup": 18,
     "recovery/Envelope": 52,
+    "recovery/Admission": 26,
     "recovery/PartialCleanup": 16,
     "recovery/Successor": 478,
     "printer/Expressions": 20,

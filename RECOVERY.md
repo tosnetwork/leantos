@@ -70,6 +70,64 @@ SQLite, filesystem behavior and the pinned corpus are trusted. This
 does not cover power failure, production node storage, network queues,
 fork choice or reorganization.
 
+## Selecting a checked archive after interruption
+
+[Admission.lean](check/recovery/Admission.lean) models an offline
+selection policy. The current pointer holds the height and generation
+name of a checked database. Start with no pointer or a valid selected
+generation. Two cold reads must each match all four expected block IDs
+for the last applied block, shard client, persistent state keeper and
+archive garbage collector. A missing ID fails this test. The caller
+supplies the remaining checks, including validation of the archive and
+its state. An importer exit code alone provides no such evidence.
+
+The base rule uses one reference per height. It permits equal heights.
+An interrupted replacement leaves the old selection if it stops before
+the atomic switch and the new selection if it stops afterward. A failed
+check never publishes. Repeating the exact attempt is idempotent. The
+pointer and full checked record give the same selection after every
+finite sequence of attempts.
+
+The Pinned rule uses a stable catalog indexed by generation. Each
+history has one entry per masterchain height, including the newly
+covered shard interval. Different branches may independently pass all
+four cursor checks. To advance, the new history must strictly extend
+the entire current prefix and its length must equal the proposed
+height. Thus equal height preserves the exact selection. A branch
+already in conflict remains excluded after any number of later
+attempts. The catalog and reference IDs must be trusted, and the caller
+chooses the initial history. The policy does not decide consensus
+between competing extensions of a common prefix.
+
+For the Pinned rule, insertRetries permits any list of attempts drawn
+from a processed prefix to be delivered again before the remaining
+work. Duplicates and reordering within that list leave the final
+pointer unchanged. The entire attempt must recur, including its
+observations and interruption point. A later successful switch after
+an earlier interruption is a new attempt.
+
+The function added records the new history entries after each switch.
+Theorem reconstruction proves that appending these entries to the
+starting history yields the selected history in order. Theorem
+unchangedSuffix preserves the exact added list on redelivery.
+Theorem resumeFold applies any deterministic state transition to that
+suffix starting from the already folded prefix. The result equals a
+fresh fold over the selected history. This does not show how many
+times a native process internally executes a transaction.
+
+Both rules assume a single writer, stable generation names and contents,
+and one atomic pointer replacement visible across process restarts.
+They establish no power-loss guarantee or eventual successful import.
+These are model results. They do not verify a filesystem implementation
+or change how either production node selects a database.
+
+Run `lean -DwarningAsError=true check/recovery/Admission.lean`.
+The hosted inventory and the round 14 model check 26 general theorems.
+Seven small examples exercise both interruption points, a same-height
+copy, a longer fork, a failed external check, a partial first read and
+a wrong ID in the second read. The examples and native recordings
+contribute no entries to that count.
+
 ## Native storage
 
 The second replay uses the same production storage interfaces as the
