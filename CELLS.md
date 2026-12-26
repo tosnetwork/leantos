@@ -853,6 +853,24 @@ They include the root index check that C++ performs after parsing
 the fixed header. They do not model checksum verification, allocation,
 error order, nonzero absent counts, legacy headers or full native reads.
 
+## Indexed cell boundaries
+
+For any generic indexed frame accepted by either mixed-level sweep,
+[Prefixes.indexed](check/cells/Prefixes.lean) starts at the cursor
+after the roots, reads exactly one offset word per cell and recovers
+the body. The ordinary scan leaves the optional checksum and any
+appended suffix. Reading the bounded intervals between adjacent
+offsets returns the same cells. Every interval has at least two bytes
+and contains exactly one complete record. The last end is the declared
+body length.
+
+A separate stream check computes each end from the decrease in unread
+bytes. On that fixed body it accepts exactly the decoded table. With
+cache bits, the low bit records whether the index occurs more than once
+among all roots and child references, including repeated roots. This
+uniqueness concerns table words for a fixed frame. It does not establish
+general native reader equivalence or bound allocation and execution time.
+
 ## Boundaries of the first bag in a buffer
 
 [Boundary](check/cells/Cells.lean) derives the end position from the

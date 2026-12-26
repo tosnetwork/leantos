@@ -242,6 +242,84 @@ theorem repeated (xs : List Chunk) (words : List Nat) (g : Nat)
   simp [twice,bill,savings xs cold]
   omega
 
+-- Each initially warm cell saves one cold-load premium on the first walk.
+def warmCount (xs : List Chunk) := (xs.filter Chunk.warm).length
+
+theorem paired (xs : List Chunk) :
+    (fees xs).sum + 75 * warmCount xs =
+      (fees (revisit xs)).sum + 75 * xs.length := by
+  induction xs with
+  | nil => rfl
+  | cons a xs ih =>
+    cases h : a.warm <;>
+      simp [warmCount,fees,revisit,loadFee,byteFee,h] at ih ⊢ <;> omega
+
+theorem mixedReturn (xs : List Chunk) (w : List Nat) (g : Nat) :
+    (settle (twice xs w) g).1 = 0 ↔
+      93 + 2 * (fees (revisit xs)).sum + 75 * xs.length ≤ g + 75 * warmCount xs := by
+  rw [firstReturn]
+  have balance := paired xs
+  simp [twice,bill]
+  omega
+
+theorem cachedBound (xs : List Chunk) (size : ∀ c ∈ xs, c.data.length ≤ 127) :
+    (fees (revisit xs)).sum ≤ 29 * xs.length := by
+  induction xs with
+  | nil => exact Nat.le_refl _
+  | cons a xs ih =>
+    simp only [List.forall_mem_cons] at size
+    specialize ih size.2
+    simp [fees,revisit,loadFee,byteFee] at ih ⊢
+    omega
+
+theorem pairedBound (xs : List Chunk) (w : List Nat) (g : Nat)
+    (size : ∀ c ∈ xs, c.data.length ≤ 127) :
+    (settle (twice xs w) g).2.1 + 75 * warmCount xs ≤ 93 + 133 * xs.length := by
+  have h := noWrap (twice xs w) g _ (Nat.le_refl _)
+  have balance := paired xs
+  have cap := cachedBound xs size
+  simp [bill,twice] at h ⊢
+  omega
+
+theorem twiceGas (xs : List Chunk) (w : List Nat) (g : Nat)
+    (size : ∀ c ∈ xs, c.data.length ≤ 127) (len : xs.length ≤ 512) :
+    (settle (twice xs w) g).2.1 ≤ 68189 := by
+  have := pairedBound xs w g size
+  omega
+
+theorem fullBill (n : Nat) (w : List Nat) :
+    bill (twice (List.replicate n (fresh 127)) w) = 93 + 133 * n := by
+  induction n with
+  | zero => rfl
+  | succ n ih =>
+    simp [List.replicate_succ,bill,twice,revisit,fees,loadFee,byteFee,fresh] at ih ⊢
+    omega
+
+theorem finalStep (xs : List Chunk) (w : List Nat) (h : bill (twice xs w) = 68189) :
+    settle (twice xs w) 68189 = (0,68189,w) ∧
+    settle (twice xs w) 68188 = (14,68189,[68189]) := by
+  constructor
+  · rw [completedBill _ _ (by omega),h]
+    rfl
+  · apply stepCost _ _ 68184
+    refine ⟨[18,26] ++ fees xs ++ [18,26] ++ fees (revisit xs),5,[],rfl,?_,rfl,by decide,by decide⟩
+    simp [bill,twice] at h ⊢
+    omega
+
+theorem tight (w : List Nat) :
+    let xs := List.replicate 512 (fresh 127)
+    xs.length = 512 ∧ (∀ c ∈ xs, good c ∧ c.data.length ≤ 127) ∧
+    settle (twice xs w) 68189 = (0,68189,w) ∧
+    settle (twice xs w) 68188 = (14,68189,[68189]) := by
+  intro xs
+  have h : bill (twice xs w) = 68189 := fullBill 512 w
+  refine ⟨List.length_replicate,?_,?_,?_⟩
+  · intro c hc
+    rw [(List.mem_replicate.mp hc).2]
+    simp [good,fresh]
+  · exact (finalStep xs w h).1
+  · exact (finalStep xs w h).2
+
 end DigestInput
 #print axioms DigestInput.accepted
 #print axioms DigestInput.complete
@@ -265,3 +343,11 @@ end DigestInput
 #print axioms DigestInput.reloaded
 #print axioms DigestInput.savings
 #print axioms DigestInput.repeated
+#print axioms DigestInput.paired
+#print axioms DigestInput.mixedReturn
+#print axioms DigestInput.cachedBound
+#print axioms DigestInput.pairedBound
+#print axioms DigestInput.twiceGas
+#print axioms DigestInput.fullBill
+#print axioms DigestInput.finalStep
+#print axioms DigestInput.tight
