@@ -184,6 +184,10 @@ def model(d, sizes):
     if catchup.count(b"'Recovery.Catchup.") != 18 or b"sorryAx" in catchup:
         raise ValueError(catchup)
     print(catchup.decode(), flush=True)
+    envelope = run(ROOT, "lean", "-DwarningAsError=true", HERE / "Envelope.lean")
+    if envelope.count(b"'Recovery.Envelope.") != 25 or b"sorryAx" in envelope:
+        raise ValueError(envelope)
+    print(envelope.decode(), flush=True)
     partial = run(ROOT, "lean", "-DwarningAsError=true", HERE / "PartialCleanup.lean")
     if partial.count(b"'Recovery.PartialCleanup.") != 16 or b"sorryAx" in partial:
         raise ValueError(partial)
