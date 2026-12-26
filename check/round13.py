@@ -190,7 +190,10 @@ def model(d, rows):
     if b"sorryAx" in audit or audit.count(b"'Cells.") != 1098:
         raise ValueError(audit)
     print(audit.decode())
-    overlay = run(d, "lean", "-DwarningAsError=true", HERE / "Overlay.lean")
+    (d / "Overlay.lean").write_bytes((HERE / "Overlay.lean").read_bytes())
+    overlay = run(
+        d, "lean", "-DwarningAsError=true", "-o", "Overlay.olean", "Overlay.lean"
+    )
     if (
         b"sorryAx" in overlay
         or overlay.count(b"'Cells.Overlay.") != 23
@@ -198,6 +201,10 @@ def model(d, rows):
     ):
         raise ValueError(overlay)
     print(overlay.decode())
+    prefixes = run(d, "lean", "-DwarningAsError=true", HERE / "Prefixes.lean")
+    if b"sorryAx" in prefixes or prefixes.count(b"'Cells.Prefixes.") != 23:
+        raise ValueError(prefixes)
+    print(prefixes.decode())
     total = len(rows)
     inputs = [model_input(k, b) for k, b, _ in rows]
     controls = []

@@ -1541,6 +1541,33 @@ observations. These 18,884 executions per client across both versions
 check API behavior. They do not prove the underlying primitives, arbitrary
 batch sizes or all possible inputs.
 
+### Seed updates with variable tuple lengths
+
+[SeedContext.lean](check/vm/SeedContext.lean) checks RANDU256, RAND,
+SETRAND and ADDRAND followed by GETPARAM 6 and an implicit return.
+The inner tuple at c7[0] has length `n` and already contains slot 6.
+The outer tuple has length `m`. Updating slot 6 preserves both lengths
+and all other slots. The readback proof relates the resulting stack
+to the returned words. For RAND, an arithmetic right shift by 256
+agrees with rounding the scaled signed product down, including for
+negative bounds.
+
+Success costs `26 + n + m + 26 + 5` gas. The two 26-unit charges pay
+for the seed instruction and the readback. An operand error instead
+costs 26 plus the 50-unit exception charge. For every budget the model
+reports the cumulative charge at the first unpaid step, or the total
+if all steps are paid. The original selector model uses `n = 18` and
+`m = 1`. For a valid operation, increasing the inner length to 19
+changes success to exhaustion precisely at a budget of 76. At 44,
+the shorter tuple reaches the outer charge and the longer one stops
+on the inner charge. Both report 45.
+
+The 17 declarations assume a decoded context, finite integer inputs
+or the indicated operand errors, and externally supplied digest words.
+They cover this instruction sequence and its projected results.
+They leave primitive implementations, malformed contexts and transient
+state during exceptions outside the proof.
+
 ### General budgets for the public fixtures
 
 The four Lean projections have a common result rule. For fixed inputs
