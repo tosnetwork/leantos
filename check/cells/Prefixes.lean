@@ -5268,3 +5268,166 @@ end Cells.Traversal
 #print axioms Cells.Traversal.least
 #print axioms Cells.Traversal.exactSet
 #print axioms Cells.Traversal.reorder
+
+namespace Cells.Counters
+
+def capacity := 2^64
+
+def charge (used amount limit : Nat) : Option Nat :=
+  if used+amount < capacity then
+    if used+amount > limit then none else some (used+amount)
+  else none
+
+theorem chargeExact {u a m w : Nat} (width : m < capacity) :
+    charge u a m = some w ↔ u+a ≤ m ∧ u+a = w := by
+  unfold charge
+  split <;> simp <;> omega
+
+theorem chargeRefused {u a m : Nat} (width : m < capacity) :
+    charge u a m = none ↔ m < u+a := by
+  unfold charge
+  split <;> simp <;> omega
+
+def addWord (used amount limit : UInt64) : Option UInt64 :=
+  let sum := used + amount
+  if sum < used then none else if sum > limit then none else some sum
+
+theorem wordSpec (u a m : UInt64) :
+    (addWord u a m).map UInt64.toNat = charge u.toNat a.toNat m.toNat := by
+  simp only [addWord,charge,capacity]
+  have hu := u.toNat_lt
+  have ha := a.toNat_lt
+  have hm := m.toNat_lt
+  have wrap : (u + a).toNat = (u.toNat + a.toNat) % (2^64) := UInt64.toNat_add _ _
+  simp only [gt_iff_lt,UInt64.lt_iff_toNat_lt,wrap]
+  split <;> (try split) <;> (try split) <;> (try split) <;> simp [wrap] <;> omega
+
+theorem reserved {u a m r w : Nat} (width : m < capacity) (held : u+r ≤ m) :
+    charge u a (m-r) = some w ↔ a ≤ m-r-u ∧ w = u+a := by
+  rw [chargeExact (by omega)]
+  omega
+
+open Charges
+
+def spend (m n s b : Nat) : List Call → Option (Nat × Nat)
+  | [] => some (s,b)
+  | .step::xs => do
+    let s' ← charge s 1 m
+    spend m n s' b xs
+  | .workspace k::xs => do
+    let b' ← charge b k n
+    spend m n s b' xs
+
+theorem spent {m n s b p q : Nat} (mw : m < capacity) (nw : n < capacity)
+    (hs : s ≤ m) (hb : b ≤ n) (xs : List Call) :
+    spend m n s b xs = some (p,q) ↔
+    p = s+steps xs ∧ q = b+space xs ∧ p ≤ m ∧ q ≤ n := by
+  induction xs generalizing s b with
+  | nil => simp [spend,steps,space]; omega
+  | cons c cs ih =>
+    cases c with
+    | step =>
+      simp only [spend,Option.bind_eq_bind,Option.bind_eq_some_iff,chargeExact mw,steps,space]
+      constructor
+      · rintro ⟨w,⟨e,rfl⟩,h⟩
+        rw [ih e hb] at h
+        omega
+      · intro h
+        have e : s+1 ≤ m := by omega
+        exact ⟨_,⟨e,rfl⟩,(ih e hb).mpr (by omega)⟩
+    | workspace k =>
+      simp only [spend,Option.bind_eq_bind,Option.bind_eq_some_iff,chargeExact nw,steps,space]
+      constructor
+      · rintro ⟨w,⟨e,rfl⟩,h⟩
+        rw [ih hs e] at h
+        omega
+      · intro h
+        have e : b+k ≤ n := by omega
+        exact ⟨_,⟨e,rfl⟩,(ih hs e).mpr (by omega)⟩
+
+theorem equivalent {m n s b i j : Nat} (mw : m < capacity) (nw : n < capacity)
+    (hs : s ≤ m) (hb : b ≤ n) (xs : List Call) :
+    run (m-s) (n-b) xs = some (i,j) ↔
+    ∃ p q, spend m n s b xs = some (p,q) ∧ m = p+i ∧ n = q+j := by
+  simp only [admitted,spent mw nw hs hb]
+  constructor
+  · intro h
+    exact ⟨s+steps xs,b+space xs,by omega⟩
+  · rintro ⟨p,q,h⟩
+    omega
+
+theorem rejected {m n s b : Nat} (mw : m < capacity) (nw : n < capacity)
+    (hs : s ≤ m) (hb : b ≤ n) (xs : List Call) :
+    spend m n s b xs = none ↔ run (m-s) (n-b) xs = none := by
+  rw [refused]
+  cases e : spend m n s b xs with
+  | none =>
+    have h : ¬ (s+steps xs ≤ m ∧ b+space xs ≤ n) := by
+      intro h
+      have t := (spent (p:=s+steps xs) (q:=b+space xs) mw nw hs hb xs).mpr (by omega)
+      rw [e] at t
+      contradiction
+    simp; omega
+  | some pq =>
+    obtain ⟨p,q⟩ := pq
+    rw [spent mw nw hs hb] at e
+    simp; omega
+
+theorem frame {m n s b p q : Nat} (mw : m < capacity) (nw : n < capacity)
+    (hs : s ≤ m) (hb : b ≤ n) (f : FramesRun.Frame) :
+    spend m n s b (costs f) = some (p,q) ↔
+    p = s + work f.view.head.crc f.view.head.cache f.input.length f.view.roots f.view.items ∧
+    q = b + allocation f.view.head.cache f.view.roots.length f.view.items.length ∧
+    p ≤ m ∧ q ≤ n := by
+  rw [spent mw nw hs hb,costs,totalSteps,totalSpace]
+
+def machine (m n s b : UInt64) : List Call → Option (Nat × Nat)
+  | [] => some (s.toNat,b.toNat)
+  | .step::xs => do
+    let s' ← addWord s 1 m
+    machine m n s' b xs
+  | .workspace k::xs => do
+    let b' ← addWord b k.toUInt64 n
+    machine m n s b' xs
+
+def fits : List Call → Prop
+  | [] => True
+  | .step::xs => fits xs
+  | .workspace k::xs => k < capacity ∧ fits xs
+
+theorem wordTrace (m n s b : UInt64) {xs : List Call} (small : fits xs) :
+    machine m n s b xs = spend m.toNat n.toNat s.toNat b.toNat xs := by
+  induction xs generalizing s b with
+  | nil => rfl
+  | cons c xs ih =>
+    cases c with
+    | step =>
+      have h := wordSpec s 1 m
+      simp only [UInt64.toNat_one] at h
+      rw [machine,spend,← h]
+      cases addWord s 1 m <;> simp [ih _ _ small]
+    | workspace k =>
+      rw [fits] at small
+      have h := wordSpec b k.toUInt64 n
+      have t : k.toUInt64.toNat = k := Nat.mod_eq_of_lt small.1
+      rw [t] at h
+      rw [machine,spend,← h]
+      cases addWord b k.toUInt64 n <;> simp [ih _ _ small.2]
+
+theorem machineEquivalent (m n s b : UInt64) {xs : List Call} (small : fits xs)
+    (hs : s.toNat ≤ m.toNat) (hb : b.toNat ≤ n.toNat) (i j : Nat) :
+    run (m.toNat-s.toNat) (n.toNat-b.toNat) xs = some (i,j) ↔
+    ∃ p q, machine m n s b xs = some (p,q) ∧ m.toNat = p+i ∧ n.toNat = q+j := by
+  rw [wordTrace m n s b small]
+  exact equivalent m.toNat_lt n.toNat_lt hs hb xs
+end Cells.Counters
+#print axioms Cells.Counters.chargeExact
+#print axioms Cells.Counters.chargeRefused
+#print axioms Cells.Counters.wordSpec
+#print axioms Cells.Counters.reserved
+#print axioms Cells.Counters.spent
+#print axioms Cells.Counters.equivalent
+#print axioms Cells.Counters.rejected
+#print axioms Cells.Counters.frame
+#print axioms Cells.Counters.wordTrace
+#print axioms Cells.Counters.machineEquivalent
