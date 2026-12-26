@@ -1583,15 +1583,25 @@ flag and the cache observation for the load. The VM rejects cell 513
 before loading it. A partial byte or a second reference instead fails
 after the load and before the byte charge. At most 512 ordinary
 cells of 127 bytes each fit well below the separate two MiB limit.
-Including exception handling, every cumulative fee fits in 16 bits.
+For a single instruction fixture, including exception handling,
+the cumulative charge is at most 53,324 gas and fits in 16 bits.
 
 A successful walk supplies exactly the concatenated bytes to the
 external digest function. Splitting 33 bytes into 32 and 1 increases
 the body fee from 102 to 202 for cold loads. Repeating the walk
 with all cells cached saves 75 gas per previously cold cell.
-The repeated program includes DUP and SWAP and assumes both walks
-are well formed. The proof leaves cell decoding, cache membership
-and the digest primitives to the caller.
+The repeated program runs DUP, SHA256C, SWAP, SHA256C and an
+implicit return. Both walks must be well formed. For a path of
+`n` cells with `k` initially cached, the gas charged at any budget
+is at most `93 + 133 * n - 75 * k`. Each cell costs at most 104 gas
+on a cold visit and 29 on a cached visit. The second walk is fully
+cached. The fixed cost is 93 gas.
+
+The 16-bit bound does not extend to this program. With 512 initially
+cold cells of 127 bytes each, the program charges exactly 68,189 gas.
+A budget of 68,188 fails on the last five-gas return and still incurs
+the entire charge. A budget of 68,189 succeeds. The proof leaves
+cell decoding, cache membership and digest primitives to the caller.
 
 ### General budgets for the public fixtures
 
