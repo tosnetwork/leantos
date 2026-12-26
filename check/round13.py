@@ -209,6 +209,8 @@ def model(d, rows):
         or prefixes.count(b"'Cells.Weighed.") != 14
         or prefixes.count(b"'Cells.Census.") != 16
         or prefixes.count(b"'Cells.Physical.") != 9
+        or prefixes.count(b"'Cells.Replay.") != 10
+        or prefixes.count(b"'Cells.Stages.") != 12
     ):
         raise ValueError(prefixes)
     print(prefixes.decode())
