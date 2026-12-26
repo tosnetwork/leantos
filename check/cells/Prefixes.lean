@@ -3562,3 +3562,390 @@ theorem roundtrip (fit : Layered.fits w z rs items) (ok : Normal.read h lim item
 #print axioms recordIff
 #print axioms roundtrip
 end Cells.Generate
+
+namespace Cells.Entry
+open Prefixes
+open Layered (Item)
+open Cells.Union (Child)
+
+structure View where
+  head : Fields
+  roots : List Nat
+  items : List Item
+  table : List Child
+  values : List Child
+  plain : List Nat
+
+def admitted (x : Fields) :=
+  decide (x.n < 2^31 ∧ x.roots.length ≤ 16384 ∧ Minimum.required x.n x.w ≤ x.data)
+
+def View.names (a : View) :=
+  Classes.names (a.items.map Normal.key) a.roots a.table Classes.top
+
+def View.labels (a : View) :=
+  Generate.labels (Generate.rows (a.items.map Normal.key) a.roots) a.names
+
+def inspect (h : Roots.Hash) (lim : Nat) (bs : List Nat) : Option View := do
+  let (x,_) ← parseGeneric bs
+  if !admitted x then none else
+  let (ys,plain) ← convert h lim bs
+  let (rs,items) ← Layered.parse x.idx x.crc x.cache x.w x.z bs
+  let ws ← items.mapM Layered.project
+  let xs ← Layered.build h false lim 0 ws
+  return ⟨x,rs,items,xs,ys,plain⟩
+
+def next (h : Roots.Hash) (lim : Nat) (bs : List Nat) : Option (View × List Nat) := do
+  let (x,_) ← parseGeneric bs
+  if x.total > bs.length then none else
+  let a ← inspect h lim (bs.take x.total)
+  return (a,bs.drop x.total)
+
+structure Source (h : Roots.Hash) (lim : Nat) (bs : List Nat) (a : View) : Prop where
+  front : parseGeneric bs = some (a.head,bs.drop a.head.cursor)
+  extent : a.head.total = bs.length
+  cpp : a.head.cpp
+  rust : a.head.rust
+  fit : Layered.fits a.head.w a.head.z a.roots a.items
+  parsed : Layered.parse a.head.idx a.head.crc a.head.cache a.head.w a.head.z bs =
+    some (a.roots,a.items)
+  read : Normal.read h lim a.items a.roots = some a.values
+  built : ∃ ws, a.items.mapM Layered.project = some ws ∧
+    Layered.build h false lim 0 ws = some a.table
+  plain : a.plain = Normal.encode true true true a.items a.roots
+
+variable {h : Roots.Hash} {lim : Nat} {bs rest raw : List Nat} {a : View}
+  {ys : List Child} {plain : List Nat} {x : Fields}
+
+theorem criteria (data : Inverse.Bytes bs) (ok : convert h lim bs = some (ys,plain))
+    (p : parseGeneric bs = some (x,rest)) :
+    admitted x = true ↔ x.cpp ∧ x.rust := by
+  obtain ⟨y,_,_,q,_,_,iff,_⟩ := certified data ok
+  rw [p] at q
+  cases q
+  exact (decide_eq_true_eq (p:=_)).to_iff.trans iff.symm
+
+theorem extracted (data : Inverse.Bytes bs) (ok : convert h lim bs = some (ys,plain))
+    (p : parseGeneric bs = some (x,rest)) (limits : x.cpp ∧ x.rust) :
+    ∃ a, inspect h lim bs = some a ∧ Source h lim bs a ∧
+      a.values = ys ∧ a.plain = plain ∧ a.head = x := by
+  obtain ⟨y,_,rs,items,q,t,loaded,bytes⟩ := Prefixes.unpack ok
+  obtain ⟨_,_,r,fit,read⟩ := Normal.source data loaded
+  rw [p] at q
+  cases q
+  rw [t] at r
+  cases r
+  have allow := (criteria data ok p).mpr limits
+  obtain ⟨ws,proj,roots⟩ := Option.bind_eq_some_iff.mp read
+  obtain ⟨table,built,_⟩ := Layered.rootInfo roots
+  obtain ⟨_,_,_,hdr,size,_⟩ := certified data ok
+  rw [p] at hdr
+  cases hdr
+  refine ⟨⟨x,rs,items,table,ys,plain⟩,?_,?_,rfl,rfl,rfl⟩
+  · simp [inspect,p,allow,ok,t,proj,built]
+  · rw [Normal.verified] at bytes
+    exact ⟨p,size,limits.1,limits.2,fit,t,read,⟨ws,proj,built⟩,bytes⟩
+
+theorem sound (data : Inverse.Bytes bs) (ok : inspect h lim bs = some a) :
+    Source h lim bs a ∧ convert h lim bs = some (a.values,a.plain) := by
+  obtain ⟨⟨x,r⟩,p,t⟩ := Option.bind_eq_some_iff.mp ok
+  dsimp only at t
+  split at t
+  · contradiction
+  next test =>
+    obtain ⟨⟨ys,out⟩,conv,t⟩ := Option.bind_eq_some_iff.mp t
+    obtain ⟨⟨_,_⟩,_,t⟩ := Option.bind_eq_some_iff.mp t
+    obtain ⟨_,_,t⟩ := Option.bind_eq_some_iff.mp t
+    obtain ⟨_,_,e⟩ := Option.bind_eq_some_iff.mp t
+    cases e
+    obtain ⟨v,eq,q,_,_,_⟩ := extracted data conv p ((criteria data conv p).mp (by simpa using test))
+    rw [ok] at eq
+    cases eq
+    exact ⟨q,conv⟩
+
+theorem boundary (data : Inverse.Bytes bs) (ok : next h lim bs = some (a,rest)) :
+    ∃ front, bs = front ++ rest ∧ Source h lim front a ∧
+      readOne h lim bs = some ((a.values,a.plain),rest) ∧
+      parseGeneric bs = some (a.head,bs.drop a.head.cursor) := by
+  obtain ⟨⟨x,r⟩,p,t⟩ := Option.bind_eq_some_iff.mp ok
+  dsimp only at t
+  split at t
+  · contradiction
+  next =>
+    obtain ⟨v,eq,w⟩ := Option.bind_eq_some_iff.mp t
+    cases w
+    have bytes : Inverse.Bytes (bs.take x.total) := fun i hi => data _ (List.mem_of_mem_take hi)
+    obtain ⟨q,conv⟩ := sound bytes eq
+    have span := (List.take_append_drop x.total bs).symm
+    have wire := Layered.exactFrame _ _ _ _ _ _ _ _ q.parsed
+    obtain ⟨r',prs,eqr⟩ := generic (idx:=a.head.idx) (crc:=a.head.crc)
+      (cache:=a.head.cache) (tail:=bs.drop x.total) q.fit
+    obtain ⟨r'',first,_⟩ := generic (idx:=a.head.idx) (crc:=a.head.crc)
+      (cache:=a.head.cache) (tail:=[]) q.fit
+    rw [wire,List.append_nil,q.front] at first
+    have same := (Prod.mk.inj (Option.some.inj first)).1
+    rw [eqr,wire,← span,← same] at prs
+    exact ⟨_,span,q,(splitFrame data).mpr ⟨_,span,conv⟩,prs⟩
+
+theorem accessible (data : Inverse.Bytes bs) :
+    (∃ v, next h lim bs = some (v,rest) ∧ v.values = ys ∧ v.plain = plain) ↔
+      readOne h lim bs = some ((ys,plain),rest) ∧
+      ∃ z r, parseGeneric bs = some (z,r) ∧ z.cpp ∧ z.rust := by
+  constructor
+  · rintro ⟨v,p,rfl,rfl⟩
+    obtain ⟨_,_,q,read,hdr⟩ := boundary data p
+    exact ⟨read,_,_,hdr,q.cpp,q.rust⟩
+  rintro ⟨read,x,r,p,limits⟩
+  obtain ⟨front,span,conv⟩ := (splitFrame data).mp read
+  subst bs
+  have bytes : Inverse.Bytes front := fun _ hi => data _ (List.mem_append_left _ hi)
+  obtain ⟨y,rs,items,hdr,len,_,_,wire,fit,_⟩ := certified bytes conv
+  obtain ⟨_,a,_⟩ := generic (idx:=y.idx) (crc:=y.crc) (cache:=y.cache) (tail:=[]) fit
+  rw [wire,List.append_nil,hdr] at a
+  obtain ⟨_,b,_⟩ := generic (idx:=y.idx) (crc:=y.crc) (cache:=y.cache) (tail:=rest) fit
+  rw [wire,p,← (Prod.mk.inj (Option.some.inj a)).1] at b
+  cases b
+  obtain ⟨v,eq,_,ev,ep,_⟩ := extracted bytes conv hdr limits
+  exact ⟨v,by simp [next,p,len,eq],ev,ep⟩
+
+variable {idx crc cache : Bool} {es : List Replay.Event} {ts : List Stages.Phase}
+
+def run (h : Roots.Hash) (lim : Nat) (idx crc cache : Bool) (bs : List Nat) := do
+  let (a,tail) ← next h lim bs
+  if cache && !idx || !decide a.labels.Nodup then none else
+  let (events,phases,bytes) ← Generate.record h lim idx crc cache a.items a.roots a.names
+  return (a,tail,events,phases,bytes)
+
+theorem selected (ok : next h lim bs = some (a,rest))
+    (mode : cache = true → idx = true) (nd : a.labels.Nodup) :
+    run h lim idx crc cache bs = some (a,rest,es,ts,raw) ↔
+      Generate.record h lim idx crc cache a.items a.roots a.names = some (es,ts,raw) := by
+  have f : (cache && !idx) = false := by cases cache <;> simp_all
+  simp only [run,ok,Option.bind_eq_bind,Option.bind_some,f,decide_eq_true nd,
+    Bool.not_true,Bool.false_or,Bool.false_eq_true,↓reduceIte,Option.pure_def,Option.bind_eq_some_iff]
+  simp
+  constructor
+  · rintro ⟨_,_,_,e,rfl,rfl,rfl⟩;exact e
+  · exact fun e => ⟨_,_,_,e,rfl,rfl,rfl⟩
+
+theorem namesStable (src : Source h lim bs a) :
+    Classes.Stable (Generate.rows (a.items.map Normal.key) a.roots) a.names := by
+  obtain ⟨_,p,b⟩ := src.built
+  exact Classes.named (Normal.successful src.read).1 (Normal.keyed p b).2 Classes.top
+
+theorem order (src : Source h lim bs a) (nd : a.labels.Nodup) :
+    Physical.check (Generate.rows (a.items.map Normal.key) a.roots) a.names a.labels = true :=
+  Generate.labelOrder (Normal.successful src.read).1 (namesStable src) nd
+
+theorem complete (data : Inverse.Bytes bs) (ok : next h lim bs = some (a,rest))
+    (mode : cache = true → idx = true) (nd : a.labels.Nodup) :
+    ∃ events phases bytes u off,
+      run h lim idx crc cache bs = some (a,rest,events,phases,bytes) ∧
+      (∀ direction, Layered.load h direction lim idx crc cache u off bytes = some a.values) ∧
+      convert h lim bytes = some (a.values,a.plain) := by
+  obtain ⟨_,_,q,_⟩ := boundary data ok
+  obtain ⟨ev,ph,dst,u,z,e,both,canon⟩ :=
+    Generate.roundtrip (crc:=crc) q.fit q.read mode (d:=a.names) nd
+  rw [← q.plain] at canon
+  exact ⟨ev,ph,dst,u,z,(selected ok mode nd).mpr e,both,canon⟩
+
+theorem exact (data : Inverse.Bytes bs) (ok : next h lim bs = some (a,rest))
+    (mode : cache = true → idx = true) (nd : a.labels.Nodup) :
+    run h lim idx crc cache bs = some (a,rest,es,ts,raw) ↔
+      Output.captured a.items a.roots a.labels es ts = true ∧
+      Output.matchesBytes h lim idx crc cache a.items a.roots ts raw = true := by
+  obtain ⟨_,_,q,_⟩ := boundary data ok
+  exact (selected ok mode nd).trans (Generate.recordIff q.read nd)
+
+theorem admission (ok : run h lim idx crc cache bs = some (a,rest,es,ts,raw)) :
+    next h lim bs = some (a,rest) ∧ (cache = true → idx = true) ∧ a.labels.Nodup := by
+  obtain ⟨⟨v,r⟩,p,t⟩ := Option.bind_eq_some_iff.mp ok
+  dsimp only at t
+  split at t
+  · contradiction
+  next good =>
+    obtain ⟨⟨_,_,_⟩,_,e⟩ := Option.bind_eq_some_iff.mp t
+    cases e
+    exact ⟨p,by simpa using good⟩
+
+theorem result (data : Inverse.Bytes bs) (ok : run h lim idx crc cache bs = some (a,rest,es,ts,raw)) :
+    a.head.cpp ∧ a.head.rust ∧ a.head.total + rest.length = bs.length ∧
+    readOne h lim bs = some ((a.values,a.plain),rest) ∧
+    Physical.check (Generate.rows (a.items.map Normal.key) a.roots) a.names a.labels = true ∧
+    Output.captured a.items a.roots a.labels es ts = true ∧
+    Output.matchesBytes h lim idx crc cache a.items a.roots ts raw = true ∧
+    (∃ u off, ∀ direction, Layered.load h direction lim idx crc cache u off raw = some a.values) ∧
+    convert h lim raw = some (a.values,a.plain) := by
+  obtain ⟨read,mode,nd⟩ := admission ok
+  obtain ⟨front,span,q,one,_⟩ := boundary data read
+  obtain ⟨ev,ph,dst,u,z,e,both,canon⟩ := complete (crc:=crc) data read mode nd
+  have pair := (exact data read mode nd).mp ok
+  rw [ok] at e
+  cases e
+  exact ⟨q.cpp,q.rust,by rw [q.extent,span,List.length_append],one,order q nd,
+    pair.1,pair.2,⟨u,z,both⟩,canon⟩
+#print axioms criteria
+#print axioms extracted
+#print axioms sound
+#print axioms boundary
+#print axioms accessible
+#print axioms selected
+#print axioms namesStable
+#print axioms order
+#print axioms complete
+#print axioms exact
+#print axioms admission
+#print axioms result
+end Cells.Entry
+
+namespace Cells.Whole
+open Boundary
+open Prefixes (parseGeneric)
+open Entry (View)
+
+def observe (k : Reader) (h : Roots.Hash) (lim : Nat) (idx crc cache : Bool)
+    (input : List Nat) := do
+  let (x,_) ← parseGeneric input
+  let first ← isolate k x.idx x.crc x.w x.z input
+  let (a,_,es,ts,raw) ← Entry.run h lim idx crc cache first
+  return (x.total,input.drop x.total,a,es,ts,raw)
+
+variable {bs first rest raw tail : List Nat} {a : View} {h : Roots.Hash}
+  {lim : Nat} {idx crc cache : Bool} {es : List Replay.Event} {ts : List Stages.Phase}
+
+theorem front (data : Inverse.Bytes bs)
+    (ok : Entry.next h lim bs = some (a,rest)) :
+    ∃ f, bs = f ++ rest ∧ Entry.Source h lim f a ∧ Entry.inspect h lim f = some a := by
+  obtain ⟨f,span,src,_,hdr⟩ := Entry.boundary data ok
+  refine ⟨f,span,src,?_⟩
+  rw [Entry.next,hdr] at ok
+  subst bs
+  simp [src.extent] at ok
+  cases p : Entry.inspect h lim f <;> simp [p] at ok ⊢
+  exact ok
+
+theorem header (q : Entry.Source h lim first a) (tail : List Nat) :
+    parseGeneric (first ++ tail) = some (a.head,(first ++ tail).drop a.head.cursor) := by
+  have wire := Layered.exactFrame _ _ _ _ _ _ _ _ q.parsed
+  obtain ⟨_,p,e⟩ := Prefixes.generic (idx:=a.head.idx) (crc:=a.head.crc)
+    (cache:=a.head.cache) (tail:=tail) q.fit
+  obtain ⟨_,alone,_⟩ := Prefixes.generic (idx:=a.head.idx) (crc:=a.head.crc)
+    (cache:=a.head.cache) (tail:=[]) q.fit
+  rw [wire,List.append_nil,q.front] at alone
+  rw [e,wire,← (Prod.mk.inj (Option.some.inj alone)).1] at p
+  exact p
+
+theorem replaceTail (q : Entry.Source h lim first a) (e : Entry.inspect h lim first = some a)
+    (tail : List Nat) : Entry.next h lim (first ++ tail) = some (a,tail) := by
+  simp [Entry.next,header q tail,q.extent,e]
+
+theorem split (data : Inverse.Bytes bs)
+    (ok : Entry.run h lim idx crc cache bs = some (a,rest,es,ts,raw)) :
+    ∃ f, bs = f ++ rest ∧ Entry.Source h lim f a ∧
+      ∀ suffix, Entry.run h lim idx crc cache (f ++ suffix) = some (a,suffix,es,ts,raw) := by
+  obtain ⟨p,mode,nd⟩ := Entry.admission ok
+  obtain ⟨f,span,q,inspect⟩ := front data p
+  exact ⟨f,span,q,fun suffix =>
+    (Entry.selected (replaceTail q inspect suffix) mode nd).mpr ((Entry.selected p mode nd).mp ok)⟩
+
+theorem stream (q : Entry.Source h lim first a)
+    (ok : Entry.run h lim idx crc cache first = some (a,[],es,ts,raw)) (tail : List Nat) :
+    observe .stream h lim idx crc cache (first ++ tail) =
+      some (first.length,tail,a,es,ts,raw) := by
+  have s := Boundary.stream (idx:=a.head.idx) (crc:=a.head.crc) (cache:=a.head.cache) q.fit tail
+  rw [Layered.exactFrame _ _ _ _ _ _ _ _ q.parsed] at s
+  simp [observe,header q tail,s,ok,q.extent]
+
+theorem memory (q : Entry.Source h lim first a)
+    (ok : Entry.run h lim idx crc cache first = some (a,[],es,ts,raw)) (tail : List Nat) :
+    observe .memory h lim idx crc cache (first ++ tail) =
+      if !a.head.crc || crcOk (first ++ tail) then some (first.length,tail,a,es,ts,raw)
+      else none := by
+  have s := Boundary.memory (idx:=a.head.idx) (crc:=a.head.crc) (cache:=a.head.cache) q.fit tail
+  dsimp only at s
+  rw [Layered.exactFrame _ _ _ _ _ _ _ _ q.parsed] at s
+  split <;> rename_i b <;> simp [observe,header q tail,s,ok,q.extent,b]
+
+theorem paired (data : Inverse.Bytes bs)
+    (ok : Entry.run h lim idx crc cache bs = some (a,rest,es,ts,raw)) :
+    observe .stream h lim idx crc cache bs = some (a.head.total,rest,a,es,ts,raw) ∧
+    observe .memory h lim idx crc cache bs =
+      if !a.head.crc || crcOk bs then some (a.head.total,rest,a,es,ts,raw) else none := by
+  obtain ⟨f,rfl,q,all⟩ := split data ok
+  have e := all []
+  rw [List.append_nil] at e
+  rw [q.extent]
+  exact ⟨stream q e _,memory q e _⟩
+
+theorem equalIff (data : Inverse.Bytes bs)
+    (ok : Entry.run h lim idx crc cache bs = some (a,rest,es,ts,raw)) :
+    observe .memory h lim idx crc cache bs = observe .stream h lim idx crc cache bs ↔
+      (a.head.crc = false ∨ crcOk bs = true) := by
+  obtain ⟨s,m⟩ := paired data ok
+  rw [s,m]
+  cases a.head.crc <;> cases crcOk bs <;> simp
+
+theorem rejectedIff (data : Inverse.Bytes bs)
+    (ok : Entry.run h lim idx crc cache bs = some (a,rest,es,ts,raw)) :
+    observe .memory h lim idx crc cache bs = none ↔
+      a.head.crc = true ∧ crcOk bs = false := by
+  rw [(paired data ok).2]
+  cases a.head.crc <;> cases crcOk bs <;> simp
+
+theorem alone (q : Entry.Source h lim first a)
+    (ok : Entry.run h lim idx crc cache first = some (a,[],es,ts,raw)) (k : Reader) :
+    observe k h lim idx crc cache first = some (first.length,[],a,es,ts,raw) := by
+  have s := Boundary.exactBuffer (idx:=a.head.idx) (crc:=a.head.crc) (cache:=a.head.cache) q.fit k
+  dsimp only at s
+  rw [Layered.exactFrame _ _ _ _ _ _ _ _ q.parsed] at s
+  simp [observe,q.front,s,ok,q.extent]
+
+theorem isolated (data : Inverse.Bytes bs)
+    (ok : Entry.run h lim idx crc cache bs = some (a,rest,es,ts,raw)) :
+    observe .memory h lim idx crc cache (bs.take a.head.total) =
+      some (a.head.total,[],a,es,ts,raw) := by
+  obtain ⟨f,rfl,q,all⟩ := split data ok
+  have e := all []
+  rw [List.append_nil] at e
+  rw [q.extent,List.take_left]
+  exact alone q e _
+
+theorem suffixNeeded (data : Inverse.Bytes bs)
+    (ok : Entry.run h lim idx crc cache bs = some (a,rest,es,ts,raw))
+    (reject : observe .memory h lim idx crc cache bs = none) : rest ≠ [] := by
+  intro r
+  obtain ⟨f,span,q,all⟩ := split data ok
+  rw [r,List.append_nil] at span
+  subst bs
+  have e := all []
+  rw [List.append_nil] at e
+  rw [alone q e] at reject
+  contradiction
+
+theorem result (data : Inverse.Bytes bs)
+    (read : Entry.next h lim bs = some (a,rest)) (nd : a.labels.Nodup)
+    (mode : cache = true → idx = true) :
+    ∃ events phases bytes,
+      observe .stream h lim idx crc cache bs = some (a.head.total,rest,a,events,phases,bytes) ∧
+      observe .memory h lim idx crc cache (bs.take a.head.total) =
+        some (a.head.total,[],a,events,phases,bytes) ∧
+      (observe .memory h lim idx crc cache bs = none ↔
+        a.head.crc = true ∧ crcOk bs = false) ∧
+      (observe .memory h lim idx crc cache bs = observe .stream h lim idx crc cache bs ↔
+        a.head.crc = false ∨ crcOk bs = true) ∧
+      Prefixes.convert h lim bytes = some (a.values,a.plain) := by
+  obtain ⟨e,p,b,_,_,ok,_,norm⟩ := Entry.complete (crc:=crc) data read mode nd
+  exact ⟨e,p,b,(paired data ok).1,isolated data ok,rejectedIff data ok,equalIff data ok,norm⟩
+#print axioms front
+#print axioms header
+#print axioms replaceTail
+#print axioms split
+#print axioms stream
+#print axioms memory
+#print axioms paired
+#print axioms equalIff
+#print axioms rejectedIff
+#print axioms alone
+#print axioms isolated
+#print axioms suffixNeeded
+#print axioms result
+end Cells.Whole
