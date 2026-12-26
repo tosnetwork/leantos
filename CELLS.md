@@ -1882,3 +1882,22 @@ flags and only sets an already marked root. The Rust constructor clears
 the top-hash bit. The proof compares slot selection for five-bit modes.
 It assumes the modeled import keys and reference ordering and does not
 verify every native entry point or its resource limits.
+
+### Checking the names of reachable cells
+
+[Census.checked](check/cells/Prefixes.lean) checks an unordered list of
+names against a valid forest and an evaluated table. Each name must occur
+on a reachable row, no name may appear twice in the list, and the list
+must be at least as long as the structurally compacted table. Equal
+structures must have equal names. These conditions force exact coverage
+and equality of the two partitions on this input.
+
+[Census.positions](check/cells/Prefixes.lean) counts repeated positions
+in any bounded list of indices, including roots and child references.
+[Census.readback](check/cells/Prefixes.lean) uses the checked names to
+write the same bytes as the structural writer. It requires a fitting
+input, successful projection, evaluation and semantic read, and an index
+when cache bits are enabled. Conversion recovers the ordered root values
+and canonical encoding. The argument is local to the observed graph.
+Relating native traversal and resource limits to this model remains a
+separate obligation.
