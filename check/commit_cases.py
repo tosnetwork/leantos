@@ -173,7 +173,8 @@ def repeated_rows():
                 done = paid == len(cuts)
                 fee = cuts[-1] if done else cuts[paid]
                 steps = len(cuts) - 1 if done else min(paid + 2, len(cuts))
-                yield (rev, i, j, k, g), (16 if done else 14, fee, steps)
+                start = cuts[paid - 1] if paid else 0
+                yield (rev, i, j, k, g), (16 if done else 14, fee, steps, start)
 
 
 def repeated_packet(row):
@@ -221,10 +222,12 @@ def repeated(d, native):
         cwd=d,
     ).splitlines()
     expected = []
-    for n, ((row, (code, fee, steps)), line) in enumerate(
+    for n, ((row, (code, fee, steps, start)), line) in enumerate(
         zip(rows, lines, strict=True)
     ):
-        index, status, used, a, b, value = map(int, line.split())
+        index, status, used, count, budget, a, b, value = map(int, line.split())
+        if (count, budget) != (steps, start):
+            raise ValueError(("repeated commit budget", row, line))
         if (index, status, used, value) != (n, code, fee, fee if code == 14 else 0):
             raise ValueError(("repeated commit", row, line))
         expected.append(

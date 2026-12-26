@@ -23,7 +23,7 @@ EXPECTED = {
     "handover/Handover": 12,
     "restart/Restart": 5,
     "elector/Elector": 13,
-    "vm/Machine": 2078,
+    "vm/Machine": 2094,
     "vm/GeneralWire": 36,
     "vm/SeedContext": 34,
     "vm/DigestInput": 66,

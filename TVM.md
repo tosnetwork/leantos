@@ -1461,6 +1461,17 @@ engine across versions 16 and 17. These additional observations use
 Lean and the two engines. The existing 2,576 call and jump projections
 retain their Rattle comparison.
 
+For a fixed decoded trace and initial state, `Checkpoint.Meter` proves
+that every natural gas budget has a unique representative among zero
+and the cumulative charges. It preserves step count, status, gas used,
+saved root labels and stack. The final 50 units are the exception
+surcharge, not another instruction. A failed charge includes the
+out-of-gas step. A packet has exactly 11 + i + j + k strictly increasing
+representatives, at most 67. The driver replays the representative and
+checks its budget and step count against independent boundary arithmetic.
+The reduction is a model theorem. Native observations cover sampled
+budgets and do not establish native equivalence between samples.
+
 ## Nested exception scopes
 
 [Nested TRY](check/nested_cases.py) uses a protected fragment followed

@@ -27,9 +27,14 @@ def repeated : IO Unit := do
     let some plan := Packet.parse bs | throw (IO.userError "repeated commit packet")
     unless plan = ⟨rev == 1,i,j,k⟩ do throw (IO.userError "repeated commit plan")
     let some (c,fee,values) := Packet.run bs g | throw (IO.userError "repeated commit events")
+    let some es := Packet.decode bs | throw (IO.userError "repeated commit decode")
+    let h := Machine.Checkpoint.cost (LastPaid.paid g 0 es)
+    let steps := Meter.counter g 0 es
+    unless h ∈ Meter.starts 0 es && Meter.observe h 0 Multi.initial es == (steps,c,fee,values) do
+      throw (IO.userError "repeated commit representative")
     let (a,b) := Closed.expected g i j k (rev == 1)
     unless values.take 2 == [a,b] do throw (IO.userError "saved pair")
-    IO.println (String.intercalate " " ((index::c::fee::values).map toString))
+    IO.println (String.intercalate " " ((index::c::fee::steps::h::values).map toString))
 
 def main (args : List String) : IO Unit := do
   match args with
