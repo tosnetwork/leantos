@@ -188,6 +188,10 @@ def model(d, sizes):
     if envelope.count(b"'Recovery.Envelope.") != 52 or b"sorryAx" in envelope:
         raise ValueError(envelope)
     print(envelope.decode(), flush=True)
+    admission = run(ROOT, "lean", "-DwarningAsError=true", HERE / "Admission.lean")
+    if admission.count(b"'Recovery.Admission.") != 26 or b"sorryAx" in admission:
+        raise ValueError(admission)
+    print(admission.decode(), flush=True)
     partial = run(ROOT, "lean", "-DwarningAsError=true", HERE / "PartialCleanup.lean")
     if partial.count(b"'Recovery.PartialCleanup.") != 16 or b"sorryAx" in partial:
         raise ValueError(partial)
