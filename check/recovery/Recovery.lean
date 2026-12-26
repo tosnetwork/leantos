@@ -1426,3 +1426,137 @@ end Recovery.Ready
 #print axioms Recovery.Ready.exact
 #print axioms Recovery.Ready.afterRestart
 #print axioms Recovery.Ready.ordinary
+
+namespace Recovery.Retain
+open Recovery.Applied Recovery.Ready
+
+abbrev Test := Nat → Bool
+def allowed (eligible : Test) : List Nat → List Nat
+  | [] => []
+  | p :: ps => if eligible p then p :: allowed eligible ps else []
+
+theorem stop (e : Test) (xs ys : List Nat) (k : Nat) (h : e k = false) :
+    allowed e (xs ++ k :: ys) = allowed e xs := by
+  induction xs with
+  | nil => simp [allowed,h]
+  | cons p ps ih => simp [allowed,ih]
+
+theorem approved {e : Test} {xs : List Nat} {p : Nat} (h : p ∈ allowed e xs) :
+    e p = true := by
+  induction xs with
+  | nil => simp [allowed] at h
+  | cons x xs ih =>
+    by_cases b : e x
+    · simp [allowed,b] at h
+      rcases h with rfl | h
+      · exact b
+      · exact ih h
+    · simp [allowed,b] at h
+
+structure Cycle where
+  synced : Bool
+  order : List Nat
+  eligible : Test
+  selected : Test
+  rechecked : Test
+
+def remove (c : Cycle) (p : Nat) :=
+  c.synced && decide (p ∈ allowed c.eligible c.order) && c.selected p && c.rechecked p
+
+def collect (c : Cycle) (t : Test) (p : Nat) := t p && !remove c p
+
+theorem refused (c : Cycle) (t : Test) (h : c.synced = false) : collect c t = t := by
+  funext p
+  simp [collect,remove,h]
+
+theorem preservedEntry (c : Cycle) (t : Test) (p : Nat)
+    (h : c.eligible p = false ∨ c.selected p = false ∨ c.rechecked p = false) :
+    collect c t p = t p := by
+  rcases h with a | a | a
+  · have m : p ∉ allowed c.eligible c.order := fun h => absurd (approved h) (by simp [a])
+    simp [collect,remove,m]
+  · simp [collect,remove,a]
+  · simp [collect,remove,a]
+
+def serves (s : Disk) (d : Nat) (need t : Test) :=
+  ∀ p, need p → Ready.complete s t p = decide (p < d)
+
+theorem required {s : Disk} {d : Nat} (bits : exactAt s d) (need t : Test) :
+    serves s d need t ↔ ∀ p, need p → p < d → state (s p) ∧ saved (s p) ∧ t p := by
+  simp only [serves,Ready.complete,dropUnsaved,readable,keep,coldFlag]
+  constructor
+  · intro h p n lt
+    have ok := h p n
+    simp [bits p,lt] at ok
+    exact ⟨ok.1.1,ok.1.2,ok.2.2⟩
+  · intro h p n
+    by_cases lt : p < d
+    · obtain ⟨a,b,c⟩ := h p n lt
+      simp [bits p,lt,a,b,c]
+    · simp [bits p,lt]
+
+theorem unchanged {s : Disk} {d : Nat} {need t : Test} (bits : exactAt s d)
+    (old : serves s d need t) (c : Cycle) :
+    serves s d need (collect c t) ↔ ∀ p, need p → p < d → remove c p = false := by
+  rw [required bits] at old ⊢
+  constructor
+  · intro h p n lt
+    have z := (h p n lt).2.2
+    simp [collect] at z
+    exact z.2
+  · intro h p n lt
+    obtain ⟨a,b,q⟩ := old p n lt
+    exact ⟨a,b,by simp [collect,q,h p n lt]⟩
+
+theorem repeated {s : Disk} {d : Nat} {need t : Test} (bits : exactAt s d)
+    (old : serves s d need t) (cs : List Cycle)
+    (hold : ∀ c ∈ cs, ∀ p, need p → p < d → remove c p = false) :
+    serves s d need (cs.foldl (fun table c => collect c table) t) := by
+  induction cs generalizing t with
+  | nil => exact old
+  | cons c cs ih =>
+    simp only [List.foldl_cons]
+    exact ih ((unchanged bits old c).mpr (hold c (by simp))) (fun x h => hold x (by simp [h]))
+
+-- A fixed read set is sufficient. Unneeded positions can already be absent.
+theorem retainedIff {s : Disk} {d : Nat} {need t : Test} (bits : exactAt s d)
+    (cs : List Cycle) :
+    serves s d need (cs.foldl (fun table c => collect c table) t) ↔
+      serves s d need t ∧ ∀ c ∈ cs, ∀ p, need p → p < d → remove c p = false := by
+  induction cs generalizing t with
+  | nil => simp
+  | cons c cs ih =>
+    simp only [List.foldl_cons,ih]
+    constructor
+    · rintro ⟨now,later⟩
+      have old : serves s d need t := by
+        rw [required bits] at now ⊢
+        intro p n lt
+        obtain ⟨a,b,q⟩ := now p n lt
+        exact ⟨a,b,(Bool.and_eq_true _ _ |>.mp q).1⟩
+      refine ⟨old,?_⟩
+      intro x hx
+      rcases List.mem_cons.mp hx with rfl | h
+      · exact (unchanged bits old x).mp now
+      · exact later x h
+    · rintro ⟨old,hold⟩
+      exact ⟨(unchanged bits old c).mpr (hold c (by simp)),fun x h => hold x (by simp [h])⟩
+
+theorem restart {α : Type} [DecidableEq α] {h : List α} {d : Nat}
+    {s out : Disk} {xs : List (Recovery.Rescan.Seen α)}
+    (start : exactAt s d) (tr : Trace h d s xs out) (need t : Test)
+    (base : persisted out t (Recovery.Rescan.last h d xs)) (cs : List Cycle)
+    (hold : ∀ c ∈ cs, ∀ p, need p → p < Recovery.Rescan.last h d xs → remove c p = false) :
+    serves out (Recovery.Rescan.last h d xs) need (cs.foldl (fun table c => collect c table) t) :=
+  repeated (accept start tr).2 (fun p _ => (afterRestart start tr t).mpr base p) cs hold
+
+end Recovery.Retain
+#print axioms Recovery.Retain.stop
+#print axioms Recovery.Retain.approved
+#print axioms Recovery.Retain.refused
+#print axioms Recovery.Retain.preservedEntry
+#print axioms Recovery.Retain.required
+#print axioms Recovery.Retain.unchanged
+#print axioms Recovery.Retain.repeated
+#print axioms Recovery.Retain.retainedIff
+#print axioms Recovery.Retain.restart

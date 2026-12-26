@@ -33,7 +33,7 @@ EXPECTED = {
     "cells/Cells": 1098,
     "cells/Overlay": 43,
     "cells/Prefixes": 307,
-    "recovery/Recovery": 133,
+    "recovery/Recovery": 142,
     "recovery/ArchiveQueue": 9,
     "recovery/Catchup": 18,
     "recovery/Envelope": 52,
