@@ -206,6 +206,7 @@ def model(d, rows):
         b"sorryAx" in prefixes
         or prefixes.count(b"'Cells.Prefixes.") != 82
         or prefixes.count(b"'Cells.StoredGraph.") != 14
+        or prefixes.count(b"'Cells.Weighed.") != 14
     ):
         raise ValueError(prefixes)
     print(prefixes.decode())
