@@ -445,6 +445,10 @@ def main(d):
     if b"sorryAx" in digest_input or digest_input.count(b"'DigestInput.") != 46:
         raise ValueError(digest_input)
     print(digest_input.decode())
+    store_order = run(d, "lean", "-DwarningAsError=true", HERE / "StoreOrder.lean")
+    if b"sorryAx" in store_order or store_order.count(b"'StoreOrder.") != 7:
+        raise ValueError(store_order)
+    print(store_order.decode())
     verify_maps(d)
     inputs = list(rows())
     # Truncating ADD (0xa0) to one bit selects 0x800000, with a 16-bit charge.

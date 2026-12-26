@@ -825,6 +825,15 @@ remaining proof, build and tool provenance records.
   sizes. It tests reversed and quiet operations, exact capacity and
   overflow, malformed operands, truncated immediates, NaN and gas
   boundaries. Each version has 41,302 distinct requests.
+* The [store order proof](check/vm/StoreOrder.lean) characterizes exactly
+  when the two replay models differ for well-typed operands and legal
+  widths. A finite value must both exceed the numeric range and require
+  more space than remains. Strict NaN stores always differ, quiet NaN
+  stores differ only on insufficient space. In every case, both models
+  charge the same gas. A difference is visible only once the budget
+  pays for setup, the instruction and the final 50 units for an exception
+  or 5 for quiet return. The proof uses the replay stack encoding and
+  shared bit writer. It does not decide which fault order to adopt.
 * Lean proves bit positions are in range and recover the original bits
   of the width-limited residue in either byte order. It checks the
   zero-width range, fault order, quiet operand restoration and selected
