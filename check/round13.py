@@ -213,6 +213,8 @@ def model(d, rows):
         or prefixes.count(b"'Cells.Stages.") != 12
         or prefixes.count(b"'Cells.Output.") != 11
         or prefixes.count(b"'Cells.Generate.") != 15
+        or prefixes.count(b"'Cells.Entry.") != 12
+        or prefixes.count(b"'Cells.Whole.") != 13
     ):
         raise ValueError(prefixes)
     print(prefixes.decode())

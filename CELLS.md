@@ -1964,3 +1964,28 @@ to the canonical encoding. This requires a fitting table, a successful
 semantic read, distinct retained labels and an index when cache bits are
 enabled. Native traversal, label production and byte emission still
 require separate correspondence checks.
+
+### Reading one frame before generating the trace
+
+[Entry.next](check/cells/Prefixes.lean) obtains the length of the first
+generic frame from its header. It inspects just that frame and returns
+the untouched suffix. For byte inputs, Entry.accessible equates this
+successful read with readOne yielding the same ordered values, canonical
+bytes and suffix under both modeled header admission predicates.
+
+[Entry.run](check/cells/Prefixes.lean) constructs the label table from
+the parsed items. Entry.exact relates the generated record to the event
+and byte checks after a successful first read, with distinct retained
+labels and an index whenever cache bits are enabled. Entry.result
+recovers these checks, the consumed length and ordered values in both
+directions at suitable output widths from a successful run on bytes.
+
+[Whole.result](check/cells/Prefixes.lean) compares a stream reader,
+a memory reader limited to the declared first frame and a memory
+reader given the entire input. Under the same successful first read,
+label and mode assumptions, the first two agree on the frame, events
+and output bytes. The stream retains the suffix. The whole-buffer
+memory read fails exactly when the first header requests a CRC and
+the checksum over the entire buffer fails. A suffix alone does not
+imply failure. These statements concern the modeled readers. The hash
+and general correspondence to native implementations remain assumptions.
