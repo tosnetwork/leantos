@@ -49,3 +49,39 @@ the type shims, the fragment translator and Z3. It covers these particular
 IR pairs and the threshold function only. The full node, other transforms,
 instruction selection, linking, ABI behavior, release binaries and other
 architectures require separate evidence.
+
+## Checking inlining and scalar replacement
+
+Use the same dependencies and a fresh output path for the extended run.
+
+```sh
+python3 check/opt/early.py /tmp/quorum-early --sources "$HOME"
+```
+
+This command runs the pilot above for both pinned revision pairs and
+also checks the raw frontend output and the intermediate module after
+inlining. It splits the initial pass pipeline and requires the resulting
+scalar module to match the pilot input line by line, apart from the
+checked module identifier. The raw and inlined file digests must match
+the reviewed LLVM 21 outputs. A different toolchain build can require a
+new review even when the arithmetic is unchanged.
+
+The [early interpreter](check/opt/early.py) follows direct calls with
+one defined 64-bit argument. Each invocation has private stack slots.
+Only whole-slot, aligned scalar loads and stores are supported. Reads
+must follow initialization within a live interval. No pointer escapes.
+Control flow is forward only, recursion is rejected and the solver must
+exclude the exception edge. The model assumes adequate stack space,
+the supplied function definitions, valid LLVM metadata and ordinary
+single-threaded execution. It trusts the frontend, type shims, both
+interpreters and the solver.
+
+For each chain, the solver checks the absence of unsigned wrap and
+lossy narrowing and equality of all four return values with the shared
+formula. The runner saves traces, replayable SMT queries and file hashes
+in each revision directory. Rounding changes in either earlier stage
+and a reachable exception must produce counterexamples. Invalid stack
+access, a zero divisor, recursion and a reversed branch must be rejected.
+The original modules must pass again. Python optimization mode disables
+assertions and is rejected. This check covers the specified wrappers
+only. It does not extend to linking or instruction selection.
