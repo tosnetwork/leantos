@@ -1593,3 +1593,306 @@ end Cells.Prefixes
 #print axioms Cells.Prefixes.reduceFuel
 #print axioms Cells.Prefixes.reversible
 #print axioms Cells.Prefixes.partialTail
+
+namespace Cells.StoredGraph
+open Cells.Layered
+open Cells.Union (Child)
+variable {h : Roots.Hash} {lim i w z : Nat} {xs ys : List Child}
+  {items : List Item} {cs : List Wire} {rs : List Nat}
+  {c : Wire} {x : Child} {idx crc cache back : Bool} {f : Nat → List Nat}
+
+abbrev Bank := Nat → List Nat
+
+def put (f : Bank) : Nat → List Item → List Item
+  | _, [] => []
+  | j,a::as => (a.1,a.2.1,f j)::put f (j+1) as
+
+def rows (f : Bank) : Nat → List Wire → List Wire
+  | _, [] => []
+  | j,r::rs => {r with stored := f j}::rows f (j+1) rs
+
+def agrees (f : Bank) : Nat → List Child → Bool
+  | _, [] => true
+  | j,y::ys => ((f j).isEmpty || f j == Special.fields y.2) && agrees f (j+1) ys
+
+theorem change (ok : step h back lim c xs = some x) (s : List Nat) :
+    step h back lim {c with stored := s} xs =
+      if s.isEmpty || s == Special.fields x.2 then some x else none := by
+  rcases c with ⟨k,t,d,p,r,b⟩
+  unfold step at *
+  split at ok
+  · rename_i valid
+    dsimp only at ok
+    split at ok
+    · rename_i checks
+      cases ok
+      simp only [Bool.and_eq_true] at checks
+      split
+      case isFalse bad => exact False.elim (bad valid)
+      dsimp only
+      apply ite_congr
+      · simp only [Bool.and_eq_true]
+        exact propext ⟨fun e => e.1.2,fun e => ⟨⟨checks.1.1,e⟩,checks.2⟩⟩
+      · intro _; rfl
+      · intro _; rfl
+    contradiction
+  · contradiction
+
+theorem rebuild (ok : build h back lim i cs = some xs) (f : Bank) :
+    build h back lim i (rows f i cs) = if agrees f i xs then some xs else none := by
+  induction cs generalizing i xs with
+  | nil => simp [build] at ok; subst xs; rfl
+  | cons c cs ih =>
+    obtain ⟨tail,b,next⟩ := Option.bind_eq_some_iff.mp ok
+    obtain ⟨links,l,next⟩ := Option.bind_eq_some_iff.mp next
+    obtain ⟨child,s,eq⟩ := Option.bind_eq_some_iff.mp next
+    cases eq
+    simp only [rows,build,ih b,agrees]
+    by_cases a : agrees f (i+1) tail = true
+    · simp only [a,ite_true,Option.bind_eq_bind,Option.bind,l,change s,Bool.and_true]
+      by_cases q : ((f i).isEmpty || f i == Special.fields child.2) = true <;> simp only [q, ↓reduceIte] <;> rfl
+    · simp [Bool.eq_false_iff.mpr a]
+
+theorem projection (p : items.mapM project = some cs) (f : Bank) (j : Nat) :
+    (put f j items).mapM project = some (rows f j cs) := by
+  induction items generalizing cs j with
+  | nil => simp at p; subst cs; rfl
+  | cons a as ih =>
+    rw [List.mapM_cons] at p
+    obtain ⟨c,t,q⟩ := Option.bind_eq_some_iff.mp p
+    obtain ⟨tail,b,e⟩ := Option.bind_eq_some_iff.mp q
+    cases e
+    obtain ⟨new,refs⟩ := Normal.remap a t c.refs (f j)
+    conv at new => lhs; rw [refs]
+    simp only [put,rows,List.mapM_cons,ih b]
+    rw [show project (a.1,a.2.1,f j) = some {c with stored := f j} from new]
+    rfl
+
+theorem exactBank (f : Bank) :
+    agrees f i xs = true ↔ ∀ j y, xs[j]? = some y →
+      f (i+j) = [] ∨ f (i+j) = Special.fields y.2 := by
+  induction xs generalizing i with
+  | nil => simp [agrees]
+  | cons y ys ih =>
+    simp only [agrees,Bool.and_eq_true,Bool.or_eq_true,List.isEmpty_iff,beq_iff_eq,ih]
+    constructor
+    · rintro ⟨a,b⟩ (_|j) v t
+      · simp at t; subst v; exact a
+      · simpa only [show i+1+j=i+j.succ by omega] using b j v t
+    · intro a
+      exact ⟨a 0 y rfl,fun j v t => by
+        simpa only [show i+j.succ=i+1+j by omega] using a j.succ v t⟩
+
+def supply (pick : Nat → Bool) (xs : List Child) : Bank :=
+  fun j => if pick j then Special.fields (xs[j]?.getD (0,[])).2 else []
+
+theorem supplied (pick : Nat → Bool) (xs : List Child) :
+    agrees (supply pick xs) 0 xs = true := by
+  rw [exactBank]
+  intro j y e
+  cases h : pick j <;> simp [supply,h,e]
+
+theorem lengths {os : List Roots.Observation} (v : Special.valid os) :
+    (Special.fields os).length = 34*os.length ∧ Inverse.Bytes (Special.fields os) := by
+  induction os with
+  | nil => simp [Special.fields,Inverse.Bytes]
+  | cons a as ih =>
+    obtain ⟨len,bytes⟩ := ih (Special.tail v)
+    have g := v a (by simp)
+    constructor
+    · simp only [Special.fields,List.flatMap_cons,List.length_append,List.length_cons,
+        g.2.1,Special.depthBytes,List.length_nil] at len ⊢
+      omega
+    · have d := Special.depth g
+      simp only [Inverse.Bytes,Special.fields,List.flatMap_cons,List.mem_append] at bytes ⊢
+      intro x mem
+      rcases mem with (q|q)|(q|q)
+      · exact g.2.2 _ q
+      · exact bytes _ (.inl q)
+      · exact d _ q
+      · exact bytes _ (.inr q)
+
+theorem tag {a : Item} (p : project a = some c) : c.tag = a.2.1 := by
+  rcases a with ⟨⟨s,o,pl,r⟩,m,z⟩
+  simp only [project] at *
+  split at p
+  · contradiction
+  split at p
+  · simp_all; subst c; rfl
+  split at p
+  · contradiction
+  split at p <;> simp_all <;> subst c <;> rfl
+
+theorem shape (f : Bank) (j : Nat) :
+    (put f j items).length = items.length ∧
+    (put f j items).map Normal.key = items.map Normal.key ∧
+    ∀ k a, items[k]? = some a → (put f j items)[k]? = some (a.1,a.2.1,f (j+k)) := by
+  induction items generalizing j with
+  | nil => simp [put]
+  | cons a as ih =>
+    obtain ⟨len,keys,atK⟩ := ih (j+1)
+    refine ⟨by simp [put,len],by rw [put,List.map_cons,List.map_cons,keys]; rfl,?_⟩
+    rintro (_|k) x hx
+    · simp at hx; subst x; rfl
+    · simpa only [put,List.getElem?_cons_succ,show j+k.succ=j+1+k by omega] using atK k x hx
+
+theorem preserve (p : items.mapM project = some cs) (b : build h false lim 0 cs = some xs)
+    (v : ∀ a ∈ items, valid w a) (f : Bank)
+    (ok : agrees f 0 xs = true) :
+    ∀ a ∈ put f 0 items, valid w a ∧ Inverse.Bytes a.2.2 := by
+  intro a mem
+  obtain ⟨k,hk⟩ := List.mem_iff_getElem?.mp mem
+  obtain ⟨lt,_⟩ := List.getElem?_eq_some_iff.mp hk
+  rw [(shape f 0).1] at lt
+  have e := List.getElem?_eq_getElem lt
+  obtain ⟨c,t,pc⟩ := (Normal.projectAt p).2 _ _ e
+  obtain ⟨y,links,loc,_,stepOK⟩ := atRow b t
+  obtain ⟨_,_,_,_,len,good,_⟩ := rowInfo stepOK
+  obtain ⟨size,data⟩ := lengths good
+  rw [len,tag pc] at size
+  have aeq := (shape f 0).2.2 k _ e
+  rw [hk] at aeq
+  cases aeq
+  obtain ⟨r,m,_⟩ := v _ (List.mem_of_getElem? e)
+  rcases (exactBank f).mp ok k y loc with empty|full
+  · exact ⟨⟨r,m,.inl empty⟩,by dsimp only; rw [empty]; simp [Inverse.Bytes]⟩
+  · exact ⟨⟨r,m,.inr (by simpa only [full,width] using size)⟩,by simpa only [full] using data⟩
+
+theorem rewriteRoots (b : build h false lim 0 cs = some xs)
+    (r : roots h false lim cs rs = some ys) (f : Bank) :
+    roots h back lim (rows f 0 cs) rs = if agrees f 0 xs then some ys else none := by
+  have forward : roots h false lim (rows f 0 cs) rs = (if agrees f 0 xs then some ys else none) := by
+    unfold roots at r ⊢
+    rw [rebuild b]
+    rw [b] at r
+    cases a : agrees f 0 xs
+    · rfl
+    exact r
+  cases back
+  · exact forward
+  · rw [← rootAgreement]
+    exact forward
+
+def limitOK (cache : Bool) (w z : Nat) (items : List Item) :=
+  Normal.scale cache (items.flatMap (wire w)).length < 256^z
+
+theorem framed (fit : fits w z rs (put f 0 items))
+    (mode : cache = true → idx = true)
+    (space : limitOK cache w z (put f 0 items))
+    (p : items.mapM project = some cs)
+    (b : build h false lim 0 cs = some xs)
+    (r : roots h false lim cs rs = some ys) :
+    load h back lim idx crc cache w z (frame idx crc cache w z rs (put f 0 items)) =
+      if agrees f 0 xs then some ys else none := by
+  rw [accepted fit mode _ (projection p f 0),rewriteRoots b r]
+  intro _
+  apply Normal.capacity _ _ _ _ _ _ _ fit.2.2.1
+  simpa only [Nat.zero_add,limitOK] using space
+
+theorem writeRead (fit : fits w z rs items)
+    (mode : cache = true → idx = true)
+    (p : items.mapM project = some cs)
+    (b : build h false lim 0 cs = some xs)
+    (r : roots h false lim cs rs = some ys)
+    (ok : agrees f 0 xs = true)
+    (space : limitOK cache w z (put f 0 items)) :
+    let output := put f 0 items
+    let bs := frame idx crc cache w z rs output
+    fits w z rs output ∧ parse idx crc cache w z bs = some (rs,output) ∧
+    (∀ direction, load h direction lim idx crc cache w z bs = some ys) ∧
+    Prefixes.convert h lim bs = some (ys,Normal.encode true true true items rs) := by
+  obtain ⟨lo,hi,zlo,zhi,n,nr,_,refs,v⟩ := fit
+  have derived : fits w z rs (put f 0 items) := by
+    refine ⟨lo,hi,zlo,zhi,?_,nr,?_,refs,fun a ha => (preserve p b v f ok a ha).1⟩
+    · rw [(shape f 0).1]; exact n
+    · unfold limitOK Normal.scale at space
+      split at space <;> omega
+  have success : ∀ direction, load h direction lim idx crc cache w z
+      (frame idx crc cache w z rs (put f 0 items)) = some ys := by
+    intro direction
+    rw [framed derived mode space p b r,ok]
+    rfl
+  have parsed := Layered.roundtrip idx crc cache w z rs _ derived
+  refine ⟨derived,parsed,success,?_⟩
+  have conv := Prefixes.feed derived parsed (success false)
+  rw [Normal.verified] at conv
+  simpa only [Normal.encode,Normal.normalize,(shape f 0).2.1] using conv
+
+theorem mismatch (fit : fits w z rs (put f 0 items))
+    (mode : cache = true → idx = true)
+    (space : limitOK cache w z (put f 0 items))
+    (p : items.mapM project = some cs)
+    (b : build h false lim 0 cs = some xs)
+    (r : roots h false lim cs rs = some ys)
+    (loc : xs[i]? = some x) (nz : f i ≠ []) (bad : f i ≠ Special.fields x.2) :
+    let bs := frame idx crc cache w z rs (put f 0 items)
+    parse idx crc cache w z bs = some (rs,put f 0 items) ∧
+    (∀ direction, load h direction lim idx crc cache w z bs = none) ∧
+    Prefixes.convert h lim bs = none := by
+  have no : agrees f 0 xs ≠ true := by
+    intro same
+    have a := (exactBank f).mp same i x loc
+    rw [Nat.zero_add] at a
+    exact a.elim nz bad
+  have fail : ∀ direction, load h direction lim idx crc cache w z
+      (frame idx crc cache w z rs (put f 0 items)) = none := by
+    intro direction
+    rw [framed fit mode space p b r,ite_eq_right no]
+  refine ⟨Layered.roundtrip _ _ _ _ _ _ _ fit,fail,?_⟩
+  obtain ⟨tail,parsed,_⟩ := Prefixes.generic (idx:=idx) (crc:=crc) (cache:=cache) (tail:=[]) fit
+  rw [List.append_nil] at parsed
+  cases e : Prefixes.convert h lim (frame idx crc cache w z rs (put f 0 items)) with
+  | none => rfl
+  | some y =>
+    obtain ⟨a,d⟩ := y
+    obtain ⟨_,_,_,_,q,_,loadOK,_⟩ := Prefixes.unpack e
+    rw [parsed] at q
+    cases q
+    have badLoad := (fail false).symm.trans loadOK
+    contradiction
+
+def store (hash : Roots.Hash) (cap : Nat) (pick : Nat → Bool) (src : List Nat) := do
+  let (header,_) ← Prefixes.parseGeneric src
+  let (starts,entries) ← parse header.idx header.crc header.cache header.w header.z src
+  let wires ← entries.mapM project
+  let table ← build hash false cap 0 wires
+  return (header.w, header.z, starts, put (supply pick table) 0 entries)
+
+theorem transform (bytes : Inverse.Bytes src)
+    (good : Prefixes.convert h lim src = some (ys,out)) (pick : Nat → Bool) :
+    ∃ u l starts edited, store h lim pick src = some (u,l,starts,edited) ∧
+      (∀ a ∈ edited, valid u a ∧ Inverse.Bytes a.2.2) ∧
+      ∀ (index check cacheBits : Bool), (cacheBits = true → index = true) →
+        limitOK cacheBits u l edited →
+        let dst := frame index check cacheBits u l starts edited
+        parse index check cacheBits u l dst = some (starts,edited) ∧
+        (∀ dir, load h dir lim index check cacheBits u l dst = some ys) ∧
+        Prefixes.convert h lim dst = some (ys,out) := by
+  obtain ⟨hdr,starts,items,head,_,_,_,eq,fit,_,read,outEq⟩ := Prefixes.certified bytes good
+  obtain ⟨ws,p,r⟩ := Option.bind_eq_some_iff.mp read
+  obtain ⟨table,b,_⟩ := rootInfo r
+  let f := supply pick table
+  have ok := supplied pick table
+  have parsed := Layered.roundtrip hdr.idx hdr.crc hdr.cache _ _ _ _ fit
+  rw [eq] at parsed
+  refine ⟨hdr.w,hdr.z,starts,put f 0 items,?_,preserve p b fit.2.2.2.2.2.2.2.2 f ok,?_⟩
+  · simp only [store,head,Option.bind_eq_bind,Option.bind,parsed,p,b]
+    rfl
+  · intro index check cacheBits mode space
+    rw [outEq]
+    exact (writeRead (crc:=check) fit mode p b r ok space).2
+#print axioms change
+#print axioms rebuild
+#print axioms projection
+#print axioms exactBank
+#print axioms supplied
+#print axioms lengths
+#print axioms tag
+#print axioms shape
+#print axioms preserve
+#print axioms rewriteRoots
+#print axioms framed
+#print axioms writeRead
+#print axioms mismatch
+#print axioms transform
+end Cells.StoredGraph
