@@ -930,6 +930,26 @@ rules out both indexed and streaming acceptance if a cache bit disagrees
 with the counter. This applies to the decoded table and body. It assumes
 neither a particular checksum verdict nor a native error order.
 
+### Frame sequences and optional metadata
+
+[Prefixes.readOne](check/cells/Prefixes.lean) reads the generic header
+and runs exact conversion on the declared span. On byte input,
+[splitFrame](check/cells/Prefixes.lean) characterizes success by a
+successful exact conversion of a prefix and returns the untouched suffix.
+
+[batch](check/cells/Prefixes.lean) consumes any finite sequence of
+accepted frames, either as received or after canonical re-encoding.
+It preserves the ordered roots, canonical bytes and trailing input.
+[partitioned](check/cells/Prefixes.lean) recovers a source partition
+from a completed read. If the next frame is truncated, the caller
+retains the completed results and the entire partial frame. This is a
+caller checkpoint. A failed native read may advance its stream cursor.
+
+For a single root, [flagAtEnd](check/cells/Prefixes.lean) locates the
+optional byte immediately after either encoding. Missing and zero mean
+false. A nonzero byte means true. The theorem describes framing only.
+It does not validate a block descriptor or its proof chain.
+
 ## Boundaries of the first bag in a buffer
 
 [Boundary](check/cells/Cells.lean) derives the end position from the
