@@ -438,7 +438,7 @@ def main(d):
         raise ValueError(wire)
     print(wire.decode())
     seed = run(d, "lean", "-DwarningAsError=true", HERE / "SeedContext.lean")
-    if b"sorryAx" in seed or seed.count(b"'SeedContext.") != 17:
+    if b"sorryAx" in seed or seed.count(b"'SeedContext.") != 34:
         raise ValueError(seed)
     print(seed.decode())
     digest_input = run(d, "lean", "-DwarningAsError=true", HERE / "DigestInput.lean")
