@@ -1226,3 +1226,191 @@ end Cells.Prefixes
 #print axioms Cells.Prefixes.counterBits
 #print axioms Cells.Prefixes.fromBytes
 #print axioms Cells.Prefixes.mismatch
+namespace Cells.Prefixes
+open Cells.Union (Child)
+abbrev Result := List Child × List Nat
+variable {h : Roots.Hash} {lim n : Nat} {bs out tail : List Nat} {ys : List Child}
+
+-- The cursor is represented by the unread suffix. Parse each frame's
+-- own header and restrict checksum validation to the declared span.
+def readOne (hash : Roots.Hash) (limit : Nat) (input : List Nat) :
+    Option (Result × List Nat) := do
+  let (x,_) ← parseGeneric input
+  if x.total > input.length then none else
+  let value ← convert hash limit (input.take x.total)
+  return (value,input.drop x.total)
+
+theorem atFrame {idx crc cache : Bool} {w z : Nat} {rs : List Nat} {items : List Layered.Item}
+    (fit : Layered.fits w z rs items) (exact : Layered.frame idx crc cache w z rs items = bs)
+    (ok : convert h lim bs = some (ys,out)) (tail : List Nat) :
+    readOne h lim (bs ++ tail) = some ((ys,out),tail) := by
+  subst bs
+  obtain ⟨rest,p,_⟩ := generic (idx:=idx) (crc:=crc) (cache:=cache) (tail:=tail) fit
+  have s : (fields idx crc cache w z rs items).total =
+      (Layered.frame idx crc cache w z rs items).length := (size _ _ _ _ _ _ _).symm
+  simp [readOne,p,s,ok]
+
+theorem both (data : Inverse.Bytes bs) (ok : convert h lim bs = some (ys,out))
+    (tail : List Nat) :
+    readOne h lim (bs ++ tail) = some ((ys,out),tail) ∧
+    readOne h lim (out ++ tail) = some ((ys,out),tail) := by
+  obtain ⟨x,r,a,_,_,_,_,eq,fit,_,read,e⟩ := certified data ok
+  have g := (Normal.successful read).1
+  have f := Normal.fits (Normal.available g) (Normal.outputLegal (cache:=true) g fit)
+  exact ⟨atFrame fit eq ok tail,atFrame (idx:=true) (crc:=true) f e.symm (stable data ok) tail⟩
+
+theorem splitFrame (data : Inverse.Bytes bs) :
+    readOne h lim bs = some ((ys,out),tail) ↔
+    ∃ front, bs = front ++ tail ∧ convert h lim front = some (ys,out) := by
+  constructor
+  · intro ok
+    obtain ⟨⟨x,_⟩,_,q⟩ := Option.bind_eq_some_iff.mp ok
+    dsimp only at q
+    split at q
+    · contradiction
+    obtain ⟨v,p,t⟩ := Option.bind_eq_some_iff.mp q
+    cases t
+    exact ⟨_,(List.take_append_drop _ _).symm,p⟩
+  rintro ⟨front,rfl,ok⟩
+  exact (both (fun b hb => data b (List.mem_append_left _ hb)) ok _).1
+
+theorem firstCut {src : List UInt8} (ok : convert h lim (src.map UInt8.toNat) = some (ys,out))
+    (lt : n < src.length) (other : Roots.Hash) (cap : Nat) :
+    readOne other cap ((src.take n).map UInt8.toNat) = none := by
+  cases q : readOne other cap ((src.take n).map UInt8.toNat) with
+  | none => rfl
+  | some v =>
+    obtain ⟨⟨a,b⟩,t⟩ := v
+    obtain ⟨front,e,c⟩ := (splitFrame (bytes _)).mp q
+    have len := congrArg List.length e
+    rw [List.length_map,List.length_take,List.length_append] at len
+    have r := shorter (n:=front.length) ok (by omega) other cap
+    have eq := congrArg (List.take front.length) e
+    rw [List.map_take,List.take_take,Nat.min_eq_left (by omega),List.take_left] at eq
+    rw [List.map_take,eq,c] at r
+    contradiction
+
+-- Stop at the first failed frame, retaining the input of that call.
+-- This is a caller checkpoint, not a failed native seek position.
+def readMany (hash : Roots.Hash) (limit : Nat) :
+    Nat → List Nat → List Result × List Nat
+  | 0, input => ([],input)
+  | fuel+1, input =>
+    match readOne hash limit input with
+    | none => ([],input)
+    | some (value,rest) =>
+      let next := readMany hash limit fuel rest
+      (value :: next.1,next.2)
+
+abbrev Packet := List Nat × Result
+def ready (hash : Roots.Hash) (limit : Nat) (ps : List Packet) :=
+  ∀ p ∈ ps, Inverse.Bytes p.1 ∧ convert hash limit p.1 = some p.2
+
+def pieces (canonical : Bool) (ps : List Packet) :=
+  ps.flatMap (fun p => if canonical then p.2.2 else p.1)
+
+variable {ps : List Packet}
+
+theorem afterMany (good : ready h lim ps) (canonical : Bool) (extra : Nat)
+    (tail : List Nat) :
+    readMany h lim (ps.length + extra) (pieces canonical ps ++ tail) =
+      let next := readMany h lim extra tail
+      (ps.map Prod.snd ++ next.1,next.2) := by
+  induction ps with
+  | nil => simp [pieces]
+  | cons p ps ih =>
+    obtain ⟨src,roots,raw⟩ := p
+    obtain ⟨data,ok⟩ := good (src,roots,raw) (by simp)
+    have t := both data ok (pieces canonical ps ++ tail)
+    have one : readOne h lim ((if canonical then raw else src) ++
+        (pieces canonical ps ++ tail)) = some ((roots,raw),pieces canonical ps ++ tail) := by
+      cases canonical
+      · exact t.1
+      exact t.2
+    have eq := ih (fun x hx => good x (by simp [hx]))
+    rw [List.length_cons,Nat.succ_add,readMany]
+    simp only [pieces,List.flatMap_cons,List.append_assoc] at one eq ⊢
+    rw [one]
+    simp [eq]
+
+theorem batch (good : ready h lim ps) (canonical : Bool) (tail : List Nat) :
+    readMany h lim ps.length (pieces canonical ps ++ tail) = (ps.map Prod.snd,tail) := by
+  simpa [readMany] using afterMany good canonical 0 tail
+
+theorem lastCut {src : List UInt8} (good : ready h lim ps) (canonical : Bool)
+    (ok : convert h lim (src.map UInt8.toNat) = some (ys,out)) (lt : n < src.length)
+    (extra : Nat) :
+    let partialFrame := (src.take n).map UInt8.toNat
+    readMany h lim (ps.length + (extra+1)) (pieces canonical ps ++ partialFrame) =
+      (ps.map Prod.snd,partialFrame) := by
+  dsimp only
+  rw [afterMany good]
+  simp only [readMany,firstCut ok lt,List.append_nil]
+
+-- A single-root consumer may read an optional one-byte flag immediately
+-- after the declared frame. An absent byte means false.
+def metadata (hash : Roots.Hash) (limit : Nat) (input : List Nat) := do
+  let (([y],encoded),suffix) ← readOne hash limit input | none
+  return (y,encoded,suffix.headD 0 != 0,suffix.drop 1)
+
+theorem flagAtEnd {y : Child} (data : Inverse.Bytes bs)
+    (ok : convert h lim bs = some ([y],out)) (tail : List Nat) :
+    metadata h lim (bs ++ tail) = some (y,out,tail.headD 0 != 0,tail.drop 1) ∧
+    metadata h lim (out ++ tail) = some (y,out,tail.headD 0 != 0,tail.drop 1) := by
+  obtain ⟨a,b⟩ := both data ok tail
+  simp [metadata,a,b]
+
+theorem flagRoundTrip {y : Child} (data : Inverse.Bytes bs)
+    (ok : convert h lim bs = some ([y],out)) (own : Bool) (tail : List Nat) :
+    metadata h lim (bs ++ own.toNat :: tail) = some (y,out,own,tail) ∧
+    metadata h lim out = some (y,out,false,[]) := by
+  have a := (flagAtEnd data ok (own.toNat :: tail)).1
+  have b := (flagAtEnd data ok []).2
+  cases own <;> simp_all
+
+
+-- Successful consumption recovers an exact partition of the input.
+theorem partitioned {observed : List Result} (data : Inverse.Bytes bs)
+    (done : readMany h lim n bs = (observed,tail)) (full : observed.length = n) :
+    ∃ ps, ready h lim ps ∧ ps.map Prod.snd = observed ∧ bs = pieces false ps ++ tail := by
+  induction n generalizing observed bs with
+  | zero =>
+    rw [readMany] at done
+    cases done
+    exact ⟨[],by simp [ready],rfl,rfl⟩
+  | succ n ih =>
+    rw [readMany] at done
+    cases r : readOne h lim bs with
+    | none =>
+      rw [r] at done
+      cases done
+      contradiction
+    | some value =>
+      obtain ⟨⟨y,raw⟩,rest⟩ := value
+      obtain ⟨src,eq,c⟩ := (splitFrame data).mp r
+      subst bs
+      rw [r] at done
+      cases q : readMany h lim n rest with
+      | mk more rem =>
+        simp only [q,Prod.mk.injEq] at done
+        obtain ⟨rfl,rfl⟩ := done
+        have dr : Inverse.Bytes rest := fun b hb => data b (List.mem_append_right _ hb)
+        obtain ⟨ps,ok,p,e⟩ := ih dr q (by simpa using full)
+        refine ⟨(src,y,raw)::ps,?_,by simp [p],?_⟩
+        · intro a ha
+          rcases List.mem_cons.mp ha with rfl|h
+          · exact ⟨fun b hb => data b (List.mem_append_left _ hb),c⟩
+          exact ok a h
+        simp [e,pieces]
+
+end Cells.Prefixes
+#print axioms Cells.Prefixes.atFrame
+#print axioms Cells.Prefixes.both
+#print axioms Cells.Prefixes.splitFrame
+#print axioms Cells.Prefixes.firstCut
+#print axioms Cells.Prefixes.afterMany
+#print axioms Cells.Prefixes.batch
+#print axioms Cells.Prefixes.lastCut
+#print axioms Cells.Prefixes.flagAtEnd
+#print axioms Cells.Prefixes.flagRoundTrip
+#print axioms Cells.Prefixes.partitioned
