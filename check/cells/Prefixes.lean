@@ -4797,3 +4797,192 @@ end Cells.Charges
 #print axioms Cells.Charges.costList
 #print axioms Cells.Charges.selected
 #print axioms Cells.Charges.precise
+
+
+namespace Cells.History
+
+open Charges
+
+inductive Event where
+  | pay (x : Call)
+  | check (cells bytes : Nat)
+
+structure Balance where
+  fuel : Nat
+  bytes : Nat
+  cells : Nat
+  deriving DecidableEq, Repr
+
+def advance (u : Balance) : Event → Option Balance
+  | .pay .step => if 1 ≤ u.fuel then some {u with fuel := u.fuel-1} else none
+  | .pay (.workspace k) => if k ≤ u.bytes then some {u with bytes := u.bytes-k} else none
+  | .check n k => if n ≤ u.cells ∧ k ≤ u.bytes then some u else none
+
+inductive Outcome where
+  | ready (balance : Balance)
+  | stopped (balance : Balance) (reason : Event)
+
+def applyOne : Outcome → Event → Outcome
+  | .stopped u reason, _ => .stopped u reason
+  | .ready u, x => match advance u x with
+    | none => .stopped u x
+    | some v => .ready v
+
+def process (u : Outcome) (xs : List Event) := xs.foldl applyOne u
+
+variable {u v : Balance} {x : Event} {xs ys : List Event}
+
+theorem join (a : Outcome) (p q : List Event) :
+    process a (p ++ q) = process (process a p) q := List.foldl_append
+
+theorem locked (u : Balance) (x : Event) (ys : List Event) :
+    process (.stopped u x) ys = .stopped u x := by
+  induction ys with
+  | nil => rfl
+  | cons y ys ih => exact ih
+
+theorem first (ok : process (.ready u) xs = .ready v) (no : advance v x = none) :
+    process (.ready u) (xs ++ x::ys) = .stopped v x := by
+  rw [join,ok]
+  simp only [process,List.foldl_cons,applyOne,no]
+  exact locked _ _ _
+
+theorem explain :
+    process (.ready u) xs = .stopped v x ↔
+    ∃ p q, xs = p ++ x::q ∧ process (.ready u) p = .ready v ∧ advance v x = none := by
+  refine ⟨?_,by rintro ⟨p,q,rfl,h,k⟩; exact first h k⟩
+  induction xs generalizing u with
+  | nil => simp [process]
+  | cons y ys ih =>
+    intro h
+    cases e : advance u y with
+    | none =>
+      have f : process (.ready u) (y::ys) = .stopped u y := first (xs:=[]) rfl e
+      rw [f] at h
+      cases h
+      exact ⟨[],ys,rfl,rfl,e⟩
+    | some w =>
+      have eq : applyOne (.ready u) y = .ready w := by simp [applyOne,e]
+      change process (applyOne (.ready u) y) ys = _ at h
+      rw [eq] at h
+      obtain ⟨p,q,rfl,a,b⟩ := ih h
+      refine ⟨y::p,q,rfl,?_,b⟩
+      change process (applyOne (.ready u) y) p = _
+      rw [eq,a]
+
+def payments (xs : List Call) := xs.map Event.pay
+
+theorem debit (u v : Balance) (cs : List Call) :
+    process (.ready u) (payments cs) = .ready v ↔
+    u.fuel = steps cs + v.fuel ∧ u.bytes = space cs + v.bytes ∧ u.cells = v.cells := by
+  induction cs generalizing u with
+  | nil => cases u; cases v; simp [payments,process,steps,space]
+  | cons c cs ih =>
+    change process (applyOne (.ready u) (.pay c)) (payments cs) = _ ↔ _
+    cases c with
+    | step =>
+      by_cases h : 1 ≤ u.fuel <;> simp [applyOne,advance,h,locked,ih,steps,space] <;> omega
+    | workspace k =>
+      by_cases h : k ≤ u.bytes <;> simp [applyOne,advance,h,locked,ih,steps,space] <;> omega
+
+theorem consCheck (n k : Nat) :
+    process (.ready u) (.check n k::xs) = .ready v ↔
+    n ≤ u.cells ∧ k ≤ u.bytes ∧ process (.ready u) xs = .ready v := by
+  change process (applyOne (.ready u) (.check n k)) xs = _ ↔ _
+  by_cases h : n ≤ u.cells ∧ k ≤ u.bytes
+  · simp [applyOne,advance,h]
+  · simp [applyOne,advance,h,locked]; omega
+
+theorem sequence :
+    process (.ready u) (xs ++ ys) = .ready v ↔
+    ∃ w, process (.ready u) xs = .ready w ∧ process (.ready w) ys = .ready v := by
+  rw [join]
+  cases process (.ready u) xs <;> simp [locked]
+
+def header (r : Nat) := [Call.step,Call.workspace (4*r)] ++ ticks r
+
+def request (n k r : Nat) (cs : List Call) :=
+  payments (header r) ++ .check n k :: payments (cs ++ [.workspace 32,.step])
+
+theorem headCost (r : Nat) : steps (header r) = 1+r ∧ space (header r) = 4*r := by
+  simp [header,steps,space,(tickCosts r).1,(tickCosts r).2]
+
+theorem frontier (n k r : Nat) (cs : List Call) :
+    process (.ready u) (request n k r cs) = .ready v ↔
+    u.fuel = 1+r+steps cs+1+v.fuel ∧ u.bytes = 4*r+space cs+32+v.bytes ∧
+    n ≤ u.cells ∧ u.cells = v.cells ∧ 4*r+k ≤ u.bytes := by
+  simp only [request,sequence,debit,consCheck,(headCost r).1,(headCost r).2,
+    stepsAppend,spaceAppend,steps,space]
+  constructor
+  · rintro ⟨w,⟨a,b,c⟩,d,e,f,g,h⟩
+    omega
+  · intro h
+    refine ⟨⟨steps cs+1+v.fuel,space cs+32+v.bytes,v.cells⟩,?_⟩
+    simp only
+    simp <;> omega
+
+theorem reused (n k probes : Nat) (cs : List Call) :
+    process (.ready u) (request n k 1 cs ++ payments (ticks probes)) = .ready v ↔
+    u.fuel = steps cs+3+probes+v.fuel ∧ u.bytes = space cs+36+v.bytes ∧
+    n ≤ u.cells ∧ u.cells = v.cells ∧ 4+k ≤ u.bytes := by
+  simp only [sequence,frontier,debit,(tickCosts probes).1,(tickCosts probes).2]
+  constructor
+  · rintro ⟨w,⟨a,b,c,d,e⟩,f,g,h⟩
+    omega
+  · intro h
+    refine ⟨⟨probes+v.fuel,v.bytes,v.cells⟩,?_⟩
+    simp <;> omega
+
+theorem reuseBounds {n k probes distinct : Nat} {cs : List Call}
+    (lo : 1 ≤ probes) (hi : probes ≤ distinct)
+    (ok : process (.ready u) (request n k 1 cs ++ payments (ticks probes)) = .ready v) :
+    steps cs + 4 ≤ u.fuel-v.fuel ∧ u.fuel-v.fuel ≤ steps cs+3+distinct ∧
+    u.bytes-v.bytes = space cs+36 ∧ u.cells = v.cells := by
+  rw [reused] at ok
+  omega
+
+def beginGraph (f : FramesRun.Frame) :=
+  request f.view.head.n f.view.head.data f.view.head.roots.length (costs f)
+
+theorem frame (f : FramesRun.Frame) :
+    process (.ready u) (beginGraph f) = .ready v ↔
+    u.fuel = 1+f.view.head.roots.length+
+      work f.view.head.crc f.view.head.cache f.input.length f.view.roots f.view.items+1+v.fuel ∧
+    u.bytes = 4*f.view.head.roots.length+
+      allocation f.view.head.cache f.view.roots.length f.view.items.length+32+v.bytes ∧
+    f.view.head.n ≤ u.cells ∧ u.cells = v.cells ∧
+    4*f.view.head.roots.length+f.view.head.data ≤ u.bytes := by
+  rw [beginGraph,frontier,costs,totalSteps,totalSpace]
+
+theorem rejected (f : FramesRun.Frame) :
+    (∃ w x, process (.ready u) (beginGraph f) = .stopped w x) ↔
+    u.fuel < 1+f.view.head.roots.length+steps (costs f)+1 ∨
+    u.bytes < 4*f.view.head.roots.length+space (costs f)+32 ∨
+    u.cells < f.view.head.n ∨ u.bytes < 4*f.view.head.roots.length+f.view.head.data := by
+  have either : (∃ w x, process (.ready u) (beginGraph f) = .stopped w x) ↔
+      ¬ ∃ w, process (.ready u) (beginGraph f) = .ready w := by
+    cases process (.ready u) (beginGraph f) <;> simp
+  rw [either]
+  simp only [beginGraph,frontier]
+  constructor
+  · intro h
+    apply Classical.byContradiction
+    intro ne
+    exact h ⟨⟨u.fuel-(1+f.view.head.roots.length+steps (costs f)+1),
+      u.bytes-(4*f.view.head.roots.length+space (costs f)+32),u.cells⟩,by simp <;> omega⟩
+  · rintro h ⟨w,a,b,c,d,e⟩
+    omega
+end Cells.History
+#print axioms Cells.History.join
+#print axioms Cells.History.locked
+#print axioms Cells.History.first
+#print axioms Cells.History.explain
+#print axioms Cells.History.debit
+#print axioms Cells.History.consCheck
+#print axioms Cells.History.sequence
+#print axioms Cells.History.headCost
+#print axioms Cells.History.frontier
+#print axioms Cells.History.reused
+#print axioms Cells.History.reuseBounds
+#print axioms Cells.History.frame
+#print axioms Cells.History.rejected
