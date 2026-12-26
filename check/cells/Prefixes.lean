@@ -906,3 +906,148 @@ end Cells.Prefixes
 #print axioms Cells.Prefixes.recover
 #print axioms Cells.Prefixes.rebuild
 #print axioms Cells.Prefixes.writeback
+namespace Cells.Prefixes
+open Cells.Union (Child)
+open Layered (Item frame)
+variable {h : Roots.Hash} {lim w z n : Nat} {idx crc cache back : Bool}
+  {rs bs out : List Nat} {items : List Item} {ys : List Child}
+
+def convert (hash : Roots.Hash) (limit : Nat) (input : List Nat) :
+    Option (List Child × List Nat) := do
+  let (x,_) ← parseGeneric input
+  let (starts,rows) ← Layered.parse x.idx x.crc x.cache x.w x.z input
+  if x.cache && !x.idx || x.w == 0 || x.w > 4 || x.z == 0 || x.z > 8 ||
+      (x.idx && !(Layered.entries x.cache x.w (uses starts rows) 0 0 rows).all
+        (· < 256^x.z)) then none else
+  let result ← Normal.read hash limit rows starts
+  return (result,Normal.fastBytes true true true rows starts)
+
+theorem unpack (ok : convert h lim bs = some (ys,out)) :
+    ∃ x rest rs items, parseGeneric bs = some (x,rest) ∧
+      Layered.parse x.idx x.crc x.cache x.w x.z bs = some (rs,items) ∧
+      Layered.load h false lim x.idx x.crc x.cache x.w x.z bs = some ys ∧
+      out = Normal.fastBytes true true true items rs := by
+  obtain ⟨⟨x,rest⟩,p,t⟩ := Option.bind_eq_some_iff.mp ok
+  obtain ⟨⟨r,a⟩,q,t⟩ := Option.bind_eq_some_iff.mp t
+  dsimp only at t
+  split at t
+  · contradiction
+  rename_i guard
+  obtain ⟨u,e,s⟩ := Option.bind_eq_some_iff.mp t
+  cases s
+  refine ⟨x,rest,r,a,p,q,?_,rfl⟩
+  unfold uses at guard
+  simp only [Layered.load,q,Option.bind_eq_bind,Option.bind,guard]
+  exact e
+
+theorem feed (fit : Layered.fits w z rs items)
+    (p : Layered.parse idx crc cache w z bs = some (rs,items))
+    (ok : Layered.load h false lim idx crc cache w z bs = some ys) :
+    convert h lim bs = some (ys,Normal.fastBytes true true true items rs) := by
+  obtain ⟨rest,a,_⟩ := generic (idx:=idx) (crc:=crc) (cache:=cache) (tail:=[]) fit
+  rw [List.append_nil,Layered.exactFrame _ _ _ _ _ _ _ _ p] at a
+  simp only [convert,a,Option.bind_eq_bind,Option.bind,fields,p,uses]
+  simp only [Layered.load,p,Option.bind_eq_bind,Option.bind] at ok
+  split at ok
+  · contradiction
+  rename_i guard
+  simp only [guard]
+  rw [show Normal.read h lim items rs = some ys from ok]
+  rfl
+
+theorem characterize (data : Inverse.Bytes bs) :
+    convert h lim bs = some (ys,out) ↔
+      ∃ idx crc cache w z rs items,
+        Layered.load h back lim idx crc cache w z bs = some ys ∧
+        Layered.parse idx crc cache w z bs = some (rs,items) ∧
+        out = Normal.fastBytes true true true items rs := by
+  constructor
+  · intro ok
+    obtain ⟨x,_,r,a,_,p,q,e⟩ := unpack ok
+    refine ⟨x.idx,x.crc,x.cache,x.w,x.z,r,a,?_,p,e⟩
+    cases back
+    · exact q
+    rw [← Layered.fullAgreement]
+    exact q
+  rintro ⟨i,c,k,u,v,r,a,ok,p,rfl⟩
+  obtain ⟨_,_,q,fit,_⟩ := Normal.source data ok
+  rw [p] at q
+  cases q
+  apply feed fit p
+  cases back
+  · exact ok
+  rw [Layered.fullAgreement]
+  exact ok
+
+theorem stable (data : Inverse.Bytes bs) (ok : convert h lim bs = some (ys,out)) :
+    convert h lim out = some (ys,out) := by
+  obtain ⟨x,_,r,a,_,p,q,rfl⟩ := unpack ok
+  obtain ⟨_,_,p',fit,read⟩ := Normal.source data q
+  rw [p] at p'
+  cases p'
+  have g := (Normal.successful read).1
+  have f := Normal.fits (Normal.available g) (Normal.outputLegal (cache:=true) g fit)
+  have a := Normal.exact (idx:=true) (crc:=true) (cache:=true) fit read
+  have b := Normal.encoded (idx:=true) (crc:=true) (cache:=true) fit read (fun _ => rfl)
+  dsimp only at a b
+  rw [← Layered.fullAgreement] at b
+  have r := feed f a b
+  simp only [Normal.verified,Normal.repeatBytes _ _ _ read] at r
+  rw [Normal.verified]
+  exact r
+
+theorem shorter {src : List UInt8} (ok : convert h lim (src.map UInt8.toNat) = some (ys,out))
+    (lt : n < src.length) (other : Roots.Hash) (cap : Nat) :
+    convert other cap ((src.take n).map UInt8.toNat) = none := by
+  obtain ⟨_,_,_,_,_,_,q,_⟩ := unpack ok
+  cases a : convert other cap ((src.take n).map UInt8.toNat) with
+  | none => rfl
+  | some v =>
+    obtain ⟨x,_,_,_,_,_,b,_⟩ := unpack a
+    rw [proper other cap q lt false] at b
+    contradiction
+
+theorem invalid (fit : Layered.fits w z rs items)
+    (data : Inverse.Bytes (frame idx crc cache w z rs items)) (bad : badRefs rs items) :
+    convert h lim (frame idx crc cache w z rs items) = none := by
+  obtain ⟨rest,a,_⟩ := generic (idx:=idx) (crc:=crc) (cache:=cache) (tail:=[]) fit
+  rw [List.append_nil] at a
+  cases q : convert h lim (frame idx crc cache w z rs items) with
+  | none => rfl
+  | some v =>
+    obtain ⟨x,_,_,_,p,_,ok,_⟩ := unpack q
+    rw [a] at p
+    cases p
+    have b := illegal (h:=h) (lim:=lim) (back:=false) data
+      (Layered.roundtrip idx crc cache w z rs items fit) bad
+    dsimp only [fields] at ok
+    rw [b] at ok
+    contradiction
+
+theorem certified (data : Inverse.Bytes bs) (ok : convert h lim bs = some (ys,out)) :
+    ∃ x rs items, parseGeneric bs = some (x,bs.drop x.cursor) ∧
+      x.total = bs.length ∧ x.total < 2^41 ∧
+      ((x.cpp ∧ x.rust) ↔ x.n < 2^31 ∧ x.roots.length ≤ 16384 ∧
+        Minimum.required x.n x.w ≤ x.data) ∧
+      frame x.idx x.crc x.cache x.w x.z rs items = bs ∧
+      Layered.fits x.w x.z rs items ∧ ¬badRefs rs items ∧
+      Normal.read h lim items rs = some ys ∧ out = Normal.encode true true true items rs := by
+  obtain ⟨x,_,r,a,p,q,load,e⟩ := unpack ok
+  obtain ⟨_,_,q',fit,read⟩ := Normal.source data load
+  rw [q] at q'
+  cases q'
+  obtain ⟨y,parse,size,cap,bounds⟩ := correspondence data load []
+  rw [List.append_nil,p] at parse
+  cases parse
+  rw [Normal.verified] at e
+  exact ⟨x,r,a,p,size,cap,bounds,Layered.exactFrame _ _ _ _ _ _ _ _ q,
+    fit,Prefixes.forward read,read,e⟩
+
+end Cells.Prefixes
+#print axioms Cells.Prefixes.unpack
+#print axioms Cells.Prefixes.feed
+#print axioms Cells.Prefixes.characterize
+#print axioms Cells.Prefixes.stable
+#print axioms Cells.Prefixes.shorter
+#print axioms Cells.Prefixes.invalid
+#print axioms Cells.Prefixes.certified

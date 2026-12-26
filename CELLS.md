@@ -892,6 +892,27 @@ byte-stable on a second write. The theorem starts after header and
 index decoding. It does not validate an incoming checksum or establish
 the native implementation's behavior on every input.
 
+## Generic input and canonical output
+
+[Prefixes.convert](check/cells/Prefixes.lean) starts with the bytes of
+one generic frame. It reads the flags and both widths from the header,
+checks the exact frame including any index and checksum, evaluates the
+graph and emits canonical indexed bytes with cache bits and CRC32C.
+
+For byte-valued input, [characterize](check/cells/Prefixes.lean) gives
+both directions of the correspondence to either model sweep. No prior
+successful graph evaluation or witness to the input widths is needed.
+[certified](check/cells/Prefixes.lean) recovers the precise input frame,
+the reader size conditions and valid forward references from success.
+[stable](check/cells/Prefixes.lean) feeds the emitted bytes into the
+same reader and recovers both the ordered root observations and exactly
+the same output. Strict prefixes of successful inputs and representable
+frames with illegal references are rejected.
+
+These results use a shared deterministic hash function and depth bound.
+Native header policies, memory usage and the implementation of the hash
+function remain separate obligations.
+
 ## Boundaries of the first bag in a buffer
 
 [Boundary](check/cells/Cells.lean) derives the end position from the
