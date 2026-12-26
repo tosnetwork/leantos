@@ -1403,6 +1403,22 @@ stack, default return and exception continuations and ordinary leaves.
 Nested calls, handlers, arbitrary graphs and transaction action validation
 remain outside this projection.
 
+### Two commits with both registers changed
+
+[Checkpoint.DoubleCommit.boundary](check/vm/Machine.lean) relates a
+failed execution to the cost of reaching its only save event. Paying
+for that event publishes the live pair at the save, even if a later
+charge fails. An earlier exhaustion preserves the previous pair.
+
+[Checkpoint.DoubleCommit.projected](check/vm/Machine.lean) applies this
+rule to a program that saves two roots, replaces both in either order,
+attempts another commit and raises an exception. Budgets below 114
+leave no snapshot. The new pair is visible exactly when the second
+commit is valid and the budget reaches 228. All other funded first
+commits leave the first pair visible. These constants apply to this
+event list. The second commit's validity is a parameter. The proof
+does not derive cell admissibility or the charges from the decoder.
+
 ## Nested exception scopes
 
 [Nested TRY](check/nested_cases.py) uses a protected fragment followed

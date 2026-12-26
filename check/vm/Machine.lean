@@ -18666,3 +18666,73 @@ end Machine.Digests
 #print axioms Machine.Digests.arityLimit
 #print axioms Machine.Digests.budgetIndependentTail
 #print axioms Machine.Digests.allUnique
+
+namespace Machine.Checkpoint.DoubleCommit
+open Machine.Checkpoint
+
+def visible (r : Receipt) := r.2.2.take 2
+
+theorem noSave (xs : List Event) (s : State) (g n c : Nat) (stk : List Nat)
+    (bad : c > 1) (free : ∀ e ∈ xs, e.2 ≠ 5) :
+    visible (exec g c stk n s xs) = [s.2.1,s.2.2] := by
+  induction xs generalizing s n with
+  | nil => simp [visible,exec,finish,publish,show ¬ c ≤ 1 by omega]
+  | cons e xs ih =>
+    simp only [List.forall_mem_cons] at free
+    rw [exec]
+    split
+    · rfl
+    · rw [ih _ _ free.2]
+      simp [advance,save,free.1]
+
+theorem boundary (xs ys : List Event) (s : State) (g n w c : Nat) (stk : List Nat)
+    (bad : c > 1) (pre : ∀ e ∈ xs, e.2 ≠ 5) (post : ∀ e ∈ ys, e.2 ≠ 5) :
+    visible (exec g c stk n s (xs ++ (w,5)::ys)) =
+      if n + cost xs + w ≤ g then
+        [(xs.foldl advance s).1.1,(xs.foldl advance s).1.2] else [s.2.1,s.2.2] := by
+  induction xs generalizing s n with
+  | nil =>
+    simp only [List.nil_append,List.foldl_nil,exec,cost,List.map_nil,List.sum_nil,Nat.add_zero]
+    split
+    · rw [ite_eq_right (by omega)]; rfl
+    · rw [ite_eq_left (by omega),noSave _ _ _ _ _ _ bad post]; rfl
+  | cons e xs ih =>
+    simp only [List.forall_mem_cons] at pre
+    rw [List.cons_append,exec,List.foldl_cons,show cost (e::xs) = e.1 + cost xs by simp [cost],← Nat.add_assoc]
+    split
+    · rw [ite_eq_right (by omega)]; rfl
+    · rw [ih _ _ pre.2]
+      simp only [advance,save,ite_eq_right pre.1]
+
+def updates (rev : Bool) : List Event :=
+  if rev then [(18,0),(26,4),(18,0),(26,3)] else [(18,0),(26,3),(18,0),(26,4)]
+
+def initial : State := ((0,0),(0,0))
+def first : List Event := [(26,5)]
+def tailEvents (ok : Bool) : List Event :=
+  if ok then [(26,5),(26,0),(50,0)] else [(26,0),(50,0)]
+def run (g : Nat) (rev ok : Bool) :=
+  exec g (if ok then 16 else 8) [0] 0 initial
+    ([(18,0),(26,1),(18,0),(26,2)] ++ first ++ (updates rev ++ tailEvents ok))
+
+theorem projected (g : Nat) (rev ok : Bool) :
+    visible (run g rev ok) =
+      if g < 114 then [0,0] else if ok ∧ 228 ≤ g then [3,4] else [1,2] := by
+  by_cases h : g < 114
+  · rw [ite_eq_left h]
+    simp only [run,first,List.cons_append,List.nil_append,exec]
+    repeat' first | rfl | split | omega
+  rw [ite_eq_right h]
+  unfold run
+  rw [compose _ _ _ _ _ _ _ (by change 0 + 114 ≤ g; omega)]
+  change visible (exec g _ _ 114 ((1,2),(1,2)) _) = _
+  cases ok
+  · rw [noSave _ _ _ _ _ _ (by decide) (by cases rev <;> simp [updates,tailEvents])]
+    simp
+  · change visible (exec g 16 [0] 114 ((1,2),(1,2)) (updates rev ++ (26,5)::[(26,0),(50,0)])) = _
+    rw [boundary _ _ _ _ _ _ _ _ (by decide) (by cases rev <;> simp [updates]) (by simp)]
+    simp only [true_and]; cases rev <;> rfl
+end Machine.Checkpoint.DoubleCommit
+#print axioms Machine.Checkpoint.DoubleCommit.noSave
+#print axioms Machine.Checkpoint.DoubleCommit.boundary
+#print axioms Machine.Checkpoint.DoubleCommit.projected
