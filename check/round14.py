@@ -22,6 +22,7 @@ import recovery_cleanup
 import recovery_close
 import recovery_history
 import recovery_lease
+import recovery_partial
 import recovery_queue
 import recovery_receipts
 import recovery_store
@@ -183,6 +184,11 @@ def model(d, sizes):
     if catchup.count(b"'Recovery.Catchup.") != 18 or b"sorryAx" in catchup:
         raise ValueError(catchup)
     print(catchup.decode(), flush=True)
+    partial = run(ROOT, "lean", "-DwarningAsError=true", HERE / "PartialCleanup.lean")
+    if partial.count(b"'Recovery.PartialCleanup.") != 9 or b"sorryAx" in partial:
+        raise ValueError(partial)
+    recovery_partial.check(partial.decode())
+    print(partial.decode(), flush=True)
     successor.model(d)
     check_reader(d)
     recovery_archive.model(d)

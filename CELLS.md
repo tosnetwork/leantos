@@ -833,6 +833,26 @@ encoding with structural fallback has legal references and preserves
 ordered root observations at full length. The proofs concern the Lean
 readers and leave native implementation correspondence open.
 
+## Generic header limits
+
+[Prefixes](check/cells/Prefixes.lean) also decodes the generic magic,
+three flags, widths, counts, zero absent count, body length and ordered
+root indices of a frame loaded by either mixed-level sweep. Appending
+any suffix leaves the root table and the first frame's declared length
+unchanged. The model returns the remaining input at the index offset.
+
+For these frames, the combined C++ and Rust header predicates reduce
+to three conditions. The cell count fits a positive signed 32-bit
+integer, the root count is at most 16,384, and the body meets the
+minimum above. The proof derives the Rust upper bound of 266 + 4w
+bytes per cell from descriptor, metadata, payload and reference lengths.
+It derives the C++ total data limit from the signed count bound.
+
+These predicates model the default root limits and a 64-bit host.
+They include the root index check that C++ performs after parsing
+the fixed header. They do not model checksum verification, allocation,
+error order, nonzero absent counts, legacy headers or full native reads.
+
 ## Boundaries of the first bag in a buffer
 
 [Boundary](check/cells/Cells.lean) derives the end position from the

@@ -1,10 +1,11 @@
-"""Recheck twenty-five Lean modules without needing the private native replay corpus."""
+"""Recheck twenty-seven Lean modules without needing the private native replay corpus."""
 
 import os
 import re
 import tempfile
 from pathlib import Path
 
+import recovery_partial
 import vm_catalog
 from compare import ROOT, run, source
 from printed import ATTEMPT, check_printed, division_controls, layout_controls
@@ -25,12 +26,14 @@ EXPECTED = {
     "vm/Machine": 2039,
     "vm/GeneralWire": 36,
     "vm/SeedContext": 17,
+    "vm/DigestInput": 22,
     "cells/Cells": 1098,
     "cells/Overlay": 43,
-    "cells/Prefixes": 23,
+    "cells/Prefixes": 28,
     "recovery/Recovery": 92,
     "recovery/ArchiveQueue": 9,
     "recovery/Catchup": 18,
+    "recovery/PartialCleanup": 9,
     "recovery/Successor": 478,
     "printer/Expressions": 20,
     "printer/Attempt": 8,
@@ -61,6 +64,8 @@ def audit(d, module):
     )
     if len(set(proofs)) != EXPECTED[module] or "sorryAx" in out:
         raise ValueError(f"{module}: unexpected proof inventory\n{out}")
+    if module == "recovery/PartialCleanup":
+        recovery_partial.check(out)
     if module == "vm/Machine":
         vm_catalog.proofs((vm_catalog.HERE / "Machine.lean").read_text(), proofs)
     print(module, len(proofs), "PASS", flush=True)

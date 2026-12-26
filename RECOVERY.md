@@ -1235,6 +1235,46 @@ The result ends before erasing the cleanup journal and deciding the
 candidate claim. It does not cover live multi-engine storage,
 several associations in one journal or a C++ counterpart.
 
+## Recovery after partial directory removal
+
+[PartialCleanup.lean](check/recovery/PartialCleanup.lean) models the
+retirement intent and its directory. Deleting any subset of children
+leaves both present. Repeated removals have the same effect as their
+concatenation. The directory must be confirmed absent before the intent
+can be cleared. Both transitions project to `Recovery.advance`. The
+second part follows two Rust leases across eight snapshots, including
+a repeated release. One lease covers the earlier block and the other
+covers both. Until the second lease is released it protects both blocks.
+
+The [observations](check/recovery/partial-cleanup.jsonl) come from
+two matching offline runs of the C++ storage functions at `37b4ff0a`
+and the Rust recovery harness at `cc1e5ef1`. Each run used 15 pairs of
+private databases. The same session and checkpoint identified each pair.
+After persisting the intent and stopping the writer, the harness removed
+a subset of three files. Bits 0 and 1 select two Rust delivery receipts
+and their C++ fixture counterparts. Bit 2 selects RocksDB's CURRENT.
+The first pair of blocks exercises all eight masks, including an intact
+directory. The other seven combinations of block pair and release order
+use mask 7. C++ uses the production retirement batch, eligibility check,
+directory deletion and record scan. Rust also checks the close records
+and lease references. The full local transcript has SHA-256
+`109e0ac4d2528a51677b7b551a18abc59dcb1798c88372ceb5f7bd581e1524bd`.
+
+Each row stores the fixture family, height, first lease, mask, remaining
+file indices derived from that mask, three C++ readbacks and eight Rust
+snapshots. C++ reads the record and directory flags before deletion, on
+retry and after erasure. Rust reports the incarnation, cleanup position,
+two close states and two block reference counts. Position 0 retains both
+intent and directory, 1 retains only the intent, and 2 has cleared it.
+Close state 2 records an acknowledged delivery and 0 means absent.
+
+[The comparator](check/recovery_partial.py) checks the frozen projection
+against Lean and rejects seven edits. CI replays these observations.
+The native databases and drivers remain external. The model assumes an
+admitted retirement, an accurate directory check and durable writes.
+The experiments inject file loss between processes. They leave live
+authentication, concurrent deletion and power failure open.
+
 ## Outbound queue admission and dispatch
 
 A pending dispatch reserves space before it reaches the outbound queue.

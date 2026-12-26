@@ -304,3 +304,161 @@ end Cells.Prefixes
 #print axioms Cells.Prefixes.accepted
 #print axioms Cells.Prefixes.budget
 #print axioms Cells.Prefixes.grouped
+
+namespace Cells.Prefixes
+open Layered (Item fits frame wire)
+open Wide (consume takeMany)
+variable {w z : Nat} {rs tail bs : List Nat} {items : List Item}
+  {idx crc cache back : Bool} {h : Roots.Hash} {lim : Nat} {ys : List Cells.Union.Child}
+
+-- Generic frames. C++ checks the root table after Info. Rust reads
+-- the table in read_header. The model combines just these header checks.
+structure Fields where
+  w : Nat
+  z : Nat
+  idx : Bool
+  crc : Bool
+  cache : Bool
+  n : Nat
+  roots : List Nat
+  data : Nat
+
+def Fields.cursor (x : Fields) := 6+x.w+x.w+x.w+x.z+x.roots.length*x.w
+def Fields.total (x : Fields) := x.cursor + (if x.idx then x.n*x.z else 0) +
+  x.data + (if x.crc then 4 else 0)
+
+def parseGeneric : List Nat → Option (Fields × List Nat)
+  | 181::238::156::114::b::z::xs => do
+    let w := b%8
+    let (n,s) ← consume w xs
+    let (r,t) ← consume w s
+    let (a,u) ← consume w t
+    let (d,v) ← consume z u
+    if a != 0 then none else
+    let (roots,rest) ← takeMany w r v
+    return (⟨w,z,b/128%2 == 1,b/64%2 == 1,b/32%2 == 1,n,roots,d⟩,rest)
+  | _ => none
+
+def Fields.common (x : Fields) : Prop :=
+  0 < x.w ∧ x.w ≤ 4 ∧ 0 < x.z ∧ x.z ≤ 8 ∧ (x.cache → x.idx) ∧
+  0 < x.n ∧ x.roots ≠ [] ∧ x.roots.length ≤ 16384 ∧
+  (∀ j ∈ x.roots, j < x.n) ∧ x.n*(2+x.w)-x.w ≤ x.data
+
+def Fields.cpp (x : Fields) := x.common ∧ x.n < 2^31 ∧
+  x.data ≤ x.n*1024 ∧ x.data ≤ 2^40
+def Fields.rust (x : Fields) := x.common ∧ x.data ≤ (266+4*x.w)*x.n
+
+def fields (idx crc cache : Bool) (w z : Nat) (rs : List Nat) (items : List Item) : Fields :=
+  ⟨w,z,idx,crc,cache,items.length,rs,(items.flatMap (wire w)).length⟩
+
+theorem masks (hw : w ≤ 4) :
+    let b := flags idx crc cache w
+    b%8 = w ∧ (b/128%2 == 1) = idx ∧ (b/64%2 == 1) = crc ∧ (b/32%2 == 1) = cache := by
+  cases idx <;> cases crc <;> cases cache <;> simp [flags,Frame.flag] <;> omega
+
+theorem generic (fit : fits w z rs items) :
+    ∃ rest, parseGeneric (frame idx crc cache w z rs items ++ tail) =
+      some (fields idx crc cache w z rs items,rest) ∧
+      rest = (frame idx crc cache w z rs items ++ tail).drop
+        (fields idx crc cache w z rs items).cursor := by
+  obtain ⟨_,hw,_,_,n,r,d,rf,_⟩ := fit
+  obtain ⟨e,p,q,s⟩ := masks (idx:=idx) (crc:=crc) (cache:=cache) hw
+  unfold flags at e p q s
+  have zero : 0 < 256 ^ w := Nat.pow_pos (by decide)
+  have step (k m t : Nat) (v : List Nat) :
+      (Wide.emit k m ++ v).drop (k+t) = v.drop t := by
+    rw [←List.drop_drop,show (Wide.emit k m ++ v).drop k = v from by simpa only [Frame.emitLength] using (List.drop_append_length (l₁:=Wide.emit k m) (l₂:=v))]
+  have last (v : List Nat) : (Wide.many w rs ++ v).drop (rs.length*w) = v := by
+    rw [← Frames.manyLength]
+    simp
+  refine ⟨_,?_,rfl⟩
+  unfold Fields.cursor fields
+  rw [show 6+w+w+w+z+rs.length*w = 6+(w+(w+(w+(z+rs.length*w)))) by omega]
+  rw [←List.drop_drop]
+  cases crc <;>
+    simp only [frame,ite_true,ite_false,Bool.false_eq_true,List.append_assoc,List.cons_append,
+      List.nil_append,parseGeneric,e,p,q,s,Wide.word _ _ n,List.drop_succ_cons,List.drop_zero,
+      step,last] <;>
+    simp [-List.length_flatMap,Wide.word _ _ r,Wide.word _ _ zero,Wide.word _ _ d,
+      Wide.sequence w rs _ rf]
+
+-- Two descriptors, at most four hash/depth pairs, up to 128 payload
+-- bytes and at most four references at the actual width.
+theorem capacity (ok : ∀ a ∈ items, Layered.valid w a) :
+    (items.flatMap (wire w)).length ≤ (266+4*w)*items.length := by
+  induction items with
+  | nil => simp
+  | cons a tail ih =>
+    rw [List.forall_mem_cons] at ok
+    specialize ih ok.2
+    obtain ⟨⟨⟨r,_,d,_⟩,_⟩,_,m⟩ := ok.1
+    have bits : a.1.odd.toNat ≤ 1 := by cases a.1.odd <;> decide
+    have refs := Nat.mul_le_mul_right w r
+    have count : Levels.count a.2.1 ≤ 3 := by
+      unfold Levels.count Levels.slot
+      exact List.length_filter_le _ _
+    have bytes : a.2.2.length ≤ 136 := by
+      rcases m with e|e
+      · rw [e];decide
+      · unfold Layered.width at e;omega
+    have sz : (wire w a).length = a.2.2.length + a.1.payload.length + a.1.refs.length*w + 2 := by
+      simp [wire,Frames.manyLength,Nat.add_assoc]
+    rw [List.flatMap_cons,List.length_append,List.length_cons,Nat.mul_succ]
+    omega
+
+theorem nativeLimits (fit : fits w z rs items) (ok : Normal.read h lim items rs = some ys)
+    (flagsOk : cache → idx) :
+    let x := fields idx crc cache w z rs items
+    (x.cpp ∧ x.rust) ↔ items.length < 2^31 ∧ rs.length ≤ 16384 ∧
+      Minimum.required items.length w ≤ x.data := by
+  intro x
+  have g := (Normal.successful ok).1
+  have roots : ∀ j ∈ rs, j < items.length := by
+    intro j hj
+    simpa using g.starts j hj
+  have pos : 0 < items.length := by
+    obtain ⟨j,hj⟩ := List.exists_mem_of_ne_nil _ g.nonempty
+    exact Nat.lt_of_le_of_lt (Nat.zero_le _) (roots j hj)
+  rw [Minimum.native _ _ pos]
+  constructor
+  · intro a
+    exact ⟨a.1.2.1,a.1.1.2.2.2.2.2.2.2.1,a.1.1.2.2.2.2.2.2.2.2.2⟩
+  rintro ⟨small,limit,low⟩
+  have common : x.common :=
+    ⟨fit.1,fit.2.1,fit.2.2.1,fit.2.2.2.1,flagsOk,pos,g.nonempty,limit,roots,low⟩
+  have area := Overlay.bound fit.2.1 fit.2.2.2.2.2.2.2.2
+  refine ⟨⟨common,small,?_,?_⟩,common,capacity fit.2.2.2.2.2.2.2.2⟩
+  · exact Nat.le_trans area (Nat.mul_le_mul_left items.length (by decide : 282 ≤ 1024))
+  · exact Nat.le_trans area (Nat.le_trans (Nat.mul_le_mul_right 282 (Nat.le_of_lt small)) (by decide))
+
+theorem correspondence (data : Inverse.Bytes bs)
+    (ok : Layered.load h back lim idx crc cache w z bs = some ys) (tail : List Nat) :
+    ∃ x, parseGeneric (bs ++ tail) = some (x,(bs ++ tail).drop x.cursor) ∧
+      x.total = bs.length ∧ x.total < 2^41 ∧
+      ((x.cpp ∧ x.rust) ↔ x.n < 2^31 ∧ x.roots.length ≤ 16384 ∧
+        Minimum.required x.n x.w ≤ x.data) := by
+  obtain ⟨rs,items,p,fit,read⟩ := Normal.source data ok
+  have flagsOk : cache → idx := by
+    unfold Layered.load at ok
+    obtain ⟨⟨r,c⟩,_,ok⟩ := Option.bind_eq_some_iff.mp ok
+    dsimp only at ok
+    split at ok
+    · contradiction
+    rename_i guard
+    simp at guard
+    exact guard.1.1.1.1.1
+  rw [← Layered.exactFrame _ _ _ _ _ _ _ _ p]
+  obtain ⟨rest,out,rfl⟩ := generic (tail:=tail) (idx:=idx) (crc:=crc) (cache:=cache) fit
+  refine ⟨fields idx crc cache w z rs items,out,(size idx crc cache w z rs items).symm,?_,
+    nativeLimits fit read flagsOk⟩
+  change 6+w+w+w+z+rs.length*w+(if idx then items.length*z else 0)+
+    (items.flatMap (wire w)).length+(if crc then 4 else 0) < 2^41
+  rw [← size idx crc cache]
+  exact ceiling fit
+
+end Cells.Prefixes
+#print axioms Cells.Prefixes.masks
+#print axioms Cells.Prefixes.generic
+#print axioms Cells.Prefixes.capacity
+#print axioms Cells.Prefixes.nativeLimits
+#print axioms Cells.Prefixes.correspondence

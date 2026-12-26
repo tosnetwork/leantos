@@ -441,6 +441,10 @@ def main(d):
     if b"sorryAx" in seed or seed.count(b"'SeedContext.") != 17:
         raise ValueError(seed)
     print(seed.decode())
+    digest_input = run(d, "lean", "-DwarningAsError=true", HERE / "DigestInput.lean")
+    if b"sorryAx" in digest_input or digest_input.count(b"'DigestInput.") != 22:
+        raise ValueError(digest_input)
+    print(digest_input.decode())
     verify_maps(d)
     inputs = list(rows())
     # Truncating ADD (0xa0) to one bit selects 0x800000, with a 16-bit charge.

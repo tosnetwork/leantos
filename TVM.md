@@ -1568,6 +1568,31 @@ They cover this instruction sequence and its projected results.
 They leave primitive implementations, malformed contexts and transient
 state during exceptions outside the proof.
 
+### Cell and slice digest inputs
+
+[DigestInput.lean](check/vm/DigestInput.lean) recovers the fixed
+HASHCU, HASHSU, SHA256U, SHA256C and HASHBU selector results for
+every budget. HASHCU reads an existing cell. HASHSU pays 500 gas
+to finalize a slice as a cell. The HASHBU fixture first executes NEWC
+and STS, then reads the builder without another finalization charge.
+SHA256U requires a whole number of bytes.
+
+For SHA256C the input is a decoded path of ordinary cells. Each
+entry supplies whole bytes, a partial-byte flag, a second-reference
+flag and the cache observation for the load. The VM rejects cell 513
+before loading it. A partial byte or a second reference instead fails
+after the load and before the byte charge. At most 512 ordinary
+cells of 127 bytes each fit well below the separate two MiB limit.
+Including exception handling, every cumulative fee fits in 16 bits.
+
+A successful walk supplies exactly the concatenated bytes to the
+external digest function. Splitting 33 bytes into 32 and 1 increases
+the body fee from 102 to 202 for cold loads. Repeating the walk
+with all cells cached saves 75 gas per previously cold cell.
+The repeated program includes DUP and SWAP and assumes both walks
+are well formed. The proof leaves cell decoding, cache membership
+and the digest primitives to the caller.
+
 ### General budgets for the public fixtures
 
 The four Lean projections have a common result rule. For fixed inputs
