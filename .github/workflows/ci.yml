@@ -71,12 +71,12 @@ jobs:
         run: |
           rev=$(python3 -B -c 'from check.compare import RTOS; print(RTOS)')
           python3 -IB check/updates/run.py --rtos "$RUNNER_TEMP/rtos" --fixture-revision "$rev"
-      - name: Check 3989 Lean theorems across fourteen rounds
+      - name: Check 4016 Lean theorems across fourteen rounds
         run: |
           mkdir "$RUNNER_TEMP/leantos"
           cp -R check "$RUNNER_TEMP/leantos/"
           python3 "$RUNNER_TEMP/leantos/check/ci-lean.py"
       - name: Report hosted scope
         run: |
-          echo 'Hosted checks cover all twenty-five Lean modules, the compound stack and extension pair audits, plain send trials, 73 candidate updates and 417 recorded predictions, native quorum and evidence controls.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Hosted checks cover all twenty-six Lean modules, the compound stack and extension pair audits, plain send trials, 73 candidate updates and 417 recorded predictions, native quorum and evidence controls.' >> "$GITHUB_STEP_SUMMARY"
           echo 'Full verification requires the separate leantos/full status on this SHA.' >> "$GITHUB_STEP_SUMMARY"
