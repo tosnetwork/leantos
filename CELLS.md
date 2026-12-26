@@ -1901,3 +1901,21 @@ when cache bits are enabled. Conversion recovers the ordered root values
 and canonical encoding. The argument is local to the observed graph.
 Relating native traversal and resource limits to this model remains a
 separate obligation.
+
+### Import order and physical slots
+
+The importer appends a row after processing its children. The model
+numbers the resulting table in reverse order. [Physical.ordered](check/cells/Prefixes.lean)
+checks the observed insertion order and the number of rows after structural
+compaction. For a valid table where equal structures have equal names, the
+check is equivalent to seeing the retained names in reverse table order
+without duplicates.
+
+[Physical.position](check/cells/Prefixes.lean) locates a row by its name
+in that sequence. Two rows share a slot exactly when their names agree.
+[Physical.outgoing](check/cells/Prefixes.lean) and
+[Physical.rootSlots](check/cells/Prefixes.lean) preserve the order and
+multiplicity of child references and roots. Readback still needs the
+width, evaluation, semantic read and mode conditions above. These
+statements concern the observed insertion sequence before reordering.
+They assume the native traversal supplies that sequence.
