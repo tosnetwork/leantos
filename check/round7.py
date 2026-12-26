@@ -9,7 +9,8 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from compare import ROOT, run
+import block_intake
+from compare import ROOT, run, source
 from native_scope import reviewed
 from round2 import RTOS, TOS
 from round5 import BINARIES
@@ -77,6 +78,21 @@ def equal(key, want, got):
         raise ValueError(f"{key}: {want} vs {got}")
 
 
+def intake(d, lean):
+    # Same Transfer.Rules revision as the public Lean inventory.
+    rules = "Transfer/Rules.lean"
+    (d / "Transfer").mkdir()
+    (d / rules).write_bytes(source(ROOT.parent / "tos", TOS, "formal/lean/" + rules))
+    log = run(d, *lean, "-o", "Transfer/Rules.olean", rules)
+    if b"sorryAx" in log:
+        raise ValueError(log)
+    out = subprocess.check_output(
+        [*lean, HERE / "Intake.lean"], cwd=d, env=dict(os.environ, LEAN_PATH=str(d))
+    ).decode()
+    block_intake.check(out)
+    print(out, end="")
+
+
 def replay(d, main):
     for file in ("Block.lean", "Oracle.lean"):
         shutil.copy(HERE / file, d)
@@ -85,6 +101,7 @@ def replay(d, main):
     if proofs.count(b"depends on axioms:") != 5 or b"sorryAx" in proofs:
         raise ValueError(proofs)
     print(proofs.decode())
+    intake(d, lean)
     good = [[0, 1, 2, 3, 4]]
     for bad in [[], good * 2, good + [[1, 2]], [[0, 1, 2, 3, 5]]]:
         try:
