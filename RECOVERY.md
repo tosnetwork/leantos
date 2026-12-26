@@ -1404,3 +1404,28 @@ of the archive and restore paths. No single proof links every native
 write to the model. Successful truncation after a repair veto, restarted
 network delivery and the interpretation of client-specific archives
 remain outside this evidence.
+
+## Envelope accounting across a checkpoint
+
+[Envelope.lean](check/recovery/Envelope.lean) follows one immutable message
+through enqueue, receipt, the destination block referenced by acknowledgement,
+and removal. These are ordered observations. Several may coincide. The
+reference height does not give the local arrival time of an acknowledgement.
+
+* Flow accounts for value and the remaining forwarding fee. A physically
+  retained entry after receipt contributes zero to the pending amount.
+* Dynamic accepts exactly the flags between two ordered stages. Its fold
+  reconstructs the stage at each height for a supplied ordered schedule.
+* Resume accepts arbitrary finite event lists. Starting at zero and finishing
+  at four implies exactly one receipt. At every split, running the prefix
+  then the suffix from its saved stage gives the same result as one pass.
+  The receipt contributions to amount and fee sum to one payment. Replaying
+  a segment containing a receipt after it has already run is rejected, even
+  with intervening events. Empty observations can repeat.
+
+This assumes stable identity, amount and fee, and a checkpoint that commits
+the stage and financial effects together. It does not prove that a node
+persists them atomically, that messages arrive, or that observed queue keys
+are unique. The batch sum counts list occurrences. The example covers a
+retained entry, a combined acknowledgement and removal, and a rejected
+second receipt. Run `lean -DwarningAsError=true check/recovery/Envelope.lean`.
