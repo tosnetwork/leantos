@@ -188,6 +188,18 @@ Completing the blocks and draining the queue recovers the original
 stream. Projecting the same trace onto block events preserves the
 state fold, fee partition and transaction uniqueness result above.
 
+[Archive queue recovery](check/recovery/ArchiveQueue.lean) adds the master
+checkpoint that authorizes shard progress. At any point in a valid trace
+we may insert a batch of master attempts, shard attempts and claims whose
+positions are strictly behind their respective cursors at that point.
+The final checkpoint and applied block sequence stay identical. The proof
+also preserves the state fold and fee sum, and assumes unique transaction
+IDs across the input chain for its no-duplicate conclusion. Output IDs
+may repeat. A failed attempt ahead of the shard cursor can become eligible
+after a master advance. The `nonStale` example shows why repeating an
+arbitrary failed batch would invalidate the result. This theorem concerns
+the abstract journal and assumes the stated durable outcomes.
+
 Each interrupted RocksDB replay produces a trace of 370 block
 attempts and 126 claim attempts. The attempts include a block and
 an acknowledgment interrupted before commit, three duplicate blocks,
