@@ -2040,3 +2040,19 @@ A larger requested count on the last frame therefore differs from
 supplying more bytes. These statements assume a known frame start
 and a successful exact decode. They exclude native I/O failures,
 allocation limits and arithmetic overflow in a caller.
+
+### Step and workspace budgets for decoded frames
+
+`Cells.Charges.billed` decodes a requested number of generic frames,
+then charges their schedules in order. For each frame with r root
+indices and n cells, the 64-bit model charges 12r + 1040n bytes of
+workspace plus n bytes when cache bits are enabled. Step charges
+include checksum chunks, index processing, root searches and cell
+work in reverse wire order. The `precise` theorem relates both final
+balances to the frame totals, the consumed prefix and the untouched
+suffix. A balance of zero is allowed.
+
+This is accounting after successful decoding. It assumes natural
+number arithmetic and a supplied hash function. It does not establish
+a native peak memory bound, equivalence of early exits, or the charges
+for malformed frames.
