@@ -1608,3 +1608,28 @@ not prove that a particular writer implements those transitions.
 Identity checks, accurate visibility observations, synchronization,
 concurrent updates and agreement with the separate state database
 remain outside this proof.
+
+### Saved state and formal application
+
+[Recovery.Ready](check/recovery/Recovery.lean) distinguishes the state
+bit (36), applied bit (42) and saved bit (48) of the handle word. Cold
+serialization clears the state bit when a state is unsaved. It preserves
+the applied bit. The table predicate means the matching state is readable
+at that position. A saved bit alone supplies no evidence of that lookup.
+
+For a fixed history, an exact initial applied prefix and the visible
+writes required by `Recovery.Applied.Trace`, `afterRestart` proves an
+equivalence. The positions that are applied and have readable cold state
+form exactly the final applied prefix if and only if each position in
+that prefix has the state bit, saved bit and matching table entry.
+Positions beyond the prefix may already have state. In particular,
+`preApplied` exhibits a saved state with a clear applied bit. The
+`ordinary` theorem checks that the engine can skip pre-application there
+while ordinary application still runs.
+
+For example, in twelve isolated ordinary restarts at revision `31cad433`,
+the final pre-applied shard changed from upper handle bits `0x30115` to
+`0x32515` after one application. Its state and queue bytes were unchanged.
+These observations do not establish visibility for arbitrary writers or
+retention during concurrent collection. The missing-table and unsaved
+examples describe abstract inputs without asserting production reachability.
