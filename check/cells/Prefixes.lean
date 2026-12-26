@@ -4193,3 +4193,197 @@ end Cells.FramesRun
 #print axioms Cells.FramesRun.roundtrip
 #print axioms Cells.FramesRun.truncated
 #print axioms Cells.FramesRun.stop
+
+
+namespace Cells.Octets
+open Layered (Item)
+open Inverse (Bytes)
+open FramesRun (Frame Valid decode bytes)
+
+variable {h : Roots.Hash} {lim w z n : Nat} {idx crc cache : Bool}
+    {rs raw bs rest : List Nat} {items edited : List Item} {ys : List Union.Child}
+    {f : Frame} {fs : List Frame}
+
+theorem row {x : Item} (v : Layered.valid w x) (fields : Bytes x.2.2) :
+    Bytes (Layered.wire w x) := by
+  obtain ⟨⟨⟨refs,_,len,p⟩,_⟩,tag,_⟩ := v
+  intro b hb
+  simp only [Layered.wire,List.mem_cons,List.mem_append] at hb
+  rcases hb with t|t|t|t|t
+  · cases he : x.1.special <;> simp [he] at t <;> split at t <;> omega
+  · omega
+  · exact fields _ t
+  · exact p _ t
+  · exact Wide.manyBytes _ _ _ t
+
+theorem envelope (a : w ≤ 4) (b : z ≤ 8)
+    (ok : ∀ x ∈ items, Layered.valid w x ∧ Bytes x.2.2) :
+    Bytes (Layered.frame idx crc cache w z rs items) := by
+  let body := items.flatMap (Layered.wire w)
+  let index := if idx then Layered.tableBytes cache w z rs items else []
+  let raw := [181,238,156,114,Cells.Frame.flag idx crc w + cache.toNat*32,z] ++
+    (Wide.emit w items.length ++ (Wide.emit w rs.length ++
+    (Wide.emit w 0 ++ (Wide.emit z body.length ++ (Wide.many w rs ++ (index ++ body))))))
+  have core : Bytes raw := by
+    intro i hi
+    simp only [raw,List.mem_append] at hi
+    rcases hi with t|t|t|t|t|t|t|t
+    · cases idx <;> cases crc <;> cases cache <;> simp [Cells.Frame.flag] at t <;> omega
+    · exact Wide.bytes _ _ _ t
+    · exact Wide.bytes _ _ _ t
+    · exact Wide.bytes _ _ _ t
+    · exact Wide.bytes _ _ _ t
+    · exact Wide.manyBytes _ _ _ t
+    · unfold index at t
+      split at t
+      · exact Wide.manyBytes _ _ _ t
+      · contradiction
+    · obtain ⟨x,hx,e⟩ := List.mem_flatMap.mp t
+      exact row (ok x hx).1 (ok x hx).2 i e
+  change Bytes (if crc then raw ++ Cells.Frame.checksum raw else raw)
+  split
+  · intro i hi
+    rcases List.mem_append.mp hi with t|t
+    · exact core _ t
+    · exact Wide.bytes _ _ _ (List.mem_reverse.mp t)
+  · exact core
+
+theorem decorated {flags : List Bool}
+    (v : ∀ x ∈ items, Layered.valid w x)
+    (ok : Weighed.decorate h lim items flags = some edited) :
+    edited.length = items.length ∧ ∀ x ∈ edited, Layered.valid w x ∧ Bytes x.2.2 := by
+  obtain ⟨cs,p,t⟩ := Option.bind_eq_some_iff.mp ok
+  obtain ⟨xs,b,e⟩ := Option.bind_eq_some_iff.mp t
+  cases e
+  exact ⟨(StoredGraph.shape _ _).1,
+    StoredGraph.preserve p b v _ (StoredGraph.supplied _ _)⟩
+
+theorem written (fit : Layered.fits w z rs items) (ok : Normal.read h lim items rs = some ys)
+    (mode : cache = true → idx = true)
+    (e : Weighed.write h lim idx crc cache items rs = some raw) : Bytes raw := by
+  obtain ⟨out,p,q,_,hi,_⟩ := Weighed.internal (crc:=crc) fit ok mode
+  rw [e] at q
+  rw [Option.some.inj q]
+  have g := (Normal.successful ok).1
+  have fit' := Normal.fits (Normal.available g) (Normal.outputLegal (cache:=cache) g fit)
+  rw [← Weighed.canonical] at fit'
+  obtain ⟨_,a,_,_,_,_,_,_,v⟩ := fit'
+  obtain ⟨len,valid⟩ := decorated v p
+  unfold Normal.emit
+  simp only [Normal.width,len]
+  exact envelope a hi valid
+
+theorem output (v : Valid h lim idx crc cache f) : Bytes f.output := by
+  obtain ⟨d,q,ok⟩ := v
+  obtain ⟨r,mode,nd⟩ := Entry.admission ok
+  obtain ⟨a,b⟩ := (Entry.exact d r mode nd).mp ok
+  exact written q.fit q.read mode ((Output.matchesIff q.read a).mp b)
+
+theorem narrow (d : Bytes bs) : (bs.map UInt8.ofNat).map UInt8.toNat = bs := by
+  rw [List.map_map]
+  exact List.map_congr_left (g:=id) (fun x hx => by
+    simp [Nat.mod_eq_of_lt (d x hx)]) |>.trans (List.map_id _)
+
+def wire (fs : List Frame) := (fs.flatMap Frame.output).map UInt8.ofNat
+
+theorem joined (vs : ∀ x ∈ fs, Valid h lim idx crc cache x) :
+    Bytes (fs.flatMap Frame.output) := by
+  intro i hi
+  obtain ⟨x,hx,e⟩ := List.mem_flatMap.mp hi
+  exact output (vs x hx) _ e
+
+theorem exactWire (vs : ∀ x ∈ fs, Valid h lim idx crc cache x) :
+    (wire fs).map UInt8.toNat = fs.flatMap Frame.output := narrow (joined vs)
+
+theorem frameLimit (v : Valid h lim idx crc cache f) :
+    f.output.length < 2^41 := by
+  have e := narrow (output v)
+  obtain ⟨d,_,p⟩ := v
+  obtain ⟨_,_,_,_,_,_,_,⟨_,_,load⟩,_⟩ := Entry.result d p
+  have t := load false
+  rw [← e] at t
+  simpa only [List.length_map] using Prefixes.budget t
+
+theorem bound (vs : ∀ x ∈ fs, Valid h lim idx crc cache x) :
+    (wire fs).length ≤ fs.length * (2^41-1) := by
+  simp only [wire,List.length_map]
+  induction fs with
+  | nil => simp
+  | cons x xs ih =>
+    have a := frameLimit (vs x (by simp))
+    have b := ih (fun y hy => vs y (by simp [hy]))
+    rw [List.flatMap_cons,List.length_append,List.length_cons,Nat.succ_mul]
+    omega
+
+theorem semantic (data : Bytes bs) (ok : FramesRun.scan (decode h lim idx crc cache) n bs = some (fs,rest))
+    (tail : List Nat) :
+    Prefixes.readMany h lim n ((wire fs).map UInt8.toNat ++ tail) =
+      Prefixes.readMany h lim n (bytes fs ++ tail) := by
+  have vs := (FramesRun.recover data ok).2.2
+  rw [exactWire vs]
+  exact FramesRun.roundtrip data ok (fun x hx => output (vs x hx)) _
+
+def values (fs : List Frame) := fs.map fun x => (x.view.values,x.view.plain)
+
+theorem read (vs : ∀ x ∈ fs, Valid h lim idx crc cache x) (tail : List Nat) :
+    Prefixes.readMany h lim fs.length ((wire fs).map UInt8.toNat ++ tail) =
+      (values fs,tail) := by
+  rw [exactWire vs]
+  have a := Prefixes.batch (FramesRun.destinations vs (fun x hx => output (vs x hx))) false tail
+  simpa [FramesRun.packets,Prefixes.pieces,List.flatMap_map,Function.comp_def,values] using a
+
+theorem append (xs ys : List Frame) : wire (xs ++ ys) = wire xs ++ wire ys := by
+  simp [wire]
+
+theorem resume (xs ys : List Frame) (data : Bytes bs)
+    (ok : FramesRun.scan (decode h lim idx crc cache) n bs = some (xs ++ ys,rest))
+    (tail : List Nat) :
+    Prefixes.readMany h lim xs.length ((wire (xs ++ ys)).map UInt8.toNat ++ tail) =
+      (values xs,(wire ys).map UInt8.toNat ++ tail) ∧
+    Prefixes.readMany h lim ys.length ((wire ys).map UInt8.toNat ++ tail) = (values ys,tail) := by
+  have vs := (FramesRun.recover data ok).2.2
+  rw [append,List.map_append,List.append_assoc]
+  exact ⟨read (fun x hx => vs x (by simp [hx])) _,read (fun x hx => vs x (by simp [hx])) _⟩
+
+theorem lastCut {k : Nat} (vs : ∀ x ∈ fs, Valid h lim idx crc cache x)
+    (v : Valid h lim idx crc cache f) (lt : k < f.output.length) (extra : Nat) :
+    let tail := ((f.output.map UInt8.ofNat).take k).map UInt8.toNat
+    Prefixes.readMany h lim (fs.length+(extra+1)) ((wire fs).map UInt8.toNat ++ tail) =
+      (values fs,tail) := by
+  have e := narrow (output v)
+  obtain ⟨d,_,p⟩ := v
+  obtain ⟨_,_,_,_,_,_,_,_,c⟩ := Entry.result d p
+  rw [← e] at c
+  have a := Prefixes.lastCut (FramesRun.destinations vs (fun x hx => output (vs x hx)))
+    false c (n:=k) (by simpa using lt) extra
+  rw [exactWire vs]
+  simpa [FramesRun.packets,Prefixes.pieces,List.flatMap_map,Function.comp_def,values] using a
+
+theorem result {src : List UInt8}
+    (ok : FramesRun.scan (decode h lim idx crc cache) n (src.map UInt8.toNat) = some (fs,rest)) :
+    fs.length = n ∧ (wire fs).length ≤ n * (2^41-1) ∧
+    (wire fs).map UInt8.toNat = fs.flatMap Frame.output ∧
+    ∀ tail : List UInt8, Prefixes.readMany h lim n ((wire fs ++ tail).map UInt8.toNat) =
+      (values fs,tail.map UInt8.toNat) := by
+  obtain ⟨rfl,_,vs⟩ := FramesRun.recover (Prefixes.bytes _) ok
+  refine ⟨rfl,bound vs,exactWire vs,?_⟩
+  intro tail
+  rw [List.map_append]
+  exact read vs _
+end Cells.Octets
+#print axioms Cells.Octets.row
+#print axioms Cells.Octets.envelope
+#print axioms Cells.Octets.decorated
+#print axioms Cells.Octets.written
+#print axioms Cells.Octets.output
+#print axioms Cells.Octets.narrow
+#print axioms Cells.Octets.joined
+#print axioms Cells.Octets.exactWire
+#print axioms Cells.Octets.frameLimit
+#print axioms Cells.Octets.bound
+#print axioms Cells.Octets.semantic
+#print axioms Cells.Octets.read
+#print axioms Cells.Octets.append
+#print axioms Cells.Octets.resume
+#print axioms Cells.Octets.lastCut
+#print axioms Cells.Octets.result

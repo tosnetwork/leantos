@@ -2002,10 +2002,23 @@ with any replacement tail. An unrestricted memory reader is outside
 this statement because its CRC may cover the tail.
 
 A scan can be split at any frame boundary. The first call retains
-the remaining bytes and the second resumes on that suffix. Given
-byte-valued outputs, reading the concatenated generated frames with
-the same count recovers the original ordered values and canonical
-encodings while leaving the suffix intact. Requesting even one frame
+the remaining bytes and the second resumes on that suffix. Reading
+the generated frames with the same count recovers the original
+ordered values and canonical encodings while leaving the suffix
+intact. Requesting even one frame
 beyond a valid sequence ending in a strict prefix of the next valid
 frame fails. This is an all-or-nothing model result. It specifies
 neither native cursor positions after errors nor crash persistence.
+
+[Octets.result](check/cells/Prefixes.lean) derives the output byte
+range from successful decoding. It accounts for the descriptors,
+stored fields, payloads, references, header, index and checksum.
+Conversion of the concatenated output to UInt8 preserves every element.
+Reading that output with any byte suffix returns the ordered values
+and canonical encodings and leaves the suffix unchanged.
+
+Each emitted frame is shorter than 2^41 bytes, so a sequence of n
+frames occupies at most n times (2^41 minus one) bytes. This arithmetic
+bound does not guarantee available memory. Octets.lastCut covers a
+reader returning the completed frames and the unconsumed strict prefix
+of the next output frame, even with extra read requests.
