@@ -721,13 +721,14 @@ It does not verify the text parser, extraction from Rattle or compiled code.
 
 ### Mixed replay records
 
-The restored TVM pass composes the division model with nineteen more
+The restored TVM pass composes the division model with twenty-two more
 commands. Each route uses the earlier route as its fallback. Each
 `routeExact` proof relates the driver calculations to their Machine
 counterparts at the same decoded inputs.
 
 | Commands | Lean namespace | Operations |
 |---|---|---|
+| 2018–2020 | ReplayFlow | Reference targets, argument passing and exceptions |
 | 2022–2023 | ReplayControl | Registers and exit flow |
 | 2030–2035 | ReplayState | Parameters, globals, addresses, dictionary wire fields, division and configuration queries |
 | 2036–2038 | ReplayDict | Dictionary reads, updates and prefix operations |
@@ -743,9 +744,9 @@ streams agree on every list of natural numbers at every fuel limit.
 `retained` preserves the outputs of a completed prefix when the remaining
 tokens are rejected or outside these routes. An unknown opcode with fuel
 remaining is outside this model. A truncated record or invalid key is
-refused. The two streams share framing, so six independent compile-time
+refused. The two streams share framing, so seven independent compile-time
 checks fix the widths, two-record output, truncated suffix, key limit and
-outside case. The inventory now checks 145 replay results including the
+outside case. The inventory now checks 158 replay results including the
 40 for division. Text parsing and source extraction remain separate.
 
 For 2022 and 2023 the [control projections](check/bridge/ReplayControl.lean)
@@ -757,3 +758,12 @@ kind at least 11. For exit flow the model accepts modes 0 and 1, modes
 A refusal outside these shapes makes no prediction about the native
 driver. The register loop proof relates repeated charging to the gas
 limit. The exit proof checks the marker, cost and output together.
+
+[ReplayFlow](check/bridge/ReplayFlow.lean) handles unsigned 32-bit budgets.
+Command 2018 checks target reference and stack requirements, including
+the checks inside the native helper. It relates bit selection on a
+32-bit word to signed division and accounts for the first unaffordable
+step. Command 2019 covers argument counts, stack restoration and fault
+priority. The model excludes kinds 2 and 8 when the continuation field
+is 2. It makes no prediction about native rejection in these cases.
+Command 2020 checks the exception number, argument and charged result.
