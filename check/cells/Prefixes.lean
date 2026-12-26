@@ -2496,3 +2496,131 @@ theorem readback (fit : Layered.fits w z rs items) (ok : Normal.read h lim items
 #print axioms positions
 #print axioms readback
 end Cells.Census
+
+namespace Cells.Physical
+open Classes Import
+variable {cs : List Record} {d : Names} {i j : Nat} {seen : List (List Nat)}
+
+-- Import appends at the right, while Lean numbers the postorder table backwards.
+def slot (cs : List Record) (i : Nat) :=
+  (compact cs).length - 1 - Reindex.slot (table cs) i
+
+def check (cs : List Record) (d : Names) (seen : List (List Nat)) :=
+  decide (seen = ((Census.unique cs.length d).map d).reverse) &&
+  decide (seen.length = (prepare cs).2.length)
+
+theorem reverseDistinct {l : List (List Nat)} (a : l.Nodup) : l.reverse.Nodup := by
+  apply List.pairwise_reverse.mpr
+  exact List.Pairwise.imp (fun e => Ne.symm e) a
+
+theorem covered (ok : check cs d seen = true) :
+    Census.Inventory cs.length d seen ∧ seen.length = (compact cs).length := by
+  simp only [check,Bool.and_eq_true,decide_eq_true_eq,prepareEq] at ok
+  refine ⟨?_,of_decide_eq_true ok.2⟩
+  rw [ok.1]
+  have full := Census.inventory cs.length d
+  exact ⟨reverseDistinct full.1,fun x => List.mem_reverse.trans (full.2 x)⟩
+
+theorem ordered (v : Depth.Valid cs) (s : Stable cs d) :
+    check cs d seen = true ↔ seen.Nodup ∧ seen = ((kept cs).map d).reverse := by
+  constructor
+  · intro ok
+    obtain ⟨full,count⟩ := covered ok
+    rw [Census.size full,compact,List.length_map] at count
+    have same := (Census.subset v s).eq_of_length count
+    refine ⟨full.1,?_⟩
+    rw [← same]
+    simp only [check,Bool.and_eq_true] at ok; exact of_decide_eq_true ok.1
+  rintro ⟨nd,eq⟩
+  have support : Census.witness cs.length d seen = true := by
+    apply Census.witnessIff.mpr
+    refine ⟨nd,?_⟩
+    intro a ha
+    rw [eq,List.mem_reverse] at ha
+    obtain ⟨k,hk,rfl⟩ := List.mem_map.mp ha
+    exact ((Census.inventory _ _).2 _).mpr ⟨k,(retainedIff.mp hk).1,rfl⟩
+  have count : seen.length = (compact cs).length := by
+    simp only [eq,List.length_reverse,List.length_map,compact]
+  have full := ((Census.enough v s support).mp (Nat.le_of_eq count.symm)).1
+  rw [Census.size full,compact,List.length_map] at count
+  have same := (Census.subset v s).eq_of_length count
+  simp only [check,Bool.and_eq_true,decide_eq_true_eq,same,prepareEq,eq,compact,List.length_reverse,List.length_map,and_self]
+
+theorem position (v : Depth.Valid cs) (s : Stable cs d)
+    (ok : check cs d seen = true) (hi : i < cs.length) :
+    slot cs i < seen.length ∧ seen[slot cs i]? = some (d i) ∧
+    seen.idxOf (d i) = slot cs i := by
+  obtain ⟨nd,orderedNames⟩ := (ordered v s).mp ok
+  have t := (entry hi).2
+  have p := List.idxOf_lt_length_of_mem (retained v hi)
+  obtain ⟨_,k,idp,_⟩ := representative v hi
+  have same := s _ k _ hi (terms v k hi idp)
+  have a : seen[slot cs i]? = some (d i) := by
+    rw [orderedNames,slot,t,index,compact,List.length_map,List.getElem?_reverse]
+    · rw [List.length_map,show (kept cs).length-1-((kept cs).length-1-(kept cs).idxOf (keys cs i))
+        = (kept cs).idxOf (keys cs i) by omega]
+      rw [List.getElem?_map,List.getElem?_eq_getElem p]
+      simp only [List.getElem_idxOf,Option.map_some,same]
+    · rw [List.length_map]; omega
+  obtain ⟨b,e⟩ := List.getElem?_eq_some_iff.mp a
+  exact ⟨b,a,by rw [← e]; exact nd.idxOf_getElem _ _⟩
+
+theorem faithful (v : Depth.Valid cs) (s : Stable cs d)
+    (ok : check cs d seen = true) (hi : i < cs.length) (hj : j < cs.length) :
+    slot cs i = slot cs j ↔ d i = d j := by
+  have a := position v s ok hi
+  have b := position v s ok hj
+  constructor
+  · intro eq
+    exact Option.some.inj (a.2.1.symm.trans ((congrArg (fun n => seen[n]?) eq).trans b.2.1))
+  intro eq
+  rw [← a.2.2,← b.2.2,eq]
+
+theorem sequence (v : Depth.Valid cs) (s : Stable cs d)
+    (ok : check cs d seen = true) (refs : List Nat) (bound : ∀ i ∈ refs, i < cs.length) :
+    (refs.map d).map (fun name => seen.idxOf name) = refs.map (slot cs) ∧
+    (refs.map (slot cs)).map (fun k => seen[k]?) = (refs.map d).map some := by
+  simp only [List.map_map,Function.comp_def]
+  exact ⟨List.map_congr_left fun _ a => (position v s ok (bound _ a)).2.2,
+         List.map_congr_left fun _ a => (position v s ok (bound _ a)).2.1⟩
+
+theorem outgoing (v : Depth.Valid cs) (s : Stable cs d)
+    (ok : check cs d seen = true) (hi : i < cs.length) :
+    (compact cs).reverse[slot cs i]? = some (Reindex.move (table cs) (Visit.cell cs i)) ∧
+    ((Visit.edges cs i).map d).map (fun name => seen.idxOf name) = (Visit.edges cs i).map (slot cs) := by
+  have e := stored v hi
+  obtain ⟨b,_⟩ := List.getElem?_eq_some_iff.mp e
+  refine ⟨?_,(sequence v s ok _ (fun _ a => (Visit.forward v hi a).2)).1⟩
+  rw [List.getElem?_reverse,slot]
+  · rw [show (compact cs).length-1-((compact cs).length-1-Reindex.slot (table cs) i)
+      = Reindex.slot (table cs) i by omega]
+    exact e
+  · unfold slot; omega
+
+theorem rootSlots (v : Depth.Valid cs) (s : Stable cs d)
+    (ok : check cs d seen = true) (rs : List Nat) (starts : Visit.starts cs rs) :
+    (rs.map d).map (fun name => seen.idxOf name) = rs.map (slot cs) ∧
+    (rs.map (slot cs)).map (fun k => seen[k]?) = (rs.map d).map some :=
+  sequence v s ok rs starts
+
+theorem readback {items : List Layered.Item} {rs : List Nat} {w z lim : Nat}
+    {h : Roots.Hash} {idx crc cache : Bool} {ys xs : List Union.Child} {label : Union.Child → List Nat}
+    (fit : Layered.fits w z rs items) (ok : Normal.read h lim items rs = some ys)
+    (p : items.mapM Layered.project = some ws) (b : Layered.build h false lim 0 ws = some xs)
+    (e : check (post (items.map Normal.key) rs).2 (names (items.map Normal.key) rs xs label) seen = true)
+    (mode : cache = true → idx = true) :
+    ∃ dst, Census.directWrite h lim idx crc cache items rs (names (items.map Normal.key) rs xs label) = some dst ∧
+      Weighed.write h lim idx crc cache items rs = some dst ∧
+      Prefixes.convert h lim dst = some (ys,Normal.encode true true true items rs) := by
+  refine Census.readback (observed:=seen) fit ok p b ?_ mode
+  exact (Census.checked (Normal.successful ok).1 (Normal.keyed p b).2).mpr (covered e)
+#print axioms reverseDistinct
+#print axioms covered
+#print axioms ordered
+#print axioms position
+#print axioms faithful
+#print axioms sequence
+#print axioms outgoing
+#print axioms rootSlots
+#print axioms readback
+end Cells.Physical
