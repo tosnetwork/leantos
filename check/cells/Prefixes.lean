@@ -4559,3 +4559,241 @@ end Cells.Windows
 #print axioms Cells.Windows.extract
 #print axioms Cells.Windows.atFrame
 #print axioms Cells.Windows.result
+
+
+namespace Cells.Charges
+
+inductive Call where
+  | step
+  | workspace (bytes : Nat)
+  deriving BEq, Repr
+
+def steps : List Call → Nat
+  | [] => 0
+  | .step::xs => 1 + steps xs
+  | .workspace _::xs => steps xs
+
+def space : List Call → Nat
+  | [] => 0
+  | .step::xs => space xs
+  | .workspace k::xs => k + space xs
+
+def run (s b : Nat) : List Call → Option (Nat × Nat)
+  | [] => some (s,b)
+  | .step::xs => if 1 ≤ s then run (s-1) b xs else none
+  | .workspace k::xs => if k ≤ b then run s (b-k) xs else none
+
+variable {s b i j : Nat} {xs ys : List Call}
+
+theorem execute (s b : Nat) (xs : List Call) :
+    run s b xs = if steps xs ≤ s ∧ space xs ≤ b then some (s-steps xs,b-space xs) else none := by
+  induction xs generalizing s b with
+  | nil => simp [run,steps,space]
+  | cons x xs ih =>
+    cases x <;> rw [run] <;> split <;> simp [steps,space,ih] <;> grind
+
+theorem admitted :
+    run s b xs = some (i,j) ↔ s = steps xs + i ∧ b = space xs + j := by
+  rw [execute]
+  split <;> simp <;> omega
+
+theorem refused :
+    run s b xs = none ↔ s < steps xs ∨ b < space xs := by
+  rw [execute]
+  split <;> simp <;> omega
+
+theorem tight (xs : List Call) : run (steps xs) (space xs) xs = some (0,0) :=
+  admitted.mpr (by simp)
+
+theorem append (s b : Nat) (xs ys : List Call) :
+    run s b (xs ++ ys) = (run s b xs).bind (fun p => run p.1 p.2 ys) := by
+  induction xs generalizing s b with
+  | nil => rfl
+  | cons x xs ih =>
+    cases x <;> simp only [List.cons_append,run] <;> split <;> simp [ih]
+
+theorem stepCut (xs ys : List Call) (b : Nat) (ok : space xs ≤ b) :
+    run (steps xs) b xs = some (0,b-space xs) ∧
+    run (steps xs) b (xs ++ .step::ys) = none := by
+  have e := (admitted (s:=steps xs) (b:=b) (xs:=xs) (i:=0) (j:=b-space xs)).mpr (by omega)
+  exact ⟨e,by rw [append,e];rfl⟩
+
+theorem workspaceCut (xs ys : List Call) (s k : Nat) (ok : steps xs ≤ s) (pos : 0 < k) :
+    run s (space xs + k - 1) xs = some (s-steps xs,k-1) ∧
+    run s (space xs + k - 1) (xs ++ .workspace k::ys) = none := by
+  have e := (admitted (s:=s) (b:=space xs+k-1) (xs:=xs) (i:=s-steps xs) (j:=k-1)).mpr (by omega)
+  refine ⟨e,?_⟩
+  rw [append,e]
+  simp [run,show ¬ k ≤ k-1 by omega]
+
+def read (h : Roots.Hash) (lim n s b : Nat) (src : List UInt8) (xs : List Call) := do
+  let balance ← run s b xs
+  let decoded ← FramesRun.scan (FramesRun.decode h lim true true true) n (src.map UInt8.toNat)
+  return (balance,decoded)
+
+theorem accepted {h : Roots.Hash} {lim n : Nat} {src : List UInt8} {fs : List FramesRun.Frame}
+    {tail : List Nat} :
+    read h lim n s b src xs = some ((i,j),fs,tail) ↔
+      s = steps xs + i ∧ b = space xs + j ∧ fs.length = n ∧
+      src.map UInt8.toNat = FramesRun.bytes fs ++ tail ∧
+      ∀ f ∈ fs, FramesRun.Valid h lim true true true f := by
+  simp only [read,Option.bind_eq_bind,Option.bind_eq_some_iff,Option.pure_def,Option.some.injEq,Prod.mk.injEq]
+  rw [← FramesRun.exact (Prefixes.bytes _)]
+  constructor
+  · rintro ⟨⟨a,c⟩,p,⟨f,t⟩,q,⟨rfl,rfl⟩,rfl,rfl⟩
+    exact ⟨(admitted.mp p).1,(admitted.mp p).2,q⟩
+  · rintro ⟨u,v,q⟩
+    exact ⟨_,admitted.mpr ⟨u,v⟩,_,q,rfl,rfl⟩
+end Cells.Charges
+#print axioms Cells.Charges.execute
+#print axioms Cells.Charges.admitted
+#print axioms Cells.Charges.refused
+#print axioms Cells.Charges.tight
+#print axioms Cells.Charges.append
+#print axioms Cells.Charges.stepCut
+#print axioms Cells.Charges.workspaceCut
+#print axioms Cells.Charges.accepted
+
+
+namespace Cells.Charges
+
+open Call
+open Layered (Item)
+
+def ticks (n : Nat) := List.replicate n Call.step
+
+def probes (i : Nat) : List Nat → Nat
+  | [] => 0
+  | r::rs => 1 + if i = r then 0 else probes i rs
+
+def cellSteps (roots : List Nat) (p : Item × Nat) :=
+  let x := p.1
+  let r := x.1.refs.length
+  let levels := Levels.count x.2.1
+  let later := if x.1.special && r == 0 then 0 else levels
+  let fields := x.2.2.length
+  let size := x.1.payload.length
+  let search := if fields == 0 then 0 else probes p.2 roots
+  1 + search + r + (11 + size + 34*r + 63)/64 + later*((43 + 34*r + 63)/64) +
+    (2 + fields + size + 63)/64
+
+def rows (rs : List Nat) (ps : List (Item × Nat)) :=
+  ps.flatMap fun p => ticks (cellSteps rs p) ++ [workspace 1024]
+
+def schedule (crc cache : Bool) (len : Nat) (rs : List Nat) (items : List Item) :=
+  let n := items.length
+  let r := rs.length
+  [step,workspace (4*r)] ++ ticks r ++ ticks (if crc then (len+63)/64 else 0) ++
+  [workspace (8*n)] ++ ticks n ++ [workspace (8*n)] ++
+  (if cache then [workspace n] ++ ticks (2*n) else []) ++
+  rows rs items.zipIdx.reverse ++ [workspace (8*r)] ++ ticks r
+
+def allocation (cache : Bool) (r n : Nat) := 12*r + 1040*n + if cache then n else 0
+
+theorem probesBound (i : Nat) (xs : List Nat) : probes i xs ≤ xs.length := by
+  induction xs with
+  | nil => simp [probes]
+  | cons x xs ih => rw [probes,List.length_cons]; split <;> omega
+
+theorem probesMiss (i : Nat) (xs : List Nat) (h : i ∉ xs) : probes i xs = xs.length := by
+  induction xs with
+  | nil => rfl
+  | cons x xs ih =>
+    simp only [List.mem_cons,not_or] at h
+    simp [probes,h.1,ih h.2,Nat.add_comm]
+
+theorem spaceAppend (xs ys : List Call) : space (xs ++ ys) = space xs + space ys := by
+  induction xs with
+  | nil => simp [space]
+  | cons x xs ih => cases x <;> simp [space,ih,Nat.add_assoc]
+
+theorem stepsAppend (xs ys : List Call) : steps (xs ++ ys) = steps xs + steps ys := by
+  induction xs with
+  | nil => simp [steps]
+  | cons x xs ih => cases x <;> simp [steps,ih,Nat.add_assoc]
+
+theorem tickCosts (n : Nat) : space (ticks n) = 0 ∧ steps (ticks n) = n := by
+  induction n with
+  | zero => simp [ticks,space,steps]
+  | succ n ih =>
+    unfold ticks at *
+    simp [List.replicate_succ,space,steps,ih,Nat.add_comm]
+
+theorem rowCosts (rs : List Nat) (ps : List (Item × Nat)) :
+    space (rows rs ps) = 1024 * ps.length ∧ steps (rows rs ps) = (ps.map (cellSteps rs)).sum := by
+  induction ps with
+  | nil => simp [rows,space,steps]
+  | cons p ps ih =>
+    unfold rows at *
+    simp only [List.flatMap_cons,spaceAppend,stepsAppend,List.map_cons,List.sum_cons,
+      (tickCosts _).1,(tickCosts _).2,space,steps,ih.1,ih.2,List.length_cons,Nat.mul_succ]
+    omega
+
+theorem totalSpace (crc cache : Bool) (len : Nat) (rs : List Nat) (items : List Item) :
+    space (schedule crc cache len rs items) = allocation cache rs.length items.length := by
+  cases cache <;> simp only [schedule,allocation,spaceAppend,(tickCosts _).1,
+    (rowCosts _ _).1,space,List.length_reverse,List.length_zipIdx,Bool.false_eq_true,
+    ↓reduceIte] <;> omega
+
+def work (crc cache : Bool) (len : Nat) (rs : List Nat) (items : List Item) :=
+  1 + 2*rs.length + items.length + (if crc then (len+63)/64 else 0) +
+    (if cache then 2*items.length else 0) +
+    (items.zipIdx.reverse.map (cellSteps rs)).sum
+
+theorem totalSteps (crc cache : Bool) (len : Nat) (rs : List Nat) (items : List Item) :
+    steps (schedule crc cache len rs items) = work crc cache len rs items := by
+  cases cache <;> simp only [schedule,work,stepsAppend,(tickCosts _).2,
+    (rowCosts _ _).2,steps,Bool.false_eq_true,↓reduceIte] <;> omega
+
+def costs (f : FramesRun.Frame) :=
+  schedule f.view.head.crc f.view.head.cache f.input.length f.view.roots f.view.items
+
+def billed (h : Roots.Hash) (lim n s b : Nat) (src : List UInt8) := do
+  let (fs,rest) ← FramesRun.scan (FramesRun.decode h lim true true true) n (src.map UInt8.toNat)
+  let balance ← run s b (fs.flatMap costs)
+  return (balance,fs,rest)
+
+theorem costList (fs : List FramesRun.Frame) :
+    space (fs.flatMap costs) =
+      (fs.map fun f => allocation f.view.head.cache f.view.roots.length f.view.items.length).sum ∧
+    steps (fs.flatMap costs) =
+      (fs.map fun f => work f.view.head.crc f.view.head.cache f.input.length f.view.roots f.view.items).sum := by
+  induction fs with
+  | nil => simp [space,steps]
+  | cons f fs ih =>
+    simp only [List.flatMap_cons,spaceAppend,stepsAppend,List.map_cons,List.sum_cons,ih.1,ih.2]
+    simp [costs,totalSteps,totalSpace]
+
+variable {h : Roots.Hash} {lim n s b i j : Nat} {src : List UInt8} {fs : List FramesRun.Frame}
+    {tail : List Nat}
+
+theorem selected :
+    billed h lim n s b src = some ((i,j),fs,tail) ↔
+    read h lim n s b src (fs.flatMap costs) = some ((i,j),fs,tail) := by
+  simp only [billed,read,Option.bind_eq_bind,Option.bind_eq_some_iff,Option.pure_def,
+    Option.some.injEq,Prod.mk.injEq]
+  constructor
+  · rintro ⟨⟨f,t⟩,p,⟨a,c⟩,q,⟨rfl,rfl⟩,rfl,rfl⟩
+    exact ⟨_,q,_,p,rfl,rfl⟩
+  · rintro ⟨⟨a,c⟩,q,⟨f,t⟩,p,⟨rfl,rfl⟩,rfl,rfl⟩
+    exact ⟨_,p,_,q,rfl,rfl,rfl⟩
+
+theorem precise :
+    billed h lim n s b src = some ((i,j),fs,tail) ↔
+    s = (fs.map fun f => work f.view.head.crc f.view.head.cache f.input.length f.view.roots f.view.items).sum + i ∧
+    b = (fs.map fun f => allocation f.view.head.cache f.view.roots.length f.view.items.length).sum + j ∧
+    fs.length = n ∧ src.map UInt8.toNat = FramesRun.bytes fs ++ tail ∧
+      ∀ f ∈ fs, FramesRun.Valid h lim true true true f := by
+  rw [selected,accepted,(costList fs).1,(costList fs).2]
+end Cells.Charges
+#print axioms Cells.Charges.probesBound
+#print axioms Cells.Charges.probesMiss
+#print axioms Cells.Charges.spaceAppend
+#print axioms Cells.Charges.stepsAppend
+#print axioms Cells.Charges.tickCosts
+#print axioms Cells.Charges.rowCosts
+#print axioms Cells.Charges.totalSpace
+#print axioms Cells.Charges.totalSteps
+#print axioms Cells.Charges.costList
+#print axioms Cells.Charges.selected
+#print axioms Cells.Charges.precise

@@ -71,7 +71,7 @@ jobs:
         run: |
           rev=$(python3 -B -c 'from check.compare import RTOS; print(RTOS)')
           python3 -IB check/updates/run.py --rtos "$RUNNER_TEMP/rtos" --fixture-revision "$rev"
-      - name: Check 4476 Lean theorems across fourteen rounds
+      - name: Check 4495 Lean theorems across fourteen rounds
         run: |
           mkdir "$RUNNER_TEMP/leantos"
           cp -R check "$RUNNER_TEMP/leantos/"
