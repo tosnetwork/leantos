@@ -29,6 +29,13 @@ NAMES = [
     "Gate.limits",
     "Gate.deterministic",
     "Gate.width",
+    "Park.happensBefore",
+    "Park.exactNine",
+    "Park.force",
+    "Park.service",
+    "Park.markerAlone",
+    "Park.stablePeak",
+    "Park.decision",
 ]
 
 
