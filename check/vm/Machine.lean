@@ -18972,3 +18972,188 @@ end Machine.Checkpoint.Closed
 #print axioms Machine.Checkpoint.Closed.liveSaves
 #print axioms Machine.Checkpoint.Closed.exactPair
 #print axioms Machine.Checkpoint.Closed.publication
+namespace Machine.Checkpoint.Packet
+open Multi
+abbrev Bytes := List Nat
+
+def commits : Nat → Bytes
+| 0 => []
+| n+1 => 0xf8 :: 0x0f :: commits n
+
+def count : Bytes → Nat × Bytes
+| 0xf8 :: 0x0f :: xs => let (n,ys) := count xs; (n+1,ys)
+| xs => (0,xs)
+
+theorem counted (n : Nat) (xs : Bytes) (stop : count xs = (0,xs)) :
+    count (commits n ++ xs) = (n,xs) := by
+  induction n with
+  | zero => exact stop
+  | succ n ih => simp only [commits,List.cons_append,count,ih]
+
+structure Plan where
+  rev : Bool
+  i : Nat
+  j : Nat
+  k : Nat
+  deriving DecidableEq, Repr
+
+def put (rev : Bool) : Bytes := [0x88,0xed,if rev then 0x55 else 0x54]
+
+def code (p : Plan) : Bytes :=
+  put false ++ put true ++ commits p.i ++ put p.rev ++ commits p.j ++
+    put (!p.rev) ++ commits p.k ++ [0xf2,0x10]
+
+def leaves (rev : Bool) : Bytes :=
+  [1,2,3,4,0,2,1,0,2,2,0,2,if rev then 4 else 3,0,2,if rev then 3 else 4]
+
+def wire (p : Plan) : Bytes :=
+  let len := (code p).length
+  [181,238,156,114,1,1,5,1,0,len+18,0,4,2*len] ++ code p ++ leaves p.rev
+
+def scan (bs : Bytes) : Option Plan := do
+  let 181::238::156::114::1::1::5::1::0::_::0::4::_::
+    136::237::84::136::237::85::rest := bs | none
+  let (i,136::237::x::ys) := count rest | none
+  let (j,136::237::_::zs) := count ys | none
+  let (k,_) := count zs
+  return ⟨x == 85,i,j,k⟩
+
+def parse (bs : Bytes) : Option Plan := do
+  let p ← scan bs
+  if (code p).length ≤ 127 ∧ bs = wire p then some p else none
+
+theorem skipPut (n : Nat) (xs : Bytes) :
+    count (commits n ++ (136::xs)) = (n,136::xs) := counted n _ rfl
+
+theorem skipExit (n : Nat) (xs : Bytes) :
+    count (commits n ++ (242::16::xs)) = (n,242::16::xs) := counted n _ rfl
+
+theorem scanned (p : Plan) : scan (wire p) = some p := by
+  rcases p with ⟨r,i,j,k⟩
+  cases r <;> simp only [wire,code,List.append_assoc,scan] <;>
+    simp only [put,List.cons_append,List.nil_append] <;>
+    simp [skipPut,skipExit]
+
+theorem sizeCommits (n : Nat) : (commits n).length = 2*n := by
+  induction n <;> simp_all [commits] <;> omega
+
+theorem fits (p : Plan) : (code p).length ≤ 127 ↔ p.i+p.j+p.k ≤ 56 := by
+  simp only [code,put,List.length_append,List.length_cons,List.length_nil,sizeCommits]
+  omega
+
+theorem accepted (bs : Bytes) (p : Plan) :
+    parse bs = some p ↔ bs = wire p ∧ p.i+p.j+p.k ≤ 56 := by
+  constructor
+  · intro ok
+    unfold parse at ok
+    cases h : scan bs with
+    | none => simp [h] at ok
+    | some q =>
+      simp [h,fits] at ok
+      obtain ⟨⟨le,e⟩,rfl⟩ := ok
+      exact ⟨e,le⟩
+  · rintro ⟨rfl,le⟩
+    simp [parse,scanned,fits,le]
+
+theorem injective {p q : Plan} (h : wire p = wire q) : p = q := by
+  have e := congrArg scan h
+  simpa [scanned] using e
+
+def refs (r : Bool) : Bytes := [1,2,if r then 4 else 3,if r then 3 else 4]
+
+def events : Bytes → Bytes → Option (List Event)
+| 136::237::reg::xs, a::rs => do
+  if (reg = 84 ∧ (a = 1 ∨ a = 3)) ∨ (reg = 85 ∧ (a = 2 ∨ a = 4)) then
+    return (10+8,0)::(10+16,a)::(← events xs rs)
+  else none
+| 248::15::xs, rs => do return (10+16,5)::(← events xs rs)
+| [242,16], [] => some [(10+16,0),(50,0)]
+| _, _ => none
+
+theorem savesStep (n : Nat) (xs rs : Bytes) (es : List Event)
+    (ok : events xs rs = some es) :
+    events (commits n ++ xs) rs = some (saves n ++ es) := by
+  induction n with
+  | zero => exact ok
+  | succ n ih =>
+    rw [commits,List.cons_append,List.cons_append,events,ih]
+    simp [saves,List.replicate_succ]
+
+theorem putStep (r : Bool) (a : Nat) (xs rs : Bytes) (es : List Event)
+    (valid : if r then a = 2 ∨ a = 4 else a = 1 ∨ a = 3)
+    (ok : events xs rs = some es) :
+    events (put r ++ xs) (a::rs) = some (write a ++ es) := by
+  cases r <;> simp_all [put,events,write]
+
+theorem generated (p : Plan) :
+    events (code p) (refs p.rev) = some (trace p.rev p.i p.j p.k) := by
+  simp only [code,trace,refs,lastWrites,List.append_assoc]
+  apply putStep _ _ _ _ _ (by decide)
+  apply putStep _ _ _ _ _ (by decide)
+  apply savesStep
+  apply putStep _ _ _ _ _ (by cases p.rev <;> decide)
+  apply savesStep
+  apply putStep _ _ _ _ _ (by cases p.rev <;> decide)
+  apply savesStep
+  rfl
+
+def decode (bs : Bytes) : Option (List Event) := do
+  let p ← parse bs
+  events (code p) (refs p.rev)
+
+theorem domain (bs : Bytes) (es : List Event) :
+    decode bs = some es ↔ ∃ p : Plan, bs = wire p ∧ p.i+p.j+p.k ≤ 56 ∧
+      es = trace p.rev p.i p.j p.k := by
+  constructor
+  · intro ok
+    unfold decode at ok
+    obtain ⟨p,h,t⟩ := Option.bind_eq_some_iff.mp ok
+    obtain ⟨w,l⟩ := (accepted _ _).mp h
+    exact ⟨p,w,l,Option.some.inj (t.symm.trans (generated p))⟩
+  · rintro ⟨p,rfl,l,rfl⟩
+    have h := (accepted (wire p) p).mpr ⟨rfl,l⟩
+    simp [decode,h,generated]
+
+theorem decodeWire (p : Plan) (le : p.i+p.j+p.k ≤ 56) :
+    decode (wire p) = some (trace p.rev p.i p.j p.k) :=
+  (domain _ _).mpr ⟨p,rfl,le,rfl⟩
+
+theorem price {p : Plan} {bs : Bytes} {es : List Event}
+    (h : parse bs = some p) (e : decode bs = some es) :
+    cost es = 252 + 26*(p.i+p.j+p.k) := by
+  simp [decode,h,generated] at e
+  exact e ▸ fullCost p.rev p.i p.j p.k
+
+def run (bs : Bytes) (gas : Nat) : Option Receipt := do
+  return exec gas 16 [0] 0 initial (← decode bs)
+
+theorem executes (p : Plan) (g : Nat) (le : p.i+p.j+p.k ≤ 56) :
+    run (wire p) g = some (response g p.rev p.i p.j p.k) := by
+  simp [run,decodeWire p le,response]
+
+theorem roots (g : Nat) (bs : Bytes) (r : Receipt) (ok : run bs g = some r) :
+    ∃ p : Plan, parse bs = some p ∧
+      DoubleCommit.visible r = [(Closed.expected g p.i p.j p.k p.rev).1,
+        (Closed.expected g p.i p.j p.k p.rev).2] := by
+  unfold run at ok
+  obtain ⟨es,h,k⟩ := Option.bind_eq_some_iff.mp ok
+  obtain ⟨p,rfl,l,rfl⟩ := (domain _ _).mp h
+  exact ⟨p,(accepted _ _).mpr ⟨rfl,l⟩,(Option.some.inj k) ▸ Closed.publication g p.i p.j p.k p.rev⟩
+
+end Machine.Checkpoint.Packet
+#print axioms Machine.Checkpoint.Packet.counted
+#print axioms Machine.Checkpoint.Packet.skipPut
+#print axioms Machine.Checkpoint.Packet.skipExit
+#print axioms Machine.Checkpoint.Packet.scanned
+#print axioms Machine.Checkpoint.Packet.sizeCommits
+#print axioms Machine.Checkpoint.Packet.fits
+#print axioms Machine.Checkpoint.Packet.accepted
+#print axioms Machine.Checkpoint.Packet.injective
+#print axioms Machine.Checkpoint.Packet.savesStep
+#print axioms Machine.Checkpoint.Packet.putStep
+#print axioms Machine.Checkpoint.Packet.generated
+#print axioms Machine.Checkpoint.Packet.domain
+#print axioms Machine.Checkpoint.Packet.decodeWire
+#print axioms Machine.Checkpoint.Packet.price
+#print axioms Machine.Checkpoint.Packet.executes
+#print axioms Machine.Checkpoint.Packet.roots

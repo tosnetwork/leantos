@@ -20,11 +20,13 @@ def repeated : IO Unit := do
   repeat
     let line ← input.getLine
     if line.isEmpty then break
-    let some [index,rev,i,j,k,g] := (line.trimAscii.toString.splitOn " ").mapM String.toNat?
+    let some (index::rev::i::j::k::g::bs) := (line.trimAscii.toString.splitOn " ").mapM String.toNat?
       | throw (IO.userError "repeated commit input")
     if rev > 1 || i > 14 || j > 14 || k > 14 || g > 1345 then
       throw (IO.userError "repeated commit bounds")
-    let (c,fee,values) := Multi.response g (rev == 1) i j k
+    let some plan := Packet.parse bs | throw (IO.userError "repeated commit packet")
+    unless plan = ⟨rev == 1,i,j,k⟩ do throw (IO.userError "repeated commit plan")
+    let some (c,fee,values) := Packet.run bs g | throw (IO.userError "repeated commit events")
     let (a,b) := Closed.expected g i j k (rev == 1)
     unless values.take 2 == [a,b] do throw (IO.userError "saved pair")
     IO.println (String.intercalate " " ((index::c::fee::values).map toString))
