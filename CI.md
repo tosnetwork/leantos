@@ -20,7 +20,7 @@ The [extension pair audit](check/extensions/README.md) checks another
 The hosted job uses the same pinned public TOS object already fetched for
 round 2 to reconstruct all 14 plans. It also checks 25 synthetic
 repeated-read rows. Neither native VM nor the Rattle compiler runs in
-this hosted step. Its declarations are separate from the 4,105 in the
+this hosted step. Its declarations are separate from the 4,122 in the
 twenty-eight modules.
 
 Hosted controls check the [function inventory](BRIDGE.md#function-inventory)
@@ -84,8 +84,9 @@ flow, 20 argument flow, 14 exception flow, 16 loop, 16 register and
 flow, 20 closure, 20 storage statistics, 20 gas flow, 20 parameter read,
 20 global register, 20 address, 20 dictionary wrapper, 20 division and
 20 configuration and 20 each for dictionary reads, writes and prefix operations. Actions, child calls, digest, public operations, BLS and extension fixtures add 20 theorems each.
-The [seed update proof](check/vm/SeedContext.lean) adds 17 declarations
-for variable tuple lengths, signed scaling, errors and gas boundaries.
+The [seed update proof](check/vm/SeedContext.lean) adds 34 declarations
+for variable tuple lengths, signed scaling, errors, short parameter
+tuples, repeated SETRAND writes and gas boundaries.
 The [digest input proof](check/vm/DigestInput.lean) adds 46 declarations
 for five instructions, including the order of cell loads and byte charges
 and cache transitions for consecutive SHA256C calls.

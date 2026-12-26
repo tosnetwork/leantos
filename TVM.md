@@ -1594,11 +1594,32 @@ changes success to exhaustion precisely at a budget of 76. At 44,
 the shorter tuple reaches the outer charge and the longer one stops
 on the inner charge. Both report 45.
 
-The 17 declarations assume a decoded context, finite integer inputs
+The first 17 declarations assume a decoded context, finite integer inputs
 or the indicated operand errors, and externally supplied digest words.
 They cover this instruction sequence and its projected results.
 They leave primitive implementations, malformed contexts and transient
 state during exceptions outside the proof.
+
+### SETRAND on short parameter tuples
+
+The 17 declarations under `SeedContext.Writes` cover one or more
+SETRAND instructions with valid unsigned 256-bit operands. The first
+write extends the inner tuple from length `n` to `max(7,n)` and fills
+any gap before slot 6 with nulls. Later writes replace the same slot.
+All other existing entries and the outer tuple length `m` are preserved.
+
+For `k` writes followed by GETPARAM 6 or PUSH c7 and an implicit
+return, the exact gas threshold is `k * (26 + max(7,n) + m) + 31`.
+Each write charges for the opcode, the resulting inner tuple, and
+then the outer tuple. If the budget runs out, the report includes
+the first unpaid charge. For tuple lengths at most 255 the tight
+upper bound is `536*k + 31`. A funded read returns the last operand
+or the entire updated context, depending on the final instruction.
+
+The model assumes a nonempty outer tuple whose first entry is a tuple.
+It takes a decoded operand sequence and makes no claim about the
+transient control register during exhaustion or the available space
+for an arbitrary sequence in one code cell.
 
 ### Cell and slice digest inputs
 

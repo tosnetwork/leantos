@@ -211,3 +211,158 @@ end SeedContext
 #print axioms SeedContext.outer45
 #print axioms SeedContext.negativeExample
 #print axioms SeedContext.refusal
+
+namespace SeedContext
+namespace Writes
+
+open Machine.Page (charge)
+
+-- SETRAND accepts a tuple even when slot six does not exist yet.
+def extend (xs : List (Option α)) := xs ++ List.replicate (7-xs.length) none
+
+theorem length (xs : List (Option α)) : (extend xs).length = max 7 xs.length := by
+  simp [extend]
+  omega
+
+theorem slot (xs : List (Option α)) (i : Nat) (h : i < max 7 xs.length) :
+    (extend xs)[i]? = some (xs[i]?.join) := by
+  by_cases k : i < xs.length
+  · rw [extend,List.getElem?_append_left k,List.getElem?_eq_getElem k]
+    rfl
+  · rw [extend,List.getElem?_append_right (by omega),List.getElem?_eq_none (by omega : xs.length ≤ i)]
+    simp [show i-xs.length < 7-xs.length by omega]
+
+def start (xs ys : List (Option α)) : Context (Option α) :=
+  ⟨extend xs,ys,by rw [length]; omega⟩
+
+theorem existing (c : Context (Option α)) : start c.inner c.extra = c := by
+  have h : 7-c.inner.length = 0 := by have := c.enough; omega
+  simp [start,extend,h]
+
+theorem replace (c : Context (Option α)) (x y : α) :
+    change (change c (some x)) (some y) = change c (some y) := by
+  simp [change]
+
+def applyAll (c : Context (Option α)) (values : List α) :=
+  values.foldl (fun t x => change t (some x)) c
+
+theorem last (c : Context (Option α)) (values : List α) (z : α) :
+    applyAll c (values ++ [z]) = change c (some z) := by
+  induction values generalizing c with
+  | nil => rfl
+  | cons x xs ih => exact (ih (change c (some x))).trans (replace c x z)
+
+theorem read (xs ys : List (Option α)) (values : List α) (z : α) :
+    let c := applyAll (start xs ys) (values ++ [z])
+    c.inner.length = max 7 xs.length ∧ c.extra = ys ∧ c.inner[6]? = some (some z) ∧
+      ∀ i, i < max 7 xs.length → 6 ≠ i → c.inner[i]? = some (xs[i]?.join) := by
+  rw [last]
+  obtain ⟨len,extra,seed,rest⟩ := saved (start xs ys) (some z)
+  exact ⟨len.trans (length xs),extra,seed,fun i hi h => (rest i h).trans (slot xs i hi)⟩
+
+-- The outer tuple contains the parameter tuple plus m other entries.
+-- Either GETPARAM 6 or PUSH c7 observes the final update before RET.
+def charges (n m : Nat) : Nat → List Nat
+  | 0 => [26,5]
+  | k+1 => 26 :: max 7 n :: (m+1) :: charges (max 7 n) m k
+
+theorem stable (n m k : Nat) : charges (max 7 n) m k = charges n m k := by
+  cases k <;> simp [charges,show max 7 (max 7 n) = max 7 n by omega]
+
+theorem single (n m : Nat) : charges n m 1 = tariff (max 7 n) (m+1) 0 := by rfl
+
+theorem total (n m k : Nat) :
+    (charges n m k).sum = k*(27+max 7 n+m)+31 := by
+  induction k with
+  | zero => simp [charges]
+  | succ k ih => rw [charges,stable]; simp only [List.sum_cons,ih,Nat.succ_mul]; omega
+
+theorem threshold (g u : Nat) (fees : List Nat) :
+    g < charge g u fees ↔ g < u+fees.sum := by
+  induction fees generalizing u with
+  | nil => simp [charge]
+  | cons a xs ih =>
+    rw [charge,List.sum_cons]
+    split
+    · omega
+    · rw [ih]; omega
+
+theorem paid (g u : Nat) (fees : List Nat) (ok : u+fees.sum ≤ g) :
+    charge g u fees = u+fees.sum := by
+  induction fees generalizing u with
+  | nil => simp [charge]
+  | cons a xs ih =>
+    rw [List.sum_cons] at ok ⊢
+    rw [charge,ite_eq_right (by omega),ih _ (by omega)]
+    omega
+
+theorem unpaid (g u : Nat) (fees : List Nat) (hu : u ≤ g) (low : g < u+fees.sum) :
+    ∃ before f after, fees = before ++ f :: after ∧ u+before.sum ≤ g ∧
+      g < u+before.sum+f ∧ charge g u fees = u+before.sum+f := by
+  induction fees generalizing u with
+  | nil => simp at low; omega
+  | cons a xs ih =>
+    rw [List.sum_cons] at low
+    by_cases h : g < u+a
+    · exact ⟨[],a,xs,rfl,by simp [hu],by simpa,by simp [charge,h]⟩
+    obtain ⟨b,f,d,e,ok,lt,eq⟩ := ih (u+a) (by omega) (by omega)
+    refine ⟨a::b,f,d,by simp [e],?_,?_,?_⟩
+    all_goals simp only [List.sum_cons,charge,ite_eq_right h,eq]; omega
+
+theorem affordable (n m k g : Nat) :
+    charge g 0 (charges n m k) ≤ g ↔ k*(27+max 7 n+m)+31 ≤ g := by
+  rw [← Nat.not_lt,threshold,total,Nat.zero_add,Nat.not_lt]
+
+theorem short (n m k g : Nat) (h : n ≤ 7) :
+    charge g 0 (charges n m k) = charge g 0 (charges 7 m k) := by
+  rw [← stable n m k,Nat.max_eq_left h]
+
+-- Only completed programs expose c7 here. Exhaustion exposes gas instead.
+def execute (xs ys : List (Option α)) (values : List α) (z : α) (g : Nat) :=
+  let used := charge g 0 (charges xs.length ys.length (values.length+1))
+  (used, if used ≤ g then some (applyAll (start xs ys) (values ++ [z])) else none)
+
+theorem complete (xs ys : List (Option α)) (values : List α) (z : α) (g : Nat) :
+    let k := values.length+1
+    let cost := k*(27+max 7 xs.length+ys.length)+31
+    let r := execute xs ys values z g
+    (g < cost → r.2 = none ∧ g < r.1) ∧
+    (cost ≤ g → r.1 = cost ∧ ∃ c, r.2 = some c ∧
+      c.inner[6]? = some (some z) ∧ c.extra = ys ∧
+      c.inner.length = max 7 xs.length ∧
+      ∀ i, i < max 7 xs.length → 6 ≠ i → c.inner[i]? = some (xs[i]?.join)) := by
+  obtain ⟨len,extra,seed,rest⟩ := read xs ys values z
+  simp only [execute,affordable]
+  constructor
+  · intro low
+    exact ⟨ite_eq_right (by omega),by rw [threshold,total]; omega⟩
+  · intro ok
+    refine ⟨?_,_,ite_eq_left ok,seed,extra,len,rest⟩
+    rw [paid _ _ _ (by rw [total]; omega),total,Nat.zero_add]
+
+theorem bound (n m k : Nat) (hn : n ≤ 255) (hm : m < 255) :
+    (charges n m k).sum ≤ k*536+31 := by
+  rw [total]
+  exact Nat.add_le_add_right (Nat.mul_le_mul_left k (by omega)) _
+
+theorem tight (k : Nat) : (charges 255 254 k).sum = k*536+31 := by rw [total]; rfl
+
+end Writes
+end SeedContext
+#print axioms SeedContext.Writes.length
+#print axioms SeedContext.Writes.slot
+#print axioms SeedContext.Writes.existing
+#print axioms SeedContext.Writes.replace
+#print axioms SeedContext.Writes.last
+#print axioms SeedContext.Writes.read
+#print axioms SeedContext.Writes.stable
+#print axioms SeedContext.Writes.single
+#print axioms SeedContext.Writes.total
+#print axioms SeedContext.Writes.threshold
+#print axioms SeedContext.Writes.paid
+#print axioms SeedContext.Writes.unpaid
+#print axioms SeedContext.Writes.affordable
+#print axioms SeedContext.Writes.short
+#print axioms SeedContext.Writes.complete
+#print axioms SeedContext.Writes.bound
+#print axioms SeedContext.Writes.tight
