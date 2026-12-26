@@ -200,6 +200,25 @@ after a master advance. The `nonStale` example shows why repeating an
 arbitrary failed batch would invalidate the result. This theorem concerns
 the abstract journal and assumes the stated durable outcomes.
 
+[Archive catch-up](check/recovery/Catchup.lean) proves a bound for
+retries that include future positions. After any finite interruption
+history, let R be the number of remaining master advances plus remaining
+shard advances plus unclaimed output positions across the entire fixed
+chain. Each round must include a durable linked attempt at the master
+cursor as it stood at the start of the round. Once the master cursor
+reaches the end, the same condition applies to the shard cursor instead.
+When both have reached the end, the round must include a durable claim
+for the first outstanding position and its message, if any. The other
+attempts can arrive in any order and may include failures and duplicates.
+
+Within R such rounds, both cursors reach the end and the queue drains.
+Two schedules from the same checkpoint then agree on applied blocks
+and ordered claims. The state fold and total fees match uninterrupted
+execution. The proof assumes valid atomic checkpoints and the stated
+delivery conditions. It does not prove that either node supplies those
+attempts. In the `noAck` example, both cursors reach the end but a
+message remains pending through five rounds without its acknowledgment.
+
 Each interrupted RocksDB replay produces a trace of 370 block
 attempts and 126 claim attempts. The attempts include a block and
 an acknowledgment interrupted before commit, three duplicate blocks,

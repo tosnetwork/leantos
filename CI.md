@@ -1,17 +1,17 @@
 # Verification on pull requests and main
 
-GitHub Actions checks the twenty-two Lean modules, comparator failure controls
+GitHub Actions checks the twenty-five Lean modules, comparator failure controls
 and native quorum on both events. This public job needs only the pinned
 sources and Lean distribution. It has read-only permissions.
 
 The [plain send audit](check/trials/README.md) checks 12 additional Lean
 theorems and compares 17,740 intermediate and final rows with the pinned
 C++ and Rust settlement functions. These declarations and the compound
-stack declarations are counted separately from the twenty-two modules.
+stack declarations are counted separately from the twenty-five modules.
 
 The hosted [compound stack audit](check/compound/README.md) separately
 checks 70 Lean declarations and a pinned transcript for 40,899 requests.
-It runs on the repository checkout before the twenty-two-module check.
+It runs on the repository checkout before the twenty-five-module check.
 Rattle executable and native stack comparisons are available locally
 through the audit's optional arguments.
 
@@ -20,8 +20,8 @@ The [extension pair audit](check/extensions/README.md) checks another
 The hosted job uses the same pinned public TOS object already fetched for
 round 2 to reconstruct all 14 plans. It also checks 25 synthetic
 repeated-read rows. Neither native VM nor the Rattle compiler runs in
-this hosted step. Its declarations are separate from the 3,931 in the
-twenty-two modules.
+this hosted step. Its declarations are separate from the 3,989 in the
+twenty-five modules.
 
 Hosted controls check the [function inventory](BRIDGE.md#function-inventory)
 against the current Rattle sources, proof manifests and decision tables.
@@ -84,6 +84,8 @@ flow, 20 argument flow, 14 exception flow, 16 loop, 16 register and
 flow, 20 closure, 20 storage statistics, 20 gas flow, 20 parameter read,
 20 global register, 20 address, 20 dictionary wrapper, 20 division and
 20 configuration and 20 each for dictionary reads, writes and prefix operations. Actions, child calls, digest, public operations, BLS and extension fixtures add 20 theorems each.
+The [seed update proof](check/vm/SeedContext.lean) adds 17 declarations
+for variable tuple lengths, signed scaling, errors and gas boundaries.
 The native checks use the same VM build with the D722 fix from RTOS #344.
 
 [The CP0 evidence index](TVM.md#evidence-by-interval) checks the Machine
@@ -229,7 +231,7 @@ scripts. To post aggregate statuses with the authenticated GitHub CLI,
 pass `--publish` as the third argument. This option requires commit status
 write permission. No logs, local paths or native material are posted.
 
-The runner requires the twenty-two Lean modules, all fifteen theorem artifacts,
+The runner requires the twenty-five Lean modules, all fifteen theorem artifacts,
 the shared-expression and symbolic checks, native executions, comparator
 failures, the separate quorum failure, 391 other shell mutation failures,
 nine extension pair mutations and restoration. It checks the receipt

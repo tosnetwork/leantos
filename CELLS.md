@@ -812,6 +812,27 @@ content interning and the structural proof use different identities,
 so their agreement for arbitrary byte inputs remains conditional on
 equal identity decisions.
 
+## Prefixes of complete mixed-level frames
+
+[Prefixes](check/cells/Prefixes.lean) proves that the three boundary
+readers reject every proper prefix of a successfully loaded mixed-level
+frame at its declared widths and flags. This covers cuts inside the
+header, body, optional index and checksum. Even with other widths,
+flags, observation functions or depth limits, neither whole-frame
+sweep can load a proper prefix as a complete frame.
+
+The bound for R roots and N rows is 30 + 4R + 290N bytes. Every fitting
+frame occupies fewer than 2^41 bytes. This supplies the length premise
+for the checked 64-bit endpoint calculation. The bound covers encoded
+bytes and excludes temporary memory and traversal work.
+
+For a fitting frame of bytes, an empty root list, an out-of-range root,
+or any backward, self or out-of-range child reference causes all three
+readers to reject every prefix, including the full frame. The grouped
+encoding with structural fallback has legal references and preserves
+ordered root observations at full length. The proofs concern the Lean
+readers and leave native implementation correspondence open.
+
 ## Boundaries of the first bag in a buffer
 
 [Boundary](check/cells/Cells.lean) derives the end position from the
