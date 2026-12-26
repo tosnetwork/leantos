@@ -168,6 +168,10 @@ def model(d, sizes):
     if proofs.count(b"'Recovery.") != 92 or b"sorryAx" in proofs:
         raise ValueError(proofs)
     print(proofs.decode(), flush=True)
+    archive = run(ROOT, "lean", "-DwarningAsError=true", HERE / "ArchiveQueue.lean")
+    if archive.count(b"'Recovery.ArchiveQueue.") != 9 or b"sorryAx" in archive:
+        raise ValueError(archive)
+    print(archive.decode(), flush=True)
     successor.model(d)
     check_reader(d)
     recovery_archive.model(d)
