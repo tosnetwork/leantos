@@ -718,3 +718,31 @@ have a 64-bit key, bounded control fields and four 33-byte operands with
 sign byte 0 or 255. Cases outside those guards yield no modeled record.
 The equality covers status, charges and returned words for admitted inputs.
 It does not verify the text parser, extraction from Rattle or compiled code.
+
+### Mixed replay records
+
+The restored TVM pass composes the division model with seventeen more
+commands. Each route uses the earlier route as its fallback. Each
+`routeExact` proof relates the driver calculations to their Machine
+counterparts at the same decoded inputs.
+
+| Commands | Lean namespace | Operations |
+|---|---|---|
+| 2030–2035 | ReplayState | Parameters, globals, addresses, dictionary wire fields, division and configuration queries |
+| 2036–2038 | ReplayDict | Dictionary reads, updates and prefix operations |
+| 2039–2040 | ReplayEffects | Actions and child execution |
+| 2028–2029 | ReplayRuntime | Data size and gas |
+| 2026–2027 | ReplayBinding | Exceptions and closures |
+| 2045–2047 | ReplayCheckpoint | Checkpoints, nested exceptions and initial credit |
+
+[ReplayCheckpoint](check/bridge/ReplayCheckpoint.lean) proves that both
+streams agree on every list of natural numbers at every fuel limit.
+`boundary` shows that a row consumes exactly its declared width.
+`mixed` relates rows to their concatenated tokens given sufficient fuel.
+`retained` preserves the outputs of a completed prefix when the remaining
+tokens are rejected or outside these routes. An unknown opcode with fuel
+remaining is outside this model. A truncated record or invalid key is
+refused. The two streams share framing, so five independent compile-time
+checks fix the widths, two-record output, truncated suffix, key limit and
+outside case. The inventory now checks 131 replay results including the
+40 for division. Text parsing and source extraction remain separate.
