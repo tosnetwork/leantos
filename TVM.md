@@ -1621,6 +1621,29 @@ It takes a decoded operand sequence and makes no claim about the
 transient control register during exhaustion or the available space
 for an arbitrary sequence in one code cell.
 
+### HASHEXT operand batches
+
+The F904 interval still has 914 public examples per version. The
+`DigestInput.Extended` proofs recover their meter and cover arbitrary
+decoded batches of slices and builders. With selector and count decoded,
+the count must leave one extra slot for an append destination when used.
+The normal order reads from the bottom of the operand segment. The
+reverse order reads from the top. References contribute no input bits.
+
+The instruction costs 34 gas before reading operands. At each valid
+prefix of length `k` and bit count `b`, cumulative body gas equals
+`k + floor(floor(b/8)/r)`. The divisors for IDs 0 through 4 are 33,
+16, 19, 11 and 6. A bad operand stops the scan before its own charge.
+Alignment is checked on the concatenation, before destination type and
+space. A 256-bit result permits 767 existing builder bits and a 512-bit
+result permits 511. Appending preserves builder references.
+
+For valid operands the reverse order preserves the total body charge
+but can change the first unpaid charge. With ID 4, one 48-bit part
+and one empty part, a budget of 34 yields 36 or 35 gas used. The proof
+takes the primitive output as a parameter. It assumes decoded control
+operands and abstracts physical stack limits and allocation.
+
 ### Cell and slice digest inputs
 
 [DigestInput.lean](check/vm/DigestInput.lean) recovers the fixed

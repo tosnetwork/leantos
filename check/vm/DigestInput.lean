@@ -580,3 +580,272 @@ end DigestInput
 #print axioms DigestInput.primedBound
 #print axioms DigestInput.unpaidLoad
 #print axioms DigestInput.preludeFees
+
+namespace DigestInput.Extended
+open Machine.Digests
+
+-- A slice or builder contributes its data bits, in order. None is a bad slot.
+-- Count, direction and selector are decoded before entering the item loop.
+abbrev Part := List Bool
+abbrev Batch := List (Option Part)
+
+def ratio (id : Nat) := [33,16,19,11,6][id]?.getD 1
+def width (id : Nat) := if id = 0 ∨ id = 3 then 32 else 64
+
+def units (id bits : Nat) := bits / 8 / ratio id
+
+-- The initial amount n is a bit count, including any unfinished byte.
+def fees (id n : Nat) : Batch → List Nat
+  | [] | none :: _ => []
+  | some b :: bs => (1 + units id (n+b.length) - units id n) :: fees id (n+b.length) bs
+
+def stream : Batch → Option Part
+  | [] => some []
+  | none :: _ => none
+  | some b :: bs => (stream bs).map (b ++ ·)
+
+theorem ordered (xs : List Part) : stream (xs.map some) = some xs.flatten := by
+  induction xs with
+  | nil => rfl
+  | cons x xs ih => simp [stream,ih]
+
+theorem invalid (xs : List Part) (tail : Batch) :
+    stream (xs.map some ++ none :: tail) = none := by
+  induction xs with
+  | nil => rfl
+  | cons x xs ih => simp [stream,ih]
+
+theorem prefixFees (id n : Nat) (xs : List Part) (tail : Batch) :
+    fees id n (xs.map some ++ tail) =
+      fees id n (xs.map some) ++ fees id (n+xs.flatten.length) tail := by
+  induction xs generalizing n with
+  | nil => simp [fees]
+  | cons x xs ih => simp [fees,ih,Nat.add_assoc]
+
+theorem stopAtType (id n : Nat) (xs : List Part) (tail : Batch) :
+    fees id n (xs.map some ++ none :: tail) = fees id n (xs.map some) := by
+  simp [prefixFees,fees]
+
+theorem cumulative (id n : Nat) (xs : List Part) :
+    (fees id n (xs.map some)).sum + units id n =
+      xs.length + units id (n+xs.flatten.length) := by
+  induction xs generalizing n with
+  | nil => simp [fees]
+  | cons x xs ih =>
+    have h : units id n ≤ units id (n+x.length) :=
+      Nat.div_le_div_right (Nat.div_le_div_right (Nat.le_add_right _ _))
+    specialize ih (n+x.length)
+    simp only [List.map_cons,fees,List.sum_cons,List.length_cons,List.flatten_cons,
+      List.length_append,← Nat.add_assoc]
+    omega
+
+theorem total (id : Nat) (xs : List Part) :
+    (fees id 0 (xs.map some)).sum = xs.length + units id xs.flatten.length := by
+  have h : units id 0 = 0 := by simp [units]
+  simpa only [h,Nat.zero_add,Nat.add_zero] using cumulative id 0 xs
+
+theorem reversed (id : Nat) (xs : List Part) :
+    (fees id 0 (xs.reverse.map some)).sum = (fees id 0 (xs.map some)).sum := by
+  have same : xs.reverse.flatten.length = xs.flatten.length := by
+    induction xs with
+    | nil => rfl
+    | cons x xs ih => simp [ih,Nat.add_comm]
+  rw [total,total,same,List.length_reverse]
+
+-- None requests a stack result. Some none requests append with a bad target.
+abbrev Target := Option (Option Nat)
+def finishCode (id : Nat) (dst : Target) (bits : Part) : Nat :=
+  if bits.length % 8 ≠ 0 then 9 else
+  match dst with
+  | none => 0
+  | some none => 7
+  | some (some n) => if n + 8 * width id ≤ 1023 then 0 else 8
+
+def code (id : Nat) (dst : Target) (xs : Batch) :=
+  match stream xs with
+  | none => 7
+  | some bits => finishCode id dst bits
+
+def plan (id : Nat) (dst : Target) (xs : Batch) (pre result : List Nat) : Meter :=
+  let e := code id dst xs
+  ⟨pre ++ [34] ++ fees id 0 xs ++ [if e = 0 then 5 else 50],e,result⟩
+
+theorem wrongSlot (id : Nat) (dst : Target) (xs : List Part) (tail : Batch)
+    (pre result : List Nat) :
+    let p := plan id dst (xs.map some ++ none :: tail) pre result
+    p.code = 7 ∧ bill p = pre.sum + 84 + xs.length + units id xs.flatten.length := by
+  simp [bill,plan,code,invalid,stopAtType,total]
+  omega
+
+theorem partialByte (id : Nat) (dst : Target) (xs : List Part) (bad : xs.flatten.length % 8 ≠ 0) :
+    code id dst (xs.map some) = 9 := by simp only [code,ordered,finishCode,ite_eq_left bad]
+
+theorem appendLimit (id n : Nat) (xs : List Part) (ok : xs.flatten.length % 8 = 0) :
+    code id (some (some n)) (xs.map some) = 0 ↔
+      n ≤ (if id = 0 ∨ id = 3 then 767 else 511) := by
+  simp only [code,ordered,finishCode,ok,width,ne_eq,not_true_eq_false,ite_false]
+  repeat' first | omega | split
+
+theorem fullCost (id : Nat) (dst : Target) (xs : List Part) (pre result : List Nat) :
+    let p := plan id dst (xs.map some) pre result
+    bill p = pre.sum + 34 + xs.length + units id xs.flatten.length +
+      (if finishCode id dst xs.flatten = 0 then 5 else 50) := by
+  simp [bill,plan,code,ordered,total]
+  omega
+
+theorem accepted (id : Nat) (dst : Target) (xs : List Part) (pre result : List Nat)
+    (g : Nat) (ok : finishCode id dst xs.flatten = 0) :
+    let p := plan id dst (xs.map some) pre result
+    (settle p g).1 = 0 ↔ pre.sum + 39 + xs.length + units id xs.flatten.length ≤ g := by
+  let p := plan id dst (xs.map some) pre result
+  have h : bill p = pre.sum + 39 + xs.length + units id xs.flatten.length := by
+    rw [fullCost,ok]; simp; omega
+  have e : p.code = 0 := by simp [p,plan,code,ordered,ok]
+  change (settle p g).1 = 0 ↔ _
+  rw [← h]
+  by_cases paid : bill p ≤ g
+  · simp [completedBill _ _ paid,e,paid]
+  obtain ⟨lo,hi,cut⟩ := existsInterval p g (by omega)
+  simp [stepCost p g lo hi cut,paid]
+
+-- Different segment boundaries shift the first unpaid step even at equal cost.
+theorem direction :
+    let a := some (List.replicate 48 false)
+    let b := some ([] : Part)
+    settle (plan 4 none [a,b] [] []) 34 = (14,36,[36]) ∧
+    settle (plan 4 none [b,a] [] []) 34 = (14,35,[35]) := by decide
+
+-- Recover the public driver for both three-byte arguments and its two errors.
+-- The selectors encode direction, append, dynamic selection and algorithm.
+def sampleMeter (s t : Nat) : Meter :=
+  if t = 1 ∨ t = 2 then ⟨[34,50],if t = 1 then 2 else 7,layout 9 s⟩
+  else
+    let dst := if s/2%2 = 1 then some (some 0) else none
+    let b := some (List.replicate 24 false)
+    plan (s/8) dst [b,b] (setup 9 s t) (layout 9 s)
+
+theorem fixture (s t g : Nat) (hs : s < 16) (ht : t ≤ 2) :
+    settle (sampleMeter s t) g = run 9 s 0 t g := by
+  rw [asMeter]
+  have id : s/8 = 0 ∨ s/8 = 1 := by omega
+  have casesT : t = 0 ∨ t = 1 ∨ t = 2 := by omega
+  rcases casesT with rfl | rfl | rfl
+  · have h : sampleMeter s 0 = meter 9 s 0 0 := by
+      simp only [sampleMeter,show (0:Nat) ≠ 1 by decide,show (0:Nat) ≠ 2 by decide,
+        or_self,ite_false]
+      split <;> rcases id with h | h <;> rw [h] <;> rfl
+    rw [h]
+  · rfl
+  · rfl
+
+theorem fundedStream (id : Nat) (dst : Target) (xs : List Part) (pre : List Nat)
+    (external : Part → List Nat) (g : Nat) (ok : finishCode id dst xs.flatten = 0)
+    (paid : pre.sum + 39 + xs.length + units id xs.flatten.length ≤ g) :
+    let p := plan id dst (xs.map some) pre (external ((stream (xs.map some)).getD []))
+    settle p g = (0,pre.sum + 39 + xs.length + units id xs.flatten.length,external xs.flatten) := by
+  simp only [ordered,Option.getD_some]
+  have h := fullCost id dst xs pre (external xs.flatten)
+  rw [ok] at h
+  simp only [ite_true] at h
+  rw [completedBill _ _ (by omega),h]
+  simp [plan,code,ordered,ok]
+  omega
+
+theorem exhausted (id : Nat) (dst : Target) (xs : Batch) (pre result : List Nat)
+    (g : Nat) (h : g < bill (plan id dst xs pre result)) :
+    let p := plan id dst xs pre result
+    ∃ l u, interval p g l u ∧ settle p g = (14,u,[u]) := by
+  obtain ⟨l,u,step⟩ := existsInterval _ _ h
+  exact ⟨l,u,step,stepCost _ _ _ _ step⟩
+
+-- Stack order below a decoded count is top first. The append target, when
+-- present, is below the input segment. Values below it are opaque.
+inductive Item where
+  | slice (data : Part)
+  | builder (data : Part) (refs : List Nat)
+  | other (tag : Nat)
+  | words (result : List Nat)
+
+def input : Item → Option Part
+  | .slice b | .builder b _ => some b
+  | _ => none
+
+def target : Option Item → Target
+  | none => none
+  | some (.builder b _) => some (some b.length)
+  | _ => some none
+
+def orderedInputs (rev : Bool) (xs : List Item) :=
+  (if rev then xs else xs.reverse).map input
+
+def output (dst : Option Item) (data : Part) (words : List Nat) :=
+  match dst with
+  | some (.builder b refs) => Item.builder (b ++ data) refs
+  | _ => Item.words words
+
+def call (id count : Nat) (rev append : Bool) (xs : List Item) (g : Nat)
+    (external : Part → Part × List Nat) : Nat × Nat × List Item :=
+  let args := orderedInputs rev (xs.take count)
+  let tail := xs.drop count
+  let dst := if append then tail.head? else none
+  let p := if xs.length < count + append.toNat ∨ 4 < id then (⟨[34,50],5,[]⟩ : Meter)
+    else plan id (target dst) args [] []
+  let (e,u,_) := settle p g
+  if e ≠ 0 then (e,u,[.other (if e = 14 then u else 0)])
+  else
+    let (data,words) := external ((stream args).getD [])
+    (0,u,output dst data words :: (if append then tail.drop 1 else tail))
+
+theorem outOfRange (id n : Nat) (rev append : Bool) (xs : List Item) (g : Nat)
+    (external : Part → Part × List Nat)
+    (bad : xs.length < n + append.toNat ∨ 4 < id) :
+    (call id n rev append xs g external).1 = (if g < 84 then 14 else 5) := by
+  simp only [call,ite_eq_left bad,settle,Machine.Page.charge]
+  split <;> simp_all <;> repeat' first | omega | split
+
+theorem successful (id : Nat) (alg : id ≤ 4) (rev : Bool) (args tail : List Item) (dst : Option Item)
+    (xs : List Part) (g : Nat) (external : Part → Part × List Nat)
+    (shape : orderedInputs rev args = xs.map some)
+    (ok : finishCode id (target dst) xs.flatten = 0)
+    (paid : 39 + xs.length + units id xs.flatten.length ≤ g) :
+    call id args.length rev dst.isSome (args ++ (dst.toList ++ tail)) g external =
+      (0,39 + xs.length + units id xs.flatten.length,
+        output dst (external xs.flatten).1 (external xs.flatten).2 :: tail) := by
+  have funded := fundedStream id (target dst) xs [] (fun _ => []) g ok (by simpa using paid)
+  have d : (if dst.isSome then (dst.toList ++ tail).head? else none) = dst := by cases dst <;> rfl
+  have rest : (if dst.isSome then (dst.toList ++ tail).drop 1 else dst.toList ++ tail) = tail :=
+    by cases dst <;> rfl
+  simp only [List.sum_nil,Nat.zero_add] at funded
+  have fit : ¬((args ++ (dst.toList ++ tail)).length < args.length + dst.isSome.toNat ∨ 4 < id) := by
+    cases dst <;> simp <;> omega
+  simp only [call,ite_eq_right fit,List.take_left,List.drop_left,d,shape,funded,rest,ordered]
+  rfl
+
+theorem appended (id n : Nat) (a b : Part) (refs : List Nat) (words : List Nat)
+    (h : a.length = n) (w : b.length = 8 * width id) (room : n + 8 * width id ≤ 1023) :
+    output (some (.builder a refs)) b words = .builder (a ++ b) refs ∧
+      (a ++ b).length ≤ 1023 := by
+  exact ⟨rfl,by rw [List.length_append,h,w]; exact room⟩
+theorem reverseOrder (xs : List Item) :
+    orderedInputs true xs = orderedInputs false xs.reverse := by simp [orderedInputs]
+end DigestInput.Extended
+#print axioms DigestInput.Extended.ordered
+#print axioms DigestInput.Extended.invalid
+#print axioms DigestInput.Extended.prefixFees
+#print axioms DigestInput.Extended.stopAtType
+#print axioms DigestInput.Extended.cumulative
+#print axioms DigestInput.Extended.total
+#print axioms DigestInput.Extended.reversed
+#print axioms DigestInput.Extended.wrongSlot
+#print axioms DigestInput.Extended.partialByte
+#print axioms DigestInput.Extended.appendLimit
+#print axioms DigestInput.Extended.fullCost
+#print axioms DigestInput.Extended.accepted
+#print axioms DigestInput.Extended.direction
+#print axioms DigestInput.Extended.fixture
+#print axioms DigestInput.Extended.fundedStream
+#print axioms DigestInput.Extended.exhausted
+#print axioms DigestInput.Extended.outOfRange
+#print axioms DigestInput.Extended.successful
+#print axioms DigestInput.Extended.appended
+#print axioms DigestInput.Extended.reverseOrder
