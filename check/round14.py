@@ -168,9 +168,19 @@ def model(d, sizes):
         HERE / "Recovery.lean",
     )
     if (
-        proofs.count(b"'Recovery.") != 142
+        proofs.count(b"'Recovery.") != 149
         or proofs.count(b"'Recovery.Rescan.") != 11
         or proofs.count(b"'Recovery.Applied.") != 17
+        or sorted(re.findall(rb"^'Recovery\.Floor\.(\w+)'", proofs, re.MULTILINE))
+        != [
+            b"advanceKeeps",
+            b"coveredReads",
+            b"keeps",
+            b"margin",
+            b"reads",
+            b"respects",
+            b"shortHead",
+        ]
         or sorted(re.findall(rb"^'Recovery\.Retain\.(\w+)'", proofs, re.MULTILINE))
         != [
             b"approved",
