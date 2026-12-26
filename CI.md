@@ -20,7 +20,7 @@ The [extension pair audit](check/extensions/README.md) checks another
 The hosted job uses the same pinned public TOS object already fetched for
 round 2 to reconstruct all 14 plans. It also checks 25 synthetic
 repeated-read rows. Neither native VM nor the Rattle compiler runs in
-this hosted step. Its declarations are separate from the 4,082 in the
+this hosted step. Its declarations are separate from the 4,087 in the
 twenty-eight modules.
 
 Hosted controls check the [function inventory](BRIDGE.md#function-inventory)
@@ -91,6 +91,8 @@ for five instructions, including the order of cell loads and byte charges
 and cache transitions for consecutive SHA256C calls.
 The [integer store comparison](check/vm/StoreOrder.lean) adds seven
 declarations about conversion order, observable errors and gas.
+The same module adds five proofs about duplicated builder operands,
+quiet link failures and the cost of reading back a returned builder.
 The native checks use the same VM build with the D722 fix from RTOS #344.
 
 [The CP0 evidence index](TVM.md#evidence-by-interval) checks the Machine

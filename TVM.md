@@ -881,6 +881,17 @@ remaining proof, build and tool provenance records.
   store_data checks available space. The comparison requires exactly
   that difference on the recorded rows. A change in either client
   requires reviewing those rows again.
+* The [aliasing proof](check/vm/StoreOrder.lean) starts with a decoded
+  ordinary slice with four references. PUSHREFSLICE, NEWC, STSLICE and
+  two DUP instructions produce three copies from an empty stack or
+  above an arbitrary untouched stack. CF19 or CF1D then fails quietly.
+  With a cold load, the raw stacks differ exactly from 221 gas onward.
+  DROP followed by DROP for CF19 or NIP for CF1D leaves the source
+  on top. BBITREFS can distinguish the returned sources from 283 gas,
+  even with zero data bits. Selecting the destination instead, or using
+  three DROPs to inspect the untouched copy, yields equal replies at
+  every budget. This compares two return policies for valid ordinary
+  builders. Native sharing and bytecode decoding are outside the proof.
 
 * C8, C9, CE, CF30–CF33, CF35–CF3F and CF50 cover builder creation,
   slice appends, conversion, occupied and free space, depth and capacity

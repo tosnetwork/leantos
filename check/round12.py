@@ -446,7 +446,7 @@ def main(d):
         raise ValueError(digest_input)
     print(digest_input.decode())
     store_order = run(d, "lean", "-DwarningAsError=true", HERE / "StoreOrder.lean")
-    if b"sorryAx" in store_order or store_order.count(b"'StoreOrder.") != 7:
+    if b"sorryAx" in store_order or store_order.count(b"'StoreOrder.") != 12:
         raise ValueError(store_order)
     print(store_order.decode())
     verify_maps(d)
