@@ -450,4 +450,181 @@ end Cut
 #print axioms Cut.resumeFrom
 #print axioms Cut.hole
 #print axioms Cut.account
+
+-- Each chain has its own cursor. Input order is supplied by the caller.
+namespace Ledger
+structure Tx where
+  master : Bool
+  height : Nat
+  id : String
+  fee : Nat
+deriving DecidableEq
+
+def view (m w : Nat) (xs : List Tx) :=
+  xs.filter (fun t => decide (t.height ≤ if t.master then m else w))
+
+def outside (m w : Nat) (xs : List Tx) :=
+  xs.filter (fun t => decide ((if t.master then m else w) < t.height))
+
+def value (price : Tx → Nat) (xs : List Tx) := (xs.map price).sum
+
+theorem partition (m w : Nat) (xs : List Tx) (p : Tx → Nat) :
+    value p (view m w xs) + value p (outside m w xs) = value p xs := by
+  induction xs with
+  | nil => rfl
+  | cons t xs ih =>
+    unfold view outside value at *
+    by_cases h : t.height ≤ if t.master then m else w
+    · simp [h,Nat.not_lt.mpr h]
+      omega
+    · simp [h,Nat.lt_of_not_ge h]
+      omega
+
+theorem disjoint (m w : Nat) (xs : List Tx) (t : Tx) (hit : t ∈ view m w xs) :
+    t ∉ outside m w xs := by
+  simp [view] at hit
+  simp [outside,Nat.not_lt.mpr hit.2]
+
+theorem nested {m n w z : Nat} (hm : m ≤ n) (hw : w ≤ z) (xs : List Tx) :
+    view m w (view n z xs) = view m w xs := by
+  induction xs with
+  | nil => rfl
+  | cons t xs ih =>
+    have le : (if t.master then m else w) ≤ (if t.master then n else z) := by split <;> assumption
+    unfold view at *
+    by_cases h : t.height ≤ if t.master then n else z
+    · by_cases b : t.height ≤ if t.master then m else w <;> simp [h,b,ih]
+    · simp [h,show ¬ t.height ≤ (if t.master then m else w) by omega,ih]
+
+def aligned (top : Nat → Nat) (wc mc : Nat) (xs : List Tx) :=
+  let h := Cut.cut top wc mc
+  view h (top h) xs
+
+theorem split (top : Nat → Nat) (gen : top 0 = 0) (wc mc : Nat)
+    (xs : List Tx) (p : Tx → Nat) :
+    let h := Cut.cut top wc mc
+    value p (aligned top wc mc xs) +
+      value p (outside h (top h) (view mc wc xs)) = value p (view mc wc xs) := by
+  have a := Cut.complete gen wc mc
+  have k := partition (Cut.cut top wc mc) (top (Cut.cut top wc mc)) (view mc wc xs) p
+  rw [nested a.1 (a.2 _ (Nat.le_refl _))] at k
+  exact k
+
+theorem progress (top : Nat → Nat) (gen : top 0 = 0)
+    (ordered : ∀ i j, i ≤ j → top i ≤ top j)
+    {w z m n : Nat} (hw : w ≤ z) (hm : m ≤ n) (xs : List Tx) :
+    aligned top w m (aligned top z n xs) = aligned top w m xs := by
+  have le := Cut.monotone gen hw hm
+  exact nested le (ordered _ _ le) xs
+end Ledger
+#print axioms Ledger.partition
+#print axioms Ledger.disjoint
+#print axioms Ledger.nested
+#print axioms Ledger.split
+#print axioms Ledger.progress
+
+namespace Ledger
+
+theorem exactPrefix (top : Nat → Nat) (gen : top 0 = 0) (w m : Nat) (xs : List Tx) :
+    aligned top w m (view m w xs) = aligned top w m xs := by
+  have c := Cut.complete gen w m
+  exact nested c.1 (c.2 _ (Nat.le_refl _)) xs
+
+theorem forward (top : Nat → Nat) (gen : top 0 = 0)
+    (ordered : ∀ i j, i ≤ j → top i ≤ top j)
+    {w z m n : Nat} (hw : w ≤ z) (hm : m ≤ n) (xs : List Tx) (p : Tx → Nat) :
+    let h := Cut.cut top w m
+    value p (aligned top w m xs) +
+      value p (outside h (top h) (aligned top z n xs)) = value p (aligned top z n xs) := by
+  have a := partition (Cut.cut top w m) (top (Cut.cut top w m)) (aligned top z n xs) p
+  have b := progress top gen ordered hw hm xs
+  unfold aligned at *
+  rw [b] at a
+  exact a
+
+theorem stableIds (xs : List Tx) (uniq : (xs.map Tx.id).Nodup) (m w : Nat) :
+    ((view m w xs).map Tx.id).Nodup ∧ ((outside m w xs).map Tx.id).Nodup := by
+  exact ⟨uniq.sublist ((List.filter_sublist).map _),uniq.sublist ((List.filter_sublist).map _)⟩
+
+theorem separateIds (xs : List Tx) (uniq : (xs.map Tx.id).Nodup) (m w : Nat)
+    (k : String) (first : k ∈ (view m w xs).map Tx.id) :
+    k ∉ (outside m w xs).map Tx.id := by
+  obtain ⟨a,ha,rfl⟩ := List.mem_map.mp first
+  intro second
+  obtain ⟨b,hb,eq⟩ := List.mem_map.mp second
+  have inj : ∀ x ∈ xs, ∀ y ∈ xs, Tx.id x = Tx.id y → x = y := by
+    clear ha hb first second eq
+    induction xs with
+    | nil => simp
+    | cons t ts ih =>
+      rw [List.map_cons,List.nodup_cons] at uniq
+      intro x hx y hy same
+      rcases List.mem_cons.mp hx with rfl|h
+      · rcases List.mem_cons.mp hy with rfl|k
+        · rfl
+        · exact False.elim (uniq.1 (List.mem_map.mpr ⟨y,k,same.symm⟩))
+      · rcases List.mem_cons.mp hy with rfl|k
+        · exact False.elim (uniq.1 (List.mem_map.mpr ⟨x,h,same⟩))
+        · exact ih uniq.2 x h y k same
+  have same : b = a := inj b (List.mem_filter.mp hb).1 a (List.mem_filter.mp ha).1 eq
+  exact disjoint m w xs a ha (same ▸ hb)
+end Ledger
+#print axioms Ledger.exactPrefix
+#print axioms Ledger.forward
+#print axioms Ledger.stableIds
+#print axioms Ledger.separateIds
+
+namespace Ledger
+theorem duplicateWitness :
+    let xs : List Tx := [⟨true,1,"x",3⟩,⟨false,2,"x",4⟩]
+    ¬ (xs.map Tx.id).Nodup ∧ "x" ∈ (view 1 1 xs).map Tx.id ∧
+    "x" ∈ (outside 1 1 xs).map Tx.id := by decide
+end Ledger
+#print axioms Ledger.duplicateWitness
+
+namespace Ledger
+
+-- A true bit consumes one covered row, a false bit consumes an outside row.
+-- Reject both excess and missing rows.
+def weave : List Bool → List Tx → List Tx → Option (List Tx)
+  | [], [], [] => some []
+  | true :: bs, x :: xs, ys => (weave bs xs ys).map (x :: ·)
+  | false :: bs, xs, y :: ys => (weave bs xs ys).map (y :: ·)
+  | _, _, _ => none
+
+def mask (m w : Nat) (xs : List Tx) :=
+  xs.map (fun t => decide (t.height ≤ if t.master then m else w))
+
+theorem reconstruct (m w : Nat) (xs : List Tx) :
+    weave (mask m w xs) (view m w xs) (outside m w xs) = some xs := by
+  induction xs with
+  | nil => rfl
+  | cons t xs ih =>
+    unfold mask view outside at *
+    by_cases h : t.height ≤ if t.master then m else w
+    · simp [h,Nat.not_lt.mpr h,weave,ih]
+    · simp [h,Nat.lt_of_not_ge h,weave,ih]
+
+theorem restore (top : Nat → Nat) (gen : top 0 = 0) (w m : Nat) (xs : List Tx) :
+    let h := Cut.cut top w m
+    let raw := view m w xs
+    weave (mask h (top h) raw) (aligned top w m xs) (outside h (top h) raw) = some raw := by
+  have h := reconstruct (Cut.cut top w m) (top (Cut.cut top w m)) (view m w xs)
+  have eq := exactPrefix top gen w m xs
+  unfold aligned at eq
+  rw [eq] at h
+  exact h
+
+theorem orderWitness :
+    let a : Tx := ⟨true,2,"later",7⟩
+    let b : Tx := ⟨false,1,"covered",3⟩
+    let xs := [a,b]
+    view 1 1 xs ++ outside 1 1 xs ≠ xs ∧
+    weave (mask 1 1 xs) [b] [a] = some xs ∧
+    weave (mask 1 1 xs) [] [a] = none ∧
+    weave (mask 1 1 xs) [b,b] [a] = none := by decide
+end Ledger
+#print axioms Ledger.reconstruct
+#print axioms Ledger.restore
+#print axioms Ledger.orderWitness
 end Recovery.Envelope

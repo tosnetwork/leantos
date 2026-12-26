@@ -1454,3 +1454,27 @@ cursors can stay unchanged while the complete prefix gains transactions.
 These proofs assume the dependency table, canonical events and saved
 stage are correct. They do not derive those inputs from disk, detect
 fork changes or check equality of message bytes.
+
+### Transactions outside the complete prefix
+
+The Ledger section of [Envelope.lean](check/recovery/Envelope.lean)
+filters a supplied list of transactions by the master and shard cursors.
+For instance, a master block can already be applied locally while its
+required shard block is still missing. Counting the transactions on both
+local chains can therefore overstate the size of the complete prefix.
+
+* Ledger.split partitions any additive natural-valued observation such
+  as fees or transaction counts. With nondecreasing dependencies and
+  advancing cursors, Ledger.forward accounts for newly covered rows.
+* Given distinct input IDs, each part retains that property and the two
+  parts have no ID in common. Ledger.duplicateWitness shows why this
+  assumption matters.
+* Each filter preserves relative order. Appending the outside list to
+  the covered list can change the original order. Ledger.restore uses a
+  membership bit for every input row to reconstruct the original list.
+  Missing or surplus rows can cause reconstruction to fail.
+
+The order and transaction identifiers are inputs. These results do not
+infer a global execution order from two chains, validate the contents
+of a row, or assert that a node stores this membership mask. The proof
+covers a master chain and one shard with the same assumptions as Cut.

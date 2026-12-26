@@ -34,7 +34,7 @@ EXPECTED = {
     "recovery/Recovery": 92,
     "recovery/ArchiveQueue": 9,
     "recovery/Catchup": 18,
-    "recovery/Envelope": 39,
+    "recovery/Envelope": 52,
     "recovery/PartialCleanup": 16,
     "recovery/Successor": 478,
     "printer/Expressions": 20,
