@@ -190,6 +190,14 @@ def model(d, rows):
     if b"sorryAx" in audit or audit.count(b"'Cells.") != 1098:
         raise ValueError(audit)
     print(audit.decode())
+    overlay = run(d, "lean", "-DwarningAsError=true", HERE / "Overlay.lean")
+    if (
+        b"sorryAx" in overlay
+        or overlay.count(b"'Cells.Overlay.") != 23
+        or overlay.count(b"'Cells.Classes.") != 20
+    ):
+        raise ValueError(overlay)
+    print(overlay.decode())
     total = len(rows)
     inputs = [model_input(k, b) for k, b, _ in rows]
     controls = []
