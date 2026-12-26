@@ -5,7 +5,7 @@ and native quorum on both events. This public job needs only the pinned
 sources and Lean distribution. It has read-only permissions.
 
 The [intake proofs](BLOCKS.md#old-messages-in-two-consecutive-admission-phases)
-contribute 19 declarations. Both the hosted audit and the round 7 driver
+contribute 26 declarations. Both the hosted audit and the round 7 driver
 check the same named inventory using Block and the pinned Transfer.Rules.
 The intake model needs no additional native corpus.
 
@@ -25,7 +25,7 @@ The [extension pair audit](check/extensions/README.md) checks another
 The hosted job uses the same pinned public TOS object already fetched for
 round 2 to reconstruct all 14 plans. It also checks 25 synthetic
 repeated-read rows. Neither native VM nor the Rattle compiler runs in
-this hosted step. Its declarations are separate from the 4,588 in the
+this hosted step. Its declarations are separate from the 4,595 in the
 thirty-one modules.
 
 Hosted controls check the [function inventory](BRIDGE.md#function-inventory)
