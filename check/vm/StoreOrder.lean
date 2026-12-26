@@ -250,3 +250,216 @@ end StoreOrder.Aliases
 #print axioms StoreOrder.Aliases.bill
 #print axioms StoreOrder.Aliases.distinct
 #print axioms StoreOrder.Aliases.visible
+namespace StoreOrder.Fill
+open Machine Machine.BitStore
+variable {α : Type}
+
+-- Top first. All non-integer, non-builder values keep their opaque
+-- identity. A NaN passes the integer type test and fails both ranges.
+inductive Slot (α : Type) where
+  | integer (x : Int)
+  | nan
+  | builder (d : Builder.Data α)
+  | other (x : α)
+
+abbrev Stack (α : Type) := List (Slot α)
+abbrev Result := Nat × List Int
+
+def arg : Slot α → Nat
+  | .integer x => if x < 0 then 1 else x.toNat + 2
+  | .nan => 1
+  | _ => 0
+
+def info : Slot α → Nat × Nat × Nat
+  | .builder d => (2,d.bits.length,d.refs.length)
+  | _ => (1,0,0)
+
+theorem numeric (x : Int) (bound : Nat) :
+    valueFault (arg (α:=α) (.integer x)) bound = 0 ↔ 0 ≤ x ∧ x ≤ bound := by
+  simp only [arg,valueFault]
+  by_cases h : x < 0
+  · simp [h]; omega
+  · simp [h]; omega
+
+def code (one : Bool) := if one then 65 else 64
+
+-- CF40 and CF41. In the second policy the builder type check
+-- precedes conversion of an already typed count.
+def fixed (early one : Bool) : Stack α → Result
+  | x :: d :: _ =>
+    let (tag,n,r) := info d
+    if early then
+      if arg x = 0 ∨ tag = 1 then (7,[0])
+      else if valueFault (arg x) 1023 ≠ 0 then (5,[0])
+      else append n r 0 (List.replicate (arg x - 2) (if one then 1 else 0))
+    else fill (code one) tag n r (arg x) 0
+  | _ => (2,[0])
+
+-- CF42 takes a bit above the count and checks it first.
+def dynamic : Stack α → Result
+  | b :: x :: d :: _ =>
+    let (tag,n,r) := info d
+    fill 66 tag n r (arg x) (arg b)
+  | _ => (2,[0])
+
+def conflict : Stack α → Prop
+  | x :: d :: _ => (info d).1 = 1 ∧ valueFault (arg x) 1023 = 5
+  | _ => False
+
+def invalid : Slot α → Prop
+  | .nan => True
+  | .integer x => x < 0 ∨ 1023 < x
+  | _ => False
+
+theorem range (x : Slot α) : valueFault (arg x) 1023 = 5 ↔ invalid x := by
+  cases x with
+  | integer z =>
+    by_cases h : z < 0 <;> simp [arg,valueFault,h,invalid] <;> omega
+  | _ => simp [arg,valueFault,invalid]
+
+theorem operands (xs : Stack α) :
+    conflict xs ↔ ∃ x d rest, xs = x :: d :: rest ∧ invalid x ∧
+      (∀ b, d ≠ .builder b) := by
+  constructor
+  · match xs with
+    | [] | [_] => simp [conflict]
+    | x::d::rest =>
+      intro h
+      rw [conflict,range] at h
+      refine ⟨x,d,rest,rfl,h.2,?_⟩
+      rintro b rfl
+      simp [info] at h
+  · rintro ⟨x,d,rest,rfl,bad,h⟩
+    rw [conflict,range]
+    refine ⟨?_,bad⟩
+    cases d with
+    | builder b => exact False.elim (h b rfl)
+    | _ => rfl
+
+local instance (xs : Stack α) : Decidable (conflict xs) := by
+  match xs with
+  | [] | [_] => exact isFalse (by simp [conflict])
+  | x::d::rest => unfold conflict; infer_instance
+
+theorem priority (one : Bool) (xs : Stack α) :
+    if conflict xs then fixed false one xs = (5,[0]) ∧ fixed true one xs = (7,[0])
+    else fixed false one xs = fixed true one xs := by
+  match xs with
+  | [] | [_] => simp [conflict,fixed]
+  | x::d::rest =>
+    have tags : (info d).1 = 1 ∨ (info d).1 = 2 := by cases d <;> simp [info]
+    generalize hi : info d = p at tags
+    obtain ⟨tag,n,r⟩ := p
+    simp only [conflict,fixed,hi]
+    generalize arg x = t
+    rcases tags with h | h <;> change tag = _ at h <;> subst tag <;>
+      cases one <;> by_cases a : t = 0 <;> by_cases b : t < 2 ∨ 1023+2 < t <;>
+      simp [a,b,code,fill,valueFault]
+
+theorem expanded (one : Bool) (xs : Stack α) :
+    dynamic (.integer (if one then 1 else 0) :: xs) = fixed false one xs := by
+  match xs with
+  | [] | [_] => rfl
+  | x::d::rest =>
+    generalize hi : info d = p
+    obtain ⟨t,n,r⟩ := p
+    cases one <;> simp [dynamic,fixed,hi,code,fill,arg,valueFault]
+
+theorem gap (one : Bool) (xs : Stack α) (setup : List Nat) (g : Nat) :
+    settle g (setup ++ [26]) (fixed false one xs) ≠
+      settle g (setup ++ [26]) (fixed true one xs) ↔
+      conflict xs ∧ setup.sum + 76 ≤ g := by
+  have h := priority one xs
+  split at h
+  · rename_i bad
+    rw [h.1,h.2,observable _ _ _ _ (by decide)]
+    simp [bad,Nat.add_assoc]
+  · rename_i agree
+    simp [agree,h]
+
+
+theorem feeShift (g used : Nat) (fees : List Nat) :
+    Builder.spend (g+18) (used+18) fees = Builder.spend g used fees + 18 := by
+  induction fees generalizing used with
+  | nil => rfl
+  | cons a rest ih =>
+    rw [Builder.spend,Builder.spend,show used+18+a = used+a+18 by omega]
+    simp only [Nat.add_lt_add_iff_right]
+    split
+    · rfl
+    · exact ih _
+
+def shift (receipt : Nat × Nat × List Int) :=
+  let (status,gas,data) := receipt
+  (status,gas+18,if status = 14 then [Int.ofNat (gas+18)] else data)
+
+theorem noGasCode (one : Bool) (xs : Stack α) : (fixed false one xs).1 ≠ 14 := by
+  match xs with
+  | [] | [_] => simp [fixed]
+  | x::d::rest =>
+    generalize hi : info d = p
+    obtain ⟨tag,n,r⟩ := p
+    cases one <;> simp [fixed,hi,code,fill,valueFault,append] <;>
+      (repeat' first | split | omega | simp_all)
+
+-- Compare the instruction with PUSHINT 0/1 followed by STSAME.
+-- The budget is measured at the beginning of either sequence.
+theorem expandedReceipt (one : Bool) (xs : Stack α) (g : Nat) :
+    settle (g+18) [18,26] (dynamic (.integer (if one then 1 else 0) :: xs)) =
+      shift (settle g [26] (fixed false one xs)) := by
+  rw [expanded]
+  have h := noGasCode one xs
+  generalize fixed false one xs = a at *
+  obtain ⟨status,data⟩ := a
+  change status ≠ 14 at h
+  simp only [settle,List.cons_append,List.nil_append,shift]
+  rw [Builder.spend,ite_eq_right (show ¬ 0 + 18 > g + 18 by omega),feeShift]
+  simp only [Nat.add_lt_add_iff_right]
+  generalize (if status = 0 then 5 else 50 : Nat) = fee
+  split
+  · simp
+  · simp
+
+theorem agreement (one : Bool) (xs : Stack α) (g : Nat) :
+    settle (g+18) [18,26] (dynamic (.integer (if one then 1 else 0) :: xs)) ≠
+      shift (settle g [26] (fixed true one xs)) ↔ conflict xs ∧ 76 ≤ g := by
+  rw [expandedReceipt]
+  have h := priority one xs
+  split at h
+  · rename_i bad
+    rw [h.1,h.2]
+    simp [settle,Builder.spend,shift,bad]
+    by_cases h₁ : g < 26 <;> by_cases h₂ : g < 76 <;> simp [h₁,h₂] <;> omega
+  · rename_i agree
+    simp [h,agree]
+
+
+def restore (xs : Stack α) (answer : Result) : Option (Stack α) :=
+  match xs,answer with
+  | _ :: .builder d :: tail,(0,0::payload) => some (.builder ⟨d.bits ++ payload,d.refs⟩ :: tail)
+  | _,_ => none
+
+theorem stored (early one : Bool) (d : Builder.Data α) (n : Nat) (xs : Stack α)
+    (ok : Builder.valid d) (room : d.bits.length+n ≤ 1023) :
+    let args := Slot.integer n :: Slot.builder d :: xs
+    restore args (fixed early one args) =
+      some (.builder ⟨d.bits ++ List.replicate n (if one then 1 else 0),d.refs⟩ :: xs) := by
+  have le : n ≤ 1023 := by omega
+  have refs := ok.2
+  cases early <;> cases one <;>
+    simp [restore,fixed,fill,code,info,arg,valueFault,append,Builder.fits,room,refs,
+      show ¬(n : Int) < 0 by omega, show ¬1025 < n+2 by omega]
+
+end StoreOrder.Fill
+
+#print axioms StoreOrder.Fill.numeric
+#print axioms StoreOrder.Fill.range
+#print axioms StoreOrder.Fill.operands
+#print axioms StoreOrder.Fill.priority
+#print axioms StoreOrder.Fill.expanded
+#print axioms StoreOrder.Fill.gap
+#print axioms StoreOrder.Fill.feeShift
+#print axioms StoreOrder.Fill.noGasCode
+#print axioms StoreOrder.Fill.expandedReceipt
+#print axioms StoreOrder.Fill.agreement
+#print axioms StoreOrder.Fill.stored

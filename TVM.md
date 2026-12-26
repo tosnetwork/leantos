@@ -818,6 +818,18 @@ remaining proof, build and tool provenance records.
   the C++ result is 5 and the Rust result is 7. The replay requires
   this difference at budgets 94 and 1,000, with every other field
   equal. At budget 93 both report gas exhaustion. STSAME agrees.
+* The [fill comparison](check/vm/StoreOrder.lean) admits arbitrary
+  modeled stacks. The policies differ exactly when two operands are
+  available, the count is an integer outside 0 through 1023 or NaN,
+  the second operand is not a builder and the instruction has at least
+  76 gas. The 94 above includes a setup instruction. A missing operand
+  or non-integer count never exposes a difference. On success, the
+  appended bits leave all references and the stack below the operands
+  unchanged. PUSHINT 0 or 1 followed by STSAME matches the count-first
+  projection after adding 18 to the budget, gas used and any gas error
+  argument. This compares decoded operations and their replay results.
+  It does not establish native decoding or the equivalence of execution
+  traces with different instruction counts.
 
 * CA, CB, CF00–CF0F and CF28–CF2B write signed and unsigned integers.
   The [integer replay](check/integer_store_cases.py) covers every legal

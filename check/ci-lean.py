@@ -27,7 +27,7 @@ EXPECTED = {
     "vm/GeneralWire": 36,
     "vm/SeedContext": 17,
     "vm/DigestInput": 46,
-    "vm/StoreOrder": 12,
+    "vm/StoreOrder": 23,
     "cells/Cells": 1098,
     "cells/Overlay": 43,
     "cells/Prefixes": 47,
