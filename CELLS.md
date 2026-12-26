@@ -741,6 +741,23 @@ prefix. `fullAgreement` includes refusal and ordered zero-mask roots.
 Both sweeps share the layout and parser. They differ in how they
 select endpoints of each level interval.
 
+[Stored table replacement](check/cells/Overlay.lean) covers changes to
+any number of rows at once. Starting from an accepted byte stream, each
+row may omit its table or store the full reconstructed table. The writer
+retains the reference width and uses eight-byte offsets. Ordered root
+indices, resolved children and canonical bytes remain unchanged. For
+structurally valid replacements, semantic loading fails exactly when
+some nonempty replacement differs from the reconstructed table. The
+hash function remains an input and the proof preserves row order.
+
+The same module checks groups of rows with equal observed names against
+their last representatives in reverse postorder. The check holds exactly
+when reachable rows sharing a name expand to equal trees. If it holds,
+grouping by the observed name produces the structural numbering. Otherwise
+the model falls back to structural comparison. The resulting bytes agree
+with `Normal.fastBytes` in either case. This does not establish that a
+native writer performs the check or uses this fallback.
+
 [Replay](check/cells/layered_graph.py) tests all seven branch masks
 under shared ordinary and proof parents, a library, an update and any
 proof wrappers needed to reduce the root mask. For 336 frames Lean
