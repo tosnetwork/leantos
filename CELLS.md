@@ -2022,3 +2022,21 @@ frames occupies at most n times (2^41 minus one) bytes. This arithmetic
 bound does not guarantee available memory. Octets.lastCut covers a
 reader returning the completed frames and the unconsumed strict prefix
 of the next output frame, even with extra read requests.
+
+### Reading a window at a known frame boundary
+
+[Windows.result](check/cells/Prefixes.lean) starts at the byte length
+of the preceding emitted frames. The requested count is clipped at
+the end of the buffer. For a frame followed by another frame, all
+three readers return its ordered values exactly when the request
+equals its length. For the final frame, any request at least that
+long suffices. The model uses natural numbers for offsets and lengths.
+
+For an individual window, the stream reader needs the whole frame
+and ignores any suffix. Strict storage requires the actual window to
+end at the frame boundary. The memory reader needs the whole frame
+and, if CRC is enabled, a valid checksum over the actual window.
+A larger requested count on the last frame therefore differs from
+supplying more bytes. These statements assume a known frame start
+and a successful exact decode. They exclude native I/O failures,
+allocation limits and arithmetic overflow in a caller.

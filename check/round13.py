@@ -217,6 +217,7 @@ def model(d, rows):
         or prefixes.count(b"'Cells.Whole.") != 13
         or prefixes.count(b"'Cells.FramesRun.") != 16
         or prefixes.count(b"'Cells.Octets.") != 16
+        or prefixes.count(b"'Cells.Windows.") != 15
     ):
         raise ValueError(prefixes)
     print(prefixes.decode())
