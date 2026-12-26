@@ -2216,3 +2216,283 @@ theorem policySlot (ok : Normal.read h lim items rs = some ys)
 #print axioms internal
 #print axioms production
 end Cells.Weighed
+
+namespace Cells.Census
+open Import Classes
+open Cells.Union (Child)
+open Layered (Item)
+variable {cs : List Record} {d : Names} {i j n : Nat}
+  {items : List Item} {rs : List Nat} {xs ys : List Child}
+  {h : Roots.Hash} {lim w z : Nat} {idx crc cache : Bool}
+  {observed : List (List Nat)}
+
+-- The witnesses are opaque per-cell names. There is no ordering requirement.
+def Inventory (n : Nat) (d : Names) (seen : List (List Nat)) :=
+  seen.Nodup ∧ ∀ a, a ∈ seen ↔ ∃ i < n, d i = a
+
+def unique (n : Nat) (d : Names) :=
+  (List.range n).filter (fun i => rep d n i == i)
+
+theorem member : i ∈ unique n d ↔ i < n ∧ rep d n i = i := by simp [unique]
+
+theorem inventory (n : Nat) (d : Names) :
+    Inventory n d ((unique n d).map d) := by
+  constructor
+  · have nodup : (unique n d).Nodup := List.Nodup.sublist List.filter_sublist List.nodup_range
+    apply List.pairwise_map.mpr
+    apply List.Pairwise.imp_of_mem _ nodup
+    intro i j a b ne same
+    have e := sameName (n:=n) d same
+    rw [(member.mp a).2,(member.mp b).2] at e
+    exact ne e
+  intro a
+  rw [List.mem_map]
+  constructor
+  · rintro ⟨i,hi,t⟩
+    exact ⟨i,(member.mp hi).1,t⟩
+  rintro ⟨i,hi,rfl⟩
+  obtain ⟨_,b,e⟩ := greatest d hi
+  exact ⟨_,member.mpr ⟨b,sameName d e⟩,e⟩
+
+theorem size (obs : Inventory n d observed) : observed.length = (unique n d).length := by
+  have witness := inventory n d
+  have f : observed ⊆ (unique n d).map d := fun a t => (witness.2 a).mpr ((obs.2 a).mp t)
+  have b : (unique n d).map d ⊆ observed := fun a t => (obs.2 a).mpr ((witness.2 a).mp t)
+  simpa using Nat.le_antisymm (obs.1.length_le_of_subset f) (witness.1.length_le_of_subset b)
+
+theorem keptByName (valid : Depth.Valid cs) (stable : Stable cs d)
+    (a : i ∈ unique cs.length d) : i ∈ kept cs := by
+  obtain ⟨hi,e⟩ := member.mp a
+  obtain ⟨le,hk,idp,_⟩ := representative valid hi
+  have eq := stable _ hk _ hi (terms valid hk hi idp)
+  have back := (greatest d hk).1
+  rw [sameName d eq,e] at back
+  exact retainedIff.mpr ⟨hi,Nat.le_antisymm back le⟩
+
+theorem subset (valid : Depth.Valid cs) (stable : Stable cs d) :
+    (unique cs.length d).Sublist (kept cs) := by
+  let p := fun i => rep d cs.length i == i
+  let q := fun i => keys cs i == i
+  have le : ∀ i ∈ List.range cs.length, p i = true → q i = true := by
+    intro i hi hp
+    exact beq_iff_eq.mpr (retainedIff.mp (keptByName valid stable
+      (member.mpr ⟨List.mem_range.mp hi,beq_iff_eq.mp hp⟩))).2
+  have aux (l : List Nat) (h : ∀ i ∈ l, p i = true → q i = true) :
+      (l.filter p).Sublist (l.filter q) := by
+    induction l with
+    | nil => exact List.Sublist.refl _
+    | cons i l ih =>
+      have next := ih (fun j a => h j (by simp [a]))
+      by_cases hit : p i = true
+      · simpa only [List.filter_cons,hit,h i (by simp) hit,ite_true] using next.cons_cons i
+      · cases flag : q i
+        · simpa only [List.filter_cons,hit,flag,Bool.false_eq_true,↓reduceIte] using next
+        · simpa only [List.filter_cons,hit,flag,Bool.false_eq_true,↓reduceIte] using next.cons i
+  exact aux _ le
+
+theorem countIff (valid : Depth.Valid cs) (stable : Stable cs d)
+    (obs : Inventory cs.length d observed) :
+    observed.length = (compact cs).length ↔ guardRows cs (rep d cs.length) = true := by
+  rw [size obs,compact,List.length_map]
+  constructor
+  · intro count
+    have equal := (subset valid stable).eq_of_length count
+    apply (checkIff valid stable).mpr
+    intro i hi j hj same
+    have fixed (k : Nat) (hk : k < cs.length) : rep d cs.length k = keys cs k := by
+      have mem := retained valid hk
+      rw [← equal] at mem
+      obtain ⟨_,b,idp,_⟩ := representative valid hk
+      have named := stable _ b _ hk (terms valid b hk idp)
+      exact (sameName d named).symm.trans (member.mp mem).2
+    exact terms valid hi hj ((fixed i hi).symm.trans ((sameName d same).trans (fixed j hj)))
+  intro ok
+  have equal : unique cs.length d = kept cs :=
+    List.filter_congr fun i hi => by rw [exactRep valid stable ok (List.mem_range.mp hi)]
+  rw [equal]
+
+theorem agreesIff (valid : Depth.Valid cs) (stable : Stable cs d)
+    (obs : Inventory cs.length d observed) :
+    observed.length = (compact cs).length ↔
+      ∀ i < cs.length, ∀ j < cs.length, d i = d j ↔ keys cs i = keys cs j := by
+  rw [countIff valid stable obs,checkIff valid stable]
+  constructor
+  · intro exactNames i a j b
+    exact ⟨fun e => converse valid a b (exactNames i a j b e),
+           fun e => stable i a j b (terms valid a b e)⟩
+  · intro same i a j b equal
+    exact terms valid a b ((same i a j b).mp equal)
+
+theorem slots (valid : Depth.Valid cs) (stable : Stable cs d)
+    (obs : Inventory cs.length d observed) :
+    observed.length = (compact cs).length ↔
+      ∀ i < cs.length, ∀ j < cs.length,
+        Reindex.slot (table cs) i = Reindex.slot (table cs) j ↔ d i = d j := by
+  rw [agreesIff valid stable obs]
+  have merge (i : Nat) (a : i < cs.length) (j : Nat) (b : j < cs.length) :=
+    (mergedExactly valid a b).trans (exactKey valid a b).symm
+  constructor
+  · intro exactNames i a j b
+    exact (merge i a j b).trans (exactNames i a j b).symm
+  intro same i a j b
+  exact (same i a j b).symm.trans (merge i a j b)
+
+theorem tableIff (valid : Depth.Valid cs) (stable : Stable cs d)
+    (obs : Inventory cs.length d observed) :
+    observed.length = (compact cs).length ↔ Classes.pack cs (rep d cs.length) = prepare cs := by
+  constructor
+  · intro count
+    have ok := (countIff valid stable obs).mp count
+    exact Classes.agree (g:=keys cs) (fun i hi => exactRep valid stable ok hi)
+  intro eq
+  have e := congrArg (fun x => x.2.length) eq
+  rw [size obs]
+  simpa only [unique,Classes.pack,prepareEq,List.length_map] using e
+
+-- Use the name table directly, without a structural fallback.
+def directPlan (items : List Item) (rs : List Nat) (d : Names) :=
+  let (starts,cs) := post (items.map Normal.key) rs
+  let (t,ds) := Classes.pack cs (rep d cs.length)
+  Weighed.plan ds (starts.map (Reindex.slot t))
+
+def directWrite (hash : Roots.Hash) (limit : Nat) (index check bits : Bool)
+    (items : List Item) (rs : List Nat) (d : Names) := do
+  let a := directPlan items rs d
+  let edited ← Weighed.decorate hash limit a.body a.flags
+  return Normal.emit index check bits a.starts edited
+
+def Ready (items : List Item) (rs : List Nat) (xs : List Child)
+    (label : Child → List Nat) (observed : List (List Nat)) :=
+  let cs := items.map Normal.key
+  Inventory (post cs rs).2.length (names cs rs xs label) observed ∧
+    observed.length = (Import.load cs rs).2.length
+
+variable {label : Child → List Nat}
+
+theorem exactPlan (g : Forest.Good (items.map Normal.key) rs)
+    (q : Normal.Evaluated h lim (items.map Normal.key) xs)
+    (ready : Ready items rs xs label observed) :
+    directPlan items rs (names (items.map Normal.key) rs xs label) = Weighed.arrange items rs := by
+  have e := (tableIff (Forest.initial g).dst (named g q label) ready.1).mp ready.2
+  simp only [directPlan,Weighed.arrange,e]
+
+theorem replay (fit : Layered.fits w z rs items) (ok : Normal.read h lim items rs = some ys)
+    (q : Normal.Evaluated h lim (items.map Normal.key) xs)
+    (ready : Ready items rs xs label observed)
+    (mode : cache = true → idx = true) :
+    let names' := names (items.map Normal.key) rs xs label
+    ∃ dst, directWrite h lim idx crc cache items rs names' = some dst ∧
+      Weighed.write h lim idx crc cache items rs = some dst ∧
+      Prefixes.convert h lim dst = some (ys,Normal.encode true true true items rs) := by
+  obtain ⟨_,_,wr,_,_,_,_,c⟩ := Weighed.internal (crc:=crc) fit ok mode
+  refine ⟨_,?_,wr,c⟩
+  unfold directWrite
+  rw [exactPlan (Normal.successful ok).1 q ready]
+  exact wr
+
+-- A trace may stop at repeat hits. It need only provide distinct names
+-- occurring somewhere in the reachable table, not a coverage certificate.
+def witness (n : Nat) (d : Names) (seen : List (List Nat)) :=
+  decide seen.Nodup && seen.all (fun x => (List.range n).any fun i => d i == x)
+
+theorem witnessIff :
+    witness n d observed = true ↔ observed.Nodup ∧
+      observed ⊆ (unique n d).map d := by
+  simp only [witness,Bool.and_eq_true,decide_eq_true_eq,List.all_eq_true,List.any_eq_true,
+    List.mem_range,beq_iff_eq]
+  exact and_congr_right fun _ =>
+    ⟨fun h a m => ((inventory n d).2 a).mpr (h a m),
+     fun h a m => ((inventory n d).2 a).mp (h m)⟩
+
+theorem enough (valid : Depth.Valid cs) (stable : Stable cs d)
+    (seen : witness cs.length d observed = true) :
+    (compact cs).length ≤ observed.length ↔
+      Inventory cs.length d observed ∧ Classes.pack cs (rep d cs.length) = prepare cs := by
+  obtain ⟨nodup,inc⟩ := witnessIff.mp seen
+  have bound := (subset valid stable).length_le
+  have cnt : (compact cs).length = (kept cs).length := by simp only [compact,List.length_map]
+  constructor
+  · intro big
+    have cover : Inventory cs.length d observed := by
+      refine ⟨nodup,fun a => ⟨fun ha => ((inventory _ _).2 a).mp (inc ha),?_⟩⟩
+      intro occ
+      apply Classical.byContradiction
+      intro missing
+      have distinct : (a::observed).Nodup := List.nodup_cons.mpr ⟨missing,nodup⟩
+      have sub : (a::observed) ⊆ (unique cs.length d).map d := by
+        intro x hx
+        rcases List.mem_cons.mp hx with rfl|t
+        · exact ((inventory _ _).2 _).mpr occ
+        · exact inc t
+      have impossible := distinct.length_le_of_subset sub
+      rw [List.length_cons,List.length_map] at impossible
+      omega
+    exact ⟨cover,(tableIff valid stable cover).mp (by have := size cover; omega)⟩
+  rintro ⟨cover,e⟩
+  exact Nat.le_of_eq ((tableIff valid stable cover).mpr e).symm
+
+def certify (items : List Item) (rs : List Nat) (xs : List Child)
+    (label : Child → List Nat) (seen : List (List Nat)) :=
+  let cs := items.map Normal.key
+  let postRows := (post cs rs).2
+  witness postRows.length (names cs rs xs label) seen &&
+    decide ((prepare postRows).2.length ≤ seen.length)
+
+theorem checked (g : Forest.Good (items.map Normal.key) rs)
+    (q : Normal.Evaluated h lim (items.map Normal.key) xs) :
+    certify items rs xs label observed = true ↔ Ready items rs xs label observed := by
+  have valid := (Forest.initial g).dst
+  have stable := named g q label
+  simp only [certify,Bool.and_eq_true,decide_eq_true_eq]
+  constructor
+  · rintro ⟨seen,le⟩
+    obtain ⟨full,eq⟩ := (enough valid stable seen).mp le
+    exact ⟨full,(tableIff valid stable full).mpr eq⟩
+  intro ok
+  refine ⟨witnessIff.mpr ⟨ok.1.1,?_⟩,Nat.le_of_eq ok.2.symm⟩
+  intro a ha
+  exact ((inventory _ _).2 a).mpr ((ok.1.2 a).mp ha)
+
+theorem positions (valid : Depth.Valid cs) (stable : Stable cs d)
+    (seen : witness cs.length d observed = true)
+    (le : (compact cs).length ≤ observed.length)
+    (indices : List Nat) (bound : ∀ k ∈ indices, k < cs.length)
+    (hi : i < cs.length) :
+    (indices.map (Reindex.slot (table cs))).count (Reindex.slot (table cs) i) =
+      (indices.map d).count (d i) := by
+  obtain ⟨full,e⟩ := (enough valid stable seen).mp le
+  have equal := (slots valid stable full).mp ((tableIff valid stable full).mpr e)
+  induction indices with
+  | nil => rfl
+  | cons j js ih =>
+    have tail := ih (fun k hk => bound k (by simp [hk]))
+    have same := equal j (bound j (by simp)) i hi
+    simp only [List.map_cons,List.count_cons,tail,beq_iff_eq,same]
+
+theorem readback (fit : Layered.fits w z rs items) (ok : Normal.read h lim items rs = some ys)
+    (p : items.mapM Layered.project = some ws) (b : Layered.build h false lim 0 ws = some xs)
+    (accept : certify items rs xs label observed = true)
+    (mode : cache = true → idx = true) :
+    let pass := names (items.map Normal.key) rs xs label
+    ∃ dst, directWrite h lim idx crc cache items rs pass = some dst ∧
+      Weighed.write h lim idx crc cache items rs = some dst ∧
+      Prefixes.convert h lim dst = some (ys,Normal.encode true true true items rs) := by
+  have q := (Normal.keyed p b).2
+  exact replay fit ok q ((checked (Normal.successful ok).1 q).mp accept) mode
+#print axioms member
+#print axioms inventory
+#print axioms size
+#print axioms keptByName
+#print axioms subset
+#print axioms countIff
+#print axioms agreesIff
+#print axioms slots
+#print axioms tableIff
+#print axioms exactPlan
+#print axioms replay
+#print axioms witnessIff
+#print axioms enough
+#print axioms checked
+#print axioms positions
+#print axioms readback
+end Cells.Census
