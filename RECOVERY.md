@@ -1429,3 +1429,28 @@ persists them atomically, that messages arrive, or that observed queue keys
 are unique. The batch sum counts list occurrences. The example covers a
 retained entry, a combined acknowledgement and removal, and a rejected
 second receipt. Run `lean -DwarningAsError=true check/recovery/Envelope.lean`.
+
+### Which height is safe to replay from?
+
+For a supplied master-to-shard dependency table, Cut.cut computes the
+greatest master height whose entire prefix fits both local cursors.
+It stops at the first unmet dependency even when a later entry has a
+lower requirement. Genesis must be covered. Both local cursors must
+describe contiguous applied prefixes on the same fork.
+
+The indexed adapter Resume.consume checks the event against the
+canonical observation for the supplied height before skipping an
+overlap. It rejects gaps and conflicting flags. The underlying
+unindexed transition still rejects a repeated receipt. Cut.resumeFrom
+proves that contiguous canonical replay from or before the next index
+reaches the new complete stage when both cursors advance or stay fixed.
+Cut.account counts settlement only between the two complete heights.
+
+For example, if heights 17, 18 and 19 require shard blocks 36, 42
+and 45, and earlier requirements are at most 36, master cursor 19
+and shard cursor 41 cover height 17. Applying shard block 42 raises
+coverage to 18. The total transaction count across the two local
+cursors can stay unchanged while the complete prefix gains transactions.
+These proofs assume the dependency table, canonical events and saved
+stage are correct. They do not derive those inputs from disk, detect
+fork changes or check equality of message bytes.

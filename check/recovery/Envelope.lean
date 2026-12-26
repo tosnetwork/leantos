@@ -290,4 +290,164 @@ end Resume
 #print axioms Resume.restartMoney
 #print axioms Resume.exampleTrace
 
+
+namespace Resume
+open Recovery.Envelope.Dynamic Flow
+-- State already covers heights strictly below next. Overlap is allowed
+-- only after the caller supplies the identical canonical observation.
+def consume (expected : Nat → Events) (next s i : Nat) (x : Events) : Option (Nat × Nat) :=
+  if x ≠ expected i then none else
+  if i < next then some (next,s) else
+  if i = next then (advance s x).map fun t => (next+1,t) else none
+
+theorem advanceAt (e : Edge) (n i : Nat) (h : i ≤ n) :
+    consume (arrivals e) n (prior e n) i (arrivals e i) =
+      some (max n (i+1),prior e (max n (i+1))) := by
+  by_cases b : i < n
+  · simp [consume,b,Nat.max_eq_left (show i+1 ≤ n by omega)]
+  · have eq : i = n := by omega
+    subst i
+    simp [consume,step,Nat.max_eq_right (show n ≤ n+1 by omega)]
+    simp [prior]
+
+def replay (e : Edge) (start : Nat) (s : Nat × Nat) : Nat → Option (Nat × Nat)
+ | 0 => some s
+ | k+1 => (replay e start s k).bind fun z =>
+      consume (arrivals e) z.1 z.2 (start+k) (arrivals e (start+k))
+
+theorem suffix (e : Edge) (n start len : Nat) (h : start ≤ n) :
+    replay e start (n,prior e n) len =
+      some (max n (start+len),prior e (max n (start+len))) := by
+  induction len with
+  | zero => simp [replay,Nat.max_eq_left h]
+  | succ k ih =>
+    rw [replay,ih]
+    simp only [Option.bind]
+    rw [advanceAt e _ _ (by omega)]
+    have bound : max (max n (start+k)) (start+k+1) = max n (start+k+1) := by omega
+    rw [bound]
+    rfl
+
+theorem mismatch (f : Nat → Events) (n s i : Nat) (x : Events) (h : x ≠ f i) :
+    consume f n s i x = none := by simp [consume,h]
+theorem hole (f : Nat → Events) (n s i : Nat) (x : Events) (h : n < i) :
+    consume f n s i x = none := by simp [consume,show ¬ i < n by omega,show i ≠ n by omega]
+end Resume
+#print axioms Resume.advanceAt
+#print axioms Resume.suffix
+#print axioms Resume.mismatch
+#print axioms Resume.hole
+
+namespace Cut
+-- top h is the shard height required by master block h, with genesis covered.
+-- All blocks up to the two local cursors are assumed available on one fork.
+def cut (top : Nat → Nat) (wc : Nat) : Nat → Nat
+  | 0 => 0
+  | n+1 =>
+    let c := cut top wc n
+    if c = n ∧ top (n+1) ≤ wc then n+1 else c
+
+def Complete (top : Nat → Nat) (wc mc h : Nat) :=
+  h ≤ mc ∧ ∀ j, j ≤ h → top j ≤ wc
+
+variable {top : Nat → Nat} {wc mc h : Nat}
+
+theorem below (top : Nat → Nat) (wc mc : Nat) : cut top wc mc ≤ mc := by
+  induction mc with
+  | zero => exact Nat.le_refl _
+  | succ n ih => rw [cut];simp only;split <;> omega
+
+theorem exactCut (gen : top 0 = 0) : h ≤ cut top wc mc ↔ Complete top wc mc h := by
+  induction mc generalizing h with
+  | zero =>
+    unfold Complete
+    rw [cut]
+    exact ⟨fun le => ⟨le,fun j hj => by rw [show j = 0 by omega,gen];omega⟩,And.left⟩
+  | succ n ih =>
+    have bound := below top wc n
+    rw [cut]
+    simp only
+    split
+    · rename_i ok
+      have prev := (ih (h:=n)).mp (by omega)
+      refine ⟨fun le => ⟨le,fun j hj => ?_⟩,And.left⟩
+      by_cases e : j = n+1
+      · rw [e];exact ok.2
+      exact prev.2 j (by omega)
+    · rename_i stop
+      rw [ih]
+      constructor
+      · exact fun a => ⟨Nat.le.step a.1,a.2⟩
+      · intro a
+        by_cases e : h ≤ n
+        · exact ⟨e,a.2⟩
+        have full := (ih (h:=n)).mpr ⟨Nat.le_refl _,fun j hj => a.2 j (by omega)⟩
+        exact False.elim (stop ⟨by omega,a.2 _ (by omega)⟩)
+
+theorem complete (gen : top 0 = 0) (wc mc : Nat) :
+    Complete top wc mc (cut top wc mc) := (exactCut gen).mp (Nat.le_refl _)
+
+theorem monotone (gen : top 0 = 0) {wc' mc' : Nat} (w : wc ≤ wc') (m : mc ≤ mc') :
+    cut top wc mc ≤ cut top wc' mc' := by
+  have a := complete gen wc mc
+  exact (exactCut gen).mpr ⟨Nat.le_trans a.1 m,fun j hj => Nat.le_trans (a.2 j hj) w⟩
+
+theorem blocked (gen : top 0 = 0) (incomplete : cut top wc mc < mc) :
+    wc < top (cut top wc mc + 1) := by
+  have a := complete gen wc mc
+  apply Nat.lt_of_not_ge
+  intro le
+  have h : cut top wc mc + 1 ≤ cut top wc mc := by
+    apply (exactCut gen).mpr
+    refine ⟨incomplete,fun j hj => ?_⟩
+    by_cases e : j = cut top wc mc + 1
+    · rw [e];exact le
+    exact a.2 j (by omega)
+  omega
+
+theorem resumeFrom (gen : top 0 = 0) (e : Flow.Edge) {wc' mc' start : Nat}
+    (w : wc ≤ wc') (m : mc ≤ mc') (overlap : start ≤ cut top wc mc + 1) :
+    Resume.replay e start (cut top wc mc + 1,Dynamic.prior e (cut top wc mc + 1))
+      (cut top wc' mc' + 1 - start) =
+    some (cut top wc' mc' + 1, Dynamic.rank e (cut top wc' mc')) := by
+  have le := monotone gen w m
+  rw [Resume.suffix _ _ _ _ overlap]
+  have eq : max (cut top wc mc + 1) (start + (cut top wc' mc' + 1 - start)) =
+      cut top wc' mc' + 1 := by omega
+  rw [eq]
+  rfl
+
+theorem hole : cut (fun i => if i = 1 then 9 else 0) 8 2 = 0 := by decide
+
+theorem account (gen : top 0 = 0) (e : Flow.Edge) {wc' mc' : Nat}
+    (w : wc ≤ wc') (m : mc ≤ mc') :
+    let a := cut top wc mc
+    let b := cut top wc' mc'
+    Flow.paid e a + Flow.feePaid e a + Flow.settle e a b =
+      Flow.paid e b + Flow.feePaid e b ∧
+    (Flow.seen e a → Flow.settle e a b = 0) := by
+  exact ⟨Flow.cumulative e _ _ (monotone gen w m),Flow.noDouble e _ _⟩
+theorem cursorExample :
+    let deps := fun i : Nat => if i < 17 then 0 else if i = 17 then 36 else if i = 18 then 42 else 45
+    cut deps 41 19 = 17 ∧ cut deps 42 19 = 18 := by decide
+
+theorem overlapExample :
+    let e : Flow.Edge := ⟨1,2,3,4,100,5,by decide⟩
+    let f := Dynamic.arrivals e
+    Resume.consume f 3 2 2 (f 2) = some (3,2) ∧
+    Resume.consume f 3 2 2 (f 1) = none ∧
+    Resume.consume f 3 2 4 (f 4) = none ∧
+    Resume.replay e 2 (3,2) 3 = some (5,4) := by decide
+
+end Cut
+#print axioms Cut.cursorExample
+#print axioms Cut.overlapExample
+#print axioms Cut.below
+#print axioms Cut.exactCut
+#print axioms Cut.complete
+#print axioms Cut.monotone
+#print axioms Cut.blocked
+#print axioms Cut.resumeFrom
+#print axioms Cut.hole
+#print axioms Cut.account
 end Recovery.Envelope
