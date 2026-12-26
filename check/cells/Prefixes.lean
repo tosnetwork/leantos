@@ -4387,3 +4387,175 @@ end Cells.Octets
 #print axioms Cells.Octets.resume
 #print axioms Cells.Octets.lastCut
 #print axioms Cells.Octets.result
+
+
+namespace Cells.Windows
+open Inverse (Bytes)
+open Boundary (Reader load)
+open FramesRun (Frame Valid)
+
+variable {h : Roots.Hash} {lim w z n : Nat} {idx crc cache : Bool}
+    {bs : List Nat} {ys : List Union.Child} {f : Frame}
+
+def slice (buf : List Nat) (start count : Nat) := (buf.drop start).take count
+
+theorem short (before after : List Nat) (lt : n < bs.length) :
+    slice (before ++ bs ++ after) before.length n = bs.take n := by
+  simp [slice,List.append_assoc,List.take_append_of_le_length (Nat.le_of_lt lt)]
+
+theorem long (before after : List Nat) (le : bs.length ≤ n) :
+    slice (before ++ bs ++ after) before.length n = bs ++ after.take (n-bs.length) := by
+  simp [slice,List.append_assoc,List.take_append,List.take_of_length_le le]
+
+theorem reject (d : Bytes bs) (ok : Layered.load h false lim idx crc cache w z bs = some ys)
+    (before after : List Nat) (lt : n < bs.length) (reader : Reader) :
+    load h lim reader idx crc cache w z (slice (before ++ bs ++ after) before.length n) = none := by
+  have u := Octets.narrow d
+  have t := ok
+  rw [← u] at t
+  have p := Prefixes.truncated (n:=n) t (by simpa using lt) reader h lim cache
+  rwa [List.map_take,u,← short before after lt] at p
+
+theorem stream (d : Bytes bs) (ok : Layered.load h false lim idx crc cache w z bs = some ys)
+    (before after : List Nat) (k : Nat) :
+    load h lim .stream idx crc cache w z (slice (before ++ bs ++ after) before.length k) =
+      if bs.length ≤ k then some ys else none := by
+  split
+  next a =>
+    rw [long before after a]
+    exact (Boundary.sequential d ok).1
+  next a => exact reject d ok before after (by omega) _
+
+theorem strict (d : Bytes bs) (ok : Layered.load h false lim idx crc cache w z bs = some ys)
+    (before after : List Nat) (k : Nat) :
+    load h lim .storage idx crc cache w z (slice (before ++ bs ++ after) before.length k) =
+      if min k (bs.length+after.length) = bs.length then some ys else none := by
+  by_cases a : bs.length ≤ k
+  · rw [long before after a,Boundary.strict d ok]
+    have eq : after.take (k-bs.length) = [] ↔ min k (bs.length+after.length) = bs.length := by
+      rw [← List.length_eq_zero_iff,List.length_take]
+      omega
+    simp only [eq]
+  · rw [reject d ok before after (by omega),ite_eq_right (by omega)]
+
+theorem memory (d : Bytes bs) (ok : Layered.load h false lim idx crc cache w z bs = some ys)
+    (before after : List Nat) (k : Nat) :
+    let part := slice (before ++ bs ++ after) before.length k
+    load h lim .memory idx crc cache w z part =
+      if bs.length ≤ k ∧ (!crc || Boundary.crcOk part) = true then some ys else none := by
+  dsimp only
+  by_cases a : bs.length ≤ k
+  · rw [long before after a,Boundary.whole d ok]
+    simp [a]
+  · rw [reject d ok before after (by omega),ite_eq_right (by simp [a])]
+
+theorem unanimous (d : Bytes bs) (ok : Layered.load h false lim idx crc cache w z bs = some ys)
+    (before after : List Nat) (k : Nat) :
+    (∀ reader, load h lim reader idx crc cache w z
+      (slice (before ++ bs ++ after) before.length k) = some ys) ↔
+      min k (bs.length+after.length) = bs.length := by
+  constructor
+  · intro all
+    specialize all .storage
+    rw [strict d ok] at all
+    split at all <;> simp_all
+  intro e reader
+  have le : bs.length ≤ k := by omega
+  rw [long before after le]
+  apply (Boundary.unanimous d ok).mpr _ reader
+  rw [← List.length_eq_zero_iff,List.length_take]
+  omega
+
+theorem exactRequest (d : Bytes bs) (ok : Layered.load h false lim idx crc cache w z bs = some ys)
+    (before after : List Nat) (nonempty : after ≠ []) (k : Nat) :
+    (∀ reader, load h lim reader idx crc cache w z
+      (slice (before ++ bs ++ after) before.length k) = some ys) ↔ k = bs.length := by
+  rw [unanimous d ok]
+  have := List.length_pos_iff.mpr nonempty
+  omega
+
+theorem generated (v : Valid h lim idx crc cache f) :
+    ∃ u off, ∀ before after k,
+      (∀ reader, load h lim reader idx crc cache u off
+        (slice (before ++ f.output ++ after) before.length k) = some f.view.values) ↔
+        min k (f.output.length+after.length) = f.output.length := by
+  have bytes := Octets.output v
+  obtain ⟨d,_,p⟩ := v
+  obtain ⟨_,_,_,_,_,_,_,⟨u,off,both⟩,_⟩ := Entry.result d p
+  exact ⟨u,off,unanimous bytes (both false)⟩
+
+open Octets (wire)
+
+theorem nonempty (v : Valid h lim idx crc cache f) : 0 < f.output.length := by
+  have bytes := Octets.output v
+  obtain ⟨d,_,p⟩ := v
+  obtain ⟨_,_,_,_,_,_,_,⟨u,off,both⟩,_⟩ := Entry.result d p
+  obtain ⟨rs,items,parse,_⟩ := Normal.source bytes (both false)
+  rw [← Layered.exactFrame _ _ _ _ _ _ _ _ parse,Prefixes.size]
+  omega
+
+theorem remaining {xs : List Frame} (vs : ∀ x ∈ xs, Valid h lim idx crc cache x) :
+    (wire xs).length = 0 ↔ xs = [] := by
+  cases xs with
+  | nil => simp [wire]
+  | cons x xs =>
+    have a := nonempty (vs x (by simp))
+    simp only [wire,List.length_map,List.flatMap_cons,List.length_append]
+    simp [Nat.ne_of_gt a]
+
+theorem split (xs ys : List Frame) (v : Valid h lim idx crc cache f) :
+    (wire (xs ++ f::ys)).map UInt8.toNat =
+      (wire xs).map UInt8.toNat ++ f.output ++ (wire ys).map UInt8.toNat := by
+  rw [Octets.append,List.map_append]
+  simp only [wire,List.flatMap_cons,List.map_append,Octets.narrow (Octets.output v),
+    List.append_assoc]
+
+theorem extract (xs ys : List Frame) (v : Valid h lim idx crc cache f) :
+    slice ((wire (xs ++ f::ys)).map UInt8.toNat) (wire xs).length f.output.length = f.output := by
+  rw [split xs ys v]
+  simp [slice,List.append_assoc]
+
+theorem atFrame (xs ys : List Frame) (v : Valid h lim idx crc cache f)
+    (vs : ∀ x ∈ ys, Valid h lim idx crc cache x) :
+    ∃ u off, ∀ k,
+      (∀ reader, load h lim reader idx crc cache u off
+        (slice ((wire (xs ++ f::ys)).map UInt8.toNat) (wire xs).length k) = some f.view.values) ↔
+      if ys = [] then f.output.length ≤ k else k = f.output.length := by
+  obtain ⟨u,off,all⟩ := generated v
+  refine ⟨u,off,fun k => ?_⟩
+  rw [split xs ys v]
+  have step := all ((wire xs).map UInt8.toNat) ((wire ys).map UInt8.toNat) k
+  rw [List.length_map,List.length_map] at step
+  rw [step]
+  have e := remaining vs
+  split
+  next eq => rw [e.mpr eq]; omega
+  next ne => have nz := mt e.mp ne; omega
+
+theorem result {xs ys : List Frame} {rest : List Nat} {src : List UInt8}
+    (ok : FramesRun.scan (FramesRun.decode h lim idx crc cache) n (src.map UInt8.toNat) =
+      some (xs ++ f::ys,rest)) :
+    slice ((wire (xs ++ f::ys)).map UInt8.toNat) (wire xs).length f.output.length = f.output ∧
+    ∃ u off, ∀ k,
+      (∀ reader, load h lim reader idx crc cache u off
+        (slice ((wire (xs ++ f::ys)).map UInt8.toNat) (wire xs).length k) = some f.view.values) ↔
+      if ys = [] then f.output.length ≤ k else k = f.output.length := by
+  have vs := (FramesRun.recover (Prefixes.bytes _) ok).2.2
+  have v := vs f (by simp)
+  exact ⟨extract xs ys v,atFrame xs ys v (fun x hx => vs x (by simp [hx]))⟩
+end Cells.Windows
+#print axioms Cells.Windows.short
+#print axioms Cells.Windows.long
+#print axioms Cells.Windows.reject
+#print axioms Cells.Windows.stream
+#print axioms Cells.Windows.strict
+#print axioms Cells.Windows.memory
+#print axioms Cells.Windows.unanimous
+#print axioms Cells.Windows.exactRequest
+#print axioms Cells.Windows.generated
+#print axioms Cells.Windows.nonempty
+#print axioms Cells.Windows.remaining
+#print axioms Cells.Windows.split
+#print axioms Cells.Windows.extract
+#print axioms Cells.Windows.atFrame
+#print axioms Cells.Windows.result
