@@ -1823,3 +1823,20 @@ bazel build --define checked=off //cells //cells_replay
 check/cells-negative.sh
 python3 check/round13.py --main
 ```
+
+### Incremental input
+
+[Prefixes.incremental](check/cells/Prefixes.lean) retries the unread
+suffix when a new chunk arrives. Only completed frames consume the
+remaining frame budget. Empty chunks and splits inside a header or
+checksum are allowed. [allCuts](check/cells/Prefixes.lean) proves that
+every finite chunking of byte input returns the same results and suffix
+as a single read over the concatenation.
+
+[reversible](check/cells/Prefixes.lean) recovers an exact partition into
+accepted frames and the unread suffix, including when the budget exceeds
+the number of complete frames. [partialTail](check/cells/Prefixes.lean)
+preserves a strict prefix of a known next frame. An arbitrary failed
+read alone cannot distinguish damage from truncation. The results cover
+generic frames and exclude the optional metadata byte. They assume a
+fixed hash function and depth limit throughout the read.

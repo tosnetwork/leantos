@@ -1414,3 +1414,182 @@ end Cells.Prefixes
 #print axioms Cells.Prefixes.flagAtEnd
 #print axioms Cells.Prefixes.flagRoundTrip
 #print axioms Cells.Prefixes.partitioned
+
+namespace Cells.Prefixes
+
+variable {h : Roots.Hash} {lim n : Nat} {bs tail : List Nat} {ys : List Result}
+
+theorem resumeOne {v : Result} (data : Inverse.Bytes bs)
+    (done : readOne h lim bs = some (v,tail)) (more : List Nat) :
+    readOne h lim (bs ++ more) = some (v,tail ++ more) := by
+  obtain ⟨r,out⟩ := v
+  obtain ⟨src,eq,c⟩ := (splitFrame data).mp done
+  subst bs
+  rw [List.append_assoc]
+  exact (both (fun b hb => data b (List.mem_append_left _ hb)) c _).1
+
+theorem retained (data : Inverse.Bytes bs)
+    (done : readMany h lim n bs = (ys,tail)) :
+    ys.length ≤ n ∧ Inverse.Bytes tail ∧
+    (ys.length < n → readOne h lim tail = none) := by
+  induction n generalizing bs ys with
+  | zero =>
+    rw [readMany] at done
+    cases done
+    exact ⟨Nat.le_refl _,data,by simp⟩
+  | succ n ih =>
+    rw [readMany] at done
+    cases r : readOne h lim bs with
+    | none =>
+      rw [r] at done
+      cases done
+      exact ⟨Nat.zero_le _,data,fun _ => r⟩
+    | some v =>
+      obtain ⟨⟨y,out⟩,rest⟩ := v
+      obtain ⟨src,eq,_⟩ := (splitFrame data).mp r
+      subst bs
+      rw [r] at done
+      obtain ⟨⟨more,left⟩,q⟩ := show ∃ p, readMany h lim n rest = p from ⟨_,rfl⟩
+      simp only [q,Prod.mk.injEq] at done
+      obtain ⟨rfl,rfl⟩ := done
+      obtain ⟨le,d,stop⟩ := ih (fun b hb => data b (List.mem_append_right _ hb)) q
+      exact ⟨Nat.succ_le_succ le,d,fun lt => stop (Nat.lt_of_succ_lt_succ lt)⟩
+
+theorem resume (data : Inverse.Bytes bs)
+    (done : readMany h lim n bs = (ys,tail)) (more : List Nat) :
+    readMany h lim n (bs ++ more) =
+      let next := readMany h lim (n - ys.length) (tail ++ more)
+      (ys ++ next.1,next.2) := by
+  induction n generalizing bs ys with
+  | zero =>
+    rw [readMany] at done
+    cases done
+    rfl
+  | succ n ih =>
+    rw [readMany] at done
+    cases r : readOne h lim bs with
+    | none =>
+      rw [r] at done
+      cases done
+      simp
+    | some v =>
+      obtain ⟨⟨y,out⟩,rest⟩ := v
+      have e := resumeOne data r more
+      obtain ⟨src,eq,_⟩ := (splitFrame data).mp r
+      subst bs
+      rw [r] at done
+      obtain ⟨⟨moreYs,left⟩,q⟩ := show ∃ p, readMany h lim n rest = p from ⟨_,rfl⟩
+      simp only [q,Prod.mk.injEq] at done
+      obtain ⟨rfl,rfl⟩ := done
+      have step := ih (fun b hb => data b (List.mem_append_right _ hb)) q
+      rw [readMany,e]
+      simp [step]
+
+def incremental (hash : Roots.Hash) (cap : Nat) :
+    List (List Nat) → Nat → List Nat → List Result × List Nat
+  | [], fuel, pending => readMany hash cap fuel pending
+  | chunk :: chunks, fuel, pending =>
+    let step := readMany hash cap fuel pending
+    let next := incremental hash cap chunks (fuel - step.1.length) (step.2 ++ chunk)
+    (step.1 ++ next.1,next.2)
+
+theorem allCuts (chunks : List (List Nat)) (data : Inverse.Bytes bs)
+    (valid : ∀ chunk ∈ chunks, Inverse.Bytes chunk) :
+    incremental h lim chunks n bs = readMany h lim n (bs ++ chunks.flatten) := by
+  induction chunks generalizing n bs with
+  | nil => simp [incremental]
+  | cons x xs ih =>
+    obtain ⟨⟨rows,rest⟩,q⟩ := show ∃ p, readMany h lim n bs = p from ⟨_,rfl⟩
+    have dr := (retained data q).2.1
+    have dx := valid x (by simp)
+    have d : Inverse.Bytes (rest ++ x) := by
+      intro b hb
+      exact (List.mem_append.mp hb).elim (dr b) (dx b)
+    rw [resume data q,incremental]
+    simp only [q,ih d (fun chunk hc => valid chunk (by simp [hc])),
+      List.flatten_cons,List.append_assoc]
+
+theorem fragmented {ps : List Packet} (good : ready h lim ps)
+    (chunks : List (List Nat)) (data : Inverse.Bytes bs)
+    (valid : ∀ chunk ∈ chunks, Inverse.Bytes chunk) (canonical : Bool)
+    (eq : bs ++ chunks.flatten = pieces canonical ps ++ tail) :
+    incremental h lim chunks ps.length bs = (ps.map Prod.snd,tail) := by
+  rw [allCuts chunks data valid,eq,batch good]
+
+theorem incomplete (chunks : List (List Nat)) (data : Inverse.Bytes bs)
+    (valid : ∀ chunk ∈ chunks, Inverse.Bytes chunk)
+    (done : incremental h lim chunks n bs = (ys,tail)) (short : ys.length < n) :
+    readOne h lim tail = none ∧ Inverse.Bytes tail := by
+  rw [allCuts chunks data valid] at done
+  have full : Inverse.Bytes (bs ++ chunks.flatten) := by
+    intro b hb
+    rcases List.mem_append.mp hb with left|right
+    · exact data b left
+    obtain ⟨c,hc,ins⟩ := List.mem_flatten.mp right
+    exact valid c hc b ins
+  have t := retained full done
+  exact ⟨t.2.2 short,t.2.1⟩
+end Cells.Prefixes
+#print axioms Cells.Prefixes.resumeOne
+#print axioms Cells.Prefixes.retained
+#print axioms Cells.Prefixes.resume
+#print axioms Cells.Prefixes.allCuts
+#print axioms Cells.Prefixes.fragmented
+#print axioms Cells.Prefixes.incomplete
+
+namespace Cells.Prefixes
+variable {h : Roots.Hash} {lim n : Nat} {bs tail : List Nat} {ys : List Result}
+
+theorem reduceFuel (data : Inverse.Bytes bs)
+    (done : readMany h lim n bs = (ys,tail)) :
+    readMany h lim ys.length bs = (ys,tail) := by
+  induction n generalizing bs ys with
+  | zero =>
+    rw [readMany] at done
+    cases done
+    rfl
+  | succ n ih =>
+    rw [readMany] at done
+    cases r : readOne h lim bs with
+    | none =>
+      rw [r] at done
+      cases done
+      rfl
+    | some v =>
+      obtain ⟨⟨y,out⟩,rest⟩ := v
+      obtain ⟨src,eq,_⟩ := (splitFrame data).mp r
+      subst bs
+      rw [r] at done
+      obtain ⟨⟨more,left⟩,q⟩ := show ∃ p, readMany h lim n rest = p from ⟨_,rfl⟩
+      simp only [q,Prod.mk.injEq] at done
+      obtain ⟨rfl,rfl⟩ := done
+      have step := ih (fun b hb => data b (List.mem_append_right _ hb)) q
+      simp only [List.length_cons,readMany,r,step]
+
+theorem reversible (chunks : List (List Nat)) (data : Inverse.Bytes bs)
+    (valid : ∀ chunk ∈ chunks, Inverse.Bytes chunk)
+    (done : incremental h lim chunks n bs = (ys,tail)) :
+    ∃ ps, ready h lim ps ∧ ps.map Prod.snd = ys ∧ bs ++ chunks.flatten = pieces false ps ++ tail := by
+  rw [allCuts chunks data valid] at done
+  have full : Inverse.Bytes (bs ++ chunks.flatten) := by
+    intro b hb
+    rcases List.mem_append.mp hb with left|right
+    · exact data b left
+    obtain ⟨c,hc,ins⟩ := List.mem_flatten.mp right
+    exact valid c hc b ins
+  exact partitioned full (reduceFuel full done) rfl
+
+theorem partialTail {ps : List Packet} {src : List UInt8} {roots : List Cells.Union.Child}
+    {out : List Nat} (good : ready h lim ps) (canonical : Bool)
+    (ok : convert h lim (src.map UInt8.toNat) = some (roots,out)) (lt : n < src.length)
+    (extra : Nat) (chunks : List (List Nat)) (data : Inverse.Bytes bs)
+    (valid : ∀ chunk ∈ chunks, Inverse.Bytes chunk)
+    (eq : bs ++ chunks.flatten = pieces canonical ps ++ (src.take n).map UInt8.toNat) :
+    incremental h lim chunks (ps.length + (extra+1)) bs =
+      (ps.map Prod.snd,(src.take n).map UInt8.toNat) := by
+  rw [allCuts chunks data valid,eq]
+  exact lastCut good canonical ok lt extra
+end Cells.Prefixes
+#print axioms Cells.Prefixes.reduceFuel
+#print axioms Cells.Prefixes.reversible
+#print axioms Cells.Prefixes.partialTail
