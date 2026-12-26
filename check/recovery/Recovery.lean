@@ -1560,3 +1560,99 @@ end Recovery.Retain
 #print axioms Recovery.Retain.repeated
 #print axioms Recovery.Retain.retainedIff
 #print axioms Recovery.Retain.restart
+
+namespace Recovery.Floor
+open Recovery.Ready Recovery.Retain Recovery.Applied
+
+-- A workchain lookup gives the matched top height or none when absent.
+-- Heights, storage order and logical history positions need not coincide.
+structure View where
+  limit : Nat → Option Nat
+  height : Nat → Nat
+
+def eligible (v : View) (p : Nat) :=
+  match v.limit p with
+  | none => false
+  | some n => decide (v.height p < n)
+
+theorem keeps (v : View) (p : Nat) :
+    eligible v p = false ↔ ∀ n, v.limit p = some n → n ≤ v.height p := by
+  unfold eligible
+  cases v.limit p <;> simp
+
+def covered (v : View) (need : Test) :=
+  ∀ p, need p → ∀ n, v.limit p = some n → n ≤ v.height p
+
+theorem respects (c : Cycle) (v : View) (need : Test)
+    (bind : c.eligible = eligible v) (safe : covered v need)
+    (p : Nat) (n : need p) : remove c p = false := by
+  have e : c.eligible p = false := bind ▸ (keeps v p).mpr (safe p n)
+  have kept := preservedEntry c (fun _ => true) p (.inl e)
+  simpa [collect] using kept
+
+theorem reads {α : Type} [DecidableEq α] {h : List α} {d : Nat}
+    {s out : Disk} {xs : List (Recovery.Rescan.Seen α)}
+    (start : exactAt s d) (tr : Trace h d s xs out) (need t : Test)
+    (base : persisted out t (Recovery.Rescan.last h d xs)) (cs : List Cycle)
+    (scope : ∀ c ∈ cs, ∃ v : View, c.eligible = eligible v ∧ covered v need) :
+    serves out (Recovery.Rescan.last h d xs) need (cs.foldl (fun table c => collect c table) t) := by
+  apply restart start tr need t base cs
+  intro c hc p hn _
+  obtain ⟨v,b,safe⟩ := scope c hc
+  exact respects c v need b safe p hn
+
+structure Front where
+  rotation : Nat
+  minRef : Nat
+  head : Nat
+  key : Nat
+  client : Nat
+  keeper : Nat
+
+-- The time comparison is a supplied Boolean. The model does not round f64.
+def advance (a : Front) (f : Nat) (expired : Bool) :=
+  decide (f + 1024 < 2^32 ∧ 0 < a.head ∧ f < a.rotation ∧ f < a.minRef ∧
+    f + 1024 < a.head ∧ f < a.key ∧ f < a.client ∧ f < a.keeper) && expired
+
+theorem shortHead (a : Front) (f : Nat) (expired : Bool) (h : a.head ≤ f + 1024) :
+    advance a f expired = false := by
+  simp [advance,Nat.not_lt.mpr h]
+
+theorem margin (a : Front) (f : Nat) (expired : Bool) (h : advance a f expired) :
+    f + 1 ≤ a.rotation ∧ f + 1 ≤ a.minRef ∧ f + 1 + 1024 ≤ a.head ∧
+    f + 1 ≤ a.key ∧ f + 1 ≤ a.client ∧ f + 1 ≤ a.keeper ∧ expired := by
+  simp [advance] at h
+  refine ⟨?_,?_,?_,?_,?_,?_,h.2⟩ <;> omega
+
+theorem advanceKeeps (a : Front) (f : Nat) (expired : Bool)
+    (h : advance a f expired) (height : Nat) (need : a.head ≤ height + 1024) :
+    ¬ height < f + 1 := by
+  have := margin a f expired h
+  omega
+
+-- Only positions below the exact applied prefix need protection.
+theorem coveredReads {s : Disk} {d : Nat} {need t : Test} (bits : exactAt s d)
+    (cs : List Cycle)
+    (scope : ∀ c ∈ cs, ∃ v : View, c.eligible = eligible v ∧
+      covered v (fun p => need p && decide (p < d))) :
+    serves s d need (cs.foldl (fun table c => collect c table) t) ↔ serves s d need t := by
+  rw [retainedIff bits]
+  refine ⟨And.left,fun old => ⟨old,?_⟩⟩
+  intro c hc p hn lt
+  obtain ⟨v,b,safe⟩ := scope c hc
+  exact respects c v _ b safe p (by simp [hn,lt])
+
+#guard !advance ⟨2,2,1025,2,2,2⟩ 1 true
+#guard advance ⟨2,2,1026,2,2,2⟩ 1 true
+#guard !advance ⟨2,2,1026,2,2,2⟩ 1 false
+#guard !eligible ⟨fun _ => some 5,fun _ => 5⟩ 0
+#guard !eligible ⟨fun _ => none,fun _ => 0⟩ 0
+
+end Recovery.Floor
+#print axioms Recovery.Floor.keeps
+#print axioms Recovery.Floor.respects
+#print axioms Recovery.Floor.reads
+#print axioms Recovery.Floor.shortHead
+#print axioms Recovery.Floor.margin
+#print axioms Recovery.Floor.advanceKeeps
+#print axioms Recovery.Floor.coveredReads
