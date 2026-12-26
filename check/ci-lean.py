@@ -1,4 +1,4 @@
-"""Recheck twenty Lean modules without needing the private native replay corpus."""
+"""Recheck twenty-one Lean modules without needing the private native replay corpus."""
 
 import os
 import re
@@ -23,6 +23,7 @@ EXPECTED = {
     "restart/Restart": 5,
     "elector/Elector": 13,
     "vm/Machine": 2039,
+    "vm/GeneralWire": 36,
     "cells/Cells": 1098,
     "recovery/Recovery": 92,
     "recovery/ArchiveQueue": 9,
@@ -37,8 +38,8 @@ EXPECTED = {
 def audit(d, module):
     source_file = ROOT / "check" / (module + ".lean")
     args = [source_file]
-    if module in ("block/Block", "cells/Cells", "recovery/Recovery"):
-        # Successor imports these checked definitions.
+    if module in ("vm/Machine", "block/Block", "cells/Cells", "recovery/Recovery"):
+        # GeneralWire and Successor import these checked definitions.
         (d / source_file.name).write_bytes(source_file.read_bytes())
         args = ["-o", source_file.stem + ".olean", source_file.name]
     out = run(d, "lean", "-DwarningAsError=true", *args).decode()

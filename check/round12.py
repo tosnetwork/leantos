@@ -433,6 +433,10 @@ def main(d):
     if b"sorryAx" in log or log.count(b"'Machine.") != 2039:
         raise ValueError(log)
     print(log.decode())
+    wire = run(d, "lean", "-DwarningAsError=true", HERE / "GeneralWire.lean")
+    if b"sorryAx" in wire or wire.count(b"'GeneralWire.") != 36:
+        raise ValueError(wire)
+    print(wire.decode())
     verify_maps(d)
     inputs = list(rows())
     # Truncating ADD (0xa0) to one bit selects 0x800000, with a 16-bit charge.

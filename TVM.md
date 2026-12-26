@@ -349,7 +349,15 @@ remaining proof, build and tool provenance records.
   including the four-reference and 1,023-bit boundaries, missing
   roots, nulls, operand errors and gas cutoffs.
   The 20 Lean properties cover the chosen projection, including
-  decoding the size of an appended suffix. Eight AnTT contracts
+  decoding the size of an appended suffix. The [general wrapper
+  proof](check/vm/GeneralWire.lean) adds 36 declarations over arbitrary
+  bit strings and reference types. Reading successive stored fields
+  recovers their original references and leaves the suffix untouched.
+  It checks capacity failures, quiet reads and gas thresholds for the
+  wrapper commands. For every input accepted by the driver guard, the
+  concrete projection agrees with the scalar model on status, gas and
+  stack output. Dictionary contents and gas for surrounding code
+  remain outside this proof. Eight AnTT contracts
   cover entry, capacity, faults, layout, flags, consumed or stored
   dimensions and cost. The driver supplies the presence bit and
   combines results. Python renders stack objects and their hashes.
