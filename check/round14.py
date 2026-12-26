@@ -185,7 +185,7 @@ def model(d, sizes):
         raise ValueError(catchup)
     print(catchup.decode(), flush=True)
     envelope = run(ROOT, "lean", "-DwarningAsError=true", HERE / "Envelope.lean")
-    if envelope.count(b"'Recovery.Envelope.") != 39 or b"sorryAx" in envelope:
+    if envelope.count(b"'Recovery.Envelope.") != 52 or b"sorryAx" in envelope:
         raise ValueError(envelope)
     print(envelope.decode(), flush=True)
     partial = run(ROOT, "lean", "-DwarningAsError=true", HERE / "PartialCleanup.lean")
