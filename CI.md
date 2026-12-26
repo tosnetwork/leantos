@@ -789,3 +789,9 @@ protocol versions and the exact set of restored rows.
 ## Candidate updates
 
 The [candidate update audit](check/updates/README.md) checks 13 Lean declarations separately. It rebuilds 73 summaries from the RTOS revision used by the quorum check and compares 417 predicted event rows with a recorded digest. It includes nine replay controls, five reversed parent pairs and eleven frame edits. It does not run a validator or regenerate the original native receipts.
+
+The native round 13 gate also requires the standalone `kani` command
+alongside `cargo-kani`. The [history counter check](CELLS.md#native-history-counter-check)
+uses two harnesses on a source extract and rejects a strict limit
+comparison before checking the restored code. It runs in the full
+native suite with `CODEC_TOOLS`. The hosted Lean count is unchanged.

@@ -42,6 +42,7 @@ from cells import (
     admission,
     boundaries,
     compressed,
+    counter,
     deltas,
     direct,
     forest,
@@ -583,6 +584,7 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as tmp:
         model(Path(tmp), rows)
         if "CODEC_TOOLS" in os.environ:
+            counter.verify(Path(tmp), refs)
             extra_graphs = admission.replay(Path(tmp), HERE / "Admission.lean", roots)
             shared_special = mixed.replay(Path(tmp), HERE / "Pairs.lean", roots)
             payload.replay(Path(tmp))
