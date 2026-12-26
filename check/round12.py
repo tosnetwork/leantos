@@ -442,7 +442,7 @@ def main(d):
         raise ValueError(seed)
     print(seed.decode())
     digest_input = run(d, "lean", "-DwarningAsError=true", HERE / "DigestInput.lean")
-    if b"sorryAx" in digest_input or digest_input.count(b"'DigestInput.") != 30:
+    if b"sorryAx" in digest_input or digest_input.count(b"'DigestInput.") != 46:
         raise ValueError(digest_input)
     print(digest_input.decode())
     verify_maps(d)

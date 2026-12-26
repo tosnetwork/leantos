@@ -127,6 +127,151 @@ def prediction (i : Bool) (mask : Nat) :=
 #eval IO.println ("partial-cleanup " ++ toString
   ([false,true].flatMap fun i => (List.range 8).map (prediction i)))
 
+
+-- Authentication produces an opaque runtime identity. Digest equality and
+-- the decision to trust the recovered history are external observations.
+structure Pin where
+  runtime : Nat
+  manifest : Nat
+  inventory : Nat
+  deriving DecidableEq
+
+structure Association where
+  delivery : Nat
+  closeGeneration : Nat
+  leaseGeneration : Nat
+  dependencyDigest : Nat
+  bindingDigest : Nat
+  deriving DecidableEq
+
+structure Close where
+  link : Association
+  released : Bool
+  authenticated : Option Nat
+  deriving DecidableEq
+
+structure Restart where
+  authenticated : Option Nat
+  closes : List Close
+
+-- Verify searches by delivery ID, independently of the order of the
+-- close records. A mismatched first hit cannot be repaired by a later hit.
+def lookup (rows : List Close) (a : Association) :=
+  rows.find? fun c => c.link.delivery == a.delivery
+
+def matchesClose (id : Nat) (rows : List Close) (a : Association) :=
+  match lookup rows a with
+  | none => false
+  | some c => c.released && decide (c.link = a) && decide (c.authenticated = some id)
+
+theorem matchExact (id : Nat) (rows : List Close) (a : Association) :
+    matchesClose id rows a = true ↔ lookup rows a = some ⟨a,true,some id⟩ := by
+  unfold matchesClose
+  cases lookup rows a with
+  | none => simp
+  | some c =>
+    cases c
+    simp [and_assoc,and_left_comm]
+
+def required (links : List Association) (s : Snapshot) :=
+  if s.phase = 1 ∨ s.phase = 2 then links else []
+
+def admits (id : Nat) (links : List Association) (s : Snapshot) (r : Restart) :=
+  decide (r.authenticated = some id) && (required links s).all (matchesClose id r.closes)
+
+theorem verified (id : Nat) (links : List Association) (s : Snapshot) (r : Restart) :
+    admits id links s r = true ↔
+      r.authenticated = some id ∧
+      ∀ a ∈ required links s, lookup r.closes a = some ⟨a,true,some id⟩ := by
+  simp [admits,List.all_eq_true,matchExact]
+
+def gate (id : Nat) (links : List Association) (s : Snapshot) (r : Restart) (next : Snapshot) :=
+  if admits id links s r then next else s
+
+theorem failClosed (id : Nat) (links : List Association) (s next : Snapshot) (r : Restart)
+    (bad : r.authenticated ≠ some id ∨
+      ∃ a ∈ required links s, lookup r.closes a ≠ some ⟨a,true,some id⟩) :
+    gate id links s r next = s := by
+  unfold gate
+  split
+  · rename_i ok
+    obtain ⟨auth,all⟩ := (verified _ _ _ _).mp ok
+    rcases bad with h | ⟨a,ha,h⟩
+    · exact (h auth).elim
+    · exact (h (all a ha)).elim
+  · rfl
+
+theorem beforeRemoval (id : Nat) (links : List Association) (r : Restart)
+    (xs : List Nat) (gone : Bool) :
+    pos (image (gate id links init r (if gone then remove (reopen init) else init))) =
+      Recovery.advance 2 (pos (partialCut ⟨true,true,xs⟩ xs))
+        ⟨0,admits id links init r,gone⟩ := by
+  cases h : admits id links init r <;> cases gone <;>
+    simp only [gate,h] <;> rfl
+
+def checkpoints (first : Bool) := (trace init first).take 7
+
+theorem recheckSchedule (links : List Association) (first : Bool) :
+    (checkpoints first).map (required links) = [links,links,links,[],[],[],[]] := by
+  cases first <;> simp [checkpoints,trace,init,required,remove,reopen,deleted,b2,dropOne,finish]
+
+def auditRestarts (online cold : Pin) (links : List Association) (first : Bool)
+    (reads : List Restart) :=
+  decide (online = cold ∧ reads.length = 7) &&
+    ((checkpoints first).zip reads).all (fun p => admits cold.runtime links p.1 p.2)
+
+theorem allRestarts (online cold : Pin) (links : List Association) (first : Bool)
+    (reads : List Restart) :
+    auditRestarts online cold links first reads = true ↔
+      online = cold ∧ reads.length = 7 ∧
+      ∀ p ∈ (checkpoints first).zip reads, p.2.authenticated = some online.runtime ∧
+        ∀ a ∈ required links p.1, lookup p.2.closes a = some ⟨a,true,some online.runtime⟩ := by
+  by_cases eq : online = cold
+  · subst cold
+    simp [auditRestarts,List.all_eq_true,verified]
+  · simp [auditRestarts,eq]
+
+theorem everySession (online cold : Pin) (links : List Association) (first : Bool)
+    (reads : List Restart) (ok : auditRestarts online cold links first reads = true)
+    (r : Restart) (hr : r ∈ reads) : r.authenticated = some online.runtime := by
+  obtain ⟨_,len,all⟩ := (allRestarts _ _ _ _ _).mp ok
+  have full : reads.length ≤ (checkpoints first).length := by
+    have count := congrArg List.length (recheckSchedule links first)
+    simp only [List.length_map] at count
+    rw [len,count]
+    exact Nat.le_refl 7
+  rw [← List.map_snd_zip full] at hr
+  obtain ⟨p,h,rfl⟩ := List.mem_map.mp hr
+  exact (all _ h).1
+
+-- Synthetic labels for two links, in opposite lookup order. No private
+-- recovery corpus is needed to replay these examples.
+private def pin : Pin := ⟨1,2,3⟩
+private def a : Association := ⟨4,5,6,7,8⟩
+private def b : Association := ⟨9,10,11,12,13⟩
+private def ca : Close := ⟨a,true,some 1⟩
+private def cb : Close := ⟨b,true,some 1⟩
+private def early : Restart := ⟨some 1,[cb,ca]⟩
+private def late : Restart := ⟨some 1,[]⟩
+private def sample := [early,early,early,late,late,late,late]
+
+#guard auditRestarts pin pin [a,b] false sample
+#guard auditRestarts pin pin [a,b] true sample
+#guard !auditRestarts pin {pin with inventory := 0} [a,b] false sample
+#guard !auditRestarts {pin with runtime := 0} pin [a,b] true sample
+#guard !auditRestarts pin {pin with manifest := 0} [a,b] false sample
+#guard !auditRestarts pin pin [a,b] false (sample.take 6)
+#guard !auditRestarts pin pin [a,b] true (sample ++ [late])
+#guard !auditRestarts pin pin [a,b] true (sample.set 4 ⟨some 0,[]⟩)
+#guard !auditRestarts pin pin [a,b] false (sample.set 6 ⟨none,[]⟩)
+#guard !auditRestarts pin pin [a,b] false (sample.set 2 ⟨some 1,[cb,cb]⟩)
+#guard !matchesClose 1 [{ca with released := false},ca] a
+#guard !matchesClose 1 [{ca with authenticated := some 0}] a
+#guard !matchesClose 1 [ca] {a with leaseGeneration := 0}
+#guard !matchesClose 1 [ca] {a with closeGeneration := 0}
+#guard !matchesClose 1 [ca] {a with bindingDigest := 0}
+#guard !matchesClose 1 [ca] {a with dependencyDigest := 0}
+
 end Recovery.PartialCleanup
 #print axioms Recovery.PartialCleanup.cut
 #print axioms Recovery.PartialCleanup.exactChildren
@@ -137,3 +282,10 @@ end Recovery.PartialCleanup
 #print axioms Recovery.PartialCleanup.completed
 #print axioms Recovery.PartialCleanup.retained
 #print axioms Recovery.PartialCleanup.leases
+#print axioms Recovery.PartialCleanup.matchExact
+#print axioms Recovery.PartialCleanup.verified
+#print axioms Recovery.PartialCleanup.failClosed
+#print axioms Recovery.PartialCleanup.beforeRemoval
+#print axioms Recovery.PartialCleanup.recheckSchedule
+#print axioms Recovery.PartialCleanup.allRestarts
+#print axioms Recovery.PartialCleanup.everySession

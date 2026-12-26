@@ -320,6 +320,219 @@ theorem tight (w : List Nat) :
   · exact (finalStep xs w h).1
   · exact (finalStep xs w h).2
 
+-- For ordinary linear cells the key is the complete remaining chain.
+-- The cache represents membership at the moment of a load.
+abbrev Chain := List (List UInt8)
+abbrev Seen := Chain → Bool
+
+def insertKey (s : Seen) (k : Chain) : Seen :=
+  fun x => if x = k then true else s x
+
+inductive Event where
+  | fixed (n : Nat)
+  | load (k : Chain)
+
+def issue (s : Seen) : Event → Nat × Seen
+  | .fixed n => (n,s)
+  | .load k => (if s k then 25 else 100,insertKey s k)
+
+def schedule : List Event → Seen → List Nat × Seen
+  | [], s => ([],s)
+  | e::es, s =>
+    let p := issue s e
+    let r := schedule es p.2
+    (p.1::r.1,r.2)
+
+-- Registration precedes the gas check. No event follows an unpaid charge.
+def execute (g : Nat) : List Event → Seen → Nat → Nat × Seen
+  | [], s, u => (u,s)
+  | e::es, s, u =>
+    let p := issue s e
+    if g < u+p.1 then (u+p.1,p.2) else execute g es p.2 (u+p.1)
+
+theorem consumed (es : List Event) (s : Seen) (g u : Nat) :
+    (execute g es s u).1 = Machine.Page.charge g u (schedule es s).1 := by
+  induction es generalizing s u with
+  | nil => rfl
+  | cons e es ih =>
+    simp only [execute,schedule,Machine.Page.charge]
+    split <;> simp [ih]
+
+theorem funded (es : List Event) (s : Seen) (g u : Nat)
+    (paid : u + (schedule es s).1.sum ≤ g) :
+    execute g es s u = (u + (schedule es s).1.sum,(schedule es s).2) := by
+  induction es generalizing s u with
+  | nil => simp [execute,schedule]
+  | cons e es ih =>
+    simp only [schedule,List.sum_cons] at paid ⊢
+    rw [execute,ite_eq_right (by omega),ih _ _ (by omega),Nat.add_assoc]
+
+theorem cut (before after : List Event) (s : Seen) (g u : Nat) (e : Event)
+    (paid : u + (schedule before s).1.sum ≤ g)
+    (short : g < u + (schedule before s).1.sum + (issue (schedule before s).2 e).1) :
+    execute g (before ++ e::after) s u =
+      (u + (schedule before s).1.sum + (issue (schedule before s).2 e).1,
+       (issue (schedule before s).2 e).2) := by
+  induction before generalizing s u with
+  | nil => simp [schedule] at short; simp [execute,schedule,short]
+  | cons a xs ih =>
+    simp only [schedule,List.sum_cons,List.cons_append,← Nat.add_assoc] at paid short ⊢
+    rw [execute,ite_eq_right (by omega),ih _ _ (by omega) short]
+
+def loads : Chain → List Event
+  | [] => []
+  | b::bs => .load (b::bs) :: .fixed (1+b.length/33) :: loads bs
+
+def observe : Chain → Seen → List Chunk
+  | [], _ => []
+  | b::bs, s => ⟨b,false,false,s (b::bs)⟩ :: observe bs (insertKey s (b::bs))
+
+theorem planned (xs : Chain) (s : Seen) :
+    (schedule (loads xs) s).1 = fees (observe xs s) := by
+  induction xs generalizing s with
+  | nil => rfl
+  | cons b bs ih =>
+    simp [loads,schedule,issue,observe,fees,loadFee,byteFee] at ih ⊢
+    exact ih _
+
+theorem payload (xs : Chain) (s : Seen) :
+    (observe xs s).map Chunk.data = xs ∧ ∀ c ∈ observe xs s, good c := by
+  induction xs generalizing s with
+  | nil => simp [observe]
+  | cons b bs ih =>
+    specialize ih (insertKey s (b::bs))
+    simp [observe,good] at ih ⊢
+    exact ih
+
+def keys : Chain → List Chain
+  | [] => []
+  | b::bs => (b::bs)::keys bs
+
+theorem registered (xs k : Chain) (s : Seen) :
+    (schedule (loads xs) s).2 k = true ↔ s k = true ∨ k ∈ keys xs := by
+  induction xs generalizing s with
+  | nil => simp [loads,schedule,keys]
+  | cons b bs ih =>
+    simp only [loads,schedule,issue,keys,List.mem_cons]
+    rw [ih]
+    by_cases h : k = b::bs <;> simp [insertKey,h]
+
+theorem again (xs : Chain) (s t : Seen) (all : ∀ k ∈ keys xs, t k = true) :
+    observe xs t = revisit (observe xs s) := by
+  induction xs generalizing s t with
+  | nil => rfl
+  | cons b bs ih =>
+    simp only [keys,List.forall_mem_cons] at all
+    have rest : ∀ k ∈ keys bs, insertKey t (b::bs) k = true := by
+      intro k h
+      simp [insertKey,all.2 k h]
+    simp [observe,all.1,revisit]
+    exact ih _ _ rest
+
+def repeatEvents (xs : Chain) :=
+  [.fixed 18,.fixed 26] ++ loads xs ++ [.fixed 18,.fixed 26] ++ loads xs ++ [.fixed 5]
+
+theorem sequenceFees (a b : List Event) (s : Seen) :
+    (schedule (a ++ b) s).1 =
+      (schedule a s).1 ++ (schedule b (schedule a s).2).1 := by
+  induction a generalizing s with
+  | nil => rfl
+  | cons x xs ih => simp [schedule,ih]
+
+theorem replay (xs : Chain) (s : Seen) (w : List Nat) :
+    (schedule (repeatEvents xs) s).1 = (twice (observe xs s) w).fees := by
+  have hot := again xs s (schedule (loads xs) s).2
+    (fun k mem => (registered xs k s).mpr (.inr mem))
+  simp only [repeatEvents,List.append_assoc,List.cons_append,List.nil_append,schedule,issue]
+  rw [sequenceFees]
+  simp only [schedule,issue,sequenceFees,planned,hot,twice,List.append_assoc,
+    List.cons_append,List.nil_append]
+
+theorem repeatedCharge (xs : Chain) (s : Seen) (w : List Nat) (g : Nat) :
+    (execute g (repeatEvents xs) s 0).1 = (settle (twice (observe xs s) w) g).2.1 := by
+  rw [consumed,replay xs s w]
+  simp only [settle,twice,ne_eq,not_true_eq_false,ite_false]
+  split <;> rfl
+
+theorem keyLength (xs k : Chain) (mem : k ∈ keys xs) : k.length ≤ xs.length := by
+  induction xs with
+  | nil => simp [keys] at mem
+  | cons a xs ih =>
+    simp only [keys,List.mem_cons] at mem
+    rcases mem with rfl|mem
+    · exact Nat.le_refl _
+    · exact Nat.le.step (ih mem)
+
+theorem warmSuffix (prefixCells shared : Chain) (s : Seen)
+    (warm : ∀ k ∈ keys shared, s k = true)
+    (cold : ∀ k ∈ keys (prefixCells ++ shared), shared.length < k.length → s k = false) :
+    warmCount (observe (prefixCells ++ shared) s) = shared.length := by
+  induction prefixCells generalizing s with
+  | nil =>
+    simp only [List.nil_append]
+    rw [again shared s s warm]
+    have h := congrArg List.length (payload shared s).1
+    simp [warmCount,revisit,List.filter_map,Function.comp_def] at *
+    rw [List.filter_eq_self.mpr (by intros; rfl)]
+    exact h
+  | cons a xs ih =>
+    let k := a :: (xs ++ shared)
+    have head := cold k (by simp [keys,k]) (by simp [k];omega)
+    have h := ih (insertKey s k) (by intro j m; simp [insertKey,warm j m]) (by
+      intro j m l
+      have bound := keyLength _ _ m
+      have ne : j ≠ k := by intro eq; rw [eq] at bound; simp [k] at bound; omega
+      simp [insertKey,ne,cold j (by simp [keys,m]) l])
+    simp only [List.cons_append,observe]
+    change warmCount (⟨a,false,false,s k⟩ :: observe _ (insertKey s k)) = _
+    simpa [warmCount,head] using h
+
+theorem primed (prefixCells shared : Chain) :
+    warmCount (observe (prefixCells ++ shared) (schedule (loads shared) (fun _ => false)).2)
+      = shared.length := by
+  apply warmSuffix
+  · intro k m
+    exact (registered _ _ _).mpr (.inr m)
+  · intro k m l
+    have ne : k ∉ keys shared := fun mem => Nat.not_le.mpr l (keyLength _ _ mem)
+    simpa only [Bool.not_eq_true] using
+      (show ¬ (schedule (loads shared) (fun _ => false)).2 k = true by simp [registered,ne])
+
+theorem primedBound (xs ys : Chain) (g : Nat)
+    (size : ∀ b ∈ xs ++ ys, b.length ≤ 127) :
+    let s := (schedule (loads ys) (fun _ => false)).2
+    (execute g (repeatEvents (xs ++ ys)) s 0).1 ≤
+      93 + 133 * xs.length + 58 * ys.length := by
+  intro s
+  have eq := (payload (xs ++ ys) s).1
+  have len := congrArg List.length eq
+  have cap := pairedBound (observe (xs ++ ys) s) [] g (by
+    intro c hc
+    exact size c.data (eq ▸ List.mem_map.mpr ⟨c,hc,rfl⟩))
+  rw [primed] at cap
+  rw [repeatedCharge _ _ []]
+  simp only [List.length_map,List.length_append] at len
+  omega
+
+theorem unpaidLoad (before after : List Event) (s : Seen) (k : Chain) (g : Nat)
+    (paid : (schedule before s).1.sum ≤ g)
+    (short : g < (schedule before s).1.sum + (issue (schedule before s).2 (.load k)).1) :
+    (execute g (before ++ .load k :: after) s 0).2 = insertKey (schedule before s).2 k := by
+  rw [cut _ _ _ _ _ _ (by simpa) (by simpa)]
+  rfl
+
+-- SHA256C and DROP on one chain, followed by two walks of another.
+def preludeEvents (prior xs : Chain) :=
+  [.fixed 26] ++ loads prior ++ [.fixed 18] ++ repeatEvents xs
+
+theorem preludeFees (prior xs : Chain) (s : Seen) :
+    (schedule (preludeEvents prior xs) s).1 =
+      26 :: fees (observe prior s) ++ [18] ++
+        (twice (observe xs (schedule (loads prior) s).2) []).fees := by
+  simp only [preludeEvents,List.append_assoc,List.cons_append,List.nil_append,schedule,issue]
+  rw [sequenceFees]
+  simp only [schedule,issue,planned,replay xs _ []]
+
 end DigestInput
 #print axioms DigestInput.accepted
 #print axioms DigestInput.complete
@@ -351,3 +564,19 @@ end DigestInput
 #print axioms DigestInput.fullBill
 #print axioms DigestInput.finalStep
 #print axioms DigestInput.tight
+#print axioms DigestInput.consumed
+#print axioms DigestInput.funded
+#print axioms DigestInput.cut
+#print axioms DigestInput.planned
+#print axioms DigestInput.payload
+#print axioms DigestInput.registered
+#print axioms DigestInput.again
+#print axioms DigestInput.sequenceFees
+#print axioms DigestInput.replay
+#print axioms DigestInput.repeatedCharge
+#print axioms DigestInput.keyLength
+#print axioms DigestInput.warmSuffix
+#print axioms DigestInput.primed
+#print axioms DigestInput.primedBound
+#print axioms DigestInput.unpaidLoad
+#print axioms DigestInput.preludeFees
