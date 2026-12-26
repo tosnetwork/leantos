@@ -96,6 +96,7 @@ import window_cases
 from full_evidence import (
     EXTENSION_PAIRS,
     GROUPS,
+    REPEATED_COMMIT,
     TARGETS,
     check_controls,
     check_cpp,
@@ -2132,6 +2133,11 @@ for group, markers in GROUPS.items():
     ):
         fails(validate, group, bad)
     validate(group, data)
+    if group in REPEATED_COMMIT:
+        mark = REPEATED_COMMIT[group]
+        fails(validate, group, data.replace(mark, ""))
+        fails(validate, group, data + mark + "\n")
+        fails(validate, group, data.replace(mark, mark + "0"))
     if group == "native":
         for mark in (
             *readers.MARKERS,

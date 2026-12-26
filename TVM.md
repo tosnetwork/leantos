@@ -1419,6 +1419,37 @@ commits leave the first pair visible. These constants apply to this
 event list. The second commit's validity is a parameter. The proof
 does not derive cell admissibility or the charges from the decoder.
 
+### Repeated commits and the last saved pair
+
+[LastPaid.maximal](check/vm/Machine.lean) characterizes the longest
+affordable event prefix when the starting charge fits. On failure the
+visible pair comes from the last paid save, or from the initial snapshot
+when no save was paid. A later unpaid event cannot change either slot.
+
+The repeated-commit program writes two ordinary leaves, replaces them in
+either order, then throws 16. It executes i, j and k consecutive commits
+after the initial writes, the first replacement and the second replacement
+respectively. [Closed.publication](check/vm/Machine.lean) proves the
+following rule for arbitrary natural budgets and repetition counts.
+Use the first matching row, starting at the top.
+
+| Condition | Minimum budget | Visible snapshot |
+| --- | ---: | --- |
+| k > 0 | 202 + 26(i + j) | Both replacements |
+| j > 0 | 158 + 26i | Only the first replacement |
+| i > 0 | 114 | Initial writes |
+| Otherwise | 0 | No saved pair |
+
+These costs assume zero credit and the specified event prices. Native
+code size and depth limits still apply. [Round 12](check/commit_cases.py)
+uses 0, 1, 2, 7 and 14 for each count and tests each cumulative charge
+at the boundary and one unit on either side. The Lean driver checks
+18,300 projections. Full replay checks the status, steps, charge,
+stack, commit flag and both roots against 36,600 responses per native
+engine across versions 16 and 17. These additional observations use
+Lean and the two engines. The existing 2,576 call and jump projections
+retain their Rattle comparison.
+
 ## Nested exception scopes
 
 [Nested TRY](check/nested_cases.py) uses a protected fragment followed

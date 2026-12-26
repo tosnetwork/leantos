@@ -18736,3 +18736,239 @@ end Machine.Checkpoint.DoubleCommit
 #print axioms Machine.Checkpoint.DoubleCommit.noSave
 #print axioms Machine.Checkpoint.DoubleCommit.boundary
 #print axioms Machine.Checkpoint.DoubleCommit.projected
+
+namespace Machine.Checkpoint.LastPaid
+open Machine.Checkpoint
+
+-- Retain precisely the prefix ending before the first unaffordable event.
+def paid (g n : Nat) : List Event → List Event
+  | [] => []
+  | e::es => if g < n+e.1 then [] else e::paid g (n+e.1) es
+
+theorem budget (g n : Nat) (es : List Event) (ok : n ≤ g) :
+    n + cost (paid g n es) ≤ g := by
+  induction es generalizing n with
+  | nil => simpa [paid,cost] using ok
+  | cons e es ih =>
+    rw [paid]
+    split
+    · simpa [cost] using ok
+    · rw [show cost (e :: paid g (n + e.1) es) = e.1 + cost (paid g (n + e.1) es) by simp [cost],← Nat.add_assoc]
+      exact ih _ (by omega)
+
+theorem fundedPrefix (g n : Nat) (es : List Event) :
+    paid g n es <+: es := by
+  induction es generalizing n with
+  | nil => simp [paid]
+  | cons e es ih =>
+    rw [paid]
+    split
+    · simp
+    · obtain ⟨zs,h⟩ := ih (n+e.1)
+      exact ⟨zs,by rw [List.cons_append,h]⟩
+
+theorem visible (g n c : Nat) (s : State) (stk : List Nat) (es : List Event) (bad : c > 1) :
+    DoubleCommit.visible (exec g c stk n s es) =
+    let saved := ((paid g n es).foldl advance s).2
+    [saved.1,saved.2] := by
+  induction es generalizing s n with
+  | nil => simp [DoubleCommit.visible,exec,finish,publish,paid,show ¬ c ≤ 1 by omega]
+  | cons e es ih =>
+    rw [exec,paid]
+    split
+    · rfl
+    · exact ih _ _
+
+theorem latestPaid (g n c w : Nat) (s : State) (stk : List Nat) (es xs ys : List Event)
+    (bad : c > 1) (cut : paid g n es = xs ++ (w,5)::ys) (free : ∀ e ∈ ys, e.2 ≠ 5) :
+    DoubleCommit.visible (exec g c stk n s es) =
+      [(xs.foldl advance s).1.1,(xs.foldl advance s).1.2] := by
+  rw [visible _ _ _ _ _ _ bad,cut]
+  simp only [latest xs ys s w free]
+
+theorem payThrough (g n : Nat) (xs ys : List Event) (ok : n + cost xs ≤ g) :
+    paid g n (xs ++ ys) = xs ++ paid g (n + cost xs) ys := by
+  induction xs generalizing n with
+  | nil => simp [cost]
+  | cons e xs ih =>
+    have h : cost (e::xs) = e.1 + cost xs := by simp [cost]
+    rw [h] at ok
+    rw [List.cons_append,paid,ite_eq_right (by omega),ih _ (by omega),h,List.cons_append,Nat.add_assoc]
+
+theorem maximal (g n : Nat) (xs es : List Event) (ok : n ≤ g) (pre : xs <+: es) :
+    xs <+: paid g n es ↔ n + cost xs ≤ g := by
+  constructor
+  · rintro ⟨zs,h⟩
+    have b := budget g n es ok
+    rw [←h,appendCost] at b
+    omega
+  · intro le
+    obtain ⟨ys,h⟩ := pre
+    rw [←h,payThrough _ _ _ _ le]
+    exact ⟨_,rfl⟩
+
+theorem unaffected (g n c : Nat) (s : State) (stk : List Nat) (es : List Event)
+    (bad : c > 1) (free : ∀ e ∈ paid g n es, e.2 ≠ 5) :
+    DoubleCommit.visible (exec g c stk n s es) = [s.2.1,s.2.2] := by
+  rw [visible _ _ _ _ _ _ bad]
+  simp only [stable _ _ free]
+
+end Machine.Checkpoint.LastPaid
+#print axioms Machine.Checkpoint.LastPaid.budget
+#print axioms Machine.Checkpoint.LastPaid.fundedPrefix
+#print axioms Machine.Checkpoint.LastPaid.visible
+#print axioms Machine.Checkpoint.LastPaid.latestPaid
+#print axioms Machine.Checkpoint.LastPaid.payThrough
+#print axioms Machine.Checkpoint.LastPaid.maximal
+#print axioms Machine.Checkpoint.LastPaid.unaffected
+
+namespace Machine.Checkpoint.Multi
+open Machine.Checkpoint LastPaid
+
+-- The four operands arrive in reference order, each immediately consumed.
+def write (i : Nat) : List Event := [(18,0),(26,i)]
+def saves (m : Nat) : List Event := List.replicate m (26,5)
+def lastWrites (rev : Bool) (j : Nat) :=
+  write (if rev then 4 else 3) ++ saves j ++ write (if rev then 3 else 4)
+def trace (rev : Bool) (i j k : Nat) :=
+  write 1 ++ write 2 ++ saves i ++ lastWrites rev j ++ saves k ++ [(26,0),(50,0)]
+def initial : State := ((0,0),(0,0))
+def response (g : Nat) (rev : Bool) (i j k : Nat) :=
+  exec g 16 [0] 0 initial (trace rev i j k)
+
+theorem savesCost (m : Nat) : cost (saves m) = 26*m := by
+  induction m with
+  | zero => rfl
+  | succ m ih =>
+    have step : cost (saves (m+1)) = 26 + cost (saves m) := by
+      simp [cost,saves,List.replicate_succ]
+    rw [step,ih]; omega
+
+theorem fullCost (rev : Bool) (i j k : Nat) :
+    cost (trace rev i j k) = 252 + 26*(i+j+k) := by
+  have wr (x : Nat) : cost (write x) = 44 := by rfl
+  simp only [trace,lastWrites,appendCost,savesCost,wr,show cost [(26,0),(50,0)] = 76 by rfl]
+  omega
+
+theorem repeatSave (m : Nat) (s : State) :
+    (saves (m+1)).foldl advance s = (s.1,s.1) := by
+  induction m generalizing s with
+  | zero => rfl
+  | succ m ih =>
+    rw [show saves (m+2) = (26,5)::saves (m+1) by simp only [saves,List.replicate_succ],List.foldl_cons,ih]
+    rfl
+
+theorem front (g n : Nat) (xs : List Event) (s : State) (m : Nat)
+    (ok : n+26 ≤ g) :
+    (paid g n (saves (m+1) ++ xs)).foldl advance s =
+    (paid g (n+26) (saves m ++ xs)).foldl advance (s.1,s.1) := by
+  rw [show saves (m+1) = (26,5)::saves m by simp only [saves,List.replicate_succ],
+    List.cons_append,paid,ite_eq_right (by simpa using Nat.not_lt.mpr ok),List.foldl_cons]
+  rfl
+
+theorem saved (g i j k : Nat) (rev : Bool) :
+    DoubleCommit.visible (response g rev i j k) =
+      let r := ((paid g 0 (trace rev i j k)).foldl advance initial).2
+      [r.1,r.2] := visible _ _ _ _ _ _ (by decide)
+
+end Machine.Checkpoint.Multi
+#print axioms Machine.Checkpoint.Multi.savesCost
+#print axioms Machine.Checkpoint.Multi.fullCost
+#print axioms Machine.Checkpoint.Multi.repeatSave
+#print axioms Machine.Checkpoint.Multi.front
+#print axioms Machine.Checkpoint.Multi.saved
+
+namespace Machine.Checkpoint.Closed
+open Machine.Checkpoint LastPaid Multi
+
+def walk (g n : Nat) (s : State) (xs : List Event) := (paid g n xs).foldl advance s
+
+theorem blocked (g n : Nat) (s : State) (xs : List Event) (lt : g < n) :
+    walk g n s xs = s := by
+  cases xs with
+  | nil => rfl
+  | cons e xs => simp [walk,paid,show g < n+e.1 by omega]
+
+theorem append (g n : Nat) (s : State) (xs ys : List Event) :
+    walk g n s (xs ++ ys) = walk g (n+cost xs) (walk g n s xs) ys := by
+  induction xs generalizing n s with
+  | nil => simp [walk,cost,paid]
+  | cons e xs ih =>
+    rw [List.cons_append,show cost (e::xs) = e.1 + cost xs by simp [cost],← Nat.add_assoc]
+    by_cases low : g < n+e.1
+    · rw [blocked g (n+e.1+cost xs) _ ys (by omega)]
+      simp [walk,paid,low]
+    · simp only [walk,paid,ite_eq_right low,List.foldl_cons]
+      exact ih _ _
+
+theorem repeated (g n m : Nat) (s : State) :
+    walk g n s (saves m) = (s.1,if 0 < m ∧ n+26 ≤ g then s.1 else s.2) := by
+  induction m generalizing n s with
+  | zero => simp [walk,saves,paid]
+  | succ m ih =>
+    rw [show saves (m+1) = (26,5)::saves m by simp only [saves,List.replicate_succ]]
+    by_cases h : n+26 ≤ g
+    · rw [show walk g n s ((26,5)::saves m) = walk g (n+26) (s.1,s.1) (saves m) by
+            unfold walk;rw [paid,ite_eq_right (by simpa using Nat.not_lt.mpr h),List.foldl_cons];rfl,ih]
+      simp [h]
+    · simp [walk,paid,show g < n+26 by omega,h]
+
+theorem publishSave (g n m : Nat) (s : State) (xs : List Event) :
+    (walk g n s (xs ++ saves m)).2 =
+      if 0 < m ∧ n+cost xs+26 ≤ g then (xs.foldl advance s).1 else (walk g n s xs).2 := by
+  rw [append,repeated]
+  split
+  · rename_i h
+    have eq := payThrough g n xs [] (by omega)
+    simp only [List.append_nil,paid] at eq
+    simp [walk,eq]
+  · rfl
+
+theorem unchanged (g n : Nat) (s : State) (xs ys : List Event) (free : ∀ e ∈ ys, e.2 ≠ 5) :
+    (walk g n s (xs ++ ys)).2 = (walk g n s xs).2 := by
+  rw [append]
+  apply stable
+  intro e he
+  exact free _ ((fundedPrefix g (n+cost xs) ys).subset he)
+
+def expected (g i j k : Nat) (rev : Bool) : Roots :=
+  if 0 < k ∧ 202+26*(i+j) ≤ g then (3,4)
+  else if 0 < j ∧ 158+26*i ≤ g then (if rev then (1,4) else (3,2))
+  else if 0 < i ∧ 114 ≤ g then (1,2) else (0,0)
+
+theorem liveSaves (m : Nat) (s : State) :
+    ((saves m).foldl advance s).1 = s.1 := by
+  cases m with
+  | zero => rfl
+  | succ m => rw [repeatSave]
+
+theorem exactPair (g i j k : Nat) (rev : Bool) :
+    (walk g 0 initial (trace rev i j k)).2 = expected g i j k rev := by
+  have wr (x : Nat) : cost (write x) = 44 := by rfl
+  unfold trace lastWrites expected
+  rw [unchanged _ _ _ _ _ (by simp),← List.append_assoc,← List.append_assoc,
+    publishSave,unchanged _ _ _ _ _ (by cases rev <;> simp [write]),publishSave,
+    unchanged _ _ _ _ _ (by cases rev <;> simp [write]),publishSave]
+  simp only [appendCost,savesCost,wr,List.foldl_append]
+  have base : (walk g 0 initial (write 1 ++ write 2)).2 = (0,0) := by
+    exact unchanged g 0 initial [] (write 1 ++ write 2) (by simp [write])
+  rw [base]
+  have put (x : Nat) (s : State) : ((write x).foldl advance s).1 =
+      (if x = 1 ∨ x = 3 then x else s.1.1, if x = 2 ∨ x = 4 then x else s.1.2) := by
+    simp [write,advance]
+  cases rev <;> simp [put,liveSaves,initial,show 88+26*i+44+26*j+44+26=202+26*(i+j) by omega,show 88+26*i+44+26=158+26*i by omega]
+
+theorem publication (g i j k : Nat) (rev : Bool) :
+    DoubleCommit.visible (response g rev i j k) =
+      [(expected g i j k rev).1,(expected g i j k rev).2] := by
+  rw [Multi.saved,←exactPair]
+  rfl
+end Machine.Checkpoint.Closed
+#print axioms Machine.Checkpoint.Closed.blocked
+#print axioms Machine.Checkpoint.Closed.append
+#print axioms Machine.Checkpoint.Closed.repeated
+#print axioms Machine.Checkpoint.Closed.publishSave
+#print axioms Machine.Checkpoint.Closed.unchanged
+#print axioms Machine.Checkpoint.Closed.liveSaves
+#print axioms Machine.Checkpoint.Closed.exactPair
+#print axioms Machine.Checkpoint.Closed.publication

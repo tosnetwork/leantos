@@ -4,10 +4,14 @@ import base64
 import hashlib
 import itertools
 import json
+import os
+import subprocess
+from pathlib import Path
 
 from cells.cases import bag
 from register_cases import cont, pop
 from slice_replay import replay
+from window_cases import TREE, VM
 
 COMMIT = bytes.fromhex("f80f")
 THROW = bytes.fromhex("f210")
@@ -147,3 +151,105 @@ def checkpoints(d, binary, native):
         name="checkpoint",
         plural="checkpoint rows",
     )
+    repeated(d, native)
+
+
+def repeated_rows():
+    counts = (0, 1, 2, 7, 14)
+    for rev, i, j, k in itertools.product(range(2), counts, counts, counts):
+        charges = (
+            [18, 26] * 2
+            + [26] * i
+            + [18, 26]
+            + [26] * j
+            + [18, 26]
+            + [26] * k
+            + [26, 50]
+        )
+        cuts = list(itertools.accumulate(charges))
+        for step, cost in enumerate(cuts):
+            for g in (cost - 1, cost, cost + 1):
+                paid = step + int(g >= cost)
+                done = paid == len(cuts)
+                fee = cuts[-1] if done else cuts[paid]
+                steps = len(cuts) - 1 if done else min(paid + 2, len(cuts))
+                yield (rev, i, j, k, g), (16 if done else 14, fee, steps)
+
+
+def repeated_request(row, version):
+    rev, i, j, k, g = row
+    a, b = (5, 4) if rev else (4, 5)
+
+    def put(register):
+        return b"\x88" + pop(register)
+
+    code = (
+        put(4) + put(5) + COMMIT * i + put(a) + COMMIT * j + put(b) + COMMIT * k + THROW
+    )
+    leaves = LEAVES if rev else (*LEAVES[:2], LEAVES[3], LEAVES[2])
+    body = bytes([4, 2 * len(code)]) + code + bytes([1, 2, 3, 4])
+    return (
+        json.dumps(
+            {
+                "global_version": version,
+                "gas": {"limit": g, "max": g},
+                "stack": [],
+                "code": base64.b64encode(bag([body, *leaves])).decode(),
+            }
+        )
+        + "\n"
+    )
+
+
+def repeated(d, native):
+    rows = list(repeated_rows())
+    if len(rows) != 18300 or len({row for row, _ in rows}) != len(rows):
+        raise ValueError("repeated commit inventory")
+    payload = "".join(
+        " ".join(map(str, (n, *row))) + "\n" for n, (row, _) in enumerate(rows)
+    )
+    oracle = Path(__file__).parent / "vm/Checkpoint.lean"
+    lines = subprocess.check_output(
+        ["lean", "-DwarningAsError=true", "--run", oracle, "--repeated"],
+        input=payload.encode(),
+        cwd=d,
+    ).splitlines()
+    expected = []
+    for n, ((row, (code, fee, steps)), line) in enumerate(
+        zip(rows, lines, strict=True)
+    ):
+        index, status, used, a, b, value = map(int, line.split())
+        if (index, status, used, value) != (n, code, fee, fee if code == 14 else 0):
+            raise ValueError(("repeated commit", row, line))
+        expected.append(
+            {
+                "exit_code": -14 if code == 14 else code,
+                "gas_used": fee,
+                "steps": steps,
+                "committed": bool(a),
+                "c4_hash": digest(a),
+                "c5_hash": digest(b),
+                "stack": [str(value)],
+            }
+        )
+    print("PASS repeated commit projections", len(rows))
+    if not native:
+        return
+    rust = Path(os.environ["LEANTOS_MAIN_TOOLS"]) / TREE / "conformance"
+    if hashlib.sha256(rust.read_bytes()).hexdigest() != VM:
+        raise ValueError(rust)
+    for version in (16, 17):
+        requests = [repeated_request(row, version) for row, _ in rows]
+        if len(set(requests)) != len(rows):
+            raise ValueError("repeated commit duplicate input")
+        data = "".join(requests).encode()
+        for client in (os.environ["TRANSFER_CLI"], rust):
+            results = subprocess.check_output(
+                [client, "vm"], input=data, cwd=d
+            ).splitlines()
+            for n, (raw, want) in enumerate(zip(results, expected, strict=True)):
+                if json.loads(raw) != want:
+                    raise ValueError(
+                        ("repeated commit", client, version, rows[n], raw, want)
+                    )
+    print("PASS repeated commit native calls per client", 2 * len(rows))
