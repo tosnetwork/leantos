@@ -312,3 +312,31 @@ fee and burn bounds of the single-account model. The shared catalog
 supplies all transaction fees and blackhole amounts. This projection
 does not check native time intervals, state links, dictionary encoding
 or transfers between accounts.
+
+## Transaction links
+
+[BurnLinks](check/block/BurnLinks.lean) connects account transaction
+prechecks to the account interleaving theorem. The projection follows
+467db5f9 in `rtos/src/validator/validate_query.rs` at lines 3261–3325,
+3330–3333, 3418–3421 and 3440–3460. These portions agree with 60298de3
+at lines 2644–2708, 2713–2716, 2799–2802 and 2821–2841.
+
+Each nonempty account starts from the prior logical time with a span
+of one. A successful step checks the account, key, block clock,
+predecessor time and label, and input state label. It consumes one
+logical time unit plus the outgoing message count. The start of the
+block is excluded and an interval may end exactly at the block end.
+For any two consecutive rows, the latter starts at or after the first
+interval ends and carries its transaction and output state labels.
+The final state label is checked even when the new account is absent.
+A present new account also has to match the last transaction.
+
+For distinct owners, these checks imply the ordering premise of
+`Accounts.block`. The two visits, per-account receipt conditions and
+fee bounds remain explicit. Rows and receipts share a key. Their
+origin from the same decoded transaction is assumed. Labels are
+opaque equality tokens. The two addition bounds delimit the
+non-overflowing domain. The model assumes decoded field widths,
+successful message and state decoding, and the supplied dictionary
+iteration. It omits outgoing message numbering, storage and error
+diagnostics. The seven reports concern this projection.
