@@ -52,6 +52,7 @@ EXPECTED = {
     "block/Retry": 4,
     "block/RetryTrace": 3,
     "block/LaneQueue": 14,
+    "block/QueueAcceptance": 17,
     "handover/Handover": 12,
     "restart/Restart": 5,
     "elector/Elector": 13,
@@ -250,6 +251,7 @@ def audit(d, module):
         "block/ReturnPhase",
         "block/SelfRoute",
         "block/Retry",
+        "block/LaneQueue",
         "cells/Cells",
         "cells/CellWords",
         "cells/CellLayouts",
@@ -648,6 +650,28 @@ def audit(d, module):
             "Cells.SharedGraph.Multiple.CheckedStream.Buffer." + name for name in names
         ]:
             raise ValueError("review stream buffer reports")
+    if module == "block/QueueAcceptance":
+        names = (
+            "projected",
+            "ordered",
+            "accounted",
+            "remaining",
+            "sufficient",
+            "exactly",
+            "sameIndex",
+            "receiptAt",
+            "identify",
+            "outstanding",
+            "disjoint",
+            "Bridge.sendEffect",
+            "Bridge.writeOne",
+            "Bridge.noEarlyCredit",
+            "Bridge.action",
+            "Bridge.trace",
+            "Bridge.receiptOrigin",
+        )
+        if proofs != ["BurnFlow.Flow.Blackhole.LaneQueue." + name for name in names]:
+            raise ValueError("review queue acceptance reports")
     if module == "block/LaneQueue":
         names = (
             "replace",

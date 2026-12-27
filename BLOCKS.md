@@ -519,3 +519,39 @@ conditions. This separate model takes event classification, fee amounts,
 message fields, funding and scheduling as inputs. It does not establish a
 production schedule, byte decoding, fee distribution to validators, global
 message uniqueness, durable recovery or transfers between distinct addresses.
+
+## Queue acceptance and receipt identity
+
+[QueueAcceptance](check/block/QueueAcceptance.lean) gives three checks for
+a proposed final state of [LaneQueue](check/block/LaneQueue.lean). Together
+they are necessary and sufficient.
+
+1. At every prefix the receipts must be a prefix of the initial pending
+   list followed by the messages sent so far.
+2. A separate pass over balances and fees must reach the proposed ledger.
+   This pass ignores the queue.
+3. Removing all receipts from the front of the initial list followed by
+   all sends must leave exactly the proposed queue.
+
+Comparing the two complete lists alone could accept a receipt before its
+send. The prefix check rules that out. Neither an empty initial queue nor
+unique messages are required for these three checks.
+
+A separate result requires distinct supplied byte lists across the initial
+queue and all sends together. With that premise, a receipt matching an
+offer by bytes identifies its position in that combined list and its full
+message. A consumed message and a pending one cannot then share bytes.
+A successful reissue can violate this premise.
+
+The Bridge variant takes a separate account index for each event. A send
+debits its actor and leaves the distinct destination balance unchanged.
+A receipt must match the queue head and name its destination as actor.
+The remaining forwarding fee is locked on send and added to the fee ledger
+on receipt. The trace theorem accounts for external funding, fees and
+pending messages. Receipt identification carries over with the same
+distinctness condition. The three-check equivalence above applies to
+the original same-account model.
+
+The models take address indexes, bytes, fees and event order as inputs.
+They do not decode addresses from messages, check the funding source,
+establish scheduler behavior or prove actual validator distributions.
