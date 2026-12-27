@@ -362,7 +362,15 @@ def main():
         metavar=("CPP", "RUST"),
         help="also compare two native VM programs",
     )
+    parser.add_argument(
+        "--antt",
+        action="store_true",
+        help="also check all nine mutable method fields with AnTT",
+    )
     opts = parser.parse_args()
+    sys.path.insert(0, str(ROOT / "check"))
+    import stack_contracts
+
     clients = [p.resolve(strict=True) for p in opts.clients or []]
     require(len(set(clients)) == len(clients), "duplicate VM")
     driver = opts.driver.resolve(strict=True) if opts.driver else None
@@ -393,6 +401,7 @@ def main():
         (temp / "Registry.lean").write_text(table(spans))
         (temp / "Machine.lean").write_text(model(ROOT))
         compile_all(temp)
+        stack_contracts.audit(temp, lean, opts.antt)
         controls(temp, src, lib, ordinary, ranges)
         replay(temp, spans, driver, clients)
 

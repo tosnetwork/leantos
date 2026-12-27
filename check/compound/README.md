@@ -15,6 +15,33 @@ python3 -IB check/compound/run.py --driver bazel-bin/tvm_replay/tvm_replay \
 
 The default check uses only files from this checkout, the Python standard library and Lean. It compiles in a temporary directory using one Lean thread. It does not invoke Git, build a VM, query a network or modify the checkout. Executable comparisons require the corresponding arguments.
 
+## Mutable method contracts
+
+With the checked toolchain, run `python3 -IB check/compound/run.py --antt`.
+The hosted invocation checks the Lean side without needing AnTT.
+
+[StackMethods.antt](StackMethods.antt) specifies three fields per method.
+For any incoming fault and top-relative slot indices, the fields give the
+outgoing fault, the resulting depth and the source position for each
+valid output. Existing faults preserve the stack. An invalid index on a
+clean stack produces fault 2 and leaves all slots in place. A successful
+copy inserts at the top. Deletion removes the selected slot.
+
+[StackMethods.lean](StackMethods.lean) proves that `Compound.Mutable`
+satisfies these postconditions on arbitrary lists, including the source
+bounds of every output. For the driver's exchange calls, `narrowedPost`
+also models conversion to u16 after the bounds checks, assuming input
+depth at most 65536. It covers equal indices. Host capacity for a copy,
+allocation, and translation of the pinned method bodies are assumptions.
+These external contracts describe the helper projections. They do not
+cover the entire `Stack.run` dispatcher or compiler.
+
+The renderer parses the nine fields for both kernels. AnTT checks the
+original definitions against the rendered terms. Lean checks the terms
+against the mutable model. The gate changes a swap fault, a copy depth
+and a deletion source separately and checks each expected failure.
+It restores the original terms and checks all five Lean reports.
+
 ## What passes
 
 - The CP0 range file supplies 29 assigned intervals. Splitting at opcode boundaries gives 44 slices covering 39,927 distinct encodings. A second enumeration checks the exact available argument space, including the holes at 548000–54FFFF and 6C0000–6C0FFF.

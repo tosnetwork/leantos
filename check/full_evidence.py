@@ -45,6 +45,8 @@ from recovery_store import marker as storage_marker
 
 from cells import minimum, payload, readback, readers
 
+STACK_METHODS = "PASS three Stack method contracts, nine AnTT maps, five Lean reports, three joint mutations"
+
 EXTENSION_PAIRS = (
     "PASS seven extension pair Lean maps",
     "PASS nine extension pair AnTT maps",
@@ -63,6 +65,7 @@ GROUPS = {
         "LEANTOS 94 PASS",
         "LEANTOS 5714 PASS",
         "PASS mapping inventory 359 public decisions 84 driver functions and methods",
+        STACK_METHODS,
         *EXTENSION_PAIRS,
         "PASS seven fee terms, both rounding mutants rejected and restored",
         "PASS fifty-three decision maps, advance, reserve, link, cache and payload mutants rejected and restored",
@@ -4270,7 +4273,7 @@ def validate(group, text):
     if group == "controls" and len(re.findall("^Rejected ", text, re.MULTILINE)) != 391:
         raise ValueError("mutation count")
     if group == "proofs":
-        for marker in EXTENSION_PAIRS:
+        for marker in (*EXTENSION_PAIRS, STACK_METHODS):
             if lines.count(marker) != 1:
                 raise ValueError(marker)
         for name in TARGETS:

@@ -367,7 +367,7 @@ def catalog():
             )
             continue
         if k not in public:
-            yield (*row, "", "", *projections[k])
+            yield (*row, "", *projections[k])
             continue
         antt, domain, output = docs[k]
         direct = set(re.findall(r"specs\.(\w+)", row[3]))

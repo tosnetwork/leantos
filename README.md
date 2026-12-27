@@ -15,8 +15,8 @@ The [function inventory](BRIDGE.md#function-inventory) links the 359
 public decisions to their Rattle contracts, Lean facts and AnTT expressions.
 All 84 driver functions and methods have separate entries with conditional
 Lean evidence and a check command. Entries for shared routes and helpers
-describe only the behavior covered by the linked theorems. Driver rows
-have no AnTT contracts.
+describe only the behavior covered by the linked theorems. Three Stack helpers
+also link external AnTT contracts for their observable effects.
 
 ## Quorum threshold
 
