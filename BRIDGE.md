@@ -721,7 +721,7 @@ It does not verify the text parser, extraction from Rattle or compiled code.
 
 ### Mixed replay records
 
-The restored TVM pass composes the division model with twenty-two more
+The restored TVM pass composes the division model with twenty-three more
 commands. Each route uses the earlier route as its fallback. Each
 `routeExact` proof relates the driver calculations to their Machine
 counterparts at the same decoded inputs.
@@ -730,12 +730,29 @@ counterparts at the same decoded inputs.
 |---|---|---|
 | 2018–2020 | ReplayFlow | Reference targets, argument passing and exceptions |
 | 2022–2023 | ReplayControl | Registers and exit flow |
+| 2025 | ReplayPage | Debug payloads and page selection |
 | 2030–2035 | ReplayState | Parameters, globals, addresses, dictionary wire fields, division and configuration queries |
 | 2036–2038 | ReplayDict | Dictionary reads, updates and prefix operations |
 | 2039–2040 | ReplayEffects | Actions and child execution |
 | 2028–2029 | ReplayRuntime | Data size and gas |
 | 2026–2027 | ReplayBinding | Exceptions and closures |
 | 2045–2047 | ReplayCheckpoint | Checkpoints, nested exceptions and initial credit |
+
+[ReplayPage](check/bridge/ReplayPage.lean) handles command 2025 with
+four arguments. The projection uses CP0 with tracing disabled. It
+separates immediate selection from the stack selector, accounts for a
+NaN prefix and distinguishes a final instruction from a trailing push.
+A direct nonzero page cannot return normally with the default table.
+The stream uses the same numeric key convention as the other routes.
+The native page command prints the original key text, so the comparison
+uses canonical decimal keys within that range.
+
+A separate checkpoint result assumes a paid COMMIT, PUSH c5 and POP c4
+prefix and valid roots. Its cost is 78. The incoming stack in that
+result is the suffix below any consumed operand. On success the live
+root pair is selected. A failure keeps the saved pair and exhaustion
+reports the cumulative attempted charge. This is a projected settlement
+rule with the entry conditions supplied by the caller.
 
 [ReplayStream](check/bridge/ReplayStream.lean) proves that both
 streams agree on every list of natural numbers at every fuel limit.
@@ -744,9 +761,12 @@ streams agree on every list of natural numbers at every fuel limit.
 `retained` preserves the outputs of a completed prefix when the remaining
 tokens are rejected or outside these routes. An unknown opcode with fuel
 remaining is outside this model. A truncated record or invalid key is
-refused. The two streams share framing, so seven independent compile-time
+refused. The two streams share framing, so fourteen independent compile-time
 checks fix the widths, two-record output, truncated suffix, key limit and
-outside case. The inventory now checks 158 replay results including the
+outside case. With a completed prefix, a trailing key and command 2025
+without its four arguments now produce a refusal. An unknown command
+still stops outside the model. Both preserve the completed prefix.
+The inventory now checks 169 replay results including the
 40 for division. Text parsing and source extraction remain separate.
 
 For 2022 and 2023 the [control projections](check/bridge/ReplayControl.lean)
