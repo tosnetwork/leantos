@@ -139,6 +139,7 @@ EXPECTED = {
     "cells/CheckedStream": 10,
     "cells/ResumeStream": 13,
     "cells/Handoff": 7,
+    "cells/StreamBuffer": 11,
     "recovery/Recovery": 149,
     "recovery/AppliedPath": 10,
     "recovery/SessionWrite": 7,
@@ -286,6 +287,7 @@ def audit(d, module):
         "cells/SharedView",
         "cells/CheckedFrame",
         "cells/CheckedStream",
+        "cells/ResumeStream",
         "recovery/Recovery",
         "recovery/AppliedPath",
         "recovery/PairedHistory",
@@ -558,6 +560,24 @@ def audit(d, module):
         names = ("unique", "identity", "consume", "split", "once", "pair", "closed")
         if proofs != ["Cells.SharedGraph.Multiple.Handoff." + name for name in names]:
             raise ValueError("review handoff reports")
+    if module == "cells/StreamBuffer":
+        names = (
+            "bytes",
+            "partialTail",
+            "prefixBytes",
+            "liveBound",
+            "handoff",
+            "inputBound",
+            "noBound",
+            "atLimit",
+            "surplus",
+            "sharp",
+            "passOn",
+        )
+        if proofs != [
+            "Cells.SharedGraph.Multiple.CheckedStream.Buffer." + name for name in names
+        ]:
+            raise ValueError("review stream buffer reports")
     if module == "recovery/ParcelHistory":
         names = (
             "history",
