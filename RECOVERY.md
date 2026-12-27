@@ -2093,3 +2093,29 @@ The zero-burn and single-shard limits of Carry still apply. The input
 chains, labels, balances, messages and descriptor fields are supplied.
 This check does not prove how a node chooses a descriptor, decode blocks,
 authenticate labels or establish that an archive contains every block.
+
+## Bounded value flow
+
+[ValueFlow.lean](check/recovery/ValueFlow.lean) checks the two sides of
+a block's value flow and the change in validator fees separately. The
+incoming side adds the starting account balance, imports, imported
+fees, creation reward and recovered fees. The outgoing side adds the
+ending account balance, exports and collected fees. The old validator
+balance plus collected fees must equal the new balance plus recoveries.
+
+For a chain of entries, `allRows` characterizes a successful checked
+walk by the existing inclusion walk together with strict range checks
+on all four sums at every block. All terms are nonnegative, so a bound
+on a sum also bounds each intermediate addition. Where all four sums
+fit in 120 bits, `assembled` connects both the 120-bit and 256-bit
+checks to the same final points of the first-inclusion catalog.
+
+Increasing imports and collected fees together by one preserves the
+block equation when the new sums fit. It breaks the validator balance
+equation for unchanged states. The guards also cover an exact upper
+limit, a repeated block and separate changes to imports and exports.
+
+This comparison assumes decoded native currency, zero minting and
+zero burning. The widths model successful arithmetic on that domain.
+The proof leaves decoding, extra currencies, native error ordering,
+state persistence and the selection of descriptors outside its scope.
