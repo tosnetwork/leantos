@@ -55,6 +55,7 @@ EXPECTED = {
     "vm/ShuffleBits": 19,
     "vm/ShuffleStream": 12,
     "vm/ShuffleBudget": 6,
+    "vm/ShuffleReached": 6,
     "vm/RejectedDispatch": 6,
     "vm/PaidEffects": 6,
     "vm/GeneralWire": 36,
@@ -189,6 +190,7 @@ def audit(d, module):
         "vm/ShuffleProgram",
         "vm/ShuffleBits",
         "vm/ShuffleStream",
+        "vm/ShuffleBudget",
         "vm/SeedContext",
         "vm/DigestInput",
         "block/Block",
@@ -278,6 +280,10 @@ def audit(d, module):
         names = ("bounds", "budget", "threshold", "stable", "firstBudget", "decoded")
         if proofs != ["Machine.ShuffleBudget." + name for name in names]:
             raise ValueError("review shuffle budget reports")
+    if module == "vm/ShuffleReached":
+        names = ("interpret", "replay", "attained", "repriced", "boundary", "modeled")
+        if proofs != ["Machine.ShuffleReached." + name for name in names]:
+            raise ValueError("review reached shuffle reports")
     if source_file.stem in replay_reports.REPORTS:
         replay_reports.check(source_file.stem, proofs)
     if module == "block/Intake":
