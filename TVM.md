@@ -2227,3 +2227,18 @@ the streaming reader assumes a successful decode of the whole bit list.
 An unsupported suffix can violate that assumption even if execution
 would stop earlier. The single-cell and default exception assumptions
 above still apply.
+
+### Budget changes with an unread suffix
+
+[ShuffleReached](check/vm/ShuffleReached.lean) fetches instructions using
+the current depth, stopping at the first malformed instruction or missing
+operand. A trace exists exactly when some budget yields a report other
+than exhaustion. Its attempted cost fixes the threshold at that depth.
+The same report recurs at every budget at or above that cost. One unit
+below, the attempted cost stays the same and the result is exhaustion.
+
+For example, with four entries, the pop at index fifteen fails before
+the trailing byte in `3f ff` is reached. Cost 68 suffices to report the
+underflow. With sixteen entries the pop succeeds and the next byte is
+outside this model. A small budget can exhaust before reaching such a
+byte, so a single exhaustion report does not establish trace coverage.
