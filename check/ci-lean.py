@@ -1,4 +1,4 @@
-"""Recheck thirty-five Lean modules without needing the private native replay corpus."""
+"""Recheck thirty-nine Lean modules without needing the private native replay corpus."""
 
 import os
 import re
@@ -29,6 +29,10 @@ EXPECTED = {
     "vm/GeneralWire": 36,
     "vm/SeedContext": 34,
     "vm/DigestInput": 66,
+    "vm/DigestHeaders": 21,
+    "vm/SeedSequence": 20,
+    "vm/CellCharges": 24,
+    "vm/DigestStack": 20,
     "vm/StoreOrder": 23,
     "cells/Cells": 1098,
     "cells/Overlay": 43,
@@ -56,6 +60,8 @@ def audit(d, module):
     args = [source_file]
     if module in (
         "vm/Machine",
+        "vm/SeedContext",
+        "vm/DigestInput",
         "block/Block",
         "cells/Cells",
         "cells/Overlay",
