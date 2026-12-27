@@ -1981,3 +1981,28 @@ Each model has its own instruction grammar. The packet proofs use one
 ordinary byte-aligned code cell of at most 127 bytes without references,
 index or checksum. These models omit NaN, slice references and internal
 library behavior.
+
+## Counted slice calls
+
+Three standalone Lean models cover seven intervals. All charge 34 for
+the three-byte instruction. Each grammar also includes 70–72, DROP and
+COMMIT. An exception adds 50 if the budget allows. The models track
+the top-first stack, exit, gas, steps and a commit flag.
+
+* SliceAggregate models F93001. The count must be positive and fit
+  the remaining stack. The body costs 4350 times the count minus 2650.
+* SliceChecks models F93000, F93002 and F93003. The single form checks
+  depth before charging 61000. The variable forms inspect the header
+  and count before charging. The shared form costs 58000 plus 3000 per
+  item and the separate form costs 38500 plus 22500 per item.
+* SlicePairs models F93014, F93024 and F93030. A count of zero fits.
+  Each item needs two slots. The first two prices use integer division
+  after multiplication. For counts below 2^30, 26 increments suffice
+  to determine the divisor starting at four.
+
+The v16 and v17 comparison assumes representable ordinary integers,
+reference-free slices and no extra stack transfer charges. Local replay
+uses one ordinary code cell with at most 127 bytes and no index or
+checksum. Equivalence of caller-supplied results after argument order
+conversion is a premise. The theorems leave external operations opaque
+and project saved state to a flag. Native fixture checks are separate.
