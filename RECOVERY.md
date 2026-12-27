@@ -2147,3 +2147,24 @@ and collection 7 uses a model fraction of 1/2. The actual configuration,
 imported creation, separate burn and decoded fields remain inputs.
 These statements do not establish deployment reachability, currency
 decoding, block admission or persistence.
+
+## Payment prefixes after restart
+
+[Prefix.lean](check/recovery/Prefix.lean) assumes that the transaction
+rows satisfy the [receipt checks](#receipt-sources) against a complete
+history formed by appending more blocks to an earlier history.
+The cut counts transactions in the earlier blocks, including rows that
+carry no ordinary credit. It can fall at zero, at the end, or on either
+side of a block without transactions.
+
+A label credited in the earlier rows keeps its first owner after append.
+The earlier rows alone satisfy the receipt checks for those blocks.
+Using only those rows to reconstruct the earlier payment source gives
+the first part of the complete credit sequence. Appending credits from
+the remaining rows produces the complete sequence in order, with no
+earlier label credited again.
+
+This is a statement about the observed ledger. Matching service replies,
+correct decoding, the block order and the actual recovery cut still need
+independent evidence. The argument does not count internal executions
+or guarantee delivery of a pending message.
