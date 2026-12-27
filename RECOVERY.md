@@ -1685,3 +1685,27 @@ the fixture separately installed checkpoints 3, 5 and 6 from each history.
 The production restart path restored those limits and applied the policy.
 These short histories cannot demonstrate autonomous advancement on a
 long chain.
+
+## Finite neighbour queues
+
+[NeighborQueue.lean](check/recovery/NeighborQueue.lean) models the scan in
+`ab768332` at `rtos/src/validator/validate_query.rs` lines 5792–5865 and
+the pending trees in `out_msg_queue.rs` lines 2035–2175. Each message
+has an ordered time and identifier, two processing flags and an import
+flag. Processing must persist across the update. Newly processed entries
+must fall within the declared position. The counter starts at the number
+of marked imports plus any excess. Natural numbers assume no overflow of
+the native counter.
+
+For any finite, strictly ordered queue, `walkIff` relates early exit to
+checking every message and having no excess imports. The zero-time
+sentinel disables the position test. Six guards cover the sentinel,
+an exact match, surplus, underflow and both sides of a same-time tie.
+
+For a complete trace, `complete` preserves leaf multiplicities and
+`ordered` gives nondecreasing positions. At equal times a branch must
+expand before a leaf can be emitted. Strict order additionally requires
+unique positions. With lower bounds on branch times, `allRoots` constructs
+a trace via sorting and applies the scan result. The construction leaves
+native insertion order, root enumeration, decoded metadata, per-message
+flags and the source of the counter as separate verification obligations.
