@@ -2109,3 +2109,25 @@ for v16 and v17 with three prefixes and 21 budgets. The separate exhaustive
 Rust dispatch comparison covered all 24-bit prefixes in both versions.
 This enumeration checks classification only. The corresponding tables
 share a source and are not independent protocol definitions.
+
+## Paid bodies and direct exceptions
+
+[PaidEffects](check/vm/PaidEffects.lean) separates the effect of a paid
+instruction from failure in the next instruction or implicit return.
+For a full 24-bit window, decode checks the selected interval and
+Machine.decode charge at versions 4 and above. The table supplies the
+assignment, introduction version and width. The shorter opcodes allow
+every suffix in their intervals.
+
+The ten modeled operations are 6D, 83FF, ED47, EDA7, EDB7, EDC7, EDFB,
+F93015, F93025 and F93031. They use no data stack inputs. With valid
+continuations and a readable c7 tuple, total and chain preserve c7 and
+the incoming stack below the computed number of pushes. Payloads are
+opaque and the saved slots represent only part of a continuation.
+
+Three other operations can fail directly. RETALT checks the incoming
+depth against a resolved arity. RETDATA first pushes the code slice.
+For two present level-zero roots, COMMIT checks both depths. A positive
+body exception costs another 50 after the cumulative fetch charge.
+The statements exclude automatic commit, exception handlers and
+rollback. They do not prove native equivalence for arbitrary programs.
