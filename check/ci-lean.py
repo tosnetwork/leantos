@@ -1,4 +1,4 @@
-"""Recheck thirty-three Lean modules without needing the private native replay corpus."""
+"""Recheck thirty-four Lean modules without needing the private native replay corpus."""
 
 import os
 import re
@@ -37,6 +37,7 @@ EXPECTED = {
     "recovery/ArchiveQueue": 9,
     "recovery/NeighborQueue": 37,
     "recovery/QueueFrontier": 14,
+    "recovery/QueueLabels": 21,
     "recovery/Catchup": 18,
     "recovery/Envelope": 52,
     "recovery/Admission": 26,
@@ -60,6 +61,7 @@ def audit(d, module):
         "recovery/Recovery",
         "recovery/ArchiveQueue",
         "recovery/NeighborQueue",
+        "recovery/QueueFrontier",
     ):
         # Later modules import these checked definitions.
         (d / source_file.name).write_bytes(source_file.read_bytes())
