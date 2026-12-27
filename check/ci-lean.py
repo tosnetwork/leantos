@@ -1,4 +1,4 @@
-"""Recheck eighty-nine Lean modules without needing the private native replay corpus."""
+"""Recheck ninety Lean modules without needing the private native replay corpus."""
 
 import os
 import re
@@ -14,6 +14,7 @@ from round2 import TOS
 
 EXPECTED = {
     "Contract": 3,
+    "bridge/RecordSpan": 12,
     "validator/Rules": 6,
     "Fees": 8,
     "transfer/Accounting": 6,
