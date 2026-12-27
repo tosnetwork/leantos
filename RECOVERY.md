@@ -1763,3 +1763,28 @@ a complete traversal, a bad time bound, a wrong position, an out-of-range
 position, a missing frame, ties and both sides of the branch/leaf order.
 This does not certify the native binary search, raw label decoding,
 selection of neighbour roots or correspondence of every native call.
+
+### Queue labels and key width
+
+[QueueLabels.lean](check/recovery/QueueLabels.lean) follows the ordinary
+cell path of `ab768332` in `block/src/dictionary/mod.rs` lines 114–165
+and 206–220, and `block/src/cell/slice.rs` at line 800. For short, long
+and repeated-bit labels, the round-trip proofs allow an arbitrary tail.
+In particular, the encoded time after a label remains available to read.
+A zero bit budget uses a zero-width length field. The natural-number
+width model applies to queue budgets of at most 352, within the native
+16-bit conversion range.
+
+Every successful decode consumes at most the current key budget.
+Each branch appends one direction bit before its child's label. Starting
+at 352, the remaining budget plus the accumulated width stays constant.
+The budget strictly decreases across each edge. A leaf has exactly 256
+identifier bits after the 96 routing bits.
+
+For trees constructed with the minimum-time augmentation in
+`block/src/outbound_messages.rs` lines 189–201, `builtFits` and
+`builtGood` discharge the width and time-bound conditions used by
+QueueFrontier. This is conditional on the construction relation.
+The parser starts with bits from a readable cell. It does not verify
+cell loading, pruning, neighbour selection, root completeness, leaf
+payloads or whether arbitrary stored timestamps follow the augmentation.
