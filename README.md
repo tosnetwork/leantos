@@ -13,8 +13,9 @@ or [RTOS](https://github.com/tosnetwork/rtos) clients.
 
 The [function inventory](BRIDGE.md#function-inventory) links the 359
 public decisions to their Rattle contracts, Lean facts and AnTT expressions.
-It lists 84 driver functions and methods separately. Eight rows link
-conditional proofs for payments, pool events, committee checks, votes and recovery.
+It lists 84 driver functions and methods separately. Ten rows link
+conditional proofs for payments, pool events, committee checks, votes,
+recovery, fees and elections.
 
 ## Quorum threshold
 
@@ -115,7 +116,7 @@ four-way cases and 367 model-only fault and availability cases.
 
 ## Reproduce
 
-GitHub Actions checks the 129 Lean modules, failure controls and the
+GitHub Actions checks the 131 Lean modules, failure controls and the
 pinned Lean, C++ and Rust quorum comparison. [Full verification](CI.md)
 requires the separate `leantos/full` commit status from the trusted coordinator.
 Run the full checks below to include Rattle and the AnTT proofs.
