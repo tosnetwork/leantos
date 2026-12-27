@@ -2393,3 +2393,38 @@ not reject a frame. The reader's input restrictions still apply. The walk
 distinguishes rows by wire index. Comparison to a traversal deduplicating
 on external cell labels requires distinct labels for distinct rows. There
 is no claim about label construction or a native serialization order.
+
+## Numeric cell replay commands
+
+Three modules model all eight functions of
+[cells_replay](cells_replay/src/main.rt) on numeric inputs.
+
+- [CellWords](check/cells/CellWords.lean) relates indexed word reads
+  through eight bytes to `Wide.consume`, relates emission to `Wide.emit`
+  and checks the little-endian four-byte result against `Frame.checksum`.
+- [CellLayouts](check/cells/CellLayouts.lean) relates the three layout
+  projections to `Order.canonical`, `Sharing.canonical` and
+  `Chains.canonical`, including their optional refusal results. These
+  projections share the existing unpacking and graph readers where used.
+- [CellCommand](check/cells/CellCommand.lean) composes a parser that tracks
+  emitted bytes with the numeric argument scanner. Each successful parser
+  step on byte input leaves a suffix that reconstructs the original input
+  when appended to the emitted prefix. In particular, with a four-byte
+  suffix the emitted bytes give the same checksum as the input prefix.
+
+`dispatchExact` compares the state-machine fold to a recursive scan for
+all numeric token lists, using the existing checksum and layout functions.
+Both sides use the same structural decoder. For ordinary byte arguments
+and for observations following 257, `byteCommand` and `observedCommand`
+give the original bytes exactly when the parser consumes and restores the
+entire input. Otherwise the answer is the singleton 256. Modes 258–260
+first require ordinary decoding, then attempt their own layout. Mode 261
+at the start lists payload sizes and ignores the remaining tokens.
+An invalid control sequence has no result.
+
+The projection takes metadata as opaque input. It assumes the driver's
+numeric widths and sufficient runtime resources when compared with the
+executable. It does not verify host argument parsing, printing, compiler
+translation, every machine bound or acceptance by a production node.
+The layout and decoder projections are hand-modeled. These checks leave
+the separate public decision catalog unchanged.
