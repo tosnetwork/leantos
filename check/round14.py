@@ -4,6 +4,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import sqlite3
 import subprocess
 import tempfile
@@ -167,9 +168,25 @@ def model(d, sizes):
         HERE / "Recovery.lean",
     )
     if (
-        proofs.count(b"'Recovery.") != 120
+        proofs.count(b"'Recovery.") != 133
         or proofs.count(b"'Recovery.Rescan.") != 11
         or proofs.count(b"'Recovery.Applied.") != 17
+        or sorted(re.findall(rb"^'Recovery\.Ready\.(\w+)'", proofs, re.MULTILINE))
+        != [
+            b"afterRestart",
+            b"available",
+            b"coldFlag",
+            b"dropUnsaved",
+            b"exact",
+            b"joint",
+            b"keep",
+            b"markStable",
+            b"needSaved",
+            b"noTable",
+            b"ordinary",
+            b"preApplied",
+            b"unsaved",
+        ]
         or b"sorryAx" in proofs
     ):
         raise ValueError(proofs)

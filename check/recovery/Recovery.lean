@@ -1313,3 +1313,116 @@ end Recovery.Applied
 #print axioms Recovery.Applied.recover
 #print axioms Recovery.Applied.fold
 #print axioms Recovery.Applied.modelIff
+
+open Recovery.Applied
+namespace Recovery.Ready
+
+def state (w : Word) := w.getLsbD 36
+def saved (w : Word) := w.getLsbD 48
+def cold (w : Word) := decode (encode w (state w && !saved w))
+def readable (w : Word) (table : Bool) := saved w && table
+
+theorem keep (w : Word) : saved (cold w) = saved w := by
+  unfold saved cold encode decode
+  split <;> simp
+
+theorem dropUnsaved (w : Word) :
+    state (cold w) = (state w && saved w) := by
+  unfold cold encode decode
+  by_cases c : state w && !saved w
+  · rw [ite_eq_left c]
+    simp [state]
+    simp at c
+    simp [c]
+  · rw [ite_eq_right c]
+    simp [state]
+    simp at c
+    grind [state]
+
+theorem markStable (w : Word) : flag (cold w) = flag w := Applied.preserved _ _
+
+theorem needSaved (w : Word) (table : Bool) :
+    readable (cold w) table = true ↔ saved w ∧ table := by
+  simp [readable,keep]
+
+theorem available (w : Word) (table : Bool) (written : saved w → table)
+    (installed : saved w → state w) :
+    readable (cold w) table = state (cold w) := by
+  rw [dropUnsaved]
+  simp [readable,keep]
+  cases c : saved w
+  · simp
+  · simp [written c,installed c]
+
+theorem joint (w : Word) (table : Bool) (written : saved w → table)
+    (installed : saved w → state w) :
+    (flag (cold w) ∧ state (cold w) ∧ readable (cold w) table) ↔
+      (flag w ∧ saved w) := by
+  rw [available w table written installed,dropUnsaved,markStable]
+  simp
+  grind
+
+theorem preApplied :
+    let w := cold 0x0003011500000000
+    state w ∧ saved w ∧ readable w true ∧ flag w = false := by decide
+
+theorem noTable : readable (cold 0x0003251500000000) false = false := by decide
+
+theorem unsaved :
+    let w := cold 0x0000041000000000
+    flag w ∧ saved w = false ∧ state w = false := by decide
+
+def complete (s : Disk) (table : Nat → Bool) (p : Nat) :=
+  let w := cold (s p)
+  flag w && state w && readable w (table p)
+
+def effective (s : Disk) (table : Nat → Bool) (d : Nat) :=
+  ∀ p, complete s table p = decide (p < d)
+
+def persisted (s : Disk) (table : Nat → Bool) (d : Nat) :=
+  ∀ p, p < d → state (s p) ∧ saved (s p) ∧ table p
+
+theorem coldFlag (s : Disk) (p : Nat) : flag (cold (s p)) = contains s p := by
+  rw [markStable,contains,unpack,unpack]
+  simp [decode]
+
+theorem exact {s : Disk} {d : Nat} (bits : exactAt s d) (table : Nat → Bool) :
+    effective s table d ↔ persisted s table d := by
+  constructor
+  · intro h p lt
+    have ok := h p
+    simp [complete,dropUnsaved,readable,keep,coldFlag,bits p,lt] at ok
+    exact ⟨ok.1.1,ok.1.2,ok.2.2⟩
+  · intro h p
+    by_cases lt : p < d
+    · obtain ⟨a,b,c⟩ := h p lt
+      simp [complete,dropUnsaved,readable,keep,coldFlag,bits p,lt,a,b,c]
+    · simp [complete,coldFlag,bits p,lt]
+
+theorem afterRestart {α : Type} [DecidableEq α] {h : List α} {d : Nat}
+    {s out : Disk} {xs : List (Recovery.Rescan.Seen α)}
+    (start : exactAt s d) (tr : Trace h d s xs out) (table : Nat → Bool) :
+    effective out table (Recovery.Rescan.last h d xs) ↔
+      persisted out table (Recovery.Rescan.last h d xs) :=
+  exact (accept start tr).2 table
+
+theorem ordinary (x : Recovery.Rescan.Seen α) (w : Word)
+    (pre : x.applied = false) (ready : state (cold w)) :
+    Recovery.Rescan.engine true (fun _ => state (cold w)) x = false ∧
+    Recovery.Rescan.engine false (fun _ => state (cold w)) x = true := by
+  simp [Recovery.Rescan.engine,pre,ready]
+
+end Recovery.Ready
+#print axioms Recovery.Ready.keep
+#print axioms Recovery.Ready.dropUnsaved
+#print axioms Recovery.Ready.markStable
+#print axioms Recovery.Ready.needSaved
+#print axioms Recovery.Ready.available
+#print axioms Recovery.Ready.joint
+#print axioms Recovery.Ready.preApplied
+#print axioms Recovery.Ready.noTable
+#print axioms Recovery.Ready.unsaved
+#print axioms Recovery.Ready.coldFlag
+#print axioms Recovery.Ready.exact
+#print axioms Recovery.Ready.afterRestart
+#print axioms Recovery.Ready.ordinary
