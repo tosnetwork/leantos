@@ -2348,3 +2348,28 @@ missing suffix restores the second result. The caller retains the
 last successful boundary. The model makes no claim about a stream's
 physical cursor after a failed attempt, or allocation, payload
 semantics and native error ordering.
+
+## First frame without an index
+
+[PlainFrame](check/cells/PlainFrame.lean) applies the same header
+normalization to generic frames without an index or checksum. Cache
+bits require an index. The reader uses the indexed reader's size and
+root limits only after checking that both the index and cache flags
+are clear. It bounds the descriptor and reference scans by the declared
+data length and supplies an empty table.
+
+For byte input, success with given fields and suffix is equivalent to a
+normalized frame with those fields and suffix, valid rows, both header
+predicates, field widths, reference bounds and finite counters. A
+successful scan reconstructs the encoded rows and returns cumulative
+ends and counts including roots and repeated edges. Neither a decoded
+body nor the position of the next frame is required as input.
+
+The combined reader accepts either this branch or the indexed branch.
+They cannot both succeed on the same byte input. The first result
+determines the consumed length and original remainder. Appending bytes
+extends only that remainder. Proper prefixes of an accepted single
+frame fail and two such frames can be joined in either format. These
+are structural properties of byte lists. Payload semantics, allocation,
+checksums and the physical position of a failed stream are outside
+the model.
