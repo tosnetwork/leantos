@@ -2214,3 +2214,26 @@ payload and ordered child labels.
 frame with valid bytes. The Rust model caps the configured root count at
 16,384. The C++ model checks root count before level. A whole-buffer CRC
 can observe a suffix beyond the first frame consumed by a stream reader.
+
+## Row replay and reference counts
+
+[NativeOutput](check/cells/NativeOutput.lean) separates parsing one
+structural output frame with an arbitrary suffix from admitting the
+entire buffer. Header admission on both sides additionally requires
+fewer than 2^31 rows, at most 16,384 roots and the modeled byte budget
+for references, the auxiliary table and payloads.
+
+[ReplayRows](check/cells/ReplayRows.lean),
+[Interruption](check/cells/Interruption.lean) and
+[Continuation](check/cells/Continuation.lean) track callbacks in reverse
+row order. At a valid stop the logical cursor has consumed the frame.
+Aborting clears the staged count and a full replay restores it. The model
+does not track file offsets or prove database durability.
+
+[Resident](check/cells/Resident.lean) and [Exact](check/cells/Exact.lean)
+charge serialized bytes. Zero disables the cap. Otherwise the limit must
+cover the peak. The output theorem also bounds the source to 16,384 roots
+and requires at most 50,000,000 source rows or at most 536,870,912 bytes
+for the three tables. These bounds do not measure process memory.
+[Counter](check/cells/Counter.lean) counts repeated roots and edge slots.
+Subtracting edge uses in reverse order leaves exactly the root multiplicity.
