@@ -1,5 +1,6 @@
 namespace ReplayStream
-open ReplayFixed (route lengthFor routeExact Tokens)
+open ReplayPush (route routeExact Tokens)
+open ReplaySpan (lengthFor span stableSpan)
 
 structure Row where
   key : Nat
@@ -7,21 +8,23 @@ structure Row where
   args : Tokens
   goodKey : key < 2^64
   known : 0 < lengthFor op
-  width : args.length = lengthFor op
+  width : args.length = span op args
 
 def Row.tokens (r : Row) := r.key::r.op::r.args
 def Row.expected (r : Row) := route false r.key r.op r.args
 
 def next (raw : Bool) (key op : Nat) (xs : Tokens) : Option (Tokens × Tokens) := do
-  let n := lengthFor op
-  guard (key < 2^64 ∧ n > 0 ∧ n ≤ xs.length)
+  let n := span op xs
+  guard (key < 2^64 ∧ lengthFor op > 0 ∧ n ≤ xs.length)
   let out ← route raw key op (xs.take n)
   return (out,xs.drop n)
 
 theorem boundary (r : Row) (suffix : Tokens) :
     next true r.key r.op (r.args ++ suffix) = r.expected.map (fun out => (out,suffix)) := by
-  have ok : lengthFor r.op ≤ (r.args ++ suffix).length := by simp [r.width]
-  simp only [next,guard,ok,r.goodKey,r.known,and_self,↓reduceIte]
+  have stable := stableSpan r.op r.args suffix r.width
+  have ok : span r.op r.args ≤ (r.args ++ suffix).length := by
+    rw [←r.width,List.length_append];omega
+  simp only [next,stable,guard,ok,r.goodKey,r.known,and_self,↓reduceIte]
   rw [routeExact,← r.width]
   simp [Row.expected]
   cases route false r.key r.op r.args <;> rfl
@@ -83,12 +86,17 @@ theorem allTokens (fuel : Nat) (xs : Tokens) :
         rw [stream,stream,p]
         simp only [ih]
 
-theorem short (n k op : Nat) (xs : Tokens) (h : xs.length < lengthFor op) :
+theorem short (n k op : Nat) (xs : Tokens) (h : xs.length < span op xs) :
     stream true (n+1) (k::op::xs) = (.refused,[]) := by
-  have ne : lengthFor op ≠ 0 := by omega
-  have lt : ¬lengthFor op ≤ xs.length := by omega
+  have ne : lengthFor op ≠ 0 := by intro he; simp [span,he] at h
+  have lt : ¬span op xs ≤ xs.length := by omega
   simp [stream,ne,next,guard,lt]
   rfl
+
+theorem cutRow (fuel key op : Nat) (xs ys : Tokens)
+    (width : (xs ++ ys).length = span op (xs ++ ys)) (tail : 0 < ys.length) :
+    stream true (fuel+1) (key::op::xs) = (.refused,[]) :=
+  short _ _ _ _ (ReplaySpan.truncated _ _ _ width tail)
 
 theorem enoughFuel (rs : List Row) : rs.length ≤ (rs.flatMap Row.tokens).length := by
   induction rs with
@@ -115,6 +123,16 @@ theorem retained (rs : List Row) (tail : Tokens) (fuel : Nat) (limit : rs.length
       simp only [Option.map_some]
       simp [ih n (by simpa using limit) ok]
 -- Fix the framing shared by the two streams independently of their equality.
+#guard [2015,2016,2017].map lengthFor == [5,3,4]
+#guard span 2015 [0,0,0,9,2] == 71
+#guard span 2016 [0,0,127] == 130
+#guard span 2017 [0,0,0,4] == 8
+#guard stream true 3 [1,2015,1000,2,1,9,0,17,24,2,2016,1000,1,1,136,3,2017,1000,13,2,1,1] =
+  (.complete,[[1,7,76,0],[2,0,23,0],[3,0,100,7,9]])
+#guard stream true 2 [2,2016,1000,1,1,136,3,2017,1000,13,2,1] = (.refused,[[2,0,23,0]])
+#guard stream true 1 [1,2015,1000,2,1,9,0,17] = (.refused,[])
+#guard stream true 1 [2,2016,1000,1,1,256] = (.refused,[])
+#guard stream true 1 [3,2017,1000,13,2,1,7] = (.refused,[])
 #guard [2001,2003,2004,2007].map lengthFor == [72,7,9,6]
 #guard stream true 3 [1,2003,7,31,2,1,0,4,3,2,2004,55,1000,2,2,1,4,3,0,0,3,2007,26,31,2,5,1,5] =
   (.complete,[[1,0,31,1],[2,0,31,0,2,0,0,2,4,0,2,1],[3,0,31,0,4,0,0,4,10,0,2,1]])
@@ -170,5 +188,6 @@ end ReplayStream
 #print axioms ReplayStream.mixed
 #print axioms ReplayStream.allTokens
 #print axioms ReplayStream.short
+#print axioms ReplayStream.cutRow
 #print axioms ReplayStream.enoughFuel
 #print axioms ReplayStream.retained
