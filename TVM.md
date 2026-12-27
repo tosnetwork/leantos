@@ -2154,3 +2154,27 @@ Paying both reports underflow 2. The model separates failure payloads from
 ordinary output and assumes a fresh execution with no earlier commit or
 custom exception handler. It does not certify native decoding, object identity,
 resource limits or the compiled implementations.
+
+## Shuffle programs at bit boundaries
+
+[ShuffleBits](check/vm/ShuffleBits.lean) parses CP0 instructions with an
+initial byte in `00–3F`. It reads eight bits for short shuffles and sixteen
+for `10` and `11`. The next byte of `10` holds two indices and must satisfy
+`0 < i < j`. For `11` the whole next byte indexes the exchange with the top.
+The singleton receipt agrees with Machine.compound and short-only execution
+agrees with ShuffleProgram.run. Invalid pairs are executable faults.
+
+The prefix theorem preserves arbitrary trailing bits. Whole encoded programs
+decode in order with a fuel allowance derived from the bit count. A successful
+paid program spends ten units per instruction plus its bit length and one
+implicit return costing five. It reuses the earlier minimum depth and output
+position map. For a nonempty tail below eight bits, zero padding selects the
+fee if the padded key belongs to this family. A final long exchange with zero
+to seven operand bits attempts the full 26 after a paid valid prefix. Its
+exception costs another 50. Failure to pay either attempt yields internal
+code 14 before invalid opcode 6 can be reported.
+
+Inputs are the logical code bits of one cell with default exception handling.
+An empty tail returns normally if paid. Unsupported instruction families
+produce no model result. Native bit extraction, BOC framing and resource
+limits remain separate from these theorems.
