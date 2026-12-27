@@ -1819,3 +1819,28 @@ The result concerns the supplied sources and query. It leaves the live
 neighbour set, shard-key derivation, decoding of payloads and consistency
 of the stored augmentation to the caller. Combining snapshots from
 different heights need not satisfy the uniqueness assumption.
+
+### Counting imports across blocks
+
+[QueueHistory.lean](check/recovery/QueueHistory.lean) lifts the per-block
+walk from `ab768332` at `rtos/src/validator/validate_query.rs` lines
+5792–5865 to a finite sequence in a single processing domain. Keys
+identify messages throughout that domain. The model requires legal
+transitions, strictly ordered positions, an accepted walk with an
+accurate import count, and a consistent key-to-time mapping for the
+checked imports in the visited prefix.
+
+For a given key, `carry` retains the previous processing flag through
+gaps. Each observation must start with that flag and never undo it.
+Under this condition `importBalance` proves that the initial flag plus
+the number of imports equals the final flag, interpreting true as one.
+The result covers histories starting with processed messages and ending
+with pending ones. A key paid before any cut cannot be paid after it.
+
+The executable `settled` test has a narrower purpose. It checks histories
+where every observed key starts unprocessed and finishes processed.
+`settledExact` then gives one import for each observed key and zero for
+any absent key. The guards distinguish gaps, pending items, repeated
+payments, rollback, wrong keys, count mismatches and repeated positions.
+This does not establish the processing domain across shard splits or
+merges, the completeness of supplied blocks, or eventual delivery.
