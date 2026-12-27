@@ -2325,3 +2325,23 @@ even when the remaining budget cannot cover the fault.
 The scanner can return no result when it lacks a step and a price.
 For example, a complete 10 11 (hex) has an invalid operand outside these
 priced suffixes. The scan does not model arbitrary unsupported tails.
+
+### Reading a complete exchange operand
+
+[ShuffleWhole](check/vm/ShuffleWhole.lean) extends the raw scanner for
+hexadecimal 10 followed by a full operand byte. The high nibble must be
+positive and strictly smaller than the low nibble. Valid operands keep
+scanning the remaining bits. A terminal valid exchange after an encoded
+prefix agrees with running the corresponding batch.
+
+An invalid pair ends scanning with a 26-unit fault token regardless of
+the remaining bits. With an encoded prefix the result is code 6 exactly
+when the stack can execute that prefix and gas covers ten per prefix
+instruction, eight per prefix byte and 76 for dispatch and exception.
+At the invalid instruction the pair check precedes stack access.
+Earlier failures can still preempt this result.
+
+Every report already returned by ShuffleRaw is preserved. This extension
+handles the complete 10 11 case left unpriced there. Other unsupported
+input can still yield no report, including a valid exchange followed by
+an unsupported tail.
