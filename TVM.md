@@ -2363,3 +2363,25 @@ and the remaining gas covers its instruction fees. No implicit return
 fee is included in this threshold. Equal stack depths suffice to preserve
 this absence of a report across different values. The model leaves
 execution of the unsupported suffix unspecified.
+
+## Selecting code pages
+
+[PageChain](check/vm/PageChain.lean) reads finite sequences of complete
+FFxx selections in a single cell. The Lean audit builds the PageRows
+support object from all 756 interval starts in [ranges.tsv](check/vm/ranges.tsv)
+using [page_rows.py](check/page_rows.py). Lean checks the FF and DB
+candidate lists and uses Machine.decode to price the supported words.
+
+In the default page-zero environment FF00 preserves the stack. FFF0
+consumes a zero integer on success. Other immediate pages and nonzero
+in-range stack pages fail with code 6. A missing, noninteger or out-of-range
+operand gives code 2, 7 or 5 respectively. The model uses integers and
+nulls with the top first.
+
+Each successful selection costs 26. Falling off the end adds 5.
+Explicit RET and RETALT add 26 and return 0 and 1 respectively.
+A failing selection costs 26 followed by 50 for the exception.
+Insufficient budget reports the first unpaid cumulative charge.
+Changing the suffix after the first refusal cannot change the outcome.
+The model assumes default continuations. It excludes reached partial
+instructions, implicit jumps across cells and other reached opcodes.
