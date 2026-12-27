@@ -1924,3 +1924,32 @@ The differences concern observed VM calls. They establish neither
 on-chain reachability nor a deployment fork. The comparison source
 revisions 0488cdb7 and 60298de3 retain different rules. The newer depth
 check is present in RTOS 4245c036. No production rule is changed here.
+
+## Digest and seed programs
+
+Four Lean modules cover projections of ten dispatch intervals exercised
+at versions 16 and 17. Each module has two executable guards. They
+model the interpreter's observable operations with external word values
+supplied as inputs. They make no claim about the external algorithms
+or a complete translation of either interpreter.
+
+| Module | Intervals | Checked behavior |
+| --- | --- | --- |
+| [DigestHeaders](check/vm/DigestHeaders.lean) | F90400 through F907FF | Header recovery, selector availability, charges and result layout for two byte-aligned slices |
+| [SeedSequence](check/vm/SeedSequence.lean) | F810, F811, F814, F815 | Readback after each seed update, preservation of other C7 slots, charges and stopping at a refusal |
+| [CellCharges](check/vm/CellCharges.lean) | F903 | Chain visits, first and repeated loads, malformed rows, depth limit and gas cutoff |
+| [DigestStack](check/vm/DigestStack.lean) | F900, F901, F902, F916 | Operand types, alignment, builder capacity, stack changes and fees across successful steps and failures |
+
+DigestHeaders uses a supplied dynamic selector and an initially empty
+builder when appending. Success depends on the selector and available gas.
+The model returns a layout tag. SeedSequence uses a signed eight-bit
+immediate when an operand is needed and reads slot 6 after each operation.
+It observes slot 3 before the final return. A failure receipt leaves
+internal C7 visibility unspecified.
+
+CellCharges uses supplied chain labels and follows each CTOS or SHA256C
+with DROP. The total for fully funded loads depends on which labels are
+new. An early cutoff also depends on their order. DigestStack decodes
+byte-aligned programs of at most 127 bytes in a single ordinary code cell
+without references, index or checksum. It assumes materialization succeeds
+and represents ordered references by identifiers.
