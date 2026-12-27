@@ -2345,3 +2345,21 @@ Every report already returned by ShuffleRaw is preserved. This extension
 handles the complete 10 11 case left unpriced there. Other unsupported
 input can still yield no report, including a valid exchange followed by
 an unsupported tail.
+
+### Stopping before an unsupported suffix
+
+[ShuffleFirst](check/vm/ShuffleFirst.lean) fetches one supported step,
+charges it and runs its stack moves before fetching the next step.
+When no step is available it uses the complete exchange scanner. It
+preserves every successful scan. A paid and executable prefix resumes
+with its updated stack, charge and step count. Insufficient gas or stack
+can produce a report before a later unsupported byte would be reached.
+
+[ShuffleReach](check/vm/ShuffleReach.lean) computes the maximal initial
+sequence of supported steps. Starting with a charge within budget, the
+stepwise evaluator returns no report exactly when the scanner returns
+none, the initial stack meets the depth requirement for that sequence
+and the remaining gas covers its instruction fees. No implicit return
+fee is included in this threshold. Equal stack depths suffice to preserve
+this absence of a report across different values. The model leaves
+execution of the unsupported suffix unspecified.
