@@ -395,3 +395,29 @@ transaction's ending state. The model checks reversed addresses and flags.
 It takes the decoded message association, balance lookup and transaction
 results as inputs. It does not derive a bounce from VM failure, price a
 route, validate a physical route, or establish eventual delivery.
+
+## Return after a failed internal transaction
+
+[ReturnPhase](check/block/ReturnPhase.lean) takes ordinary internal inputs
+from version 14 onward. A skipped or failed compute phase requests a return.
+After successful computation, the action phase must fail and request one.
+The input must also allow a bounce. A requested return can be funded exactly
+when the inbound value covers the capped action fine, gas and full forwarding
+quote. A fine above that value prevents even a free return.
+
+The local share is the full quote times the 16-bit first fraction, divided
+by 65,536 with downward rounding. A funded reply reverses the addresses,
+sets the bounced flag and clears the bounce flag. The message carries the
+remaining fee. Its value excludes the fine, gas and full quote. The transaction
+receives the fine, gas and local share. Under the stated original balance,
+width, single-envelope and address checks, the constructed delivery passes
+the existing transaction check and preserves the path total. If it is
+forwarded and delivered, the original sender resumes from its post-send
+state and receives the computed message value as its input.
+
+The model assumes no rent, blackhole burn, other deductions or earlier
+outbound messages. Phase results, available action funds, price quote,
+labels and state balances are supplied. The record projects only the
+fields needed by the transit checks. This result does not execute a VM,
+derive message size or prove physical delivery. Disabled and underfunded
+returns specify no outgoing reply and leave other transaction effects open.
