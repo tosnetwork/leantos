@@ -165,6 +165,25 @@ def check_map_catalog():
         ["'Pay.extra' depends on axioms: [propext]"] + reports,
     ):
         fails(decisions.check_payments, "\n".join(altered))
+    with patch.dict(decisions.COMMAND_PINS, driver="0" * 64):
+        fails(lambda: list(map_catalog.catalog()))
+    with patch.dict(
+        decisions.COMMANDS, {"replay.votes": ("VoteDriver", ["unknown"], "", "")}
+    ):
+        fails(lambda: list(map_catalog.catalog()))
+    commands = [
+        f"'{ns}.{name}' does not depend on any axioms"
+        for ns, names, _, _ in decisions.COMMANDS.values()
+        for name in names
+    ]
+    decisions.check_commands("\n".join(commands))
+    for altered in (
+        commands[:-1],
+        commands + commands[:1],
+        ["'VoteDriver.extra' depends on axioms: [propext]"] + commands,
+        [commands[0].split("' ")[0] + "' depends on axioms: [sorryAx]"] + commands[1:],
+    ):
+        fails(decisions.check_commands, "\n".join(altered))
     list(map_catalog.catalog())
     with patch.object(decisions, "POOL_DRIVER_SOURCE", "0" * 64):
         fails(lambda: list(map_catalog.catalog()))
@@ -174,7 +193,7 @@ def check_map_catalog():
         decisions.check_driver, "\n".join(reports), "PoolDrive", decisions.POOL_REPORTS
     )
     list(map_catalog.catalog())
-    print("PASS mapping inventory 19 controls rejected and restored")
+    print("PASS mapping inventory 25 controls rejected and restored")
 
 
 check_map_catalog()

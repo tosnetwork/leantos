@@ -92,10 +92,37 @@ The [fee table](FEES.md) and the decision tables below supply the descriptions.
 
 All 359 functions from 15 public libraries have a decision entry.
 The 16 executable sources contain 80 free functions and four Stack
-methods. The payment and pool drivers link numeric projections. The other
-82 rows still point to the replay suite. The inventory keeps
+methods. Eight rows link conditional command proofs. The other
+76 rows still point to the replay suite. The inventory keeps
 equal local names in separate modules and qualifies methods by receiver.
 Duplicate names or overloads in one scope require explicit review.
+
+For the six committee, vote and recovery entries, the same command
+checks [eleven record expressions](check/bridge/ConsensusRecords.antt)
+in AnTT and renders them into the existing Lean decisions on both
+clean runs. The catalog checks five driver source pins and requires
+each qualified report. The two sets of reports cover these inputs.
+
+* [CommitteeDriver](check/bridge/CommitteeDriver.lean) has 18 reports.
+  The threshold command accepts unsigned 64-bit totals. Certificate
+  queries use a positive total up to 6148914691236517205. Zero members
+  select the fault and delay query. Invalid signer lists produce zero
+  after consuming the listed indices. The handover command uses the
+  first ten unsigned 32-bit arguments, prefixes of the two fixed
+  committees and the session and version pair (9, 4).
+* [VoteDriver](check/bridge/VoteDriver.lean) has 22 reports. It checks
+  seven ballot choices, a decimal trace read from the low digit, the
+  parent mask, phase transitions and the fault loop. Fault 1 stops
+  before signing and faults 2 and 3 stop before release. All other
+  values run through release. Recovery covers the numeric cursor and
+  the archive, queue, delivery and startup modes.
+
+The command proofs compare two interpretations of the same argument
+reader and preserve output before a rejected row. The translation of
+the loops, Rust integer parsing and formatting, valid UTF-8 arguments,
+allocation and successful writes remain assumptions. Identifiers are
+opaque. No result establishes persistence, concurrent recovery or the
+origin of committee weights.
 
 For `payments.main`, `python3 check/decision_map.py` appends
 [23 payment results](check/bridge/PaymentDriver.lean) to the generated

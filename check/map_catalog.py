@@ -262,7 +262,31 @@ def catalog():
         raise ValueError("review pool driver entry")
     if "payments.main" not in sources or "payments.main" in public:
         raise ValueError("review payment driver entry")
+    decision_map.command_projection()
+    commands = decision_map.COMMANDS
+    if not commands.keys() <= sources.keys() - public or {
+        k.split(".")[0] for k in commands
+    } != set(decision_map.COMMAND_PINS):
+        raise ValueError("review command sources")
+    for ns in ("CommitteeDriver", "VoteDriver"):
+        names = [
+            fact for n, facts, _, _ in commands.values() if n == ns for fact in facts
+        ]
+        proof_names(names, [bridge / (ns + ".lean")], ns)
     for k, row in sources.items():
+        if k in commands:
+            ns, facts, domain, output = commands[k]
+            yield (
+                *row,
+                "",
+                "",
+                " ".join(ns + "." + f for f in facts),
+                domain,
+                output,
+                "python3 check/decision_map.py",
+                "conditional driver projection, not a public decision",
+            )
+            continue
         if k == "pool_replay.main":
             yield (
                 *row,

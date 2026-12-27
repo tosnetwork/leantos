@@ -8,7 +8,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from bridge import ANTT, LIB
+from bridge import ANTT, LIB, witness
 from compare import ROOT, run, source
 from round2 import TOS
 
@@ -346,6 +346,124 @@ def check_driver(output, namespace, expected):
         raise ValueError(f"unexpected {namespace} proof inventory: " + str(reports))
 
 
+RECORDS = [
+    "thresholdResult",
+    "certResult",
+    "reportBounds",
+    "certifiedOld",
+    "certifiedLive",
+    "transfer",
+    "progress",
+    "roll",
+    "highest",
+    "faultFlags",
+    "globalSlot",
+]
+COMMAND_PINS = {
+    "driver": "428f000bb9ae2c5f2ac13ee6604943f390e30e807bfc49b68756e44f35bf7a2b",
+    "certificates_replay": "6cc205e22dfb5008c1e621663f17a9383eca2c443ac3a19a04d81729e372844b",
+    "handover_replay": "a4bffcb6e39c244889a52c0f9a29353c197dd1fffb6016391446b7f2b1b8cae9",
+    "replay": "9fed3b71b80dbad76a5375b69bacad103d80dd427efe249aa23de302a0939bdd",
+    "recovery_replay": "7a44af660c5ad37ee7ef300b66884e43e7077f3e803cb1b60909e202027315a3",
+}
+COMMANDS = {
+    "driver.main": (
+        "CommitteeDriver",
+        ["quorum", "thresholdCommand", "anttThreshold"],
+        "unsigned 64-bit decimal arguments",
+        "total and threshold",
+    ),
+    "certificates_replay.main": (
+        "CommitteeDriver",
+        [
+            "reached",
+            "admitted",
+            "bounded",
+            "stream",
+            "result",
+            "representable",
+            "certCommand",
+            "anttBounds",
+            "anttCheck",
+            "lookupWeight",
+            "reversePrior",
+        ],
+        "positive capped total, weights and indices or margins",
+        "certificate code or fault and delay bits",
+    ),
+    "handover_replay.main": (
+        "CommitteeDriver",
+        ["handover", "fits", "epochCommand", "anttHandover"],
+        "ten unsigned 32-bit fields, two fixed committees",
+        "key and four status fields",
+    ),
+    "replay.votes": (
+        "VoteDriver",
+        [
+            "classify",
+            "scanAll",
+            "scanMap",
+            "bound",
+            "enoughDigits",
+            "fitDigits",
+            "voteCommand",
+        ],
+        "unsigned 32-bit trace, vote digits 1 through 7",
+        "ternary verdict accumulation",
+    ),
+    "replay.main": (
+        "VoteDriver",
+        [
+            "interval",
+            "coverBound",
+            "parentCommand",
+            "faults",
+            "decision",
+            "replayCommand",
+        ],
+        "opaque key, unsigned mode and arguments",
+        "vote, parent, stage or fault result",
+    ),
+    "recovery_replay.main": (
+        "VoteDriver",
+        [
+            "transition",
+            "cursorBound",
+            "archive",
+            "stages",
+            "stageBound",
+            "start",
+            "startBound",
+            "acknowledged",
+            "recoveryCommand",
+        ],
+        "cursor, archive, queue, delivery or startup arguments",
+        "state transitions and printed prefix",
+    ),
+}
+
+
+def command_projection():
+    for name, digest in COMMAND_PINS.items():
+        src = ROOT / name / "src/main.rt"
+        if hashlib.sha256(src.read_bytes()).hexdigest() != digest:
+            raise ValueError("review command projection: " + name)
+    return [
+        (ROOT / "check/bridge" / (n + ".lean")).read_text()
+        for n in ("CommitteeDriver", "VoteDriver")
+    ]
+
+
+def check_commands(output):
+    for ns in ("CommitteeDriver", "VoteDriver"):
+        expected = [
+            fact for n, names, _, _ in COMMANDS.values() if n == ns for fact in names
+        ]
+        if not expected:
+            raise ValueError("empty command inventory")
+        check_driver(output, ns, expected)
+
+
 def check(d, mutant):
     defs = [
         "import Transfer.Conservation",
@@ -359,8 +477,16 @@ def check(d, mutant):
         "import Simplex.Trace",
         "namespace DecisionMap",
     ]
-    for module, functions in FUNCTIONS.items():
-        le, ant = programs(module, mutant)
+    modules = dict(FUNCTIONS)
+    if not mutant:
+        modules["records"] = RECORDS
+    for module, functions in modules.items():
+        if module == "records":
+            terms = (ROOT / "check/bridge/ConsensusRecords.antt").read_text()
+            le, ant = render_maps(module, terms, terms, RECORDS)
+            defs.append("def algorithm (t : Nat) := " + witness())
+        else:
+            le, ant = programs(module, mutant)
         defs.append(le)
         src = d / module / "src"
         src.mkdir(parents=True, exist_ok=True)
@@ -408,6 +534,7 @@ def check(d, mutant):
     if not mutant:
         defs.append(payment_projection())
         defs.append(pool_projection())
+        defs.extend(command_projection())
     (d / "Maps.lean").write_text("\n".join(defs))
     proc = subprocess.run(
         ["lean", "-DwarningAsError=true", "Maps.lean"],
@@ -519,6 +646,7 @@ def check(d, mutant):
     else:
         check_payments(proc.stdout)
         check_driver(proc.stdout, "PoolDrive", POOL_REPORTS)
+        check_commands(proc.stdout)
         print(proc.stdout)
 
 
