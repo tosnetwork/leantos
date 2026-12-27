@@ -3,8 +3,8 @@ open Machine
 abbrev Tokens := List Nat
 abbrev Row := Nat × Nat × List Int
 
--- The stream carries natural tokens. Only the stack of commands 2010–2013
--- uses signed tags. Keys, exit codes and charges retain their original values.
+-- The stream carries natural tokens. The stacks in ReplayFixed and commands 2010–2013
+-- use signed tags. Keys, exit codes and charges retain their original values.
 def encode : Int → Nat
   | .ofNat n => 2*n
   | .negSucc n => 2*n+1

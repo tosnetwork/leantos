@@ -721,13 +721,14 @@ It does not verify the text parser, extraction from Rattle or compiled code.
 
 ### Mixed replay records
 
-The restored TVM pass composes the division model with thirty more
+The restored TVM pass composes the division model with thirty-four more
 commands. Each route uses the earlier route as its fallback. Each
 `routeExact` proof relates the driver calculations to their Machine
 counterparts at the same decoded inputs.
 
 | Commands | Lean namespace | Operations |
 |---|---|---|
+| 2001, 2003, 2004 and 2007 | ReplayFixed | Arithmetic, capacity, windows and loads |
 | 2010–2014 | ReplayCells | Cold loads, builders and stores |
 | 2018–2020 | ReplayFlow | Reference targets, argument passing and exceptions |
 | 2022–2023 | ReplayControl | Registers and exit flow |
@@ -767,7 +768,7 @@ list of costs. The translation from the driver loops to these traces
 still requires source comparison.
 
 [ReplayCells](check/bridge/ReplayCells.lean) handles commands 2010–2014
-with 6, 7, 7, 39 and 10 arguments respectively. Only the stack entries
+with 6, 7, 7, 39 and 10 arguments respectively. The stack entries
 of 2010–2013 use signed tokens. A nonnegative value n becomes 2n and
 −(n+1) becomes 2n+1. The stack theorem recovers every signed entry.
 Keys, exit codes and charges keep their original values. The bit store
@@ -797,6 +798,26 @@ width checks and quiet restoration.
 These are proofs of the numeric driver calculations against Machine.
 They do not settle differences between native implementations.
 
+[ReplayFixed](check/bridge/ReplayFixed.lean) adds four commands to the
+same stream. Their stack entries use the signed encoding above.
+Commands 2003 and 2007 also echo key text in the driver, so the same
+canonical key restriction applies.
+
+* Command 2001 has 72 arguments. [ReplayOperand](check/bridge/ReplayOperand.lean)
+  and [ReplayNumeric](check/bridge/ReplayNumeric.lean) cover 42 selectors.
+  [ReplayWidth](check/bridge/ReplayWidth.lean) reuses the existing width
+  scan. The two input words contain 32 low bytes and one sign byte each.
+  The projection takes the low byte before checking signs. A NaN tag
+  requires budget 1000 and a left NaN requires a binary operation.
+  The latter restriction narrows the comparison relative to the parser.
+  [ReplayArithmetic](check/bridge/ReplayArithmetic.lean) emits 65 bytes
+  per numeric result on success, no bytes for NaN and one value on error.
+* [ReplaySlices](check/bridge/ReplaySlices.lean) handles seven fields
+  for capacity checks and six for fixed and dynamic slice loads.
+  [ReplayWindow](check/bridge/ReplayWindow.lean) handles nine fields for
+  windows. These routes keep the original argument order, including
+  the precedence of a missing operand over a type error.
+
 [ReplayStream](check/bridge/ReplayStream.lean) proves that both
 streams agree on every list of natural numbers at every fuel limit.
 `boundary` shows that a row consumes exactly its declared width.
@@ -804,12 +825,12 @@ streams agree on every list of natural numbers at every fuel limit.
 `retained` preserves the outputs of a completed prefix when the remaining
 tokens are rejected or outside these routes. An unknown opcode with fuel
 remaining is outside this model. A truncated record or invalid key is
-refused. The two streams share framing, so twenty-seven independent compile-time
+refused. The two streams share framing, so thirty-four independent compile-time
 checks fix the widths, two-record output, truncated suffix, key limit and
 outside case. With a completed prefix, a trailing key and command 2025
 without its four arguments now produce a refusal. An unknown command
 still stops outside the model. Both preserve the completed prefix.
-The inventory now checks 236 replay results including the
+The inventory now checks 290 replay results including the
 40 for division. Text parsing and source extraction remain separate.
 
 For 2022 and 2023 the [control projections](check/bridge/ReplayControl.lean)
