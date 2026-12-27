@@ -1,5 +1,5 @@
 namespace ReplayStream
-open ReplayControl (route lengthFor routeExact Tokens)
+open ReplayFlow (route lengthFor routeExact Tokens)
 
 structure Row where
   key : Nat
@@ -115,6 +115,7 @@ theorem retained (rs : List Row) (tail : Tokens) (fuel : Nat) (limit : rs.length
       simp only [Option.map_some]
       simp [ih n (by simpa using limit) ok]
 -- Fix the framing shared by the two streams independently of their equality.
+#guard [2018,2019,2020].map lengthFor == [8,6,5]
 #guard [2022,2023].map lengthFor == [5,5]
 #guard (((List.range 15).map (2026 + ·) ++ [2045,2046,2047]).map lengthFor) ==
   [4,6,7,6,3,5,15,7,137,6,6,6,6,5,6,5,3,5]
