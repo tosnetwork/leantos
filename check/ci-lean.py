@@ -64,6 +64,7 @@ EXPECTED = {
     "vm/ShuffleDecode": 17,
     "vm/ShuffleFault": 9,
     "vm/ShuffleRaw": 15,
+    "vm/ShuffleWhole": 20,
     "vm/RejectedDispatch": 6,
     "vm/PaidEffects": 6,
     "vm/GeneralWire": 36,
@@ -207,6 +208,7 @@ def audit(d, module):
         "vm/ShuffleBatch",
         "vm/ShuffleDecode",
         "vm/ShuffleFault",
+        "vm/ShuffleRaw",
         "vm/SeedContext",
         "vm/DigestInput",
         "block/Block",
@@ -378,6 +380,31 @@ def audit(d, module):
         )
         if proofs != ["Machine.ShuffleRaw." + name for name in names]:
             raise ValueError("review shuffle raw reports")
+    if module == "vm/ShuffleWhole":
+        names = (
+            "Machine.ShuffleOperand.valid",
+            "Machine.ShuffleOperand.bad",
+            "Machine.ShuffleOperand.read",
+            "Machine.ShuffleOperand.classified",
+            "Machine.ShuffleOperand.accepted",
+            "Machine.ShuffleOperand.charged",
+            "Machine.ShuffleOperand.cutoff",
+            "Machine.ShuffleOperand.priority",
+            "Machine.ShuffleOperand.stream",
+            "Machine.ShuffleOperand.reject",
+            "Machine.ShuffleWhole.agree",
+            "Machine.ShuffleWhole.pull",
+            "Machine.ShuffleWhole.front",
+            "Machine.ShuffleWhole.empty",
+            "Machine.ShuffleWhole.invalid",
+            "Machine.ShuffleWhole.valid",
+            "Machine.ShuffleWhole.preserve",
+            "Machine.ShuffleWhole.cutoff",
+            "Machine.ShuffleWhole.unaffected",
+            "Machine.ShuffleWhole.exchange",
+        )
+        if tuple(proofs) != names:
+            raise ValueError("review shuffle whole reports")
     if module == "block/Retry":
         names = ("refused", "refusal_iff", "charged", "retry_credit")
         prefix = "BurnFlow.Flow.Blackhole.SelfRoute."
