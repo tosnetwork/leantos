@@ -898,8 +898,30 @@ checks fix the widths, two-record output, truncated suffix, key limit and
 outside case. With a completed prefix, a trailing key and command 2025
 without its four arguments now produce a refusal. An unknown command
 still stops outside the model. Both preserve the completed prefix.
-The inventory now checks 370 replay results including the
-40 for division. Text parsing and source extraction remain separate.
+The inventory now checks 383 replay results including the
+40 for division. Source extraction remains separate.
+
+[ReplayText](check/bridge/ReplayText.lean) adds a canonical ASCII
+interface to the numerical stream. A request line is a list of command
+line arguments separated by single spaces, with no trailing separator.
+The empty line represents no arguments. Each key is unsigned decimal
+below 2^64. Each opcode and argument is unsigned decimal below 2^32.
+Only zero can start with a zero. Even keys echoed as strings must meet
+this convention for comparison. Noncanonical forms such as a leading
+plus sign can be accepted by a host parser and are outside this claim.
+
+`wordIff` characterizes exactly the accepted byte sequences.
+`boundaryText` proves that a record leaves an arbitrary suffix intact,
+including a following key wider than 32 bits. `retainedText` preserves
+a completed prefix even when later arguments are malformed.
+`printed` composes any list of width-correct records within these
+integer ranges with the existing expected results, including a refusal.
+Output rows use one space between fields and end in LF. For 2001–2013
+and 2024 the stack printer reverses the signed tags after the key, status
+and charge. Other rows use unsigned decimal. The proof uses the existing
+command projections and the declared rendering convention. It does not
+verify the host formatter, shell tokenization or behavior outside each
+projection's domain.
 
 For 2022 and 2023 the [control projections](check/bridge/ReplayControl.lean)
 require additional shape conditions beyond the source range checks.
