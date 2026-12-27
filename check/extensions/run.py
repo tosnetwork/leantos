@@ -81,6 +81,33 @@ THEOREMS = {
         "pairRun",
     ],
     "Acceptance": ["success", "costBound", "phaseBound", "bound", "general"],
+    "RelayWire": [
+        "metadata",
+        "parse",
+        "tokenDomain",
+        "lengths",
+        "dims",
+        "shape",
+        "gas",
+        "single",
+        "segment",
+        "start",
+        "complete",
+        "badHeader",
+        "short",
+        "liftToken",
+        "liftPlan",
+        "tariff",
+        "stopAfter",
+        "lookup",
+        "fromCatalog",
+        "badTag",
+        "shortFrame",
+        "parsed",
+        "headerIff",
+        "accepted",
+        "exact",
+    ],
 }
 
 
@@ -123,7 +150,7 @@ def compile_all(tmp, rates, antt):
             for line in lines:
                 need(
                     re.fullmatch(
-                        r"'(?:Pair|Bridge|Acceptance|RelayMap)\.\w+' (?:does not depend on any axioms|depends on axioms: \[(?:propext|Classical\.choice|Quot\.sound)(?:, (?:propext|Classical\.choice|Quot\.sound))*\])",
+                        r"'(?:Pair|Bridge|Acceptance|RelayWire|RelayMap)\.\w+' (?:does not depend on any axioms|depends on axioms: \[(?:propext|Classical\.choice|Quot\.sound)(?:, (?:propext|Classical\.choice|Quot\.sound))*\])",
                         line,
                     ),
                     "axiom list",
@@ -394,7 +421,7 @@ def main():
         controls.negative(tmp)
         replay(tmp, rates, driver, clients, stacks, pair_driver)
     print(
-        "PASS extension pairs 43 theorems 19 controls 19292 public rows 25 synthetic probes"
+        "PASS extension pairs 68 theorems 19 controls 19292 public rows 25 synthetic probes"
     )
 
 

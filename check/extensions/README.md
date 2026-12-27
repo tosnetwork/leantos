@@ -33,7 +33,7 @@ python3 -IB check/extensions/run.py --tos ../tos \
 
 ## Proof and replay boundary
 
-The audit checks the names and axiom reports for 43 theorems. It uses
+The audit checks the names and axiom reports for 68 theorems. It uses
 the Compound checker’s restricted projection of Machine.lean and imports
 the same block rotation and fee semantics.
 
@@ -104,3 +104,14 @@ identity and event order while preserving each standalone cold price.
 The program compares the expected first unpaid fees. The imperative
 driver and native VM loops have differential coverage. Their general
 equivalence to the model remains open.
+
+## Numeric relay driver
+
+RelayWire.exact characterizes the successful inputs and output rows of
+the numeric relay model. Fourteen plans in index order must meet length,
+token, width and cold budget constraints. One to 256 queries follow.
+Each has a u32 key, two plan indices and gas at most 100000. Trailing
+words cause failure after the completed rows. The model keeps labels
+opaque and uses the pair cost and stack projection. It assumes numeric
+input and adequate host resources. It leaves text parsing, payload
+computation and compiler correspondence outside the theorem.

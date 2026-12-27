@@ -71,3 +71,23 @@ Disk durability and interruption during signing belong to round 10.
 The proof covers finite histories with arbitrary weights under its
 assumptions. The tests cover selected schedules only. Finality across
 sessions and eventual network progress are separate obligations.
+
+## Numeric driver
+
+[Ballot.lean](check/finality/Ballot.lean) connects the example driver
+to the unit-weight Simplex trace. Given a header with one to four members,
+a fault flag of zero or one and a u32 count, each attempted event supplies
+a member index, kind below three, slot below four and branch below two.
+Skips require branch zero. Ballot.exact characterizes successful reads
+and their output rows. An unused suffix is allowed. Ballot.stream retains
+the completed rows before a failed event. Ballot.complete also establishes
+reachability from the empty log for a legal sequence.
+
+The model starts from numeric arguments. Event identifiers are opaque.
+It assumes the host can store the trace and emit the rows. It makes no
+claim about authentication, network delivery or arbitrary voting weights.
+
+Both CI paths run `sha256sum -c check/finality/driver.sha256` at the
+repository root. Before changing a pin, compare command parsing, vote
+classification, parent checks, unit thresholds and output order with
+Ballot and repeat the existing round eight replay.

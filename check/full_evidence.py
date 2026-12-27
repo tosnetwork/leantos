@@ -48,7 +48,7 @@ from cells import minimum, payload, readback, readers
 EXTENSION_PAIRS = (
     "PASS seven extension pair Lean maps",
     "PASS nine extension pair AnTT maps",
-    "PASS extension pairs 43 theorems 19 controls 19292 public rows 25 synthetic probes",
+    "PASS extension pairs 68 theorems 19 controls 19292 public rows 25 synthetic probes",
     "PASS extension pair Rattle 19292 public rows 25 synthetic probes 2 cache controls",
     "PASS extension pair mutations 9 rejected and restored",
 )
