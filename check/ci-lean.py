@@ -119,6 +119,7 @@ EXPECTED = {
     "recovery/Coverage": 6,
     "recovery/ObservedLabels": 9,
     "recovery/Receipts": 6,
+    "recovery/Carry": 10,
     "recovery/QueueFrontier": 14,
     "recovery/QueueLabels": 21,
     "recovery/QueueSelection": 18,

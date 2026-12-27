@@ -2042,3 +2042,29 @@ distinct payment keys in import order.
 
 The caller supplies the row fields, block views, sends and earlier credits.
 The check does not decode native transactions or validate fee calculation.
+
+## Validator fees across restarts
+
+[Carry](check/recovery/Carry.lean) checks a masterchain and one shard in
+first-inclusion order. Each master block precedes the shard blocks that it
+first includes. Every catalog entry requires a fee row with the exact
+ordered transaction keys and fees. Each chain carries its own validator
+fee balance. Collected fees equal transaction fees plus inward fees,
+creation rewards and imports in this zero-burn projection.
+
+A master block opens the amount of imported fees to match. Each shard
+block in its group reduces that amount by its collected fees. The next
+master block requires zero unmatched imports. Shard blocks have no imports
+or recoveries. The projection checks consecutive heights on both chains.
+
+For an accepted catalog starting at master height zero and ending with
+zero unmatched imports, every paired read ends at a cleared boundary.
+Over any successful sequence of later reads, the starting master fee
+balance plus the new transaction fees from both service partitions, inward
+fees and creation rewards equals the ending master balance plus recoveries.
+The shard balance increases by the imports. This counts fees from the shard
+once. A partial group retains the unmatched amount when resumed.
+
+The model takes a fixed catalog and decoded fee fields. It does not derive
+the inclusion schedule, validate the completeness of the catalog, compute
+a burn rate or model a physical crash. Arithmetic uses natural numbers.
