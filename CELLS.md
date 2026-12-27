@@ -2599,3 +2599,25 @@ exactly when the two packets in every pair are equal. Consecutive
 receipts fail, while a new offer can reuse a previous packet. The
 model covers neither global deduplication nor transaction execution,
 routing or durable storage.
+
+### Buffer limits for checked frames
+
+[StreamBuffer](check/cells/StreamBuffer.lean) bounds the unread bytes
+while a counted read still needs more frames. Assume the chunks so far
+form a prefix of consecutive legal checked frames, each at most C bytes
+including its trailer. The unread bytes are empty or a strict prefix of
+one such frame. For a positive cap C, at most C − 1 bytes remain.
+A frame missing only its final byte attains this bound. A new chunk of
+length L gives at most C − 1 + L bytes to inspect.
+
+The caller keeps the unread bytes for a retry while the request is open.
+Once the count is met, it takes back the entire suffix. Further input
+extends that suffix without producing more packets for this request.
+The delivered packets, retained bytes and returned bytes together
+account for the original length.
+
+Both conditions matter. Without the legal prefix assumption, even a
+one-frame request can retain arbitrarily many bytes. Even with legal
+frames of a single fixed length, one completed request can leave an
+arbitrarily long suffix for the caller. These are length bounds on the
+model. They do not bound runtime, memory allocation or output storage.
