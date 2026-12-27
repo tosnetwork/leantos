@@ -23,6 +23,7 @@ MODULES = (
     "CommandBase",
     "DynamicCommand",
     "DynamicRoute",
+    "DynamicMarker",
     "TupleCommand",
     "Audit",
 )
@@ -92,6 +93,21 @@ COMMAND_REPORTS = {
         "DynamicRoute.payload",
         "DynamicRoute.full",
         "DynamicRoute.linked",
+        "DynamicRoute.dataNext",
+        "DynamicRoute.dataPair",
+        "DynamicRoute.lostUnary",
+        "DynamicRoute.lostBoth",
+        "DynamicRoute.lostTop",
+        "DynamicRoute.extraMarker",
+        "DynamicRoute.incompatible",
+        "DynamicRoute.free",
+        "DynamicRoute.suffix",
+        "DynamicRoute.restoredSlot",
+        "DynamicRoute.recovery",
+        "DynamicRoute.agreesExact",
+        "DynamicRoute.packetIff",
+        "DynamicRoute.receiptIff",
+        "DynamicRoute.streamIff",
     ],
     "tuple_result": [
         "TupleCommand.padExact",
@@ -194,7 +210,7 @@ def compile_all(temp):
     for name in MODULES:
         path = temp / (name + ".lean")
         if name == "Audit":
-            require(len(names) == len(set(names)) == 148, "theorem inventory")
+            require(len(names) == len(set(names)) == 163, "theorem inventory")
             command_names = [x for group in COMMAND_REPORTS.values() for x in group]
             require(
                 [
@@ -217,7 +233,7 @@ def compile_all(temp):
                 "mutable stack reports",
             )
             path.write_text(
-                "import DynamicRoute\nimport TupleCommand\n"
+                "import DynamicMarker\nimport TupleCommand\n"
                 + "".join(f"#print axioms {x}\n" for x in names)
             )
         if not path.exists():
@@ -435,6 +451,14 @@ def main():
         (temp / "Registry.lean").write_text(table(spans))
         (temp / "Machine.lean").write_text(model(ROOT))
         compile_all(temp)
+        markers = lean(temp, "--run", str(HERE / "MarkerCases.lean"))
+        require(
+            markers.returncode == 0
+            and not markers.stderr
+            and markers.stdout == b"108 72 108 440 88 192 360 432 648 2168 400 888\n",
+            "noncanonical dynamic marker partition " + repr(markers.stdout[:200]),
+        )
+        print("Checked 5904 extra noncanonical dynamic marker rows")
         stack_contracts.audit(temp, lean, opts.antt)
         controls(temp, src, lib, ordinary, ranges)
         replay(temp, spans, driver, clients)
