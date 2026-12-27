@@ -208,3 +208,28 @@ The transfer binary, exporter and Rust executable must match the
 Keep the effects, labels and ordered inputs there. The full CI requires
 both native tools. Without them the general local suite reports a skip.
 The check follows the [native revision review](CI.md#reviewed-native-revisions).
+
+## Masterchain fee burning
+
+[BurnFlow](check/block/BurnFlow.lean) models one currency, a present
+burning configuration and zero initial collected and burned balances.
+There are no blackhole credits. All coin fields have 120 bits. The fee
+calculation widens to 128 bits with 32-bit configuration fields.
+
+The imported portion burns a fraction of the shard fees after subtracting
+the shard creation fees. The local portion rounds once on the sum of
+transaction and incoming message fees. The current block reward is separate.
+The builder deducts the imported burn before adding local fees. The
+validator adds gross amounts before subtracting both burns.
+
+For a positive denominator, numerator at most 256 and fraction at most
+one half, Flow.net proves equal burned and collected amounts and their
+conservation when the shard subtraction succeeds and all four gross
+inputs together fit in 120 bits. Flow.netRefusal covers an invalid
+shard subtraction. Flow.fixture checks the one-half configuration on
+116-bit inputs before adding the current block reward. Flow.agreement
+uses a weaker bound for that earlier stage.
+
+The proof is about arithmetic projections. A valid configuration alone
+does not establish the numeric premises. The models assume consistent
+inputs from the two paths and omit other currencies and block checks.
