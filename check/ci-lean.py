@@ -1,4 +1,4 @@
-"""Recheck ninety-three Lean modules without needing the private native replay corpus."""
+"""Recheck ninety-four Lean modules without needing the private native replay corpus."""
 
 import os
 import re
@@ -28,6 +28,7 @@ EXPECTED = {
     "block/BurnSource": 9,
     "block/BurnSettlement": 6,
     "block/BurnAccounts": 9,
+    "block/BurnLinks": 7,
     "handover/Handover": 12,
     "restart/Restart": 5,
     "elector/Elector": 13,
@@ -121,6 +122,7 @@ def audit(d, module):
         "block/Blackhole",
         "block/BurnSource",
         "block/BurnSettlement",
+        "block/BurnAccounts",
         "cells/Cells",
         "cells/Overlay",
         "cells/PrunedChain",
