@@ -724,6 +724,109 @@ def execute(d, *cmd):
     )
 
 
+DRIVER_PIN = "43b413f993aa8727095bc38f294db370d249f85499d6b92d4b7a71e78b1e7631"
+BYTE_PIN = "79497a35c7a9821e36bb0a118c256eae3dfe56a508d8096cf4e8e420f418aea6"
+REPLAY = {
+    "ReplayBytes": [
+        "valid",
+        "compareLoop",
+        "compareExact",
+        "diffDigit",
+        "diffLoop",
+        "subtractExact",
+        "shiftLoop",
+        "stepExact",
+        "carry",
+        "invertLoop",
+        "negateExact",
+        "uniformTail",
+        "fitsExact",
+        "fitsRange",
+        "outputExact",
+        "markerValue",
+        "readback",
+        "chooseExact",
+        "scanWords",
+        "quotientWords",
+    ],
+    "ReplayDivision": [
+        "writeShape",
+        "writeBit",
+        "place",
+        "blankPlaced",
+        "correspondence",
+        "readPlaced",
+        "divisionLoop",
+        "serialize",
+        "packed",
+        "increment",
+        "roundTrip",
+        "rawExact",
+        "signedLoop",
+        "payload",
+        "costed",
+        "entryFailure",
+        "whole",
+        "available",
+        "emitted",
+        "commandExact",
+    ],
+}
+
+
+def replay_terms(d, project, lean):
+    """Refute a moved invalid-word marker before checking the original terms."""
+    bridge = ROOT / "check/bridge"
+    raw = (bridge / "Driver.antt").read_bytes()
+    if (
+        hashlib.sha256(raw).hexdigest() != BYTE_PIN
+        or hashlib.sha256((ROOT / "tvm_replay/src/main.rt").read_bytes()).hexdigest()
+        != DRIVER_PIN
+    ):
+        raise ValueError("review the pinned replay driver and byte projections")
+    specs = raw.decode()
+    byte_proofs = (bridge / "ReplayBytes.lean").read_text()
+    for mutant in (True, False):
+        body = specs.replace("eqb k 32", "eqb k 31") if mutant else specs
+        terms, antt = render_maps(
+            "records", specs, body, ["complementByte", "signByte", "outputByte"]
+        )
+        (project / "src/Lib.antt").write_text(antt)
+        a = execute(project, ANTT, "check", "--no-cache", "src")
+        if mutant:
+            if a.returncode != 1 or "TypeMismatch: in `map_outputByte`" not in a.stdout:
+                raise ValueError(a.stdout)
+            (d / "Marker.lean").write_text(
+                "import Machine\n" + lean + "\n" + terms + "\n" + byte_proofs
+            )
+            b = execute(d, "lean", "-DwarningAsError=true", "Marker.lean")
+            if b.returncode != 1 or not re.search(
+                r"^'ReplayBytes\.outputExact' depends on axioms: .*sorryAx",
+                b.stdout,
+                re.MULTILINE,
+            ):
+                raise ValueError(b.stdout)
+            print("Refuted invalid-word marker edit in AnTT and Lean")
+        elif (
+            a.returncode
+            or "9 declaration(s) admitted, 0 rejected, 0 with holes" not in a.stdout
+        ):
+            raise ValueError(a.stdout)
+    return "\n".join([terms, byte_proofs, (bridge / "ReplayDivision.lean").read_text()])
+
+
+def audit_replay(log):
+    expected = sorted(f"{ns}.{name}" for ns, names in REPLAY.items() for name in names)
+    actual = re.findall(
+        r"^'(Replay\w+\.\w+)' (?:depends on axioms: \[propext(?:, Classical.choice)?(?:, Quot.sound)?\]|does not depend on any axioms)$",
+        log,
+        re.MULTILINE,
+    )
+    if sorted(actual) != expected:
+        raise ValueError("incomplete or duplicate replay proofs")
+    print(f"PASS {len(expected)} replay proofs")
+
+
 def verify(d):
     project = d / "tvm"
     src = project / "src"
@@ -753,8 +856,12 @@ def verify(d):
             "VMRepeatPair.lean",
         )
     )
-    for edit in [None, *EDITS, None]:
+    edits = [None, *EDITS, None]
+    for index, edit in enumerate(edits):
         lean, antt = programs(edit)
+        final = index == len(edits) - 1
+        if final:
+            proofs += "\n" + replay_terms(d, project, lean)
         (src / "Lib.antt").write_text(antt)
         (d / "VMMaps.lean").write_text("import Machine\n" + lean + "\n" + proofs)
         a = execute(project, ANTT, "check", "--no-cache", "src")
@@ -792,6 +899,8 @@ def verify(d):
             or sorted(audited) != sorted([*PROOFS.values(), *AUXILIARY])
         ):
             raise ValueError(b.stdout)
+        if final:
+            audit_replay(b.stdout)
         print(b.stdout)
     print("PASS 291 VM decision maps, thirty-one shared mutants rejected and restored")
 

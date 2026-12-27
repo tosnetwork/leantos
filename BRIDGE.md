@@ -697,3 +697,24 @@ manual choice of corresponding contract clauses are trusted. The
 conditional tuple code uses the two pinned result implications. This
 check assumes those conditions hold in the caller. It does not prove
 wire decoding, the native interpreter or all output stack values.
+
+### Replay command 2034
+
+The final restored TVM pass in `check/vm_map.py` also checks the division
+driver. The three byte expressions in [Driver.antt](check/bridge/Driver.antt)
+are manual projections of the pinned [replay source](tvm_replay/src/main.rt).
+AnTT checks each generated expression against its declaration. Lean uses
+the same expressions alongside the existing comparison, digit and division
+decisions. Moving the invalid result marker from byte 32 to 31 must fail
+both checks before restoration. The 40 named replay proofs are separate
+from the public TVM function inventory.
+
+[ReplayBytes](check/bridge/ReplayBytes.lean) relates the byte operations to
+integer arithmetic. [ReplayDivision](check/bridge/ReplayDivision.lean)
+tracks the 520 bit positions of a 65-byte quotient and proves
+`commandExact` for the complete list input to the modeled dispatcher.
+Both sides share the admission checks and rendering. The admitted records
+have a 64-bit key, bounded control fields and four 33-byte operands with
+sign byte 0 or 255. Cases outside those guards yield no modeled record.
+The equality covers status, charges and returned words for admitted inputs.
+It does not verify the text parser, extraction from Rattle or compiled code.
