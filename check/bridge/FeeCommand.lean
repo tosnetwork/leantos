@@ -1,3 +1,4 @@
+import UnsignedWord
 import Fees
 namespace FeeCommand
 open Transfer
@@ -87,9 +88,7 @@ theorem exact (xs : List Nat) (w : ∀ x ∈ xs, x < 2^64) : raw xs = spec xs :=
 abbrev Text := List String
 abbrev Line := String × Receipt
 abbrev Run := Bool × List Line
-def decimal (s : String) : Option Nat :=
-  let str := if s.startsWith "+" then (s.drop 1).toString else s
-  str.toNat?
+def decimal := UnsignedWord.read 64
 
 def size (k : Nat) : Nat := if k = 0 ∨ k = 2 then 7 else if k = 1 then 5 else 3
 
@@ -207,6 +206,34 @@ theorem stable (xs : Text) (n m : Nat) (a : xs.length ≤ n) (b : xs.length ≤ 
           have z := ih ys m (by omega) (by omega)
           unfold stream at z
           simp [z]
+
+theorem typedRow (key kind : String) (tail : Text) (k : Nat)
+    (kindOk : decimal kind = some k)
+    (enough : size k ≤ (kind::tail).length) (ns : List Nat)
+    (words : UnsignedWord.tokens 64 ((kind::tail).take (size k)) ns) :
+    next raw (key::kind::tail) =
+      (checked spec ns).map (fun receipt => ((key,receipt),(kind::tail).drop (size k))) := by
+  have h : ((kind::tail).take (size k)).mapM decimal = some ns :=
+    (UnsignedWord.tokensIff ..).mpr words
+  rw [nextEq]
+  simp only [List.length_cons] at enough
+  simp [next,parse,kindOk,enough,h]
+  cases checked spec ns <;> rfl
+
+theorem rejectToken {xs rows key kind tail k token}
+    (r : Frames xs rows (key::kind::tail)) (fuel : Nat)
+    (kindOk : decimal kind = some k) (mem : token ∈ (kind::tail).take (size k))
+    (bad : decimal token = none) :
+    stream raw (rows.length+(fuel+1)) xs = (false,rows) := by
+  apply reject r
+  have h : ((kind::tail).take (size k)).mapM decimal = none :=
+    UnsignedWord.badToken (bits:=64) mem bad
+  simp only [next,parse,kindOk]
+  split <;> simp [h]
+
+#guard stream raw 8 ["id","3","0","1","key","3","0","1_0"] ==
+  (false,[("id",1,0,1)])
+#guard stream raw 4 ["1_0","+03","00","+00010"] == (true,[("1_0",1,0,1)])
 end FeeCommand
 #print axioms FeeCommand.ceilEq
 #print axioms FeeCommand.capEq
@@ -224,3 +251,5 @@ end FeeCommand
 #print axioms FeeCommand.reject
 #print axioms FeeCommand.decreases
 #print axioms FeeCommand.stable
+#print axioms FeeCommand.typedRow
+#print axioms FeeCommand.rejectToken

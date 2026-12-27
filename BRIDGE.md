@@ -159,24 +159,30 @@ takes validity flags as inputs. The reference side adds a domain guard
 to the existing oracle. Parsing, native code generation and persistence
 remain outside these results.
 
-The fee and election drivers have 24 conditional results in the main
-Lean audit. Run `python3 check/ci-lean.py` with the pinned TOS sources
-available. The inventory checks the driver source fingerprints and
-report names. These rows do not add public decisions or AnTT contracts.
+The fee and election drivers have 29 conditional results in the main
+Lean audit and share seven results about unsigned words. Run
+`python3 check/ci-lean.py` with the pinned TOS sources available.
+The inventory checks driver fingerprints and report names. These rows
+do not add public decisions or AnTT contracts.
 
-- [FeeCommand](check/bridge/FeeCommand.lean) checks the four fee
-  formats against the existing fee model. The two computations share
-  decimal conversion and framing. On a refused or truncated record
-  the output contains just the preceding complete records. A fuel
-  budget at least as large as the token count suffices.
-- [ElectionCommand](check/bridge/ElectionCommand.lean) checks the first
-  ten numeric arguments against the two-candidate election oracle.
-  It proves the input bounds, ordering, choice and settlement after two
-  release attempts. A suffix after the first ten words is ignored.
+- [UnsignedWord](check/bridge/UnsignedWord.lean) characterizes successful
+  conversion in both directions. A word contains one or more ASCII
+  digits after an optional single plus sign. Leading zeroes are allowed.
+  The decimal value must fit the requested width. A digit separator,
+  whitespace, a bare sign or an overflowing value fails conversion.
+- [FeeCommand](check/bridge/FeeCommand.lean) uses unsigned 64-bit
+  words for the four fee formats. The key remains opaque. Both sides
+  use the same record framing. A refused or truncated record preserves
+  the preceding complete records. A budget of one step per token suffices.
+- [ElectionCommand](check/bridge/ElectionCommand.lean) reads unsigned
+  32-bit words from the first ten arguments. It checks bounds, ordering,
+  choice and settlement after two release attempts against the
+  two-candidate oracle. Even malformed tokens in the suffix are ignored.
 
-Both results rely on the reviewed source translation, host conversions,
-machine arithmetic and printing. They do not prove compiler correctness
-or account persistence.
+The model starts with a list of argument strings. The translation of
+native loops, host conversion routines, machine arithmetic, printing
+and resource availability remain assumptions. These results do not
+prove compiler correctness or account persistence.
 
 The index checks coverage, source pins and proof inventories. It does
 not run the proof kernels. The commands above check the selected

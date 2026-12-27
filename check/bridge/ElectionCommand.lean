@@ -1,3 +1,4 @@
+import UnsignedWord
 import ElectionReference
 open Elector
 namespace ElectionCommand
@@ -150,6 +151,25 @@ theorem safe (a u v p t : Nat) (ha : a < 2^32) (hp : p < 2^32) (ht : 0<t)
   dsimp only at h
   have hz' := Nat.mul_le_mul_left p (show u ≤ 200 by omega)
   omega
+
+-- The command consumes only the first ten arguments, even on a longer input.
+def text (args : List String) : Option (List Nat) := do
+  drive (← (args.take 10).mapM (UnsignedWord.read 32))
+
+theorem words (args : List String) (ns : List Nat)
+    (ok : UnsignedWord.tokens 32 (args.take 10) ns) : text args = drive ns := by
+  simp [text,(UnsignedWord.tokensIff ..).mpr ok]
+
+theorem rejectToken (args : List String) (s : String)
+    (mem : s ∈ args.take 10) (bad : UnsignedWord.read 32 s = none) : text args = none := by
+  simp [text,UnsignedWord.badToken mem bad]
+
+theorem suffix (args extra : List String) (h : 10 ≤ args.length) :
+    text (args ++ extra) = text args := by
+  rw [text,text,List.take_append_of_le_length h]
+
+#guard text ["1_0","60","1","2","65536","2","0","0","20","0"] == none
+#guard (text ["+010","60","1","2","65536","2","0","0","20","0","1_0"]).isSome
 end ElectionCommand
 #print axioms ElectionCommand.order
 #print axioms ElectionCommand.winner
@@ -159,3 +179,6 @@ end ElectionCommand
 #print axioms ElectionCommand.short
 #print axioms ElectionCommand.full
 #print axioms ElectionCommand.safe
+#print axioms ElectionCommand.words
+#print axioms ElectionCommand.rejectToken
+#print axioms ElectionCommand.suffix
