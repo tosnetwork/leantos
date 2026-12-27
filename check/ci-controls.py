@@ -149,8 +149,24 @@ def check_map_catalog():
     fails(map_catalog.descriptions, bridge + "\n" + row, "")
     with patch.object(map_catalog, "descriptions", return_value={}):
         fails(lambda: list(map_catalog.catalog()))
+    decisions = map_catalog.decision_map
+    with patch.object(decisions, "PAYMENT_SOURCE", "0" * 64):
+        fails(lambda: list(map_catalog.catalog()))
+    with patch.object(decisions, "PAYMENT_REPORTS", ("missing",)):
+        fails(lambda: list(map_catalog.catalog()))
+    reports = [
+        f"'Pay.{name}' does not depend on any axioms"
+        for name in decisions.PAYMENT_REPORTS
+    ]
+    decisions.check_payments("\n".join(reports))
+    for altered in (
+        reports[:-1],
+        reports + reports[:1],
+        ["'Pay.extra' depends on axioms: [propext]"] + reports,
+    ):
+        fails(decisions.check_payments, "\n".join(altered))
     list(map_catalog.catalog())
-    print("PASS mapping inventory 11 controls rejected and restored")
+    print("PASS mapping inventory 16 controls rejected and restored")
 
 
 check_map_catalog()

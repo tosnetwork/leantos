@@ -269,6 +269,51 @@ def render_maps(module, specs, clean, expected, mutant=None):
     return re.sub(r"\bat\b", "«at»", "\n".join(lean)), "\n\n".join(antt) + "\n"
 
 
+PAYMENT_REPORTS = (
+    "splitPost",
+    "edgeBound",
+    "newSpent",
+    "keepClean",
+    "eligibleEq",
+    "calcEq",
+    "last",
+    "phaseEq",
+    "simulation",
+    "sequence",
+    "terminalReplay",
+    "resume",
+    "bothHalves",
+    "bounds",
+    "row",
+    "one",
+    "stream",
+    "beginState",
+    "complete",
+    "reject",
+    "short",
+    "stop",
+    "exactGuard",
+)
+PAYMENT_SOURCE = "6c920e435b35f78465843846dda29612f82a520ae754105b028623188f7a4c03"
+
+
+def payment_projection():
+    src = ROOT / "payments/src/main.rt"
+    if hashlib.sha256(src.read_bytes()).hexdigest() != PAYMENT_SOURCE:
+        raise ValueError("review payment driver projection")
+    return (ROOT / "check/bridge/PaymentDriver.lean").read_text()
+
+
+def check_payments(output):
+    reports = re.findall(
+        r"^'Pay\.(\w+)' (?:depends on axioms: \[propext(?:, Classical.choice)?(?:, Quot.sound)?\]|does not depend on any axioms)$",
+        output,
+        re.MULTILINE,
+    )
+    if sorted(reports) != sorted(PAYMENT_REPORTS):
+        raise ValueError("unexpected payment proof inventory: " + str(reports))
+
+
 def check(d, mutant):
     defs = [
         "import Transfer.Conservation",
@@ -328,6 +373,8 @@ def check(d, mutant):
         ):
             raise ValueError(proc.stdout)
     defs.append((ROOT / "check/bridge/Decisions.lean").read_text())
+    if not mutant:
+        defs.append(payment_projection())
     (d / "Maps.lean").write_text("\n".join(defs))
     proc = subprocess.run(
         ["lean", "-DwarningAsError=true", "Maps.lean"],
@@ -437,6 +484,7 @@ def check(d, mutant):
     ):
         raise ValueError(proc.stdout)
     else:
+        check_payments(proc.stdout)
         print(proc.stdout)
 
 

@@ -92,10 +92,22 @@ The [fee table](FEES.md) and the decision tables below supply the descriptions.
 
 All 359 functions from 15 public libraries have a decision entry.
 The 16 executable sources contain 80 free functions and four Stack
-methods. These 84 rows have no cross-language proof. Their command runs
-the replay suite, which exercises selected paths. The inventory keeps
+methods. The payment driver row links a numeric projection. The other
+83 rows still point to the replay suite. The inventory keeps
 equal local names in separate modules and qualifies methods by receiver.
 Duplicate names or overloads in one scope require explicit review.
+
+For `payments.main`, `python3 check/decision_map.py` appends
+[23 payment results](check/bridge/PaymentDriver.lean) to the generated
+decision terms on both clean runs. Starting with empty history, the
+driver uses both opaque key halves and the last committed phase. A
+business rejection still prints a row. A short record or failed guard
+stops the stream after the preceding complete rows. The proof covers
+ordered numeric words, including a suffix after the declared count.
+Argument parsing into unsigned 128-bit words, the translation of loops,
+printing, and compilation remain assumptions. The source pin requires
+review when the driver changes. The resume lemma passes an explicit
+state and does not establish process persistence.
 
 The index checks coverage, source pins and proof inventories. It does
 not run the proof kernels. The commands above check the selected
