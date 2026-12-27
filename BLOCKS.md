@@ -166,6 +166,23 @@ The 14-message boundary used timed waits and has no corresponding
 synchronization guarantee. These observations are outside the public
 proof inventory.
 
+### Fourteen-message boundary
+
+A separate replay replaced the timed observations above with six
+controlled histories. Each had nine shared jobs and five other jobs
+issued before the deciding read. The worker published its ninth result
+and responded before returning to the scheduler. A callback on that
+same worker then signaled the caller through a mutex. The replay used
+no delay to authorize the read. Each of two runs covered all 25 intake
+pairs using the replacement histories and 19 other histories.
+
+`Block.Intake.Park.decision` assumes this successful ordering, visibility
+of the ninth publication, the issuance bound and the earlier read bounds
+5, 6, 7 and 8. It derives intake 14 and a stable peak of ten when later
+contributions stay at most ten. `markerAlone` shows why a log message
+before publication is insufficient. The theorem does not formalize
+Tokio scheduling, guarantee a worker parks, or prove Rust memory semantics.
+
 ## Reproduce
 
 Use the [toolchain](README.md#reproduce) and clean FEE_TOS and FEE_RTOS

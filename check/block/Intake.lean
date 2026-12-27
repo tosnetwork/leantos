@@ -617,4 +617,108 @@ theorem width {w : Window} {seen : Nat → Nat} {ts : List Nat}
 #print axioms width
 end Gate
 
+
+namespace Park
+-- A successful task poll executes publication and response before control
+-- returns to that same worker's scheduler. No timestamp represents a delay.
+structure Order where
+  arm : Nat
+  fetch : Nat
+  respond : Nat
+  done : Nat
+  callback : Nat
+  unlock : Nat
+  acquire : Nat
+  read : Nat
+  armed : arm < fetch
+  publish : fetch < respond
+  finish : respond < done
+  sameWorker : done < callback
+  signal : callback < unlock
+  mutex : unlock < acquire
+  load : acquire < read
+
+theorem happensBefore (o : Order) : o.fetch < o.read ∧ o.respond < o.read := by
+  have a := o.publish
+  have b := o.finish
+  have c := o.sameWorker
+  have d := o.signal
+  have e := o.mutex
+  have f := o.load
+  omega
+
+-- The number of visible shared jobs is bounded by submissions. Reading
+-- after publication nine must reflect at least that many FIFO publications.
+structure Poll (o : Order) (count : Nat) : Prop where
+  bounded : count + 5 ≤ 14
+  coherent : o.fetch < o.read → 9 ≤ count
+
+theorem exactNine {o : Order} {n : Nat} (p : Poll o n) : n = 9 := by
+  have lo := p.coherent (happensBefore o).1
+  have hi := p.bounded
+  omega
+
+-- With five nonshared jobs already issued, no earlier read can be high
+-- enough to stop old admission. Counts need not be derived from a log.
+theorem force {o : Order} {n s t u v : Nat} (p : Poll o n)
+    (a : s ≤ 5) (b : t ≤ 6) (c : u ≤ 7) (d : v ≤ 8) (xs : List Nat) :
+    takeOld third 0 (s::t::u::v::n::xs) = some 14 := by
+  have aa : valid third 0 s = true := by simp [valid,third]; omega
+  have bb : valid third 1 t = true := by simp [valid,third]; omega
+  have cc : valid third 2 u = true := by simp [valid,third]; omega
+  have dd : valid third 3 v = true := by simp [valid,third]; omega
+  have low : ∀ z ≤ 8, ¬ 10 ≤ endOffset third z := by
+    intro z hz
+    simp [endOffset,third]
+    omega
+  rw [exactNine p]
+  have high : 10 ≤ endOffset third 9 := by decide
+  have last : valid third 4 9 = true := by decide
+  have gap : third.cap = 28 := rfl
+  simp [takeOld,gap,aa,bb,cc,dd,last,low s (by omega),low t (by omega),
+    low u (by omega),low v d,high]
+
+theorem service {o : Order} {n s t u v : Nat} (p : Poll o n)
+    (a : s ≤ 5) (b : t ≤ 6) (c : u ≤ 7) (d : v ≤ 8) (xs : List Nat) :
+    Service third 0 (s::t::u::v::n::xs) 14 :=
+  Native.liftCounts (by decide) (force p a b c d xs)
+
+-- The fifth read may still see eight when a log marker alone precedes it.
+theorem markerAlone : takeOld third 0 [5,6,7,8,8,9] = some 15 ∧
+    takeOld third 0 [5,6,7,8,9,9] = some 14 := by decide +kernel
+
+#print axioms happensBefore
+#print axioms exactNine
+#print axioms force
+#print axioms service
+#print axioms markerAlone
+
+-- The deciding load sees at least the ninth max operation. Every
+-- remaining publication before a tenth submission is at most offset ten.
+theorem stablePeak (later : List Nat) (prior : Nat) (h : prior ≤ 10)
+    (bound : ∀ x ∈ later, x ≤ 10) : later.foldl max (max prior 10) = 10 := by
+  rw [Nat.max_eq_right h]
+  induction later with
+  | nil => rfl
+  | cons x xs ih =>
+    rw [List.foldl_cons, Nat.max_eq_left (bound x (by simp))]
+    exact ih (fun y hy => bound y (by simp [hy]))
+
+-- The peak computation is independent of the publication order of
+-- nonshared jobs. Their remaining work is bounded by the same offset.
+theorem decision {o : Order} {readCount prior s t u v : Nat} {later : List Nat}
+    (causal : o.fetch < o.read → 9 ≤ readCount) (issuance : readCount + 5 ≤ 14)
+    (h : prior ≤ 10) (bound : ∀ x ∈ later, x ≤ 10)
+    (a : s ≤ 5) (b : t ≤ 6) (c : u ≤ 7) (d : v ≤ 8) (xs : List Nat) :
+    later.foldl max (max prior (endOffset third readCount)) = 10 ∧
+    Service third 0 (s::t::u::v::readCount::xs) 14 := by
+  have hp : Poll o readCount := ⟨issuance,causal⟩
+  refine ⟨?_,service hp a b c d xs⟩
+  rw [exactNine hp]
+  exact stablePeak later prior h bound
+
+#print axioms stablePeak
+#print axioms decision
+end Park
+
 end Block.Intake
