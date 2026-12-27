@@ -360,13 +360,30 @@ RECORDS = [
     "globalSlot",
 ]
 COMMAND_PINS = {
+    "restart_replay": "7b3ed50e3295b320e1bddd8101a14d1e0097eaec1c95581e09a04b89ed3b4001",
     "driver": "428f000bb9ae2c5f2ac13ee6604943f390e30e807bfc49b68756e44f35bf7a2b",
     "certificates_replay": "6cc205e22dfb5008c1e621663f17a9383eca2c443ac3a19a04d81729e372844b",
     "handover_replay": "a4bffcb6e39c244889a52c0f9a29353c197dd1fffb6016391446b7f2b1b8cae9",
     "replay": "9fed3b71b80dbad76a5375b69bacad103d80dd427efe249aa23de302a0939bdd",
     "recovery_replay": "7a44af660c5ad37ee7ef300b66884e43e7077f3e803cb1b60909e202027315a3",
 }
+COMMAND_MODULES = ("CommitteeDriver", "VoteDriver", "RestartDriver")
 COMMANDS = {
+    "restart_replay.main": (
+        "RestartDriver",
+        [
+            "actualSource",
+            "primitive",
+            "fields",
+            "repeated",
+            "complete",
+            "exactKeys",
+            "stdout",
+            "observed",
+        ],
+        "fixed phase and conflict loops, no inputs read",
+        "18 ordered restart decisions",
+    ),
     "driver.main": (
         "CommitteeDriver",
         ["quorum", "thresholdCommand", "anttThreshold"],
@@ -444,18 +461,21 @@ COMMANDS = {
 
 
 def command_projection():
+    pinned = {}
     for name, digest in COMMAND_PINS.items():
         src = ROOT / name / "src/main.rt"
-        if hashlib.sha256(src.read_bytes()).hexdigest() != digest:
+        data = src.read_bytes()
+        if hashlib.sha256(data).hexdigest() != digest:
             raise ValueError("review command projection: " + name)
-    return [
-        (ROOT / "check/bridge" / (n + ".lean")).read_text()
-        for n in ("CommitteeDriver", "VoteDriver")
+        pinned[name] = data
+    source_text = json.dumps(pinned["restart_replay"].decode("ascii"))
+    return ["def RestartDriver.source : String := " + source_text] + [
+        (ROOT / "check/bridge" / (n + ".lean")).read_text() for n in COMMAND_MODULES
     ]
 
 
 def check_commands(output):
-    for ns in ("CommitteeDriver", "VoteDriver"):
+    for ns in COMMAND_MODULES:
         expected = [
             fact for n, names, _, _ in COMMANDS.values() if n == ns for fact in names
         ]

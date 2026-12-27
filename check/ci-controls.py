@@ -171,6 +171,15 @@ def check_map_catalog():
         decisions.COMMANDS, {"replay.votes": ("VoteDriver", ["unknown"], "", "")}
     ):
         fails(lambda: list(map_catalog.catalog()))
+    with patch.object(decisions, "COMMAND_MODULES", ("CommitteeDriver", "VoteDriver")):
+        fails(lambda: list(map_catalog.catalog()))
+    with patch.dict(decisions.COMMAND_PINS, restart_replay="0" * 64):
+        fails(lambda: list(map_catalog.catalog()))
+    with patch.dict(
+        decisions.COMMANDS,
+        {"restart_replay.main": ("RestartDriver", ["missing"], "", "")},
+    ):
+        fails(lambda: list(map_catalog.catalog()))
     commands = [
         f"'{ns}.{name}' does not depend on any axioms"
         for ns, names, _, _ in decisions.COMMANDS.values()
@@ -203,7 +212,7 @@ def check_map_catalog():
         for altered in (actual[:-1], actual + actual[:1], actual + ["extra"]):
             fails(replay.check, module, altered)
     list(map_catalog.catalog())
-    print("PASS mapping inventory 35 controls rejected and restored")
+    print("PASS mapping inventory 38 controls rejected and restored")
 
 
 check_map_catalog()

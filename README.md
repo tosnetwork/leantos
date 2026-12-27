@@ -13,9 +13,9 @@ or [RTOS](https://github.com/tosnetwork/rtos) clients.
 
 The [function inventory](BRIDGE.md#function-inventory) links the 359
 public decisions to their Rattle contracts, Lean facts and AnTT expressions.
-It lists 84 driver functions and methods separately. Ten rows link
+It lists 84 driver functions and methods separately. Eleven rows link
 conditional proofs for payments, pool events, committee checks, votes,
-recovery, fees and elections.
+recovery, restart decisions, fees and elections.
 
 ## Quorum threshold
 
