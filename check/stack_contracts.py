@@ -1,4 +1,4 @@
-"""Link mutable helpers and selected Stack.run branches to fault, depth and output-slot contracts."""
+"""Link mutable helpers and Stack.run branches to fault, depth and output-slot contracts."""
 
 import hashlib
 import json
@@ -10,22 +10,33 @@ from compare import ROOT
 from decision_map import check_driver, render_maps
 
 HERE = ROOT / "check/compound"
-PIN = "cddfbc4dd70d6dfc23fd700383736844aea3fa5db4117e0c9c94679d660b962b"
+PIN = "9b21033a1e4b3a5e68d7335995e1679e7b1e29b166f9cc2a65ca152def9a882a"
 METHODS = {
     "tvm_replay.Stack.swap": ("swap", ("swapPost", "narrowedPost")),
     "tvm_replay.Stack.copy": ("copy", ("copyPost",)),
     "tvm_replay.Stack.drop_at": ("drop", ("dropPost",)),
     "tvm_replay.Stack.run": (
         "run",
-        ("actionPost", "growth", "sequencePost", "planLength", "dispatchPost"),
+        (
+            "rotatePost",
+            "reversePost",
+            "replacePost",
+            "actionPost",
+            "growth",
+            "sequencePost",
+            "planTotal",
+            "planLength",
+            "dispatchPost",
+        ),
     ),
 }
 REPORTS = ["identity", *(n for _, names in METHODS.values() for n in names)]
-MARKER = "PASS three Stack helpers and partial run, twelve AnTT maps, ten Lean reports, six joint mutations"
+MARKER = "PASS three Stack helpers and run, fifteen AnTT maps, fourteen Lean reports, nine joint mutations"
 
 
 def fields(prefix):
-    return [prefix + part for part in ("Fault", "Depth", "Source")]
+    prefixes = ("direct", "run") if prefix == "run" else (prefix,)
+    return [name + part for name in prefixes for part in ("Fault", "Depth", "Source")]
 
 
 def sources():
@@ -52,7 +63,7 @@ def mapped(key, original):
         return (
             " ".join(fields(prefix)),
             original + " " + " ".join("StackMethods." + n for n in names),
-            "prior fault and top-relative tags, depth <= 256, Stack.run except 0x55/57/5e",
+            "prior fault and top-relative tags, depth <= 256, all Stack.run plans",
             "folded fault, depth and original slot for each valid output before metering",
             "python3 -IB check/compound/run.py --antt",
             "manual dispatch projection with external AnTT postconditions per call",
@@ -96,7 +107,7 @@ def kernel(temp, antt, target):
     else:
         ok = (
             proc.returncode == 0
-            and "36 declaration(s) admitted, 0 rejected, 0 with holes"
+            and "45 declaration(s) admitted, 0 rejected, 0 with holes"
             in proc.stdout + proc.stderr
         )
     if not ok:
@@ -110,9 +121,17 @@ def audit(temp, lean, with_antt):
         ("(ltb j n) 0 2", "(ltb j n) 0 0", "swapFault", "swapPost"),
         ("(n + 1)", "(n + 2)", "copyDepth", "copyPost"),
         ("(k + 1)", "(k + 2)", "dropSource", "dropPost"),
-        ("(dropFault f n i) 6", "(dropFault f n i) f", "runFault", "actionPost"),
+        ("(eqb a 3) 6", "(eqb a 3) f", "runFault", "actionPost"),
         ("(copyDepth f n i)", "n", "runDepth", "actionPost"),
         ("(swapSource f n i j k)", "k", "runSource", "actionPost"),
+        ("(ltb i n) f 2", "(ltb i n) f f", "directFault", "replacePost"),
+        (
+            "(eqb a 5) (dropDepth f n i) n",
+            "(eqb a 5) n n",
+            "directDepth",
+            "replacePost",
+        ),
+        ("(k + (j + 1))", "(k + j)", "directSource", "rotatePost"),
     ]
     for old, new, target, goal in [*edits, ("", "", "", "")]:
         if target and spec.count(old) != 1:
