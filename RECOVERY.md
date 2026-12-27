@@ -2192,3 +2192,29 @@ The combined transaction keys are distinct.
 These checks operate on supplied observations. They do not reconstruct
 missing responses, verify that the first snapshot contains all expected
 blocks or establish atomic storage or internal execution counts.
+
+## Queued native value
+
+[QueueValue.lean](check/recovery/QueueValue.lean) checks a decoded block
+with zero mint and burn using the bounded account and validator fee
+equations in Amounts. Each parcel carries message and envelope identifiers,
+principal, remaining fee and creation time. The check partitions the old
+queue into retained and removed entries and the new queue into retained
+and sent entries. Both comparisons preserve multiplicity. Distinct message
+identifiers across the old queue and new sends ensure that a removed
+identifier is absent from this block's new queue.
+
+The incoming and outgoing totals must match final receipts and new sends,
+respectively. Inward fees must equal direct charges plus remaining fees on
+final receipts. Funds include accounts and queued principal and fees. For
+one block, ending funds plus transaction fees, direct charges and removed
+value equal starting funds plus recovery and final principal. The same
+equation holds along a chain with identical adjacent points and queues.
+
+For two such chains, if all removals match all final receipts as multisets
+of complete parcels across the combined interval, ending funds plus
+transaction fees, direct charges and remaining fees on final receipts
+equal starting funds plus recovery. Local checks alone cannot establish
+this match. The model takes decoded fields and event classifications as
+inputs. It does not prove routing order, eventual delivery, global
+uniqueness or storage durability.
