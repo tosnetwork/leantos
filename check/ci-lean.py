@@ -150,6 +150,7 @@ EXPECTED = {
     "recovery/Amounts": 7,
     "recovery/QueueValue": 9,
     "recovery/ParcelHistory": 8,
+    "recovery/Restore": 6,
     "recovery/QueueFrontier": 14,
     "recovery/QueueLabels": 21,
     "recovery/QueueSelection": 18,
@@ -267,6 +268,8 @@ def audit(d, module):
         "recovery/ValueFlow",
         "recovery/Amounts",
         "recovery/QueueValue",
+        "recovery/ParcelHistory",
+        "recovery/Reopen",
         "recovery/Frontier",
         "recovery/Schedule",
         "recovery/Coverage",
@@ -323,6 +326,11 @@ def audit(d, module):
         prefix = "PairedHistory.Readback.Inclusion.QueueValue."
         if proofs != [prefix + name for name in names]:
             raise ValueError("review queue history reports")
+    if module == "recovery/Restore":
+        names = ("checkpoint", "advancing", "reconcile", "retained", "drain", "resumed")
+        prefix = "PairedHistory.Readback.Receipts.Reopen."
+        if proofs != [prefix + name for name in names]:
+            raise ValueError("review restore reports")
     if source_file.stem in replay_reports.REPORTS:
         replay_reports.check(source_file.stem, proofs)
     if module == "block/Intake":
