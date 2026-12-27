@@ -33,14 +33,30 @@ bounds of every output. For the driver's exchange calls, `narrowedPost`
 also models conversion to u16 after the bounds checks, assuming input
 depth at most 65536. It covers equal indices. Host capacity for a copy,
 allocation, and translation of the pinned method bodies are assumptions.
-These external contracts describe the helper projections. They do not
-cover the entire `Stack.run` dispatcher or compiler.
 
-The renderer parses the nine fields for both kernels. AnTT checks the
-original definitions against the rendered terms. Lean checks the terms
-against the mutable model. The gate changes a swap fault, a copy depth
-and a deletion source separately and checks each expected failure.
-It restores the original terms and checks all five Lean reports.
+The external `Stack.run` contract covers helper-only branches, explicit
+fault writes and the default rejection. The hand-written `plan` leaves
+0x55, 0x57 and 0x5e out because they update slots directly. On selected
+branches, `runFault`, `runDepth` and `runSource` describe one call at a
+time (0 exchange, 1 copy, 2 deletion, 3 explicit rejection).
+`sequencePost` composes source indices back to the original input in
+reverse order while computing fault and depth forward. Helper failures
+retain earlier updates. Explicit rejection sets fault 6 even when a
+prior fault exists.
+
+Initial depth plus the total count of scheduled copies bounds every
+intermediate depth, including the input to each narrowed exchange.
+`dispatchPost` starts at depth at most 256 and uses the proved limit
+of 15 calls per plan. It applies before metering on top-relative tags,
+assuming representable inputs and successful allocation. The replay
+caller restricts the argument to 65535. The dispatcher translation to
+`plan` remains a manual projection of the pinned reference.
+
+The renderer parses twelve fields for both kernels. AnTT compares the
+original definitions with the rendered terms. Lean checks the terms
+against the mutable model. The gate changes a swap fault, a copy depth,
+a deletion source and each of the three dispatch fields separately.
+It restores the original terms and checks all ten Lean reports.
 
 ## What passes
 
