@@ -1844,3 +1844,19 @@ any absent key. The guards distinguish gaps, pending items, repeated
 payments, rollback, wrong keys, count mismatches and repeated positions.
 This does not establish the processing domain across shard splits or
 merges, the completeness of supplied blocks, or eventual delivery.
+
+## Import classes at the queue cutoff
+
+[QueueKinds](check/recovery/QueueKinds.lean) counts final deliveries and
+transit records separately. Other descriptors do not increment the counter.
+For an exhausted scan or an accepted stopping prefix, the consumed records
+are a permutation of the counted descriptors under the block-local matching
+conditions in Bound. These require unique visited positions and matching
+identifiers, times and envelopes for newly consumed items. The early
+return theorem permits any unread suffix. It gives no completeness
+guarantee for data outside the observed prefix.
+
+The sample uses the same message position in two blocks. The first block
+forwards the message and the second delivers it with a different envelope.
+Deduplicating by position across blocks would discard one receipt.
+Arithmetic uses natural numbers and assumes the native counter fits.
