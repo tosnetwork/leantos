@@ -79,7 +79,7 @@ def fragments(main, lib):
     prefix = dispatch.split(
         "        let a = next();\n        let b = next();\n        let c = next();\n        let d = next();\n        let e = next();\n        if op == 0 {"
     )[0]
-    # Every branch preceding the common five-field row must bypass 512..767.
+    # Every branch preceding the common five-field row must bypass 512..1281.
     guards = re.findall(r"^        (\S.*)$", prefix, re.MULTILINE)
     require(
         guards[:2]
@@ -92,8 +92,15 @@ def fragments(main, lib):
     require(guards[2:] and len(guards[2:]) % 2 == 0, "dispatcher shape")
     for test, end in zip(guards[2::2], guards[3::2], strict=True):
         m = re.fullmatch(r"if op == (\d+) \{", test)
-        require(m and int(m[1]) >= 768 and end == "}", "dispatcher shadow")
+        require(m and int(m[1]) >= 1282 and end == "}", "dispatcher shadow")
     return {
+        "dynamic": part(main, "fn dynamic(", "\n}\n"),
+        "tuple_result": part(main, "fn tuple_result(", "\n}\n"),
+        "tuple_row": part(main, "fn tuple_row(", "\n}\n"),
+        "operand": part(lib, "pub fn operand(", "\n}\n"),
+        "room": part(lib, "pub fn room(", "\n}\n"),
+        "tuple_width": part(lib, "pub fn tuple_width(", "\n}\n"),
+        "tuple_meter": part(lib, "pub fn tuple_meter(", "\n}\n"),
         "stack": part(main, "struct Stack {", "fn compound("),
         "output": part(main, "fn compound(", "\n}\n"),
         "dispatch": dispatch[len(prefix) :].split("} else if op >= 256 {")[0],
@@ -153,6 +160,13 @@ def lowering(stack):
 
 
 PINS = {
+    "dynamic": "2aef5d7b6bd195f76674c450f2ab90b3a5bf3d24ad123f36250ca2a01e2fa760",
+    "tuple_result": "9c7c33dc45f84d4aba1773b5d8fbcdb411f9ad98b9b7bbc43f465e41d3e832f0",
+    "tuple_row": "13ab423f225b9c6e5d0d477c94d595843a8c89ad814de682f010c150a2d51c00",
+    "operand": "b30aa3b9d5bed4fad225d8f0de81c64dca285a5477ccd8e2ba1fe108d90c2e43",
+    "room": "cb88e3e9c439301b3613fae0348f6e21838bbfe6e33836795e536f95d1f671f2",
+    "tuple_width": "21fc1f6ff9b684c5b94569163cf17f72b3d0308102b4a23b4a8ebdc0bd6d1bbc",
+    "tuple_meter": "c87ca338c58ffcb088b128be94697723f898befda5897e79be863e44ffc3399c",
     "stack": "1cbc9dbe6e402d4c09e92700fd806e944bf7996da924b6da62bc1053373170f9",
     "output": "202929731a7207b9c981ee4c1b1da8c60d913356a3deb731db78cd3b06c18758",
     "dispatch": "4ed204d58306b62a9674cda32145e17d9478ad773a1d406f56d04eb44231f841",
