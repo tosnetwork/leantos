@@ -1953,3 +1953,31 @@ new. An early cutoff also depends on their order. DigestStack decodes
 byte-aligned programs of at most 127 bytes in a single ordinary code cell
 without references, index or checksum. It assumes materialization succeeds
 and represents ordered references by identifiers.
+
+## Fixed-width slice calls
+
+Three Lean modules cover the VM interface of sixteen instructions at
+versions 16 and 17. The stack head is the top. The two widths are 384
+and 768 data bits. Reading an operand consumes the slot and supplies
+only the required prefix to the external operation.
+
+| Module | Opcode suffixes after F930 | Result |
+| --- | --- | --- |
+| [SlicePredicates](check/vm/SlicePredicates.lean) | 15, 17, 18, 25, 27, 28 | A zero slice or an integer flag |
+| [SliceCalls](check/vm/SliceCalls.lean) | 10, 11, 12, 16, 20, 21, 22, 26 | A slice or a propagated error |
+| [SliceWords](check/vm/SliceWords.lean) | 13, 23 | A slice or a propagated error after reading an integer and a slice |
+
+The 24-bit calls cost 34 to fetch. A binary call checks for two slots
+before charging for its body. A unary call charges before fetching
+the operand. Thus a missing operand and a short slice can have different
+costs. The models track the first unpaid charge, the 50-unit exception
+charge, the implicit return, and the commit flag.
+
+The external functions provide zero slices, membership answers, return
+slices and error codes. Reusing an output requires the input width and
+reply assumptions stated by the corresponding theorem. For example,
+SliceWords links successful calls separated by pushes of zero or one.
+Each model has its own instruction grammar. The packet proofs use one
+ordinary byte-aligned code cell of at most 127 bytes without references,
+index or checksum. These models omit NaN, slice references and internal
+library behavior.
