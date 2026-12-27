@@ -8,6 +8,7 @@ from pathlib import Path
 
 import block_intake
 import byte_contracts
+import page_rows
 import recovery_partial
 import replay_reports
 import vm_catalog
@@ -56,6 +57,7 @@ EXPECTED = {
     "elector/Elector": 13,
     "bridge/ElectionCommand": 11,
     "vm/Machine": 2094,
+    "vm/PageChain": 19,
     "vm/ShuffleProgram": 14,
     "vm/ShuffleBits": 19,
     "vm/ShuffleStream": 12,
@@ -190,6 +192,10 @@ EXPECTED = {
 def audit(d, module):
     source_file = ROOT / "check" / (module + ".lean")
     args = [source_file]
+    if module == "vm/PageChain":
+        data = (ROOT / "check/vm/ranges.tsv").read_text()
+        (d / "PageRows.lean").write_text(page_rows.render(data))
+        run(d, "lean", "-DwarningAsError=true", "-o", "PageRows.olean", "PageRows.lean")
     if module == "bridge/ElectionCommand":
         oracle = (ROOT / "check/elector/Oracle.lean").read_text()
         body, sep, _ = oracle.partition("\ndef main : IO Unit")
@@ -216,6 +222,7 @@ def audit(d, module):
         "bounce/Chain",
         "bounce/Owner",
         "vm/Machine",
+        "vm/PageChain",
         "vm/ShuffleProgram",
         "vm/ShuffleBits",
         "vm/ShuffleStream",
@@ -329,6 +336,30 @@ def audit(d, module):
     )
     if len(set(proofs)) != EXPECTED[module] or "sorryAx" in out:
         raise ValueError(f"{module}: unexpected proof inventory\n{out}")
+    if module == "vm/PageChain":
+        names = (
+            "PrefixTable.bucket",
+            "PrefixTable.ffLookup",
+            "SelectPage.choose",
+            "SelectPage.cost",
+            "SelectPage.stack",
+            "PageChain.pageStep",
+            "PageChain.db",
+            "PageChain.stopStep",
+            "PageChain.direct",
+            "PageChain.dynamic",
+            "PageChain.advance",
+            "PageChain.badPage",
+            "PageChain.firstRefusal",
+            "PageChain.noRescue",
+            "PageChain.stop",
+            "PageChain.fallthrough",
+            "PageChain.zero",
+            "PageChain.partition",
+            "PageChain.ignored",
+        )
+        if tuple(proofs) != names:
+            raise ValueError("review page chain reports")
     if module == "vm/ShuffleBudget":
         names = ("bounds", "budget", "threshold", "stable", "firstBudget", "decoded")
         if proofs != ["Machine.ShuffleBudget." + name for name in names]:
