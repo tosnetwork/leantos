@@ -471,3 +471,25 @@ This is an economic projection. The initial send requires the observed
 debit equation. Snapshots, prices, phase outcomes and message identifiers
 are supplied. The proofs do not derive VM execution, account history
 links, queue ordering, native serialization or final account persistence.
+
+## Insufficient balance and another self-send
+
+[Retry](check/block/Retry.lean) checks an ordinary same-owner envelope
+with no outstanding message, a creation time one tick after the local
+time, no bounced flag and remaining fees within the ceiling. For a single
+mode-1 action with other eligibility checks supplied, no ignore-errors bit
+and no fine, the projection reports 37 exactly on a strict shortfall and
+keeps the pre-action state. Equality can cover the charge if the supplied
+post-debit balance is zero. Inconsistent snapshots and ineligible attempts
+yield no result. A separate successful send followed by final credit must
+use that send's envelope and post-debit cursor. The proofs track both
+transaction fees, the forwarding remainder and conserved funds.
+
+[RetryTrace](check/block/RetryTrace.lean) allows finite sequences of the
+existing SelfRoute events interleaved with recorded shortfalls. Checking
+succeeds precisely when the original path with those records erased
+succeeds and each shortfall is valid at the state reached by its prefix.
+The proofs preserve funds and compose checks across any split. This
+extends the economic projection above. A repeated attempt is a new
+action. VM execution, effects outside the projected state, persistent
+recovery and native action-list rollback remain outside these claims.

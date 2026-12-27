@@ -1,6 +1,6 @@
 # Verification on pull requests and main
 
-GitHub Actions checks the 145 Lean modules, comparator failure controls
+GitHub Actions checks the 147 Lean modules, comparator failure controls
 and native quorum on both events. This public job needs only the pinned
 sources and Lean distribution. It has read-only permissions.
 
@@ -52,6 +52,8 @@ Ten [transit proofs](BLOCKS.md#one-message-in-transit)
 cover forwarding fees, account handoffs and marked returns.
 Eight [single-account proofs](BLOCKS.md#delivery-to-the-sending-account)
 cover self-delivery, refunds and fees.
+Seven [retry proofs](BLOCKS.md#insufficient-balance-and-another-self-send)
+cover insufficient balance, later credit and path composition.
 Nine [return proofs](BLOCKS.md#return-after-a-failed-internal-transaction)
 cover failure decisions, outgoing value and the sender handoff.
 Twelve [variable record checks](BRIDGE.md#variable-record-boundaries)
@@ -91,13 +93,13 @@ The intake model needs no additional native corpus.
 The [plain send audit](check/trials/README.md) checks 12 additional Lean
 theorems and compares 17,740 intermediate and final rows with the pinned
 C++ and Rust settlement functions. These declarations and the compound
-stack declarations are counted separately from the 145 modules.
+stack declarations are counted separately from the 147 modules.
 
 The hosted [compound stack audit](check/compound/README.md) separately
 checks 134 Lean declarations, including 39 on dynamic stack and tuple
 commands, fourteen mutable helper and dispatch reports in a separate module, and a pinned transcript for 40,899 compound requests.
 The private suite also checks fifteen mutable helper and dispatch maps with AnTT.
-The hosted audit runs on the checkout before the 145-module check.
+The hosted audit runs on the checkout before the 147-module check.
 Rattle executable and native stack comparisons are available locally
 through the audit's optional arguments.
 
@@ -106,8 +108,8 @@ The [extension pair audit](check/extensions/README.md) checks another
 The hosted job uses the same pinned public TOS object already fetched for
 round 2 to reconstruct all 14 plans. It also checks 25 synthetic
 repeated-read rows. Neither native VM nor the Rattle compiler runs in
-this hosted step. Its declarations are separate from the 5,975 in the
-145 modules.
+this hosted step. Its declarations are separate from the 5,982 in the
+147 modules.
 
 The Lean runner checks seven additional
 [integer conversion reports](CELLS.md#integer-conversion-checks)
@@ -333,7 +335,7 @@ scripts. To post aggregate statuses with the authenticated GitHub CLI,
 pass `--publish` as the third argument. This option requires commit status
 write permission. No logs, local paths or native material are posted.
 
-The runner requires the 145 Lean modules, all fifteen theorem artifacts,
+The runner requires the 147 Lean modules, all fifteen theorem artifacts,
 the shared-expression and symbolic checks, native executions, comparator
 failures, the separate quorum failure, 391 other shell mutation failures,
 nine extension pair mutations and restoration. It checks the receipt
