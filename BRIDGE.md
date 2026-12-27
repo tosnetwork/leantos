@@ -721,13 +721,14 @@ It does not verify the text parser, extraction from Rattle or compiled code.
 
 ### Mixed replay records
 
-The restored TVM pass composes the division model with thirty-seven more
+The restored TVM pass composes the division model with forty-four more
 commands. Each route uses the earlier route as its fallback. Each
 `routeExact` proof relates the driver calculations to their Machine
 counterparts at the same decoded inputs.
 
 | Commands | Lean namespace | Operations |
 |---|---|---|
+| 2000, 2002, 2005, 2006, 2008, 2009 and 2024 | ReplayPayload | Literals, slice operations, metadata and variable integers |
 | 2001, 2003, 2004 and 2007 | ReplayFixed | Arithmetic, capacity, windows and loads |
 | 2010–2014 | ReplayCells | Cold loads, builders and stores |
 | 2015 and 2017 | ReplayVariable | Special cell completion and control flow |
@@ -825,7 +826,7 @@ from a fixed header and up to two payloads. For two payloads the first
 stage also consumes the next count. Each stage may inspect only the
 prefix it consumes. Appending a suffix to a complete row therefore
 preserves its span. The layouts for 2000, 2002, 2005, 2006, 2008, 2009
-and 2024 have eight separate checks and remain outside execution.
+and 2024 have eight separate checks.
 
 [ReplayVariable](check/bridge/ReplayVariable.lean) checks special cell
 completion (2015) and control flow (2017). It compares supplied child
@@ -842,6 +843,30 @@ On an unsupported call body the driver can even print part of a row
 before rejecting it. Only complete rows are compared.
 These three routes keep the natural output values.
 
+[ReplayPayload](check/bridge/ReplayPayload.lean) routes the other seven
+variable layouts. The two-bitstring cases check both declared lengths
+and every bit. Keys use canonical decimal u64 values for comparison.
+The driver echoes key text for 2002, 2005, 2006, 2008 and 2009.
+
+* [ReplayLiteral](check/bridge/ReplayLiteral.lean) covers 2000 after byte
+  narrowing for selectors 112 through 133. Selector 128 permits at most
+  one argument. The wire observation keeps natural bytes. The two paths
+  share the byte representation. The specification path checks the
+  decoded signed value or NaN, status and gas against Machine.
+* [ReplayCompare](check/bridge/ReplayCompare.lean) handles 2002.
+  [ReplayVectors](check/bridge/ReplayVectors.lean) handles 2005, 2006,
+  2008 and 2009. These proofs reuse Machine for immediate unpadding,
+  numeric loads and slot ranking. The metadata check requires the
+  selected slot to exist, with up to four slots. The standalone reader
+  further requires the slot count implied by the full mask. Labels are
+  opaque sequences of 32 supplied bytes.
+* [ReplayVarLoad](check/bridge/ReplayVarLoad.lean) and
+  [ReplayVarInt](check/bridge/ReplayVarInt.lean) cover 2024 with at most
+  1000 gas, a bit payload for reads or a 33-byte word for writes.
+  All six commands other than 2000 use the signed stack encoding above.
+
+The stream now handles 45 of the 49 dedicated commands. Commands
+2041 through 2044 remain outside this stream.
 
 [ReplayStream](check/bridge/ReplayStream.lean) proves that both
 streams agree on every list of natural numbers at every fuel limit.
@@ -852,12 +877,12 @@ positive fuel, even if the cut removes a length field.
 `retained` preserves the outputs of a completed prefix when the remaining
 tokens are rejected or outside these routes. An unknown opcode with fuel
 remaining is outside this model. A truncated record or invalid key is
-refused. The two streams share framing, so forty-three independent compile-time
+refused. The two streams share framing, so fifty-five independent compile-time
 checks fix the widths, two-record output, truncated suffix, key limit and
 outside case. With a completed prefix, a trailing key and command 2025
 without its four arguments now produce a refusal. An unknown command
 still stops outside the model. Both preserve the completed prefix.
-The inventory now checks 319 replay results including the
+The inventory now checks 362 replay results including the
 40 for division. Text parsing and source extraction remain separate.
 
 For 2022 and 2023 the [control projections](check/bridge/ReplayControl.lean)

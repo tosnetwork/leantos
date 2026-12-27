@@ -45,10 +45,7 @@ def record (op : Nat) : RecordSpan :=
       if xs[0]?.getD 0 / 2 % 2 = 1 then 33 else xs[3]?.getD 0}
   | _ => {header := ReplayFixed.lengthFor op}
 
--- A known layout alone does not enable execution.
-def lengthFor (op : Nat) := match op with
-  | 2015 | 2016 | 2017 => (record op).header
-  | _ => ReplayFixed.lengthFor op
+def lengthFor (op : Nat) := (record op).header
 
 def span (op : Nat) (xs : Tokens) :=
   if lengthFor op = 0 then 0 else size (record op) xs

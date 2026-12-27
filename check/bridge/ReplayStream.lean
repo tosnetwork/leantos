@@ -1,5 +1,5 @@
 namespace ReplayStream
-open ReplayPush (route routeExact Tokens)
+open ReplayPayload (route routeExact Tokens)
 open ReplaySpan (lengthFor span stableSpan)
 
 structure Row where
@@ -123,6 +123,22 @@ theorem retained (rs : List Row) (tail : Tokens) (fuel : Nat) (limit : rs.length
       simp only [Option.map_some]
       simp [ih n (by simpa using limit) ok]
 -- Fix the framing shared by the two streams independently of their equality.
+#guard [2000,2002,2005,2006,2008,2009,2024].map lengthFor == [2,6,7,6,6,6,5]
+#guard stream true 2 [1,2000,1000,2,131,255,2,2002,5,1000,2,2,0,1,1,1,1] =
+  (.complete,[[1,0,31],[2,0,31,1]])
+#guard stream true 1 [3,2005,1,1000,0,2,2,1,2,1,0,1,1] = (.complete,[[3,0,31,2,4,0,2,1]])
+#guard stream true 1 [4,2006,96,1000,2,0,0,3,0,0,1] = (.complete,[[4,0,31,4,4,6,0,0]])
+#guard stream true 1 [5,2008,4,1000,2,1,5,1,1] = (.complete,[[5,0,31,0,2,0,2,0]])
+#guard stream true 1 ([6,2009,100,1000,2,0,0,1,1023,1,0] ++ List.replicate 32 0) =
+  (.complete,[[6,0,31,2048]])
+#guard stream true 1 [7,2024,0,1000,2,0,0] = (.complete,[[7,9,76,0]])
+#guard stream true 2 [7,2024,0,1000,2,0,0,2,2002,5,1000,2,2,0,1,1,1] =
+  (.refused,[[7,9,76,0]])
+#guard stream true 1 [1,2000,1000,3,128,1,1] = (.refused,[])
+#guard stream true 1 [5,2008,9,1000,2,1,3,0] = (.refused,[])
+#guard stream true 1 ([6,2009,100,1000,2,0,0,1,1023,1,0] ++ List.replicate 31 0) =
+  (.refused,[])
+#guard stream true 1 ([7,2024,2,1000,2,0,0] ++ List.replicate 32 0 ++ [1]) = (.refused,[])
 #guard [2015,2016,2017].map lengthFor == [5,3,4]
 #guard span 2015 [0,0,0,9,2] == 71
 #guard span 2016 [0,0,127] == 130
