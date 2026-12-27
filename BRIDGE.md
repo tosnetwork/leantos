@@ -784,6 +784,11 @@ to 19 and 18 supported opcodes respectively. Other selectors in these
 two families are outside the comparison domain even if the driver
 accepts them. A refusal in the projection need not imply a driver panic.
 Both routes account for setup and conditional allocation.
+For 2011, selectors 56–63 subtract three from each nonzero count
+after setup and operand checks. The projection refuses counts 1 and 2
+if that subtraction is reached, even for an unselected count. Earlier
+returns keep their original result. This avoids treating unsigned
+underflow as a saturating natural number subtraction.
 [Integer stores](check/bridge/ReplayInteger.lean) consume 32 low bytes
 and one sign byte, which must be 0 or 255. The proof covers byte order,
 width checks and quiet restoration.

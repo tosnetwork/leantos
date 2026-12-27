@@ -61,6 +61,16 @@ def lengthFor (op : Nat) := match op with
   | 2014 => 10
   | _ => ReplayLoops.lengthFor op
 
+-- The host subtracts three from both nonzero counts, including an
+-- unselected count, only after setup and all operand checks succeed.
+def countsSafe (k g t x y : Nat) : Bool :=
+  let fixed := k == 56 || k == 60
+  if k < 56 ∨ k ≥ 64 ∨ t ≠ 2 ∨ g < 18 * ReplayBuilder.setup k t then true
+  else if fixed then x == 260 || ((x == 0 || x >= 3) && (y == 0 || y >= 3))
+  else if k &&& 2 ≠ 0 ∧ ReplayBuilder.applyArg y 7 ≠ 0 then true
+  else if k &&& 1 ≠ 0 ∧ ReplayBuilder.applyArg x 1023 ≠ 0 then true
+  else (x == 0 || x >= 3) && (y == 0 || y >= 3)
+
 def route (raw : Bool) (key op : Nat) (args : Tokens) : Option Tokens :=
   match op,args with
   | 2010,[k,g,t,n,r,z] =>
@@ -70,7 +80,8 @@ def route (raw : Bool) (key op : Nat) (args : Tokens) : Option Tokens :=
         else OpenCell.run b g (OpenCell.step k t n r (z != 0))))
     else none
   | 2011,[k,g,t,n,r,x,y] =>
-    if k ∈ ReplayBuilder.ops ∧ g < 2^32 ∧ t ≤ 5 ∧ n ≤ 1023 ∧ r ≤ 4 ∧ x ≤ 1027 ∧ y ≤ 11 then
+    if k ∈ ReplayBuilder.ops ∧ g < 2^32 ∧ t ≤ 5 ∧ n ≤ 1023 ∧ r ≤ 4 ∧ x ≤ 1027 ∧ y ≤ 11 ∧
+        countsSafe k g t x y then
       some (output key (if raw then ReplayBuilder.pay g k t (ReplayBuilder.rawB k t n r x y)
         else Builder.run k t g (Builder.step k t n r x y)))
     else none
@@ -95,6 +106,14 @@ def route (raw : Bool) (key op : Nat) (args : Tokens) : Option Tokens :=
         else ReplayBitStore.asNat (BitStore.run k g t n r x y z word)))
     else none
   | _,_ => ReplayLoops.route raw key op args
+
+#guard route true 1 2011 [60,1000,2,1,0,1,0] == none
+#guard route false 1 2011 [56,36,2,1,0,0,2] == none
+#guard route true 1 2011 [57,54,2,1,0,3,1] == none
+#guard route false 1 2011 [58,54,2,1,0,2,3] == none
+#guard (route true 1 2011 [60,35,2,1,0,1,0]).isSome
+#guard (route false 1 2011 [57,54,2,1,0,1,1]).isSome
+#guard (route true 1 2011 [56,36,2,1,0,260,2]).isSome
 
 theorem routeExact : route true = route false := by
   funext key op args
