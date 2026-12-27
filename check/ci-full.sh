@@ -48,8 +48,8 @@ for repo in tos rtos; do
 done
 stage=lean
 (cd "$out/leantos" && python3 check/ci-lean.py) >"$out/lean.log" 2>&1
-grep -Fx 'Lean summary 110 modules 5518 theorems' "$out/lean.log"
-status success lean '5518 Lean theorems across fourteen rounds'
+grep -Fx 'Lean summary 111 modules 5532 theorems' "$out/lean.log"
+status success lean '5532 Lean theorems across fourteen rounds'
 stage=suite
 (cd "$out/leantos" && /usr/bin/time -v ./check/verify.sh --main) >"$out/suite.log" 2>&1
 for repo in tos rtos; do
