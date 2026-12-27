@@ -1,6 +1,6 @@
 # Verification on pull requests and main
 
-GitHub Actions checks the 117 Lean modules, comparator failure controls
+GitHub Actions checks the 118 Lean modules, comparator failure controls
 and native quorum on both events. This public job needs only the pinned
 sources and Lean distribution. It has read-only permissions.
 
@@ -38,6 +38,8 @@ Nineteen [bitstream proofs](TVM.md#shuffle-programs-at-bit-boundaries)
 cover mixed instruction widths, charges and truncated exchanges.
 Twelve [streaming proofs](TVM.md#first-stopping-instruction-in-a-shuffle-stream)
 cover early exits and partial final instructions.
+Ten [transit proofs](BLOCKS.md#one-message-in-transit)
+cover forwarding fees, account handoffs and marked returns.
 Twelve [variable record checks](BRIDGE.md#variable-record-boundaries)
 cover framing independently of command evaluation.
 Seven [outstanding message checks](RECOVERY.md#outstanding-messages-after-restart)
@@ -59,11 +61,11 @@ The intake model needs no additional native corpus.
 The [plain send audit](check/trials/README.md) checks 12 additional Lean
 theorems and compares 17,740 intermediate and final rows with the pinned
 C++ and Rust settlement functions. These declarations and the compound
-stack declarations are counted separately from the 117 modules.
+stack declarations are counted separately from the 118 modules.
 
 The hosted [compound stack audit](check/compound/README.md) separately
 checks 70 Lean declarations and a pinned transcript for 40,899 requests.
-It runs on the repository checkout before the 117-module check.
+It runs on the repository checkout before the 118-module check.
 Rattle executable and native stack comparisons are available locally
 through the audit's optional arguments.
 
@@ -72,8 +74,8 @@ The [extension pair audit](check/extensions/README.md) checks another
 The hosted job uses the same pinned public TOS object already fetched for
 round 2 to reconstruct all 14 plans. It also checks 25 synthetic
 repeated-read rows. Neither native VM nor the Rattle compiler runs in
-this hosted step. Its declarations are separate from the 5,591 in the
-117 modules.
+this hosted step. Its declarations are separate from the 5,601 in the
+118 modules.
 
 Hosted controls check the [function inventory](BRIDGE.md#function-inventory)
 against the current Rattle sources, proof manifests and decision tables.
@@ -293,7 +295,7 @@ scripts. To post aggregate statuses with the authenticated GitHub CLI,
 pass `--publish` as the third argument. This option requires commit status
 write permission. No logs, local paths or native material are posted.
 
-The runner requires the 117 Lean modules, all fifteen theorem artifacts,
+The runner requires the 118 Lean modules, all fifteen theorem artifacts,
 the shared-expression and symbolic checks, native executions, comparator
 failures, the separate quorum failure, 391 other shell mutation failures,
 nine extension pair mutations and restoration. It checks the receipt

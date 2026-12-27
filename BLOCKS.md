@@ -369,3 +369,29 @@ envelopes, a consistent state balance map and the externally supplied
 labels. It covers single-currency internal transfers under the
 existing version and amount conditions. It leaves native decoding,
 envelope lookup and the rest of execution outside the proof.
+
+## One message in transit
+
+[Transit](check/block/Transit.lean) links decoded internal transactions
+between two distinct masterchain accounts. A delivery consumes the one
+pending envelope and produces at most one new envelope to the other
+account. The old state label must equal the current label for that account.
+The other account retains its state. The check reuses the decoded balance
+equation and the reconstructed burn. The supplied envelope includes an
+opaque message identifier, both addresses, value, creation time, forwarding
+fee ceiling, remaining fee and bounce flags.
+
+An intermediate routing step keeps all message fields except the remaining
+fee. It charges exactly the reduction in that fee. A final import takes
+the entire remaining fee as routing income. Only the message value enters
+the transaction balance equation. Across every accepted finite sequence,
+the sum of both balances, pending value and remaining fee, transaction
+fees, routing fees and burned value stays constant.
+
+For two consecutive deliveries separated by a routing step, the accounts
+alternate. If the second transaction returns a marked bounce and a third
+receives it after another routing step, the third starts from the first
+transaction's ending state. The model checks reversed addresses and flags.
+It takes the decoded message association, balance lookup and transaction
+results as inputs. It does not derive a bounce from VM failure, price a
+route, validate a physical route, or establish eventual delivery.
