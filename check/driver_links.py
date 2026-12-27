@@ -24,7 +24,7 @@ PINS = {
     "tvm_replay/src/main.rt": "43b413f993aa8727095bc38f294db370d249f85499d6b92d4b7a71e78b1e7631",
 }
 # Bind the reviewed function-to-fact assignments, including the four shared routes.
-LINK_PIN = "96646e88a056122b66de92a68640772222462de608f1fb236aa8f98a26ee23b9"
+LINK_PIN = "5a438ce8c39cfcb9b1e9139e2006f79518e7c1cd9af1d5d8f4a26b6fcab17c7c"
 
 
 def read(path):

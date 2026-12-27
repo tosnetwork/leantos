@@ -116,7 +116,7 @@ C++ and Rust settlement functions. These declarations and the compound
 stack declarations are counted separately from the 159 modules.
 
 The hosted [compound stack audit](check/compound/README.md) separately
-checks 148 Lean declarations, including 53 on dynamic stack and tuple
+checks 163 Lean declarations, including 68 on dynamic stack and tuple
 commands, fourteen mutable helper and dispatch reports in a separate module, and a pinned transcript for 40,899 compound requests.
 The private suite also checks fifteen mutable helper and dispatch maps with AnTT.
 The hosted audit runs on the checkout before the 159-module check.
