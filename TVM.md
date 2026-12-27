@@ -2242,3 +2242,24 @@ the trailing byte in `3f ff` is reached. Cost 68 suffices to report the
 underflow. With sixteen entries the pop succeeds and the next byte is
 outside this model. A small budget can exhaust before reaching such a
 byte, so a single exhaustion report does not establish trace coverage.
+
+### Metering decoded shuffle plans
+
+[ShuffleBatch](check/vm/ShuffleBatch.lean) takes a list of already decoded
+instructions. Each supplies a fee and a valid plan of stack moves. The
+flattened moves determine the required depth and output slots. Fees and
+step counts retain instruction boundaries. A single instruction agrees
+with Compound.metered on its exit code, attempted gas and successful stack.
+
+A successful prefix with its instruction fees paid passes the updated
+stack, cumulative charge and step count to the suffix. Finishing the whole
+plan also requires five units for implicit return. At the first instruction
+lacking an operand after such a prefix, the model attempts the instruction
+fee before the extra 50 units for the exception. It distinguishes running
+out of gas at either charge from a paid underflow. None of those three
+branches executes the remaining instructions.
+
+The examples use a helper that selects a single-byte move or a compound
+plan. The proofs assume the plans and fees as inputs. They do not establish
+bitstream decoding, fee selection for encoded inputs, invalid plan behavior
+or native resource bounds.
