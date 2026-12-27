@@ -25,7 +25,7 @@ The [extension pair audit](check/extensions/README.md) checks another
 The hosted job uses the same pinned public TOS object already fetched for
 round 2 to reconstruct all 14 plans. It also checks 25 synthetic
 repeated-read rows. Neither native VM nor the Rattle compiler runs in
-this hosted step. Its declarations are separate from the 4,636 in the
+this hosted step. Its declarations are separate from the 4,655 in the
 thirty-two modules.
 
 Hosted controls check the [function inventory](BRIDGE.md#function-inventory)
@@ -807,4 +807,4 @@ comparison before checking the restored code. It runs in the full
 native suite with `CODEC_TOOLS`. The hosted Lean count is unchanged.
 
 The [neighbour queue audit](RECOVERY.md#finite-neighbour-queues) adds
-18 reports and six executable guards in a separate recovery module.
+37 reports and twelve executable guards in a separate recovery module.
