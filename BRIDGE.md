@@ -721,7 +721,7 @@ It does not verify the text parser, extraction from Rattle or compiled code.
 
 ### Mixed replay records
 
-The restored TVM pass composes the division model with twenty-three more
+The restored TVM pass composes the division model with twenty-five more
 commands. Each route uses the earlier route as its fallback. Each
 `routeExact` proof relates the driver calculations to their Machine
 counterparts at the same decoded inputs.
@@ -730,6 +730,7 @@ counterparts at the same decoded inputs.
 |---|---|---|
 | 2018–2020 | ReplayFlow | Reference targets, argument passing and exceptions |
 | 2022–2023 | ReplayControl | Registers and exit flow |
+| 2021 and 2048 | ReplayLoops | Single and nested loops |
 | 2025 | ReplayPage | Debug payloads and page selection |
 | 2030–2035 | ReplayState | Parameters, globals, addresses, dictionary wire fields, division and configuration queries |
 | 2036–2038 | ReplayDict | Dictionary reads, updates and prefix operations |
@@ -754,6 +755,16 @@ root pair is selected. A failure keeps the saved pair and exhaustion
 reports the cumulative attempted charge. This is a projected settlement
 rule with the entry conditions supplied by the caller.
 
+[ReplayLoops](check/bridge/ReplayLoops.lean) handles the five arguments
+of 2021 and the six of 2048. The meter stops at the first unpaid step.
+For 2021 the projected trace uses a bounded prefix for large repeat
+counts and for countdowns starting at zero. The truncation proof uses
+positive cycle costs. The sentinel bound assumes a budget at most 4096.
+For 2048 an induction over outer visits accounts for early exhaustion,
+value updates and the final charge. Each inner visit uses an expanded
+list of costs. The translation from the driver loops to these traces
+still requires source comparison.
+
 [ReplayStream](check/bridge/ReplayStream.lean) proves that both
 streams agree on every list of natural numbers at every fuel limit.
 `boundary` shows that a row consumes exactly its declared width.
@@ -761,12 +772,12 @@ streams agree on every list of natural numbers at every fuel limit.
 `retained` preserves the outputs of a completed prefix when the remaining
 tokens are rejected or outside these routes. An unknown opcode with fuel
 remaining is outside this model. A truncated record or invalid key is
-refused. The two streams share framing, so fourteen independent compile-time
+refused. The two streams share framing, so twenty independent compile-time
 checks fix the widths, two-record output, truncated suffix, key limit and
 outside case. With a completed prefix, a trailing key and command 2025
 without its four arguments now produce a refusal. An unknown command
 still stops outside the model. Both preserve the completed prefix.
-The inventory now checks 169 replay results including the
+The inventory now checks 184 replay results including the
 40 for division. Text parsing and source extraction remain separate.
 
 For 2022 and 2023 the [control projections](check/bridge/ReplayControl.lean)

@@ -1,5 +1,5 @@
 namespace ReplayStream
-open ReplayPage (route lengthFor routeExact Tokens)
+open ReplayLoops (route lengthFor routeExact Tokens)
 
 structure Row where
   key : Nat
@@ -117,6 +117,15 @@ theorem retained (rs : List Row) (tail : Tokens) (fuel : Nat) (limit : rs.length
 -- Fix the framing shared by the two streams independently of their equality.
 #guard [2018,2019,2020].map lengthFor == [8,6,5]
 #guard [2022,2023].map lengthFor == [5,5]
+#guard [2021,2048].map lengthFor == [5,6]
+#guard stream true 3 [1,2021,4096,0,0,3,1,9,2025,496,1,32768,49,2,2048,0,0,0,2,3,4096] =
+  (.complete,[[1,0,128,100,45,9],[9,0,49,7],[2,0,428,100,51,9]])
+#guard stream true 2 [3,2021,4096,3,0,0,1,4,2048,1,1,3,7,2147483647,4096] =
+  (.complete,[[3,14,4100,4100],[4,14,4105,4105]])
+#guard stream true 2 [1,2021,4096,0,0,3,1,2,2048,0,0,0,2,3] =
+  (.refused,[[1,0,128,100,45,9]])
+#guard stream true 1 [1,2021,4096,7,0,33,0] = (.refused,[])
+#guard stream true 1 [2,2048,0,0,0,0,2147483648,4096] = (.refused,[])
 #guard lengthFor 2025 == 4
 #guard stream true 2 [9,2025,496,1,32768,49,7,2028,2,4,6,8,2,44,4096] =
   (.complete,[[9,0,49,7],[7,5,102,0]])
