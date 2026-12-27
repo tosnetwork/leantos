@@ -340,3 +340,32 @@ non-overflowing domain. The model assumes decoded field widths,
 successful message and state decoding, and the supplied dictionary
 iteration. It omits outgoing message numbering, storage and error
 diagnostics. The seven reports concern this projection.
+
+## Decoded transaction projections
+
+[BurnTransactions](check/block/BurnTransactions.lean) derives both
+the time and state row and the monetary receipt from a single record
+per key. The record includes a decoded internal input, the total fee,
+the outgoing count and internal messages paired with their envelope
+fees. The export sum uses each message value plus its remaining
+forwarding fee. The count must fit 15 bits and equal the list length.
+A stable map supplies balances for opaque account state labels.
+The execution burn is reconstructed from the inbound message.
+
+Given the transaction links, per-record economic checks and matching
+boundary balances, the account run reaches its declared final balance.
+The block theorem uses this result for both visits, retaining the
+visit checks and fee bounds. The seven reports do not assume two
+independent row and receipt tables or prior success of an account run.
+
+The projection follows 467db5f9 in `block/src/transactions.rs`
+at lines 1600–1650 and 1835–1842 and
+`rtos/src/validator/validate_query.rs` at lines 6016, 6091–6092
+and 6528–6534. These sections match 60298de3 at the same
+transaction lines and validator lines 5093, 5168–5169 and 5640–5646.
+The serialized transaction omits the execution burn. The theorem
+assumes successful decoding, a complete listing of the associated
+envelopes, a consistent state balance map and the externally supplied
+labels. It covers single-currency internal transfers under the
+existing version and amount conditions. It leaves native decoding,
+envelope lookup and the rest of execution outside the proof.
