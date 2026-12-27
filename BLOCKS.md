@@ -295,3 +295,20 @@ This projection assumes the account supplies all transaction fees and
 blackhole amounts. Export totals and post-balances are inputs. It does
 not derive the catalog, transaction results or execution order from
 native storage, or establish rollback of attempted native updates.
+
+## Account interleaving
+
+[BurnAccounts](check/block/BurnAccounts.lean) groups ordinary receipts by
+masterchain account and logical time. Each account appears once and
+lists strictly increasing times. Each visit must use only listed
+accounts and match their complete local sequences. These checks imply
+that the composite keys are unique and that the visits are permutations.
+Different accounts may use the same logical time.
+
+Transaction fees sum first within each account and then across accounts.
+Both visits have the same sum. Given successful bounded settlements
+for every account, the block conserves the combined balances under the
+fee and burn bounds of the single-account model. The shared catalog
+supplies all transaction fees and blackhole amounts. This projection
+does not check native time intervals, state links, dictionary encoding
+or transfers between accounts.
