@@ -2428,3 +2428,19 @@ executable. It does not verify host argument parsing, printing, compiler
 translation, every machine bound or acceptance by a production node.
 The layout and decoder projections are hand-modeled. These checks leave
 the separate public decision catalog unchanged.
+
+### Reading a mixed stream in chunks
+
+[StreamCut](check/cells/StreamCut.lean) repeatedly applies the mixed
+first-frame reader to byte lists. Each successful step consumes the
+declared size, and the final suffix admits no further first frame.
+For any finite partition, retaining that suffix and appending the next
+chunk produces exactly the same ordered results and remaining bytes as
+a single pass. A strict prefix of a valid next frame after a complete
+stream stays buffered in full.
+
+The caller retains bytes from the last successful boundary. The result
+makes no assumption about the physical cursor after a failed read. The
+reader uses the same ordinary generic frames without a checksum as
+PlainFrame. It stops at an unrecognized suffix without classifying the
+failure as permanent or requesting a specific number of additional bytes.
