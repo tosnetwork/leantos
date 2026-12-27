@@ -2131,3 +2131,26 @@ For two present level-zero roots, COMMIT checks both depths. A positive
 body exception costs another 50 after the cumulative fetch charge.
 The statements exclude automatic commit, exception handlers and
 rollback. They do not prove native equivalence for arbitrary programs.
+
+## Programs of single-byte shuffles
+
+[ShuffleProgram](check/vm/ShuffleProgram.lean) covers straight-line programs
+of any finite length in CP0 ranges `00–0F` and `12–3F`. The decoder excludes
+the longer forms starting at `10` and `11`. Stack positions count from the top.
+The model uses the existing Machine definitions for instruction requirements,
+depth changes and positions. The singleton theorem recovers the Machine receipt.
+
+The minimum initial depth is computed backwards. A push supplies one slot to
+the suffix. A pop consumes one. Concatenation checks the suffix requirement
+at the depth produced by the prefix. Every output of a successful execution
+comes from an in-bounds input position. Two output positions agree for every
+assignment of natural values exactly when they refer to the same input slot.
+
+Each instruction costs 18. A successful program also pays 5 for one implicit
+return. After a paid valid prefix, a missing operand costs the next instruction
+charge followed by 50 for exception handling. Falling short at either event
+reports its attempted cumulative cost with internal code 14 (external −14).
+Paying both reports underflow 2. The model separates failure payloads from
+ordinary output and assumes a fresh execution with no earlier commit or
+custom exception handler. It does not certify native decoding, object identity,
+resource limits or the compiled implementations.

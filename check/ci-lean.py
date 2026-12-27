@@ -42,6 +42,7 @@ EXPECTED = {
     "restart/Restart": 5,
     "elector/Elector": 13,
     "vm/Machine": 2094,
+    "vm/ShuffleProgram": 14,
     "vm/RejectedDispatch": 6,
     "vm/PaidEffects": 6,
     "vm/GeneralWire": 36,
