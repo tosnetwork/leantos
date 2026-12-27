@@ -2086,3 +2086,26 @@ code cell of at most 127 bytes without references, index or checksum.
 The local v16 and v17 replay uses fourteen public fixtures, suite success
 at tag one and path depth one. It does not establish general event
 generation, malformed input coverage or external library behavior.
+
+## Unassigned instruction dispatch
+
+[RejectedDispatch](check/vm/RejectedDispatch.lean) reuses Machine.decode
+for an unassigned instruction or an instruction disabled by the version.
+The attempted fetch costs 10. A funded fetch leads to an exception charge
+of 50. If either stage exceeds the budget, exit −14 records the attempted
+total. A fully paid rejection exits with 6 and a zero on the stack.
+
+The byte reader takes a supplied classification of the next three bytes
+in big-endian order. The unsupported instruction must be distinct from
+NOP and COMMIT. With sufficient parser fuel, any finite prefix of these
+two instructions is recovered and the suffix after rejection is ignored.
+The firstUnpaid theorem covers a shortfall in the prefix. With a paid
+prefix, fromBytes relates parsing to the exit, attempted charge, steps,
+commit flag and stack. The model does not claim general rollback or
+execution of arbitrary preceding instructions.
+
+Local replay checked both endpoints of each of 122 unassigned intervals
+for v16 and v17 with three prefixes and 21 budgets. The separate exhaustive
+Rust dispatch comparison covered all 24-bit prefixes in both versions.
+This enumeration checks classification only. The corresponding tables
+share a source and are not independent protocol definitions.
