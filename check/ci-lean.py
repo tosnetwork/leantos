@@ -30,6 +30,7 @@ EXPECTED = {
     "certificates/Rules": 7,
     "finality/Finality": 6,
     "block/Block": 5,
+    "block/BlockCommand": 34,
     "block/Intake": 33,
     "block/BurnFlow": 16,
     "block/Blackhole": 9,
