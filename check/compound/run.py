@@ -22,6 +22,7 @@ MODULES = (
     "Mutable",
     "CommandBase",
     "DynamicCommand",
+    "DynamicRoute",
     "TupleCommand",
     "Audit",
 )
@@ -77,6 +78,20 @@ COMMAND_REPORTS = {
         "DynamicCommand.entryExact",
         "DynamicCommand.allTokens",
         "DynamicCommand.retained",
+        "DynamicRoute.domain",
+        "DynamicRoute.actual",
+        "DynamicRoute.code",
+        "DynamicRoute.bounded",
+        "DynamicRoute.unary",
+        "DynamicRoute.normalized",
+        "DynamicRoute.model",
+        "DynamicRoute.route",
+        "DynamicRoute.selector",
+        "DynamicRoute.retained",
+        "DynamicRoute.tags",
+        "DynamicRoute.payload",
+        "DynamicRoute.full",
+        "DynamicRoute.linked",
     ],
     "tuple_result": [
         "TupleCommand.padExact",
@@ -103,6 +118,17 @@ COMMAND_REPORTS = {
         "TupleCommand.retained",
     ],
 }
+
+
+def check_context(source):
+    """Bind the manual stack projection to the reviewed input builder."""
+    context = source[source.index("def context(") : source.index("def registry(")]
+    arguments = source[source.index("NULL = ") : source.index("def dynamic_rows(")]
+    require(
+        hashlib.sha256((context + arguments).encode()).hexdigest()
+        == "01dd6d2cf63c63668d7199fffbd4a3684e76b3811c6bcd9c98a8c08cc63ccf10",
+        "dynamic context changed",
+    )
 
 
 def command_base():
@@ -168,10 +194,16 @@ def compile_all(temp):
     for name in MODULES:
         path = temp / (name + ".lean")
         if name == "Audit":
-            require(len(names) == len(set(names)) == 134, "theorem inventory")
+            require(len(names) == len(set(names)) == 148, "theorem inventory")
             command_names = [x for group in COMMAND_REPORTS.values() for x in group]
             require(
-                [x for x in names if x.startswith(("DynamicCommand.", "TupleCommand."))]
+                [
+                    x
+                    for x in names
+                    if x.startswith(
+                        ("DynamicCommand.", "DynamicRoute.", "TupleCommand.")
+                    )
+                ]
                 == command_names,
                 "command reports",
             )
@@ -185,7 +217,8 @@ def compile_all(temp):
                 "mutable stack reports",
             )
             path.write_text(
-                "import TupleCommand\n" + "".join(f"#print axioms {x}\n" for x in names)
+                "import DynamicRoute\nimport TupleCommand\n"
+                + "".join(f"#print axioms {x}\n" for x in names)
             )
         if not path.exists():
             src = (HERE / path.name).read_text()
@@ -380,6 +413,7 @@ def main():
     ordinary = (HERE / "Ordinary.lean").read_text()
     spans = verify_registry(ranges)
     audit(src, lib, ordinary)
+    check_context((ROOT / "check/round12.py").read_text())
     methods = re.findall(r"^    fn (\w+)\(", src.split("fn compound(")[0], re.MULTILINE)
     require(
         ["Stack." + method for method in methods]

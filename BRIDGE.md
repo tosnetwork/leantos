@@ -128,7 +128,7 @@ The [method checker](check/stack_contracts.py) adds the postcondition
 reports for these methods to the existing entries. See the
 [stack audit](check/compound/README.md) for bounds and assumptions.
 
-The 300 references in these two tables identify 297 distinct theorems.
+The 314 references in these two tables identify 311 distinct theorems.
 Four calls for selectors 2041 through 2044 share `ReplayCalls.routeExact`.
 Their evidence covers guards, dispatch, charging and tagged output with
 opaque result words. The operations producing those words remain outside
