@@ -2284,3 +2284,25 @@ An unsupported head, short operand or invalid plan causes the decoder
 to reject the whole list even after a valid prefix. This is a domain
 check. It does not predict the cost of a malformed fetch, whether execution
 reaches it, the meaning of other VM instructions or partial-byte tails.
+
+### Pricing an invalid shuffle fetch
+
+[ShuffleFault](check/vm/ShuffleFault.lean) takes a supplied list of valid
+steps and invalid tokens with supplied prices. A valid prefix followed by
+an invalid token exits with code 6 exactly when the stack can execute the
+prefix and gas covers the prior bill, prefix, invalid dispatch and 50 for
+the exception. With one unit less and a successful prefix execution,
+the result is code 14. An earlier stack shortage or exhausted budget
+can prevent the invalid fetch. A clean list agrees with ShuffleBatch.
+
+For the selected classes, invalidFee reads bits most significant first.
+It passes the first byte, the next four bits as a nibble and the original
+bit count to partialFee. Missing lookahead bits are padded on the right
+with zeros. Only fields obtained this way describe a real suffix.
+An empty suffix has no price. The unassigned hexadecimal prefixes 548–54f
+and 6c0 cost 10. A short registered instruction in this profile costs
+10 plus its full width of 8, 16 or 24 bits. An absent price
+leaves instruction validity undecided.
+
+The token results do not derive the split into prefix and suffix from
+arbitrary raw bits or cover all invalid operands.
