@@ -2001,3 +2001,24 @@ The example includes an immediate payment, an old visit, a new payment
 and a repeated read. The proofs assume the observations and mappings
 above. They do not derive them from storage, establish a native visit
 order or guarantee recovery after an arbitrary failure.
+
+## Payments for distinct imports
+
+[ObservedLabels](check/recovery/ObservedLabels.lean) checks the label map
+on identifiers in counted imports and visited prefixes of a given history.
+The same identifier may appear repeatedly. Different observed identifiers
+must have different labels. This finite check allows any behavior outside
+the observed set.
+
+With `checkedBlocks` using `credited src` and no repeated credit label
+in the history, each counted import's label selects exactly one transaction
+in its block and the same single transaction in the ledger. Without label
+separation, two fresh imports can share that one transaction, as the
+one-payment example shows. With separation, different imports select
+different transaction keys. Reading in import order recovers the original
+label sequence and preserves its length, even if ledger order differs.
+
+These results assume the supplied views, source mapping, event lists and
+prior credits. They concern counted imports in a finite history. They do
+not require all visits to be paid, establish eventual delivery, or verify
+that a native identifier was read correctly.
