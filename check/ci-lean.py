@@ -132,6 +132,7 @@ EXPECTED = {
     "cells/StreamCut": 11,
     "cells/PacketList": 11,
     "cells/Reencode": 12,
+    "cells/SharedView": 6,
     "cells/CheckedFrame": 15,
     "recovery/Recovery": 149,
     "recovery/ArchiveQueue": 9,
@@ -149,6 +150,7 @@ EXPECTED = {
     "recovery/Receipts": 6,
     "recovery/Prefix": 3,
     "recovery/Reopen": 7,
+    "recovery/RepeatRead": 1,
     "recovery/Carry": 10,
     "recovery/Inclusion": 7,
     "recovery/ValueFlow": 9,
@@ -268,6 +270,7 @@ def audit(d, module):
         "cells/Reachable",
         "cells/PacketList",
         "cells/Reencode",
+        "cells/SharedView",
         "recovery/Recovery",
         "recovery/PairedHistory",
         "recovery/PairedEffects",
@@ -415,6 +418,15 @@ def audit(d, module):
         prefix = "BurnFlow.Flow.Blackhole.SelfRoute.RetryTrace."
         if proofs != [prefix + name for name in names]:
             raise ValueError("review self-send trace reports")
+    if module == "cells/SharedView":
+        names = ("fixed", "forward", "route", "sharedPaths", "contents", "identical")
+        prefix = "Cells.SharedGraph.Multiple.SharedView."
+        if proofs != [prefix + name for name in names]:
+            raise ValueError("review shared view reports")
+    if module == "recovery/RepeatRead":
+        name = "PairedHistory.Readback.Receipts.Reopen.replay"
+        if proofs != [name]:
+            raise ValueError("review repeated read reports")
     if module == "recovery/ParcelHistory":
         names = (
             "history",
