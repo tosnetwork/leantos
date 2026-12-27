@@ -2306,3 +2306,34 @@ block and state labels, a complete unbranched sequence of descriptors
 for one unsplit workchain, correct transaction decoding and faithful
 queue extraction. These proofs do not authenticate a catalog, establish
 storage durability or infer successful reads from missing entries.
+
+## Pending queues
+
+[Pending](check/recovery/Pending.lean) reads the outgoing queue from the
+first reference of the selected state. It traverses the augmented dictionary
+in left-to-right order using the existing label decoder. At each leaf it
+reads a 352-bit routing and message key, the leaf augmentation and enqueue time,
+and the remaining forwarding fee from a referenced envelope. The scan
+uses the message and envelope labels, leaf augmentation and remaining fee.
+On a well-formed queue, the leaf augmentation is the emission time.
+It falls back to the message creation time when the envelope omits
+`emitted_lt`. The scan does not read the creation field of the message
+or require equality of these two times.
+Queue order comes from the dictionary, including the 96 routing bits.
+
+Given a bidirectional certificate and equal root indices, the ordered
+leaf result agrees across physical layouts. With the same block catalog
+and label table, loading fails on both sides or succeeds with related
+sources. The lookup slots may differ. This derives the queue lookup
+correspondence used by Project. For aligned lists, a successful first
+load and snapshot yield the same snapshot on the other side. Inserting
+that read immediately after the first preserves the scan result.
+
+This projection assumes well-formed ordinary states and regular
+intermediate addresses. The fee reader accepts envelope tags 4 and 5
+and leaves version two metadata uninterpreted. It does not validate the
+rest of the queue information or recompute internal augmentation.
+Labels are external. The first matching entry for each full key must
+identify the message and envelope throughout the paired reads. A
+changed envelope for the same key requires a new check of that premise.
+The proof makes no claim about write durability or delivery deadlines.

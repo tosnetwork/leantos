@@ -164,6 +164,7 @@ EXPECTED = {
     "recovery/Restore": 6,
     "recovery/QueueFrontier": 14,
     "recovery/QueueLabels": 21,
+    "recovery/Pending": 5,
     "recovery/QueueSelection": 18,
     "recovery/QueueHistory": 11,
     "recovery/Catchup": 18,
@@ -290,6 +291,7 @@ def audit(d, module):
         "recovery/Reopen",
         "recovery/RepeatRead",
         "recovery/Project",
+        "recovery/InclusionMeta",
         "recovery/Frontier",
         "recovery/Schedule",
         "recovery/Coverage",
@@ -461,6 +463,10 @@ def audit(d, module):
         names = ("earliest", "stable", "ticketEq", "linked")
         if proofs != ["Materialize.Inclusion." + name for name in names]:
             raise ValueError("review inclusion metadata reports")
+    if module == "recovery/Pending":
+        names = ("ordered", "pair", "together", "replay", "status")
+        if proofs != ["Materialize.Pending." + name for name in names]:
+            raise ValueError("review pending queue reports")
     if module == "recovery/ParcelHistory":
         names = (
             "history",
