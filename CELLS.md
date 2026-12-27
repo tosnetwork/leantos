@@ -2131,3 +2131,20 @@ test changes the limit comparison to reject equality, requires an
 admission counterexample, restores the extract and verifies both
 harnesses. The concrete budget error replaces the generic error
 wrapper. The check observes acceptance and the updated counter only.
+
+## Ordered graphs with pruned leaves
+
+[PrunedChain](check/cells/PrunedChain.lean) starts with a pruned leaf
+and permits zero or more ordinary parents. [SharedGraph](check/cells/SharedGraph.lean)
+extends the construction to forward references, including repeated slots.
+[GraphInverse](check/cells/GraphInverse.lean) checks the reverse direction
+from accepted wire records. [GraphModes](check/cells/GraphModes.lean)
+relates both traversal directions and the six supported combinations
+of index, cache and checksum flags. Cache bits require an index.
+
+The graph codec uses root zero, whole-byte ordinary payloads, pruned
+leaves, one-byte references and two-byte offsets. It admits 1 to 255
+rows without an extra observation table. Cached offsets require a body
+of at most 32,767 bytes. The results assume fitting tables, valid depths
+and externally supplied labels. They preserve the given ordering and
+leave label generation and canonical mode 27 outside the model.

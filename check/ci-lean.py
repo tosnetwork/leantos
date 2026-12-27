@@ -1,4 +1,4 @@
-"""Recheck forty-three Lean modules without needing the private native replay corpus."""
+"""Recheck forty-seven Lean modules without needing the private native replay corpus."""
 
 import os
 import re
@@ -40,6 +40,10 @@ EXPECTED = {
     "cells/Cells": 1098,
     "cells/Overlay": 43,
     "cells/Prefixes": 307,
+    "cells/PrunedChain": 23,
+    "cells/SharedGraph": 9,
+    "cells/GraphInverse": 10,
+    "cells/GraphModes": 9,
     "recovery/Recovery": 149,
     "recovery/ArchiveQueue": 9,
     "recovery/NeighborQueue": 37,
@@ -69,6 +73,9 @@ def audit(d, module):
         "block/Block",
         "cells/Cells",
         "cells/Overlay",
+        "cells/PrunedChain",
+        "cells/SharedGraph",
+        "cells/GraphInverse",
         "recovery/Recovery",
         "recovery/ArchiveQueue",
         "recovery/NeighborQueue",
