@@ -1064,6 +1064,7 @@ REPLAY = {
         "stableSize",
         "stableSpan",
         "truncated",
+        "dedicated",
     ],
     "ReplayVariable": [
         "depthsExact",
@@ -1146,6 +1147,15 @@ REPLAY = {
         "literalExact",
         "variableExact",
         "paidExact",
+        "routeExact",
+    ],
+    "ReplayCalls": [
+        "cost",
+        "row",
+        "extraEq",
+        "billExact",
+        "accepts",
+        "opaqueResult",
         "routeExact",
     ],
     "ReplayStream": [

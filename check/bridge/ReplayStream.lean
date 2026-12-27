@@ -1,5 +1,5 @@
 namespace ReplayStream
-open ReplayPayload (route routeExact Tokens)
+open ReplayCalls (route routeExact Tokens)
 open ReplaySpan (lengthFor span stableSpan)
 
 structure Row where
@@ -123,6 +123,20 @@ theorem retained (rs : List Row) (tail : Tokens) (fuel : Nat) (limit : rs.length
       simp only [Option.map_some]
       simp [ih n (by simpa using limit) ok]
 -- Fix the framing shared by the two streams independently of their equality.
+#guard stream true 1 [0,2041] = (.refused,[])
+#guard stream true 2 [8,2025,240,5,1,31,4,2041] = (.refused,[[8,0,31]])
+#guard stream true 1 [1,2041,0,0,0,0,800] = (.complete,[[1,0,76,0,0,0,32]])
+#guard stream true 1 [2,2042,0,0,4000] = (.complete,[[2,0,31,0,2]])
+#guard stream true 1 [3,2043,0,0,100000] = (.complete,[[3,0,61039,1,61000]])
+#guard stream true 1 [4,2044,0,0,100000] = (.complete,[[4,0,3339,1,1]])
+#guard stream true 1 [1,2041,0,1,0,0,800] = (.refused,[])
+#guard stream true 1 [2,2042,3,2,4000] = (.refused,[])
+#guard stream true 1 [3,2043,9,1,100000] = (.refused,[])
+#guard stream true 1 [4,2044,0,0,33] = (.complete,[[4,14,34,34]])
+#guard stream true 1 [4,2044,0,0,34] = (.refused,[])
+#guard stream true 1 [4,2044,0,0,3333] = (.refused,[])
+#guard stream true 1 [4,2044,0,0,3334] = (.complete,[[4,14,3339,3339]])
+#guard stream true 1 [4,2044,0,2,84] = (.complete,[[4,2,84,0]])
 #guard [2000,2002,2005,2006,2008,2009,2024].map lengthFor == [2,6,7,6,6,6,5]
 #guard stream true 2 [1,2000,1000,2,131,255,2,2002,5,1000,2,2,0,1,1,1,1] =
   (.complete,[[1,0,31],[2,0,31,1]])
@@ -197,8 +211,8 @@ theorem retained (rs : List Row) (tail : Tokens) (fuel : Nat) (limit : rs.length
   (.refused,[[23512,5,102,0]])
 #guard stream true 1 [2^64,2046,4,65,45] = (.refused,[])
 #guard stream true 2 [8,2025,240,5,1,31,4,2025] = (.refused,[[8,0,31]])
-#guard stream true 2 [8,2025,240,5,1,31,4,2041] = (.outside,[[8,0,31]])
-#guard stream true 1 [0,2041] = (.outside,[])
+#guard stream true 2 [8,2025,240,5,1,31,4,999999] = (.outside,[[8,0,31]])
+#guard stream true 1 [0,999999] = (.outside,[])
 end ReplayStream
 #print axioms ReplayStream.boundary
 #print axioms ReplayStream.mixed
