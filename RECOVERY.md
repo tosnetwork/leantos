@@ -1788,3 +1788,34 @@ QueueFrontier. This is conditional on the construction relation.
 The parser starts with bits from a readable cell. It does not verify
 cell loading, pruning, neighbour selection, root completeness, leaf
 payloads or whether arbitrary stored timestamps follow the augmentation.
+
+### Selecting neighbour roots
+
+[QueueSelection.lean](check/recovery/QueueSelection.lean) models
+`ab768332` at `rtos/src/validator/out_msg_queue.rs` lines 2084–2125 and
+`block/src/dictionary/mod.rs` lines 1971–2032 and 2046–2074.
+The manager skips disabled neighbours. The state constructor uses
+all supplied states, represented by setting each enabled flag to true.
+An empty dictionary or a missed prefix contributes no root.
+
+The model retains the accumulated key at each node. A query ending
+inside a compressed label keeps the entire subtree. A longer query
+can descend at most one branch. Rewriting the projected root with
+its full accumulated label preserves its key and remaining budget.
+The witness uses the long encoding, without requiring a particular
+native choice between equivalent encodings.
+
+For enabled inputs with valid child links, full leaf identifiers and
+minimum-time augmentation, `rootsExact` gives the same message list as
+filtering every leaf by its complete key, including multiplicities.
+`completeSelection` preserves that multiset through sorting and a full
+trace. `selectedImports` relates counted keys to newly processed messages
+in the filtered input after an early exit. It still requires a sorted
+permutation of those roots, valid local insertion positions, unique
+message positions, legal processing transitions, accurate counts and
+matching lookups on visited imports.
+
+The result concerns the supplied sources and query. It leaves the live
+neighbour set, shard-key derivation, decoding of payloads and consistency
+of the stored augmentation to the caller. Combining snapshots from
+different heights need not satisfy the uniqueness assumption.
