@@ -254,7 +254,23 @@ def catalog():
             raise ValueError(f"review {len(missing)} {kind} including {missing[0]}")
     if len(public) != 359 or len(sources) != 443:
         raise ValueError("review decision and driver counts")
+    decision_map.payment_projection()
+    proof_names(decision_map.PAYMENT_REPORTS, [bridge / "PaymentDriver.lean"], "Pay")
+    if "payments.main" not in sources or "payments.main" in public:
+        raise ValueError("review payment driver entry")
     for k, row in sources.items():
+        if k == "payments.main":
+            yield (
+                *row,
+                "",
+                "",
+                " ".join("Pay." + n for n in decision_map.PAYMENT_REPORTS),
+                "parsed u128 arguments, empty initial history, per-step bounds",
+                "committed phases, account counters, balance and printed prefix",
+                "python3 check/decision_map.py",
+                "conditional driver projection, not a public decision",
+            )
+            continue
         if k not in public:
             yield (
                 *row,
