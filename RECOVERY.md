@@ -2068,3 +2068,28 @@ once. A partial group retains the unmatched amount when resumed.
 The model takes a fixed catalog and decoded fee fields. It does not derive
 the inclusion schedule, validate the completeness of the catalog, compute
 a burn rate or model a physical crash. Arithmetic uses natural numbers.
+
+## Deriving the first-inclusion catalog
+
+[Inclusion](check/recovery/Inclusion.lean) takes two separate sequences of
+decoded state updates and initial points for a masterchain and one shard.
+Each point includes a height, block label, state label, account balance
+and validator fees. Successive updates must agree on the full point.
+The master records include the shard descriptor height and block label.
+
+Each master record takes the next shard prefix through its descriptor
+height. The last included shard block must match that descriptor. With no
+new shard blocks, the old tip must match. All supplied blocks must be used.
+Filtering the resulting catalog recovers both input orders. Each shard
+record receives the height of the first master descriptor covering it.
+
+The model builds the fee table and checks Carry on that catalog. The
+starting account balances plus incoming value and recoveries equal the
+ending account balances plus outgoing value, transaction fees and inward
+fees. The service order preserves the transaction lists within each chain.
+The paired restart result now uses the generated catalog.
+
+The zero-burn and single-shard limits of Carry still apply. The input
+chains, labels, balances, messages and descriptor fields are supplied.
+This check does not prove how a node chooses a descriptor, decode blocks,
+authenticate labels or establish that an archive contains every block.
