@@ -2006,3 +2006,28 @@ uses one ordinary code cell with at most 127 bytes and no index or
 checksum. Equivalence of caller-supplied results after argument order
 conversion is a premise. The theorems leave external operations opaque
 and project saved state to a flag. Native fixture checks are separate.
+
+## Integer literals and quiet calls
+
+[WordLiterals](check/vm/WordLiterals.lean) models F926 and F93031.
+Each pushes a fixed integer with a charge of 26 or 34 respectively.
+The grammar includes DROP, DUP, SWAP, integer equality and COMMIT.
+A trace separates operand handling from payment of each charge.
+A funded sequence of pushes prepends the constants in reverse order
+and hands the remaining program the updated stack, charge and step count.
+
+[WordCalls](check/vm/WordCalls.lean) models F920 through F925 and
+B7F921 through B7F925. Quiet forms add eight units to the instruction
+charge. Both forms check depth and types before charging the body.
+A missing argument raises 2 and a wrong type raises 7. A refused call
+raises 5 in ordinary mode and pushes zero in quiet mode. A quiet success
+puts −1 above the ordinary result stack. F921 leaves no payload on success.
+The chain theorem covers funded calls whose modeled steps return normally.
+
+The interface supplies all call results. The optional unsigned input
+check covers F920 through F923. Conversions for F924 and F925 remain
+inside the interface. The v16 and v17 replay uses ordinary representable
+integers, non-integer placeholders and no extra stack transfer charges.
+Both grammars track commits with a flag. Packet proofs assume one
+byte-aligned ordinary code cell of up to 127 bytes without references,
+index or checksum. The two grammars are checked separately.
