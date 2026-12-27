@@ -2119,3 +2119,31 @@ This comparison assumes decoded native currency, zero minting and
 zero burning. The widths model successful arithmetic on that domain.
 The proof leaves decoding, extra currencies, native error ordering,
 state persistence and the selection of descriptors outside its scope.
+
+## Mint and burn amounts
+
+[Amounts.lean](check/recovery/Amounts.lean) compares the ten native
+amounts in a decoded value flow. On inputs where each side sums to less
+than 2^120, the 120-bit and conservative 256-bit models agree with
+natural-number equality. The 120-bit cap applies to the aggregate even
+when individual fields fit. A nonzero mint exercises this arithmetic
+interface only. Parameter 7 mints extra currencies, outside this model.
+
+The `settle` predicate checks the block equation, validator fee balance
+and net collection. When the prior point, height and fee labels agree,
+zero mint and both burns zero give exactly the earlier `update` test.
+For general amounts, `ledger` relates the same checks to the change in
+accounts plus validator fees. Both fee totals must also fit.
+Under net collection, fee burn cancels from the account equation.
+The separate burn still reduces funds and cannot be relabeled fee burn.
+
+For the masterchain fee calculation, `closing` uses the existing
+[BurnFlow](check/block/BurnFlow.lean) agreement on expected and collated
+fees. It requires the checked projection of transaction, inward, imported
+and created fees, a matching expected pair, imported creation at most
+imported fees, gross below 2^120, positive denominator and numerator
+at most 256 and at most half the denominator. The example with loss 2
+and collection 7 uses a model fraction of 1/2. The actual configuration,
+imported creation, separate burn and decoded fields remain inputs.
+These statements do not establish deployment reachability, currency
+decoding, block admission or persistence.
