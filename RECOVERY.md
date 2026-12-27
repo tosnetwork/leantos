@@ -1938,3 +1938,37 @@ pending and received labels partition the sends.
 These are statements about the projected history. They do not derive
 a native queue from storage, establish eventual delivery or count how
 many times a process executed an instruction.
+
+## Payments across paired reads
+
+[Once](check/recovery/Once.lean) groups transaction rows by a fixed
+block predicate. A later read can grow both groups, so the difference
+takes a suffix from each group separately. Given a successful paired
+read and collection, consistent outstanding labels at both endpoints
+and unique receipt labels in the final history, each old pending label
+that disappears has exactly one new transaction with that source.
+An already credited label has no new payment. The source map is given.
+
+[Frontier](check/recovery/Frontier.lean) checks a physical list after
+removing entries marked as already credited. It requires unique sends,
+unique receipts with sources, a correct marker on every physical entry,
+the retained list in emission order and a balanced count. These checks
+recover the exact outstanding sequence. A stale physical entry can remain
+without adding another payment.
+
+[Schedule](check/recovery/Schedule.lean) also allows a different physical
+order if the retained labels are distinct and all come from sends.
+The other marker, receipt and count conditions still apply. In that case
+the result is a permutation. First visits of initially pending labels
+resume at a cut by excluding labels seen before the cut. Assume that
+each initially pending label occurs in the visit stream exactly when it
+was credited in the interval. The first visits then enumerate removed
+labels up to permutation. With final receipt uniqueness, the linked
+transaction rows are a permutation of those obtained in old queue order,
+with one row per removed label and the same total fee.
+
+A two-block example checks a repeated read, a stale receipt, reversed
+payment order and a repeated visit. It also rejects inconsistent markers,
+missing labels and duplicates. These checks use a supplied catalog,
+visit stream and projections. They do not derive the visit condition
+from a native queue or prove that a process executes a transaction once.
