@@ -1709,3 +1709,31 @@ unique positions. With lower bounds on branch times, `allRoots` constructs
 a trace via sorting and applies the scan result. The construction leaves
 native insertion order, root enumeration, decoded metadata, per-message
 flags and the source of the counter as separate verification obligations.
+
+### Imports after a partial traversal
+
+A successful scan can stop before the iterator is exhausted. An empty
+prefix alone cannot justify success at a nonzero claim. The `early`
+predicate accepts the zero-count, zero-time shortcut or an explicit
+stop at the last visited message with no balance left. `earlySound`
+shows that any continuation gives the same result and visits exactly
+this prefix. Conversely, `earlyComplete` recovers this predicate from
+every accepted walk that leaves messages unread. Six additional guards
+include a premature end and a spurious read past the stopping point.
+
+The full-queue result `lookupWalk` requires lookups for all marked
+imports. For an early stop, `earlyImports` instead requires matching
+counted records only for checked imports in the observed prefix. The
+lookup uses the identifier as a key and determines time through the
+record's envelope. The starting count is the length of the filtered
+record list. The conclusion compares multisets of identifiers, so
+duplicates and unrelated entries cannot be hidden by equal cardinality.
+
+This second result uses `PartialTrace` for the observed steps. Each
+expansion preserves both children and the other pending roots. Each
+emission satisfies the local order and time bounds. A sorted remaining
+forest with valid branch bounds supplies a continuation via `hasTrace`.
+The proof still assumes unique positions and legal processing changes
+over the entire original forest. It gives no evidence that the native
+iterator actually decoded every root or that the atomic counter was
+loaded from the specified record list.
