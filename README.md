@@ -90,6 +90,8 @@ cover two simultaneous payouts and restarts of isolated executors.
 
 [Round 7](BLOCKS.md) compares both clients on 366 accepted blocks and 26
 refusals, then checks ordered receipt accounting and atomic publication.
+A separate [intake model](BLOCKS.md#old-messages-in-two-consecutive-admission-phases)
+checks 25 possible count pairs under explicit queue and timing assumptions.
 
 ## Fixed-session finality
 
@@ -113,7 +115,7 @@ four-way cases and 367 model-only fault and availability cases.
 
 ## Reproduce
 
-GitHub Actions checks the thirty Lean modules, failure controls and the
+GitHub Actions checks the thirty-one Lean modules, failure controls and the
 pinned Lean, C++ and Rust quorum comparison. [Full verification](CI.md)
 requires the separate `leantos/full` commit status from the trusted coordinator.
 Run the full checks below to include Rattle and the AnTT proofs.

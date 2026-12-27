@@ -81,6 +81,66 @@ state links. The [recovery trace](RECOVERY.md#restarting-the-reconstructed-tree)
 reconstructs this tree when the durable block and claim cursors reopen.
 Equivalence of the full production transition remains M3.
 
+## Old messages in two consecutive admission phases
+
+The [intake model](check/block/Intake.lean) studies how an old queue can
+be split between blocks. The native replay above fixes the block before
+execution. Its 366 accepted blocks do not measure the scheduling choices
+below. The intake proofs run without private block data.
+
+The example starts at the third block of a two-sender history. Ten
+transactions can be outstanding and the normal logical time limit is ten
+ticks. Five of the first ten jobs go to other accounts. All other jobs
+in the 28-element queue go to one shared recipient, served in order.
+The other accounts stay below the limit. An outgoing payment joins the
+tail before the next block. The final shared job triggers a withdrawal.
+Refusal of the payment produces a return. Each creates one message.
+
+At each wait that can affect admission, the caller has submitted ten
+jobs plus one per prior wait. A [service step](check/block/Intake.lean)
+requires the visible shared publications to cover the shared responses
+already consumed and to fit in the submitted prefix. The peak is the
+maximum of the shared finish offset and the remaining accounts' offsets.
+The shared offset starts at one and increases by one per job, plus one
+for the terminal trigger. This assumes no earlier gas, size or timeout
+stop. The visibility conditions are hypotheses about the caller's load.
+A worker log can precede publication and a commit log can precede the
+load. The same marker sequence can therefore give 14 or 15 admissions.
+
+Let a and b count old messages admitted in blocks three and four.
+The proof bounds a from 14 through 23 and b from min(10, 29−a)
+through 29−a. All 25 pairs have witnesses in the count model. A count
+witness does not establish a possible thread execution on a node.
+
+The final waves are explicit assumptions of the example. Old messages
+precede new waves. When both triggers run together, the new pool
+transactions start after the later trigger finishes. If a+b equals 27,
+the emitted times coincide and the return must have the smaller queue
+key. If a+b equals 28, only the withdrawal is already queued and it
+runs first. Otherwise the return runs first. At a of 21 or more the two
+pool transactions fit into block four and only their payout waits for
+block five. For smaller a the fifth intake is max(2, 29−a−b).
+
+The example applies the existing Transfer.Rules gas and message prices
+with the following v17 inputs. No VM cost is inferred from a block hash.
+
+| First pool input | Return gas units | Withdrawal gas units | Gas and forwarding total |
+|---|---:|---:|---:|
+| Return | 168244 | 1061953 | 9086922 |
+| Withdrawal | 167387 | 1062785 | 9086756 |
+
+The withdrawal output costs 885601 to forward for 13 charged cells and
+10984 bits, excluding its root. The return has no output. The 166 difference
+is conditional on these measurements. The receipt theorem checks two
+consecutive receipts projected onto the pool account using the scheduled
+logical times, an accepted prefix and matching account and transaction
+links. Publication adds the original receipt fees and ordered outputs.
+It keeps the modeled gas and full forwarding cost separate. A stale link
+or non-increasing time rolls back publication. The caller supplies the
+receipt identities and the mapping of roles to these two transactions.
+The proof does not reconstruct them from native cells or prove the
+collator's memory ordering.
+
 ## Reproduce
 
 Use the [toolchain](README.md#reproduce) and clean FEE_TOS and FEE_RTOS

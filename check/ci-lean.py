@@ -1,10 +1,11 @@
-"""Recheck thirty Lean modules without needing the private native replay corpus."""
+"""Recheck thirty-one Lean modules without needing the private native replay corpus."""
 
 import os
 import re
 import tempfile
 from pathlib import Path
 
+import block_intake
 import recovery_partial
 import vm_catalog
 from compare import ROOT, run, source
@@ -20,6 +21,7 @@ EXPECTED = {
     "certificates/Rules": 7,
     "finality/Finality": 6,
     "block/Block": 5,
+    "block/Intake": 19,
     "handover/Handover": 12,
     "restart/Restart": 5,
     "elector/Elector": 13,
@@ -67,6 +69,8 @@ def audit(d, module):
     )
     if len(set(proofs)) != EXPECTED[module] or "sorryAx" in out:
         raise ValueError(f"{module}: unexpected proof inventory\n{out}")
+    if module == "block/Intake":
+        block_intake.check(out)
     if module == "recovery/PartialCleanup":
         recovery_partial.check(out)
     if module == "vm/Machine":
