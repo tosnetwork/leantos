@@ -1,4 +1,4 @@
-import All
+import Mutable
 open Compound
 
 def main : IO Unit := do
@@ -14,5 +14,7 @@ def main : IO Unit := do
       throw (IO.userError "unassigned or out of range")
     let expected := Machine.compound op arg n g
     if driver op arg n g != expected then throw (IO.userError "driver projection")
-    for (key,value) in wire k expected do
+    let actual := Mutable.receipt op arg n g
+    if actual != expected then throw (IO.userError "mutable stack projection")
+    for (key,value) in wire k actual do
       IO.println s!"{key} {value}"

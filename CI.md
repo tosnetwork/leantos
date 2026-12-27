@@ -78,7 +78,7 @@ C++ and Rust settlement functions. These declarations and the compound
 stack declarations are counted separately from the 125 modules.
 
 The hosted [compound stack audit](check/compound/README.md) separately
-checks 70 Lean declarations and a pinned transcript for 40,899 requests.
+checks 95 Lean declarations and a pinned transcript for 40,899 requests.
 It runs on the repository checkout before the 125-module check.
 Rattle executable and native stack comparisons are available locally
 through the audit's optional arguments.
