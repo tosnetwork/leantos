@@ -493,3 +493,29 @@ The proofs preserve funds and compose checks across any split. This
 extends the economic projection above. A repeated attempt is a new
 action. VM execution, effects outside the projected state, persistent
 recovery and native action-list rollback remain outside these claims.
+
+## Interleaved self-transfers
+
+[LaneQueue](check/block/LaneQueue.lean) models independent account histories
+interleaved through a single FIFO queue. A lane is the position of a balance
+in a list. Sending and receiving use the same position. Message equality
+includes that position, the supplied byte list, the amount and the remaining
+forwarding fee. Equal bytes can occur in different lanes. Reissuing a message
+after receipt is allowed.
+
+An accepted step checks the supplied final balance by addition over natural
+numbers. Failed attempts and sends can receive external credit. A send
+locks the amount and remaining forwarding fee in the queue. A receipt must
+match the head, credits the amount and adds the remaining fee to the fee
+ledger alongside the transaction charge. The path theorem tracks balances,
+locked amounts and fees through any successful finite run. The FIFO theorem
+equates the initial queue followed by all emissions with all receipts followed
+by the final queue, preserving order and repetitions. It also sums the charges.
+Empty endpoints give equality of the two message lists. A cut carries the
+whole intermediate state, including pending messages.
+
+The earlier single-envelope proofs check self-send eligibility and retry
+conditions. This separate model takes event classification, fee amounts,
+message fields, funding and scheduling as inputs. It does not establish a
+production schedule, byte decoding, fee distribution to validators, global
+message uniqueness, durable recovery or transfers between distinct addresses.
