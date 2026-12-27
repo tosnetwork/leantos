@@ -2022,3 +2022,23 @@ These results assume the supplied views, source mapping, event lists and
 prior credits. They concern counted imports in a finite history. They do
 not require all visits to be paid, establish eventual delivery, or verify
 that a native identifier was read correctly.
+
+## Receipt sources
+
+[Receipts](check/recovery/Receipts.lean) takes one row per transaction,
+including the transaction key and fee, inbound kind, special flag and
+message label. In this projection only ordinary immediate (`I`) and final
+(`F`) inputs produce credits. A special flag excludes either kind. Missing
+inputs and all other kinds produce no credit.
+
+The rows must reproduce the ledger in order with distinct transaction keys.
+For each credit, looking up its label must lead back to that transaction key.
+This round trip rejects two different transactions claiming the same label.
+The resulting source map recovers each row's credit and yields a ledger
+credit sequence without repetitions. Given the block checks, each counted
+import selects a row with that label and the same single payment in its
+block and the ledger. Label separation still applies to the result about
+distinct payment keys in import order.
+
+The caller supplies the row fields, block views, sends and earlier credits.
+The check does not decode native transactions or validate fee calculation.
