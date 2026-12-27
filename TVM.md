@@ -2263,3 +2263,24 @@ The examples use a helper that selects a single-byte move or a compound
 plan. The proofs assume the plans and fees as inputs. They do not establish
 bitstream decoding, fee selection for encoded inputs, invalid plan behavior
 or native resource bounds.
+
+### Reading mixed shuffle instructions
+
+[ShuffleDecode](check/vm/ShuffleDecode.lean) reads a complete byte list.
+It recognizes heads 00–5f, 66 and 6c (hex), checks operand widths and
+byte bounds, then requires a valid ShuffleBatch step. The 10 and 11 heads
+each take one extra byte. The 54 head takes two in big-endian order.
+The other 40–57 heads, 5e, 5f and 6c each take one. The remaining heads
+take none. The byte partition is accepted exactly when every step exists.
+
+For this profile, normal completion requires and suffices to have the
+depth required by the flattened moves and gas at least ten per instruction
+plus eight per byte plus five for the return. On ShuffleBits words whose
+events all supply actions, the packed bits match and both executions
+agree at any budget, including failures. This comparison materializes
+the slot map in top-first order.
+
+An unsupported head, short operand or invalid plan causes the decoder
+to reject the whole list even after a valid prefix. This is a domain
+check. It does not predict the cost of a malformed fetch, whether execution
+reaches it, the meaning of other VM instructions or partial-byte tails.
