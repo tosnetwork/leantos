@@ -382,4 +382,239 @@ theorem receipts {x y : List Event} {a b : Nat} {tie : Bool}
 #print axioms settle
 #print axioms stale
 #print axioms receipts
+
+namespace Native
+
+-- Completeness only for the service relation. This supplies witnesses to
+-- its existential count checks, without identifying the actual atomic read.
+theorem liftCounts {w : Work} {k n : Nat} {xs : List Nat} (few : w.other ≤ 10)
+    (h : takeOld w k xs = some n) : Service w k xs n := by
+  induction xs generalizing k with
+  | nil =>
+    rw [takeOld] at h
+    split at h
+    · simp only [Option.some.injEq] at h
+      subst n
+      exact .empty (by omega)
+    · contradiction
+  | cons s rest ih =>
+    rw [takeOld] at h
+    split at h
+    · simp only [Option.some.injEq] at h
+      subst n
+      exact .empty (by omega)
+    split at h
+    next validRead =>
+      simp [valid] at validRead
+      have c : Cut w k s (endOffset w s) := by
+        refine ⟨by omega,min s (k+1),k+1-min s (k+1),0,?_⟩
+        omega
+      split at h
+      · simp only [Option.some.injEq] at h
+        subst n
+        exact .stop c (by assumption)
+      exact .next c (by omega) (ih h)
+    next => contradiction
+
+-- Offsets from block four start, including the earlier final wave for 21 through 23.
+def returnTag (a b : Nat) := (if a+b=29 then 0 else 1000000) + 2
+
+def sendTag (a b : Nat) :=
+  if a+b<28 then 1000000+(28-a-b)+1 else (28-a)+1
+
+def earlier (a b r w : Nat) :=
+  decide (returnTag a b < sendTag a b ∨
+    (returnTag a b = sendTag a b ∧ r < w))
+
+theorem classify {a b r w : Nat} (h : pair a b)
+    (tie : returnTag a b = sendTag a b → r < w) :
+    (returnTag a b = sendTag a b ↔ a+b=27) ∧
+    (earlier a b r w = true ↔ a+b ≠ 28) := by
+  unfold pair at h
+  rw [earlier, decide_eq_true_eq]
+  simp only [returnTag, sendTag] at *
+  split at tie <;> split at tie <;> repeat' first | omega | split
+
+structure Meter where
+  units : Nat
+  gasPaid : Nat
+  cells : Nat
+  bits : Nat
+  sentFee : Nat
+  collected : Nat
+  carried : Nat
+
+abbrev firstPart (fee : Nat) := Transfer.MsgPrices.first ⟨66667,4369067,436906667,21845⟩ fee
+
+abbrev priced (t : Tx) (m : Meter) :=
+  t.aborted = 0 ∧ t.exit = 0 ∧ t.outputs.length ≤ 1 ∧
+  m.gasPaid = gas m.units ∧
+  m.sentFee = (if t.outputs.isEmpty then 0 else forward m.cells m.bits) ∧
+  m.collected = firstPart m.sentFee ∧ m.carried + m.collected = m.sentFee ∧
+  t.fee = m.gasPaid + m.collected
+
+theorem reconcile {p q : Tx} {u v : Meter} (h : priced p u) (g : priced q v) :
+    p.fee + q.fee + u.carried + v.carried =
+      u.gasPaid + v.gasPaid + u.sentFee + v.sentFee := by
+  unfold priced at *
+  omega
+
+structure Data where
+  a : Nat
+  b : Nat
+  c : Nat
+  x : List Event
+  y : List Event
+  prev : Tx
+  p : Tx
+  q : Tx
+  u : Meter
+  v : Meter
+  start : Nat
+  rTag : Nat
+  wTag : Nat
+  rId : Nat
+  wId : Nat
+
+def before (d : Data) : State :=
+  { empty 0 with last := fun who => if who = d.prev.account then some d.prev else none }
+
+def final (d : Data) := step (step (before d) d.p) d.q
+
+def tie (d : Data) := decide (d.rId < d.wId)
+
+abbrev admissible (d : Data) :=
+  takeOld third 0 (visible 0 d.x) = some d.a ∧
+  takeOld (fourth d.a) 0 (visible 0 d.y) = some d.b ∧
+  d.rTag = returnTag d.a d.b ∧ d.wTag = sendTag d.a d.b ∧
+  (d.rTag = d.wTag → d.rId < d.wId) ∧
+  (d.p.input,d.q.input) = (if earlier d.a d.b d.rId d.wId then
+    (d.rId,d.wId) else (d.wId,d.rId)) ∧
+  d.p.account = d.prev.account ∧ linked d.p ((before d).last d.p.account) = true ∧
+  d.q.account = d.p.account ∧ d.q.before = d.p.after ∧ d.q.prior = d.p.hash ∧
+  (d.p.lt,d.q.lt) =
+    (let r := tail d.a d.b (tie d)
+     if d.a+d.b=28 then (d.start+r.withdrawal,d.start+r.recovery)
+     else (d.start+r.recovery,d.start+r.withdrawal)) ∧
+  priced d.p d.u ∧ priced d.q d.v ∧
+  d.c = (tail d.a d.b (tie d)).fifth ∧
+  (d.p.bounce,d.q.bounce) = (if earlier d.a d.b d.rId d.wId then (1,0) else (0,1)) ∧
+  (d.u.units,d.v.units) = (if d.p.bounce=1 then (168244,1061953) else (1062785,167387)) ∧
+  (d.u.sentFee,d.v.sentFee) = (if d.p.bounce=1 then (0,885601) else (885601,0))
+
+def settled (d : Data) : Prop :=
+  (d.a,d.b) ∈ pairs ∧ d.c = (if 21 ≤ d.a then 1 else max 2 (29-d.a-d.b)) ∧
+  (d.p.input,d.q.input) = (if d.a+d.b=28 then (d.wId,d.rId) else (d.rId,d.wId)) ∧
+  publish d.p.before d.q.after (final d) =
+    (d.q.after,d.p.fee+d.q.fee,(final d).received,d.p.outputs ++ d.q.outputs) ∧
+  d.p.fee+d.q.fee+d.u.carried+d.v.carried + (if d.a+d.b=28 then 166 else 0) = 9086922
+
+theorem accepted {d : Data} (h : admissible d) : settled d := by
+  obtain ⟨x,y,rTag,wTag,eq,keys,_,link,acct,st,prior,times,hp,hq,ct,roles,units,forwarded⟩ := h
+  have hx := liftCounts (w := third) (by decide) x
+  have hy := liftCounts (w := fourth d.a) (by simp [fourth]) y
+  rw [rTag,wTag] at eq
+  obtain ⟨same,first⟩ := classify (cover x y) eq
+  simp only [first] at roles keys
+  have ord : d.a+d.b=27 → tie d = true := by
+    intro hs
+    exact decide_eq_true (eq (same.mpr hs))
+  have ⟨pair,amount,_⟩ := combine hx hy ord
+  obtain ⟨published,cost⟩ := receipts hx hy ord (before d) d.p d.q d.start times
+    rfl link acct st prior d.p.before d.q.after
+  refine ⟨pair,ct.trans amount,?_,?_,?_⟩
+  · by_cases h28 : d.a+d.b=28 <;> simpa [h28] using keys
+  · simpa [final,before,empty] using published
+  rw [reconcile hp hq,hp.2.2.2.1,hq.2.2.2.1]
+  by_cases h28 : d.a+d.b=28 <;> simp only [h28, ne_eq, not_true_eq_false, not_false_eq_true, ↓reduceIte] at roles ⊢ <;> obtain ⟨r,s⟩ := Prod.mk.inj roles <;>
+    simp [r] at units forwarded <;>
+    rw [units.1,units.2,forwarded.1,forwarded.2] <;>
+    simp_all only [↓reduceIte] <;> decide +kernel
+
+#print axioms classify
+#print axioms liftCounts
+#print axioms reconcile
+#print axioms accepted
+end Native
+
+namespace Gate
+
+-- Logical positions in an order respecting the mutex and program order.
+-- These positions are not wall-clock measurements or log line numbers.
+structure Window where
+  release9 : Nat
+  publish9 : Nat
+  enter10 : Nat
+  read : Nat
+  full : Nat
+  publish10 : Nat
+  worker9 : release9 < publish9
+  workerFIFO : publish9 < enter10
+  caller : enter10 < read
+  observes : read < full
+  worker10 : full < publish10
+
+-- Coherence only around the two synchronization cuts.
+structure Ordered (w : Window) (seen : Nat → Nat) : Prop where
+  before : ∀ t, t < w.publish9 → seen t < 9
+  after : ∀ t, w.publish9 < t → 9 ≤ seen t
+  upper : ∀ t, t < w.publish10 → seen t < 10
+
+theorem limits {w : Window} {seen : Nat → Nat} (h : Ordered w seen) :
+    (∀ t, t < w.release9 → seen t < 9) ∧ seen w.read = 9 := by
+  constructor
+  · exact fun t ht => h.before t (Nat.lt_trans ht w.worker9)
+  · have lo := h.after w.read (Nat.lt_trans w.workerFIFO w.caller)
+    have hi := h.upper w.read (Nat.lt_trans w.observes w.worker10)
+    omega
+
+-- All other visible counts are unconstrained beyond causal availability.
+def prior (job : Work) (w : Window) (seen : Nat → Nat) : Nat → List Nat → Prop
+  | _,[] => True
+  | k,t::ts => t < w.release9 ∧ valid job k (seen t) = true ∧ prior job w seen (k+1) ts
+
+theorem deterministic {job : Work} {w : Window} {seen : Nat → Nat} {k : Nat}
+    {ts : List Nat} (h : Ordered w seen)
+    (ready : prior job w seen k ts)
+    (room : 10 + (k+ts.length) < job.cap)
+    (possible : valid job (k+ts.length) 9 = true) (rest : List Nat) :
+    takeOld job k (ts.map seen ++ seen w.read :: rest) = some (10+(k+ts.length)) := by
+  induction ts generalizing k with
+  | nil =>
+    simp only [List.length_nil,Nat.add_zero] at *
+    have high : 10 ≤ endOffset job 9 := by unfold endOffset; omega
+    simp [takeOld,(limits h).2,Nat.not_le.mpr room,possible,high]
+  | cons t ts ih =>
+    simp only [List.length_cons] at room possible
+    rw [prior] at ready
+    obtain ⟨early,check,more⟩ := ready
+    have low := (limits h).1 t early
+    have small : endOffset job (seen t) < 10 := by
+      unfold endOffset
+      split
+      next e =>
+        simp at e
+        omega
+      next => omega
+    have result := ih more (by omega) (by rw [show k+1+ts.length=k+(ts.length+1) by omega]; exact possible)
+    have gap : ¬ job.cap ≤ 10+k := by omega
+    simp only [List.map_cons,List.cons_append,List.length_cons]
+    rw [takeOld,ite_eq_right gap]
+    simp only [check,↓reduceIte,Nat.not_le.mpr small,result]
+    congr 2
+    omega
+
+theorem width {w : Window} {seen : Nat → Nat} {ts : List Nat}
+    (h : Ordered w seen) (ready : prior third w seen 0 ts)
+    (lo : 10 ≤ ts.length) (hi : ts.length ≤ 13) (after : List Nat) :
+    Service third 0 (ts.map seen ++ seen w.read :: after) (10+ts.length) := by
+  apply Native.liftCounts (by decide)
+  simpa using deterministic h ready (by simp [third]; omega)
+    (by simp [valid,third]; omega) after
+
+#print axioms limits
+#print axioms deterministic
+#print axioms width
+end Gate
+
 end Block.Intake

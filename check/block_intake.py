@@ -22,12 +22,19 @@ NAMES = [
     "settle",
     "stale",
     "receipts",
+    "Native.classify",
+    "Native.liftCounts",
+    "Native.reconcile",
+    "Native.accepted",
+    "Gate.limits",
+    "Gate.deterministic",
+    "Gate.width",
 ]
 
 
 def check(output):
     proof = re.compile(
-        r"'Block\.Intake\.(\w+)' (?:depends on axioms: "
+        r"'Block\.Intake\.((?:\w+\.)?\w+)' (?:depends on axioms: "
         r"\[propext(?:, Classical.choice)?(?:, Quot.sound)?\]|does not depend on any axioms)"
     )
     lines = output.splitlines()

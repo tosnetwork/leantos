@@ -141,6 +141,31 @@ receipt identities and the mapping of roles to these two transactions.
 The proof does not reconstruct them from native cells or prove the
 collator's memory ordering.
 
+### From trigger times to paid fees
+
+`Block.Intake.Native.classify` derives equal trigger times exactly when
+a+b equals 27. At equality it assumes the return has the smaller key.
+`Native.accepted` checks the two input identities against the order from
+the times and keys. It requires the observed bounce roles, gas units,
+output measurements and receipt links. Under those assumptions the
+published fees plus the carried fees are 9086756 when a+b equals 28 and
+9086922 otherwise. The two receipts include the collected share of the
+forwarding fee. Only the remaining share travels with the message.
+
+`Gate.deterministic` uses an explicit ordering hypothesis. Reads before
+the ninth publication see less than nine, and the deciding read sees
+nine after that publication and before the tenth. Given valid previous
+reads and space below the queue cap, the exact intake then depends on
+the number of earlier reads. `Gate.width` specializes this to 20–23
+messages. This models an ordered observation window. It does not infer
+atomic visibility from timestamps or log order.
+
+In a separate controlled replay, 68 histories exercised all 25 pairs.
+Eight had equal trigger times. Sixteen ran the withdrawal first.
+The 14-message boundary used timed waits and has no corresponding
+synchronization guarantee. These observations are outside the public
+proof inventory.
+
 ## Reproduce
 
 Use the [toolchain](README.md#reproduce) and clean FEE_TOS and FEE_RTOS

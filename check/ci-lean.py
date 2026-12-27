@@ -21,7 +21,7 @@ EXPECTED = {
     "certificates/Rules": 7,
     "finality/Finality": 6,
     "block/Block": 5,
-    "block/Intake": 19,
+    "block/Intake": 26,
     "handover/Handover": 12,
     "restart/Restart": 5,
     "elector/Elector": 13,
