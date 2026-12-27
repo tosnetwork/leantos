@@ -20,7 +20,7 @@ The default check uses only files from this checkout, the Python standard librar
 - The CP0 range file supplies 29 assigned intervals. Splitting at opcode boundaries gives 44 slices covering 39,927 distinct encodings. A second enumeration checks the exact available argument space, including the holes at 548000–54FFFF and 6C0000–6C0FFF.
 - The proof imports the contiguous stack section of `check/vm/Machine.lean`, beginning at the Shuffle type and ending with the compound boundary audit. No alternate copy of the reference semantics is maintained here.
 - `Ordinary.lean` follows forward operation lists. `Segments.lean` proves the reverse operation. `Blocks.lean` links rotation and repeated removal to the backwards position map. `All.lean` joins all 29 intervals. In particular, `Compound.agreement` proves equality of receipts at every natural depth and gas budget for an accepted encoding. The wire header decodes unambiguously and adjacent keys do not collide under the input and key bounds in `header` and `disjoint`.
-- The harness checks the axiom reports for 70 declarations. It expects nine targeted edits of source fragments or registry metadata to fail for their stated reason, then checks that the Lean kernel rejects three excluded encodings.
+- The harness checks the axiom reports for 95 declarations. It expects twelve targeted edits of source fragments or registry metadata to fail for their stated reason, then checks that the Lean kernel rejects three excluded encodings.
 - Executable Lean replay covers one request per encoding plus 972 depth and charge probes at the endpoints of each slice. Every Rattle row is checked using the complete output digest when the program is supplied. The native comparison checks versions 16 and 17, including commitment, full stack, steps and C4/C5. At target depth 256 it starts with 255 tags and executes PUSHINT 0 first. `Compound.prepared` accounts for the extra 18 gas, including the gas payload on exhaustion. The adapter also accounts for one additional step.
 
 Every run checks that the primary requests cover each assigned encoding
@@ -36,3 +36,32 @@ with the case generator and the CI documentation.
 The source audit is specific to this Rattle layout. It translates simple stack calls to the Lean operation lists and checks source fingerprints for stack branches, output, dispatch, exchange and metering. It checks the structure of preceding selectors. This uses ordinary text processing. Changes to formatting can require a review of the affected fragment. Recheck the Lean correspondence and targeted failures before revising a fingerprint.
 
 The model uses top-relative position tags, natural arithmetic and the stated vector contracts. No theorem here verifies a compiler, a native implementation, parsing of arbitrary inputs or a full transaction. The replay samples depths and budgets. The mathematical result ranges over all depths and budgets within the stated abstract semantics.
+
+## Mutable stack operations
+
+The separate compound audit registers the four methods in
+`tvm_replay/src/main.rt` under `STACK_REPORTS`. The 25 declarations in
+`Compound.Mutable` include six shared facts and these method checks.
+
+| Method | Principal reports | Scope |
+| --- | --- | --- |
+| `Stack.swap` | `swapExact` | Read both old slots before the two writes, including equal indices. |
+| `Stack.copy` | `copyExact` | Read the selected slot before insertion at the top. |
+| `Stack.drop_at` | `dropExact`, `dropZero`, `many` | Erase one slot, relate top deletion to pop zero, and propagate failure across repeated deletion. |
+| `Stack.run` | `execute`, `runExact`, `compoundExact`, `wireExact` | Execute on fresh position tags and compare status, gas, stack and formatted numeric pairs for accepted encodings. |
+
+The primitive model records the slots at the first fault. Subsequent
+primitive calls preserve that state. The receipt exposes the prescribed
+error payload. The replay checks both projections against
+`Machine.compound` and emits the mutable model's rows for comparison.
+It reuses the existing call table, block and segment operations and meter.
+The source fragments remain pinned and the ordinary calls are checked
+against their restricted translation. The correspondence of hand-written
+projections to those fragments is reviewed separately.
+
+The executable input has depth at most 256, a 32-bit budget, two zero
+placeholders and a key satisfying `1000 * key + 271 < 2^64`. Arithmetic
+in the proofs uses natural numbers. Numeric wire equality does not prove
+the host parser, machine casts or textual printing. The agreement theorem
+requires an assigned encoding and does not describe arbitrary initial
+stack faults or the other driver commands.

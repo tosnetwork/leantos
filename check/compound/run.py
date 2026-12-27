@@ -12,7 +12,45 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from registry import HERE, ROOT, audit, model, require, split, table, verify_registry
 
-MODULES = ("Machine", "Registry", "Segments", "Ordinary", "Blocks", "All", "Audit")
+MODULES = (
+    "Machine",
+    "Registry",
+    "Segments",
+    "Ordinary",
+    "Blocks",
+    "All",
+    "Mutable",
+    "Audit",
+)
+
+
+# Reports are scoped to the shared helper model and four Stack methods.
+STACK_REPORTS = {
+    "shared": ("len", "get", "repr", "castExact", "sticky", "underflow"),
+    "Stack.swap": ("swapExact",),
+    "Stack.copy": ("copyExact",),
+    "Stack.drop_at": (
+        "dropExact",
+        "popExact",
+        "dropZero",
+        "already",
+        "commute",
+        "many",
+    ),
+    "Stack.run": (
+        "step",
+        "halt",
+        "execute",
+        "tagged",
+        "rotated",
+        "reversed",
+        "removed",
+        "ordinary",
+        "runExact",
+        "compoundExact",
+        "wireExact",
+    ),
+}
 
 
 def cases(spans):
@@ -55,9 +93,18 @@ def compile_all(temp):
     for name in MODULES:
         path = temp / (name + ".lean")
         if name == "Audit":
-            require(len(names) == len(set(names)) == 70, "theorem inventory")
+            require(len(names) == len(set(names)) == 95, "theorem inventory")
+            registered = {
+                "Compound.Mutable." + theorem
+                for group in STACK_REPORTS.values()
+                for theorem in group
+            }
+            require(
+                {x for x in names if x.startswith("Compound.Mutable.")} == registered,
+                "mutable stack reports",
+            )
             path.write_text(
-                "import All\n" + "".join(f"#print axioms {x}\n" for x in names)
+                "import Mutable\n" + "".join(f"#print axioms {x}\n" for x in names)
             )
         if not path.exists():
             src = (HERE / path.name).read_text()
@@ -89,6 +136,14 @@ def compile_all(temp):
 
 def controls(temp, main, lib, ordinary, ranges):
     samples = [
+        (main, "self.slots[i] = a;", "self.slots[i] = b;", "stack changed"),
+        (
+            main,
+            "self.slots.insert(0,value);",
+            "self.slots.push(value);",
+            "stack changed",
+        ),
+        (main, "self.slots.remove(i);", "self.slots.remove(0);", "stack changed"),
         (main, "self.swap(1,3);", "self.swap(1,2);", "call sequence"),
         (main, "rotate_left(z+1)", "rotate_left(y+1)", "stack changed"),
         (main, "self.drop_at(z);", "self.drop_at(y);", "stack changed"),
@@ -123,7 +178,7 @@ def controls(temp, main, lib, ordinary, ranges):
         op = index >> 16
         arg = (index & 65535) if op == 84 else (index >> 8) & 255
         line = f"example : Compound.accepts {op} {arg} = true := by decide +kernel\n"
-        (temp / "Gap.lean").write_text("import All\n" + line)
+        (temp / "Gap.lean").write_text("import Mutable\n" + line)
         p = lean(temp, "Gap.lean")
         require(
             p.returncode == 1
@@ -230,6 +285,12 @@ def main():
     ordinary = (HERE / "Ordinary.lean").read_text()
     spans = verify_registry(ranges)
     audit(src, lib, ordinary)
+    methods = re.findall(r"^    fn (\w+)\(", src.split("fn compound(")[0], re.MULTILINE)
+    require(
+        ["Stack." + method for method in methods]
+        == [k for k in STACK_REPORTS if k != "shared"],
+        "stack methods",
+    )
     print(
         "Checked",
         len(spans),
