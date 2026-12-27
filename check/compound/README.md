@@ -68,7 +68,7 @@ It restores the original terms and checks all fourteen Lean reports.
 - The CP0 range file supplies 29 assigned intervals. Splitting at opcode boundaries gives 44 slices covering 39,927 distinct encodings. A second enumeration checks the exact available argument space, including the holes at 548000–54FFFF and 6C0000–6C0FFF.
 - The proof imports the contiguous stack section of `check/vm/Machine.lean`, beginning at the Shuffle type and ending with the compound boundary audit. No alternate copy of the reference semantics is maintained here.
 - `Ordinary.lean` follows forward operation lists. `Segments.lean` proves the reverse operation. `Blocks.lean` links rotation and repeated removal to the backwards position map. `All.lean` joins all 29 intervals. In particular, `Compound.agreement` proves equality of receipts at every natural depth and gas budget for an accepted encoding. The wire header decodes unambiguously and adjacent keys do not collide under the input and key bounds in `header` and `disjoint`.
-- The harness checks the axiom reports for 134 declarations. It expects eighteen targeted edits of source fragments or registry metadata to fail for their stated reason, then checks that the Lean kernel rejects three excluded encodings.
+- The harness checks the axiom reports for 148 declarations. It expects eighteen targeted edits of source fragments or registry metadata to fail for their stated reason, then checks that the Lean kernel rejects three excluded encodings.
 - Executable Lean replay covers one request per encoding plus 972 depth and charge probes at the endpoints of each slice. Every Rattle row is checked using the complete output digest when the program is supplied. The native comparison checks versions 16 and 17, including commitment, full stack, steps and C4/C5. At target depth 256 it starts with 255 tags and executes PUSHINT 0 first. `Compound.prepared` accounts for the extra 18 gas, including the gas payload on exhaustion. The adapter also accounts for one additional step.
 
 Every run checks that the primary requests cover each assigned encoding
@@ -116,7 +116,7 @@ stack faults or the other driver commands.
 
 ## Dynamic stack and tuple commands
 
-The same audit registers another 39 reports in `COMMAND_REPORTS`.
+The same audit registers another 53 reports in `COMMAND_REPORTS`.
 It loads both sections for each of `Machine.Dynamic` and `Machine.Tuples`
 from the repository model, stopping before the later dynamic lemmas
 that depend on other compound definitions.
@@ -148,3 +148,30 @@ branches. The audit checks their internal correspondence and concrete
 examples. Its 40,899-request transcript still covers compound operations
 only. The separate Round 12 executable comparisons cover dynamic and
 tuple operations. No compiler or native equivalence theorem is claimed.
+
+### Dynamic input stack
+
+[DynamicRoute](DynamicRoute.lean) connects the numeric dynamic command
+to a model of the input stack built by [round12.py](../round12.py).
+Selectors 864–875 except 870 encode the eleven supported operations.
+The harness appends the lower argument before the upper one. It encodes
+2147483646 as null and 2147483647 as the integer minus one. The argument
+checks run in top-first order after the arity check.
+
+A missing-operand flag must agree with the number of entries on the
+packed stack. DEPTH ignores the flag. Zero supplies all arguments.
+For a unary operation a nonzero flag must be one and the data depth
+must be zero. For a binary operation flag one permits depth zero or
+one. Other nonzero flags require depth zero. With a mismatched flag a
+data slot may instead supply an operand. For example, selector 864
+with depth two, flag one and budget 23 reports exhaustion in the numeric
+command but the packed stack supplies index zero and PICK can succeed.
+
+Under these conditions and the bounds above, the surcharge is zero.
+Restoring the original slot tags gives the same wire rows and preserves
+the following projected stream. The proof includes the synthesized
+DEPTH value and error payloads. Native replays also require that the
+packed input, including arguments, fit the adapter limit of 255 entries.
+The Python projection is manual. The audit pins its context, constants
+and argument conversion. It does not verify Python execution or add an
+AnTT contract to the dynamic command.

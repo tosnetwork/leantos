@@ -24,7 +24,7 @@ PINS = {
     "tvm_replay/src/main.rt": "43b413f993aa8727095bc38f294db370d249f85499d6b92d4b7a71e78b1e7631",
 }
 # Bind the reviewed function-to-fact assignments, including the four shared routes.
-LINK_PIN = "04195293a3c6dd1fa20246ea619a261a7b647957993ef85d8a508d3a35973e02"
+LINK_PIN = "96646e88a056122b66de92a68640772222462de608f1fb236aa8f98a26ee23b9"
 
 
 def read(path):
@@ -86,7 +86,7 @@ def audit_sites():
         raise ValueError("missing compound audit")
     dynamic = generated(
         compound,
-        '"import TupleCommand\\n" + "".join(f"#print axioms {x}\\n" for x in names)',
+        '+ "".join(f"#print axioms {x}\\n" for x in names)',
     )
     external = generated(
         relay,
