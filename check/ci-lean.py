@@ -7,6 +7,7 @@ from pathlib import Path
 
 import block_intake
 import recovery_partial
+import replay_reports
 import vm_catalog
 from compare import ROOT, run, source
 from printed import ATTEMPT, check_printed, division_controls, layout_controls
@@ -25,6 +26,7 @@ EXPECTED = {
     "bridge/RecordSpan": 12,
     "validator/Rules": 6,
     "Fees": 8,
+    "bridge/FeeCommand": 16,
     "transfer/Accounting": 6,
     "pool/Pool": 15,
     "certificates/Rules": 7,
@@ -45,6 +47,7 @@ EXPECTED = {
     "handover/Handover": 12,
     "restart/Restart": 5,
     "elector/Elector": 13,
+    "bridge/ElectionCommand": 8,
     "vm/Machine": 2094,
     "vm/ShuffleProgram": 14,
     "vm/ShuffleBits": 19,
@@ -148,7 +151,23 @@ EXPECTED = {
 def audit(d, module):
     source_file = ROOT / "check" / (module + ".lean")
     args = [source_file]
+    if module == "bridge/ElectionCommand":
+        oracle = (ROOT / "check/elector/Oracle.lean").read_text()
+        body, sep, _ = oracle.partition("\ndef main : IO Unit")
+        if not sep:
+            raise ValueError("review election oracle entry")
+        (d / "ElectionReference.lean").write_text(body)
+        run(
+            d,
+            "lean",
+            "-DwarningAsError=true",
+            "-o",
+            "ElectionReference.olean",
+            "ElectionReference.lean",
+        )
     if module in (
+        "Fees",
+        "elector/Elector",
         "bounce/Bounce",
         "bounce/Steps",
         "bounce/Accumulate",
@@ -239,6 +258,8 @@ def audit(d, module):
     )
     if len(set(proofs)) != EXPECTED[module] or "sorryAx" in out:
         raise ValueError(f"{module}: unexpected proof inventory\n{out}")
+    if source_file.stem in replay_reports.REPORTS:
+        replay_reports.check(source_file.stem, proofs)
     if module == "block/Intake":
         block_intake.check(out)
     if module == "recovery/PartialCleanup":

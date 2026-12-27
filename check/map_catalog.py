@@ -10,6 +10,7 @@ from collections import Counter
 import decision_map
 import fee_map
 import relay_map
+import replay_reports
 import vm_map
 from compare import ROOT
 
@@ -273,7 +274,31 @@ def catalog():
             fact for n, facts, _, _ in commands.values() if n == ns for fact in facts
         ]
         proof_names(names, [bridge / (ns + ".lean")], ns)
+    for key, (module, digest, _, _) in replay_reports.COMMANDS.items():
+        path = ROOT / key.split(".")[0] / "src/main.rt"
+        if (
+            key not in sources
+            or key in public
+            or hashlib.sha256(path.read_bytes()).hexdigest() != digest
+        ):
+            raise ValueError(f"review {key} driver")
+        proof_names(
+            replay_reports.REPORTS[module], [bridge / (module + ".lean")], module
+        )
     for k, row in sources.items():
+        if k in replay_reports.COMMANDS:
+            module, _, domain, output = replay_reports.COMMANDS[k]
+            yield (
+                *row,
+                "",
+                "",
+                " ".join(module + "." + n for n in replay_reports.REPORTS[module]),
+                domain,
+                output,
+                "python3 check/ci-lean.py",
+                "conditional driver projection, not a public decision",
+            )
+            continue
         if k in commands:
             ns, facts, domain, output = commands[k]
             yield (

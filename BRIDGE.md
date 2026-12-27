@@ -92,8 +92,8 @@ The [fee table](FEES.md) and the decision tables below supply the descriptions.
 
 All 359 functions from 15 public libraries have a decision entry.
 The 16 executable sources contain 80 free functions and four Stack
-methods. Eight rows link conditional command proofs. The other
-76 rows still point to the replay suite. The inventory keeps
+methods. Ten rows link conditional command proofs. The other
+74 rows still point to the replay suite. The inventory keeps
 equal local names in separate modules and qualifies methods by receiver.
 Duplicate names or overloads in one scope require explicit review.
 
@@ -147,6 +147,25 @@ output prefix on refusal. The model treats identifiers as opaque and
 takes validity flags as inputs. The reference side adds a domain guard
 to the existing oracle. Parsing, native code generation and persistence
 remain outside these results.
+
+The fee and election drivers have 24 conditional results in the main
+Lean audit. Run `python3 check/ci-lean.py` with the pinned TOS sources
+available. The inventory checks the driver source fingerprints and
+report names. These rows do not add public decisions or AnTT contracts.
+
+- [FeeCommand](check/bridge/FeeCommand.lean) checks the four fee
+  formats against the existing fee model. The two computations share
+  decimal conversion and framing. On a refused or truncated record
+  the output contains just the preceding complete records. A fuel
+  budget at least as large as the token count suffices.
+- [ElectionCommand](check/bridge/ElectionCommand.lean) checks the first
+  ten numeric arguments against the two-candidate election oracle.
+  It proves the input bounds, ordering, choice and settlement after two
+  release attempts. A suffix after the first ten words is ignored.
+
+Both results rely on the reviewed source translation, host conversions,
+machine arithmetic and printing. They do not prove compiler correctness
+or account persistence.
 
 The index checks coverage, source pins and proof inventories. It does
 not run the proof kernels. The commands above check the selected
