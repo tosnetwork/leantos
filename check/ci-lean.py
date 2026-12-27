@@ -137,6 +137,7 @@ EXPECTED = {
     "cells/SharedView": 6,
     "cells/CheckedFrame": 15,
     "cells/CheckedStream": 10,
+    "cells/ResumeStream": 13,
     "recovery/Recovery": 149,
     "recovery/AppliedPath": 10,
     "recovery/SessionWrite": 7,
@@ -283,6 +284,7 @@ def audit(d, module):
         "cells/Reencode",
         "cells/SharedView",
         "cells/CheckedFrame",
+        "cells/CheckedStream",
         "recovery/Recovery",
         "recovery/AppliedPath",
         "recovery/PairedHistory",
@@ -531,6 +533,26 @@ def audit(d, module):
             "Cells.SharedGraph.Multiple.CheckedStream." + name for name in names
         ]:
             raise ValueError("review checked stream reports")
+    if module == "cells/ResumeStream":
+        names = (
+            "stopped",
+            "tooMany",
+            "success",
+            "bounded",
+            "continueAt",
+            "joinChunks",
+            "fromBoundary",
+            "fragments",
+            "accounting",
+            "limits",
+            "fresh",
+            "exhausted",
+            "idle",
+        )
+        if proofs != [
+            "Cells.SharedGraph.Multiple.CheckedStream." + name for name in names
+        ]:
+            raise ValueError("review resumed stream reports")
     if module == "recovery/ParcelHistory":
         names = (
             "history",

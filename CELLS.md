@@ -2559,3 +2559,24 @@ rewrite returns the original bytes. An external reader may have advanced
 through some complete frames before stopping. The model makes no claim
 about rollback of its cursor. The scope is the ordinary generic format
 and trailer check described by CheckedFrame.
+
+### Resuming partial checked streams
+
+[ResumeStream](check/cells/ResumeStream.lean) returns the longest readable
+prefix within a requested frame count. It retains every byte from the
+first incomplete or rejected frame. The result gives the exact threshold
+for successful counted reads up to the request.
+
+A continuation carries the unused frame budget and the raw suffix.
+Feeding any finite list of byte chunks, including empty ones, delivers
+exactly the packets from a single scan in the same order. At each split
+the new delivery appends to previous deliveries. It never consumes the
+same input position twice. Equal packets at different positions still
+count separately. An empty retry adds nothing. Once the budget is spent,
+all subsequent bytes stay in the suffix.
+
+The number delivered is at most the request. The bytes consumed equal
+the length of the normalized packet sequence, with at least four trailer
+bytes per delivered frame. The suffix can grow to the entire input.
+These bounds do not limit time, retries, peak memory or storage. The
+caller must retain the suffix. No native cursor rollback is assumed.
