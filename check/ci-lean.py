@@ -118,6 +118,7 @@ EXPECTED = {
     "cells/Consumed": 11,
     "cells/PlainFrame": 14,
     "cells/Reachable": 11,
+    "cells/StreamCut": 11,
     "recovery/Recovery": 149,
     "recovery/ArchiveQueue": 9,
     "recovery/NeighborQueue": 37,
