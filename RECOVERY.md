@@ -2218,3 +2218,23 @@ equal starting funds plus recovery. Local checks alone cannot establish
 this match. The model takes decoded fields and event classifications as
 inputs. It does not prove routing order, eventual delivery, global
 uniqueness or storage durability.
+
+### Queue history and final receipts
+
+[ParcelHistory](check/recovery/ParcelHistory.lean) lifts the block checks
+above to two linked histories, each with its own initial queue. On each
+chain the initial parcels and new sends are a permutation of the final
+queue and removals. Message keys on the supply side are unique exactly
+when final keys are unique and no removal is sent again under the same key
+in a later block. Combining the two uniqueness results also requires
+disjoint supply keys across chains.
+
+With unique combined supply keys, it suffices to find each removed parcel
+among the final receipts and bound the receipt count by the removal count.
+The match includes both identifiers, principal, remaining fee and creation
+time. The proofs recover the full permutation, show that keys across both
+ending queues and the receipts are unique, and derive the two-chain funds
+equation above. Local block checks can still accept a later reissue or a
+receipt with a changed envelope. The examples exercise both distinctions.
+These results concern decoded records and do not establish event order
+between chains, delivery, persistent recovery or authenticity of labels.
