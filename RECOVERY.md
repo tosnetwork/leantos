@@ -2168,3 +2168,27 @@ This is a statement about the observed ledger. Matching service replies,
 correct decoding, the block order and the actual recovery cut still need
 independent evidence. The argument does not count internal executions
 or guarantee delivery of a pending message.
+
+## Repeated payment reads
+
+[Reopen.lean](check/recovery/Reopen.lean) checks a sequence of snapshots
+without supplying a final catalog in advance. Each snapshot holds an
+ordered history and its receipt rows. Each step checks consistency of
+the later receipts with the later history and compares both prefixes.
+The block cut uses the earlier block count. The row cut uses the number
+of transactions in those blocks, including transactions without a credit.
+Comparing the rows also catches changes to an old input kind that leave
+the transaction key, fee and payment label intact.
+
+The scan returns the final snapshot and all newly observed rows, or
+fails as a whole. Repeating any observation in place preserves this
+result, including failure. On success both endpoints are consistent and
+the final history extends the initial history. Equal block counts imply
+identical snapshots and no added rows. Otherwise the added rows account
+exactly for the change in transaction fees. Their ordinary credits
+extend the original payment list in order without repeating a label.
+The combined transaction keys are distinct.
+
+These checks operate on supplied observations. They do not reconstruct
+missing responses, verify that the first snapshot contains all expected
+blocks or establish atomic storage or internal execution counts.
