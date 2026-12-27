@@ -2444,3 +2444,20 @@ makes no assumption about the physical cursor after a failed read. The
 reader uses the same ordinary generic frames without a checksum as
 PlainFrame. It stops at an unrecognized suffix without classifying the
 failure as permanent or requesting a specific number of additional bytes.
+
+### Exact frame boundaries
+
+[PacketList](check/cells/PacketList.lean) characterizes complete consumption
+of a byte list by the mixed reader. A packet passes the structural test
+when its normalized bytes satisfy the plain or indexed source predicate
+for a whole frame. These predicates fix the encoding of the roots, rows
+and any index and impose the reader's limits.
+
+A stream has no residual bytes exactly when it is a concatenation of such
+packets. This includes the empty stream. The packet list is unique.
+Every fully consumed prefix of a complete stream ends at a packet
+boundary, and every packet boundary gives such a prefix. For any input,
+the extracted packets followed by the unread suffix reproduce the input
+byte for byte, preserving even the original header fields changed by
+normalization. This result concerns the physical split of a given byte
+stream. It does not imply a unique encoding for a cell graph.
