@@ -1920,3 +1920,21 @@ Projected identifiers remain distinct if they are distinct in the catalog.
 The catalog supplies the transactions and effects. This proves a property
 of the observations. It assumes a shared history and does not establish
 exactly-once execution inside either node or recovery across forks.
+
+## Outstanding messages after restart
+
+[PairedEffects](check/recovery/PairedEffects.lean) projects the same
+accepted trace onto internal sends and receipts. It computes outstanding
+labels in emission order. The queue check requires distinct labels and
+exact membership, allowing a different enumeration order.
+
+When both observed queues pass this check, a previously queued label
+disappears exactly when it is received in the new segment. Uniqueness of
+receipt labels in the common history then implies one such receipt.
+Previously received labels cannot reappear in a matching final queue.
+With unique sends and receipts and a source for every receipt, the
+pending and received labels partition the sends.
+
+These are statements about the projected history. They do not derive
+a native queue from storage, establish eventual delivery or count how
+many times a process executed an instruction.
