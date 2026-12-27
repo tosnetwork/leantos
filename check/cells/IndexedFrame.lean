@@ -32,14 +32,16 @@ theorem limits (a : allowed x) (roots : ∀ i ∈ x.roots, i < x.n) :
   have common : x.common := ⟨p,h,q,t,fun _ => idx,n,e,k,roots,m⟩
   exact ⟨⟨common,l,s,b⟩,common,u⟩
 
-def prefixBytes (x : Fields) :=
-  [181,238,156,114,flags true false x.cache x.w,x.z] ++
+def prefixWith (indexed : Bool) (x : Fields) :=
+  [181,238,156,114,flags indexed false x.cache x.w,x.z] ++
   (Wide.emit x.w x.n ++ (Wide.emit x.w x.roots.length ++ (Wide.emit x.w 0 ++
     (Wide.emit x.z x.data ++ Wide.many x.w x.roots))))
 
-theorem header (bytes : Inverse.Bytes bs) (p : parseGeneric bs = some (x,raw))
-    (f : bs[4]? = some (flags true false x.cache x.w)) :
-    bs = prefixBytes x ++ raw ∧ Inverse.Bytes raw ∧ x.n < 256^x.w ∧
+abbrev prefixBytes := prefixWith true
+
+theorem headerFor {indexed : Bool} (bytes : Inverse.Bytes bs) (p : parseGeneric bs = some (x,raw))
+    (f : bs[4]? = some (flags indexed false x.cache x.w)) :
+    bs = prefixWith indexed x ++ raw ∧ Inverse.Bytes raw ∧ x.n < 256^x.w ∧
       x.roots.length < 256^x.w ∧ x.data < 256^x.z ∧ ∀ i ∈ x.roots, i < 256^x.w := by
   unfold parseGeneric at p
   split at p
@@ -63,8 +65,14 @@ theorem header (bytes : Inverse.Bytes bs) (p : parseGeneric bs = some (x,raw))
     refine ⟨?_,out,bn,by simpa [len] using br,bd,fit⟩
     simp only [List.drop_succ_cons,List.drop_zero] at eqn
     simp only [List.getElem?_cons_succ,List.getElem?_cons_zero,Option.some.injEq] at f
-    simp only [prefixBytes,←f,eqn,eqr,eqa,eqd,eqt,len,List.append_assoc,List.cons_append,List.nil_append]
+    simp only [prefixWith,←f,eqn,eqr,eqa,eqd,eqt,len,List.append_assoc,List.cons_append,List.nil_append]
   contradiction
+
+theorem header (bytes : Inverse.Bytes bs) (p : parseGeneric bs = some (x,raw))
+    (f : bs[4]? = some (flags true false x.cache x.w)) :
+    bs = prefixBytes x ++ raw ∧ Inverse.Bytes raw ∧ x.n < 256^x.w ∧
+      x.roots.length < 256^x.w ∧ x.data < 256^x.z ∧ ∀ i ∈ x.roots, i < 256^x.w := by
+  exact headerFor (indexed:=true) bytes p f
 
 theorem rows (bytes : Inverse.Bytes raw)
     (yes : IndexedBody.read cache w z n rs raw = some r) :
@@ -125,7 +133,7 @@ theorem source (bytes : Inverse.Bytes bs) (yes : read bs = some (x,r)) :
     · cases x
       simp_all only [fields,body]
     · rw [eq,rawEq]
-      simp only [prefixBytes,←len,length,Layered.frame,body,flags,ite_true,ite_false,
+      simp only [prefixBytes,prefixWith,←len,length,Layered.frame,body,flags,ite_true,ite_false,
         Bool.false_eq_true,List.append_assoc]
     · rw [length] at bd
       exact bd
@@ -145,13 +153,13 @@ theorem complete (bytes : Inverse.Bytes bs) (src : Source x cs bs) :
   let raw := Layered.tableBytes x.cache x.w x.z x.roots cs ++ body x.w cs
   have rep : bs = prefixBytes x ++ raw := by
     rw [frame]
-    simp only [prefixBytes,len,size,Layered.frame,body,flags,ite_true,ite_false,
+    simp only [prefixBytes,prefixWith,len,size,Layered.frame,body,flags,ite_true,ite_false,
       Bool.false_eq_true,List.append_assoc,raw]
   obtain ⟨rest,p,eq⟩ := Prefixes.generic (idx:=true) (crc:=false) (cache:=x.cache)
     (tail:=[]) fit
   rw [←shape,←frame,List.append_nil] at p eq
   have cursor : x.cursor = (prefixBytes x).length := by
-    simp [prefixBytes,Fields.cursor,Frame.emitLength,Frames.manyLength]
+    simp [prefixBytes,prefixWith,Fields.cursor,Frame.emitLength,Frames.manyLength]
     omega
   rw [cursor,rep,List.drop_left] at eq
   subst rest
@@ -229,6 +237,7 @@ private def sample (bs : List Nat) := (read bs).map Prod.snd
 #guard sample [181,238,156,114,161,1,2,2,0,6,0,1,9,13,2,0,1,1,0,0] = none
 end Cells.SharedGraph.Multiple.IndexedFrame
 #print axioms Cells.SharedGraph.Multiple.IndexedFrame.limits
+#print axioms Cells.SharedGraph.Multiple.IndexedFrame.headerFor
 #print axioms Cells.SharedGraph.Multiple.IndexedFrame.header
 #print axioms Cells.SharedGraph.Multiple.IndexedFrame.rows
 #print axioms Cells.SharedGraph.Multiple.IndexedFrame.source
