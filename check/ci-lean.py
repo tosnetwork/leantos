@@ -1,4 +1,4 @@
-"""Recheck seventy-one Lean modules without needing the private native replay corpus."""
+"""Recheck seventy-seven Lean modules without needing the private native replay corpus."""
 
 import os
 import re
@@ -65,6 +65,12 @@ EXPECTED = {
     "cells/CanonicalOrder": 7,
     "cells/Retained": 12,
     "cells/R13Admission": 7,
+    "cells/Relabel": 8,
+    "cells/RootLimit": 7,
+    "cells/R13Transfer": 6,
+    "cells/Placement": 9,
+    "cells/Domain": 14,
+    "cells/Structural": 10,
     "recovery/Recovery": 149,
     "recovery/ArchiveQueue": 9,
     "recovery/NeighborQueue": 37,
@@ -113,6 +119,12 @@ def audit(d, module):
         "cells/Idempotence",
         "cells/CanonicalOrder",
         "cells/Retained",
+        "cells/R13Admission",
+        "cells/Relabel",
+        "cells/RootLimit",
+        "cells/R13Transfer",
+        "cells/Placement",
+        "cells/Domain",
         "recovery/Recovery",
         "recovery/ArchiveQueue",
         "recovery/NeighborQueue",

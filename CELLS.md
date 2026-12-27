@@ -2193,3 +2193,24 @@ relates the strict reader to Prefixes.convert. Root observations must
 all have level zero. Reading a first frame also accounts for the exact
 unconsumed suffix. These results concern the modeled readers and writers.
 They leave native label generation and resource limits outside the proof.
+
+## Ordered forests and structural output
+
+[Relabel](check/cells/Relabel.lean) preserves root order and repeated edges
+under a checked correspondence. [R13Transfer](check/cells/R13Transfer.lean)
+requires covered destination slots, legal roots and forward references.
+[Placement](check/cells/Placement.lean) constructs a root-first witness
+subject to its capacity checks.
+
+[Structural](check/cells/Structural.lean) accepts the same inputs as
+Multiple.decode. With fixed opaque labels and depth bound, two successful
+decodes yield equal structural bytes exactly when the ordered forests
+agree. Labels need not be unique. For event-producing execution,
+[Domain](check/cells/Domain.lean) additionally requires localInput.
+Reachable rows sharing a label must agree on the special flag, parity,
+payload and ordered child labels.
+
+[RootLimit](check/cells/RootLimit.lean) assumes a complete decoded first
+frame with valid bytes. The Rust model caps the configured root count at
+16,384. The C++ model checks root count before level. A whole-buffer CRC
+can observe a suffix beyond the first frame consumed by a stream reader.
