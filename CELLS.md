@@ -2237,3 +2237,48 @@ and requires at most 50,000,000 source rows or at most 536,870,912 bytes
 for the three tables. These bounds do not measure process memory.
 [Counter](check/cells/Counter.lean) counts repeated roots and edge slots.
 Subtracting edge uses in reverse order leaves exactly the root multiplicity.
+
+## Finite reference count tables
+
+[VectorCount](check/cells/VectorCount.lean) models the parent counters
+with an array of 32-bit unsigned entries, one per decoded row. The count
+pass does not check payloads or require every row to be reachable.
+For fewer than 2^32 root positions, `admission` characterizes success
+of this pass in both directions. Every root must be in range. Every
+edge must name a strictly later row in range. Each slot must receive
+fewer than 2^32 increments from roots and edges combined. Duplicate
+references and root positions each count separately.
+
+The reverse pass visits rows in reverse order but retains the child
+order within each row. After a decrement the entry is zero exactly
+when no root or remaining edge needs the slot. After the full pass the
+counters equal the root multiplicities. `onStructural` applies these
+results to a successful structural output with the source bounds in
+the preceding section and preserves the ordered root observations.
+
+The input to the count pass is the decoded index list. The native
+bounded file reader checks roots before incrementing and uses a
+separate root cap. The model assumes allocation succeeds, both passes
+see the same rows and execution is uninterrupted. It does not derive
+the indices from native reads, model pointer lifetime or measure memory.
+
+## Descriptor lengths and reference counts
+
+[Descriptor](check/cells/Descriptor.lean) reads two bytes at the start of
+each record and skips its entire advertised span, including any optional
+table. It requires the final span to fit even when no further descriptor
+will be read. For rows satisfying Layered.valid and a reference width
+from one to four, every record occupies 2 to 282 bytes. The scanner
+recovers the row sizes and retains any suffix. On a data section of
+exact length the preflight accepts precisely the cumulative ends for
+an indexed section, or the empty table otherwise. A proper prefix cannot
+pass even with a replacement index table.
+
+[Preflight](check/cells/Preflight.lean) decodes the reference indices
+from these same bytes, then seeds the finite counters. For such encoded
+rows and fewer than 2^32 supplied root positions, acceptance is equivalent
+to the stated table condition, valid root and forward edge ranges, and
+the counter bounds. Repeated roots and edges contribute separately.
+The input is the data section, with any index cache bits already removed.
+This does not check the outer header, root cap, checksums, stored metadata
+contents, reachability, payload canonicality or memory allocation.
