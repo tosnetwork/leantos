@@ -2373,3 +2373,23 @@ frame fail and two such frames can be joined in either format. These
 are structural properties of byte lists. Payload semantics, allocation,
 checksums and the physical position of a failed stream are outside
 the model.
+
+## Reachability from all declared roots
+
+[Reachable](check/cells/Reachable.lean) joins the ordinary first-frame
+reader to the existing index-based import walk. For accepted byte input,
+`decoded` parses just the normalized frame prefix to recover its ordered
+roots and forward edges. `observed` retains the suffix and characterizes
+exactly-once visits in completion order. Repeated roots keep their original
+positions in the root list and point to the same completion slot. For
+reachable indices, equal slots are equivalent to equal wire indices.
+
+For every prefix of the rows, `prefixIff` equates positive reference
+counts throughout that prefix with reachability of every row in it.
+Forward edges ensure each non-root with a positive count has an earlier
+parent. One positive count in isolation is insufficient because the parent
+could itself be unreachable. Partial coverage is an observation and does
+not reject a frame. The reader's input restrictions still apply. The walk
+distinguishes rows by wire index. Comparison to a traversal deduplicating
+on external cell labels requires distinct labels for distinct rows. There
+is no claim about label construction or a native serialization order.
