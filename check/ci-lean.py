@@ -138,6 +138,7 @@ EXPECTED = {
     "cells/CheckedFrame": 15,
     "cells/CheckedStream": 10,
     "cells/ResumeStream": 13,
+    "cells/Handoff": 7,
     "recovery/Recovery": 149,
     "recovery/AppliedPath": 10,
     "recovery/SessionWrite": 7,
@@ -553,6 +554,10 @@ def audit(d, module):
             "Cells.SharedGraph.Multiple.CheckedStream." + name for name in names
         ]:
             raise ValueError("review resumed stream reports")
+    if module == "cells/Handoff":
+        names = ("unique", "identity", "consume", "split", "once", "pair", "closed")
+        if proofs != ["Cells.SharedGraph.Multiple.Handoff." + name for name in names]:
+            raise ValueError("review handoff reports")
     if module == "recovery/ParcelHistory":
         names = (
             "history",

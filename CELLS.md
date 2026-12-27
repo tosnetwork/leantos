@@ -2580,3 +2580,22 @@ the length of the normalized packet sequence, with at least four trailer
 bytes per delivered frame. The suffix can grow to the entire input.
 These bounds do not limit time, retries, peak memory or storage. The
 caller must retain the suffix. No native cursor rollback is assumed.
+
+### Single packet handoff
+
+[Handoff](check/cells/Handoff.lean) models a path with one pending
+packet. An offer requires an empty slot. A receipt must match the
+pending packet and empties the slot. A failed event stops the path.
+Splitting a list of events preserves the result when the second part
+starts with the state returned by the first part.
+
+For packets read successfully from byte input, equality of the checked
+writer output is equivalent to equality of the parsed packets. Original
+headers can normalize to the same packet. Different layouts can still
+give different packets even if they describe the same graph.
+
+A list of valid offer and receipt pairs finishes with an empty slot
+exactly when the two packets in every pair are equal. Consecutive
+receipts fail, while a new offer can reuse a previous packet. The
+model covers neither global deduplication nor transaction execution,
+routing or durable storage.
