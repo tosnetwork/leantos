@@ -166,7 +166,15 @@ def check_map_catalog():
     ):
         fails(decisions.check_payments, "\n".join(altered))
     list(map_catalog.catalog())
-    print("PASS mapping inventory 16 controls rejected and restored")
+    with patch.object(decisions, "POOL_DRIVER_SOURCE", "0" * 64):
+        fails(lambda: list(map_catalog.catalog()))
+    with patch.object(decisions, "POOL_REPORTS", ("missing",)):
+        fails(lambda: list(map_catalog.catalog()))
+    fails(
+        decisions.check_driver, "\n".join(reports), "PoolDrive", decisions.POOL_REPORTS
+    )
+    list(map_catalog.catalog())
+    print("PASS mapping inventory 19 controls rejected and restored")
 
 
 check_map_catalog()
