@@ -65,6 +65,8 @@ EXPECTED = {
     "vm/ShuffleFault": 9,
     "vm/ShuffleRaw": 15,
     "vm/ShuffleWhole": 20,
+    "vm/ShuffleFirst": 6,
+    "vm/ShuffleReach": 9,
     "vm/RejectedDispatch": 6,
     "vm/PaidEffects": 6,
     "vm/GeneralWire": 36,
@@ -211,6 +213,8 @@ def audit(d, module):
         "vm/ShuffleDecode",
         "vm/ShuffleFault",
         "vm/ShuffleRaw",
+        "vm/ShuffleWhole",
+        "vm/ShuffleFirst",
         "vm/SeedContext",
         "vm/DigestInput",
         "block/Block",
@@ -408,6 +412,24 @@ def audit(d, module):
         )
         if tuple(proofs) != names:
             raise ValueError("review shuffle whole reports")
+    if module == "vm/ShuffleFirst":
+        names = ("agree", "pull", "resume", "underflow", "exhausted", "complete")
+        if proofs != ["Machine.ShuffleFirst." + name for name in names]:
+            raise ValueError("review shuffle first reports")
+    if module == "vm/ShuffleReach":
+        names = (
+            "shorter",
+            "cons",
+            "advance",
+            "missing",
+            "exact",
+            "stable",
+            "region",
+            "frontier",
+            "values",
+        )
+        if proofs != ["Machine.ShuffleReach." + name for name in names]:
+            raise ValueError("review shuffle reach reports")
     if module == "block/Retry":
         names = ("refused", "refusal_iff", "charged", "retry_credit")
         prefix = "BurnFlow.Flow.Blackhole.SelfRoute."
