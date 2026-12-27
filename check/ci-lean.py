@@ -58,6 +58,8 @@ EXPECTED = {
     "bridge/ElectionCommand": 11,
     "vm/Machine": 2094,
     "vm/PageChain": 19,
+    "vm/PageFetch": 13,
+    "vm/PageReload": 12,
     "vm/ShuffleProgram": 14,
     "vm/ShuffleBits": 19,
     "vm/ShuffleStream": 12,
@@ -223,6 +225,7 @@ def audit(d, module):
         "bounce/Owner",
         "vm/Machine",
         "vm/PageChain",
+        "vm/PageFetch",
         "vm/ShuffleProgram",
         "vm/ShuffleBits",
         "vm/ShuffleStream",
@@ -360,6 +363,41 @@ def audit(d, module):
         )
         if tuple(proofs) != names:
             raise ValueError("review page chain reports")
+    if module == "vm/PageFetch":
+        names = (
+            "CellFetch.single",
+            "CellFetch.within",
+            "CellFetch.truncated",
+            "CellFetch.splitFF",
+            "CellFetch.cross",
+            "CellFetch.resume",
+            "CellFetch.depleted",
+            "CellFetch.threshold",
+            "CellFetch.noJoin",
+            "CellFetch.scanned",
+            "CellFetch.measured",
+            "CellFetch.budget",
+            "CellFetch.lastCut",
+        )
+        if tuple(proofs) != names:
+            raise ValueError("review fetch reports")
+    if module == "vm/PageReload":
+        names = (
+            "Warm.fetch18",
+            "Warm.read",
+            "Warm.registered",
+            "Warm.warm",
+            "Warm.enough",
+            "Warm.short",
+            "Warm.loaded",
+            "Warm.arrive",
+            "Warm.early",
+            "Warm.emptyChild",
+            "Warm.cold",
+            "Warm.saved",
+        )
+        if tuple(proofs) != names:
+            raise ValueError("review reload reports")
     if module == "vm/ShuffleBudget":
         names = ("bounds", "budget", "threshold", "stable", "firstBudget", "decoded")
         if proofs != ["Machine.ShuffleBudget." + name for name in names]:
