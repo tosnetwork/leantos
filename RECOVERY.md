@@ -1860,3 +1860,24 @@ The sample uses the same message position in two blocks. The first block
 forwards the message and the second delivers it with a different envelope.
 Deduplicating by position across blocks would discard one receipt.
 Arithmetic uses natural numbers and assumes the native counter fits.
+
+## Checking receipts against the observed prefix
+
+[QueueReadback](check/recovery/QueueReadback.lean) takes two views of
+one block. Each import descriptor has a selected time. Each visited
+queue entry carries an observed envelope. The model takes the emitted
+time when present and otherwise uses the creation time. The local replay
+checks time selection before passing the timed descriptors to the audit.
+
+The audit checks distinct visited positions and matches each new receipt
+by identifier, time and envelope. It also checks the count and the stop
+condition. These checks imply the matching conditions of QueueKinds.
+Even two different positions in this block cannot justify new receipts
+for the same identifier because both lookups must return the same time.
+
+For a sequence of admitted blocks, descriptor and observation lists
+agree up to permutation, preserving multiplicity. Resuming at the first
+uncommitted block of the same immutable input preserves the concatenated
+descriptor list. Choosing that boundary correctly, committing atomically
+and establishing coverage beyond the observed prefix remain external
+obligations.
