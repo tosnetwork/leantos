@@ -54,6 +54,7 @@ EXPECTED = {
     "vm/ShuffleProgram": 14,
     "vm/ShuffleBits": 19,
     "vm/ShuffleStream": 12,
+    "vm/ShuffleBudget": 6,
     "vm/RejectedDispatch": 6,
     "vm/PaidEffects": 6,
     "vm/GeneralWire": 36,
@@ -186,6 +187,7 @@ def audit(d, module):
         "vm/Machine",
         "vm/ShuffleProgram",
         "vm/ShuffleBits",
+        "vm/ShuffleStream",
         "vm/SeedContext",
         "vm/DigestInput",
         "block/Block",
@@ -270,6 +272,10 @@ def audit(d, module):
     )
     if len(set(proofs)) != EXPECTED[module] or "sorryAx" in out:
         raise ValueError(f"{module}: unexpected proof inventory\n{out}")
+    if module == "vm/ShuffleBudget":
+        names = ("bounds", "budget", "threshold", "stable", "firstBudget", "decoded")
+        if proofs != ["Machine.ShuffleBudget." + name for name in names]:
+            raise ValueError("review shuffle budget reports")
     if source_file.stem in replay_reports.REPORTS:
         replay_reports.check(source_file.stem, proofs)
     if module == "block/Intake":

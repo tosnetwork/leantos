@@ -2201,3 +2201,29 @@ unpaid body and a paid exception both take the prefix length plus two steps.
 The model shares the prior single-cell and default exception assumptions.
 A reached unsupported instruction yields no model result. No native
 decoding, error handling or register semantics are certified here.
+
+## Minimum gas for a decoded shuffle stream
+
+[ShuffleBudget](check/vm/ShuffleBudget.lean) computes the report that
+would be reached with enough gas. It adds the initial cost and each
+reached instruction fee. The first malformed event or stack underflow
+adds 50 and ends the run. Normal completion adds 5 for the implicit
+return. Later events after a fault contribute nothing.
+
+The resulting cumulative cost is the smallest budget that avoids
+internal code 14. Paying it or more gives the same code, gas, step count
+and stack, including when the code is 2 or 6. One unit below it gives
+code 14 at that same attempted cost. A smaller budget can stop earlier,
+with attempted cost above the budget and at most the threshold.
+
+For example, starting at zero cost with two stack entries, the bytes
+`01 11` pay 18 for the exchange, 26 for the incomplete wide instruction
+and 50 for the exception. Budget 93 gives code 14 and budget 94 gives
+code 6. An empty stack instead stops at the first instruction with a
+threshold of 68.
+
+The event theorems allow arbitrary initial counters. The connection to
+the streaming reader assumes a successful decode of the whole bit list.
+An unsupported suffix can violate that assumption even if execution
+would stop earlier. The single-cell and default exception assumptions
+above still apply.
