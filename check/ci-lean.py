@@ -48,6 +48,8 @@ EXPECTED = {
     "block/Transit": 10,
     "block/ReturnPhase": 9,
     "block/SelfRoute": 8,
+    "block/Retry": 4,
+    "block/RetryTrace": 3,
     "handover/Handover": 12,
     "restart/Restart": 5,
     "elector/Elector": 13,
@@ -209,6 +211,8 @@ def audit(d, module):
         "block/BurnTransactions",
         "block/Transit",
         "block/ReturnPhase",
+        "block/SelfRoute",
+        "block/Retry",
         "cells/Cells",
         "cells/CellWords",
         "cells/CellLayouts",
@@ -295,6 +299,16 @@ def audit(d, module):
         names = ("interpret", "replay", "attained", "repriced", "boundary", "modeled")
         if proofs != ["Machine.ShuffleReached." + name for name in names]:
             raise ValueError("review reached shuffle reports")
+    if module == "block/Retry":
+        names = ("refused", "refusal_iff", "charged", "retry_credit")
+        prefix = "BurnFlow.Flow.Blackhole.SelfRoute."
+        if proofs != [prefix + name for name in names]:
+            raise ValueError("review self-send retry reports")
+    if module == "block/RetryTrace":
+        names = ("exactTrace", "conservation", "splice")
+        prefix = "BurnFlow.Flow.Blackhole.SelfRoute.RetryTrace."
+        if proofs != [prefix + name for name in names]:
+            raise ValueError("review self-send trace reports")
     if module == "recovery/ParcelHistory":
         names = (
             "history",
