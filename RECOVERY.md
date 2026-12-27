@@ -1972,3 +1972,32 @@ payment order and a repeated visit. It also rejects inconsistent markers,
 missing labels and duplicates. These checks use a supplied catalog,
 visit stream and projections. They do not derive the visit condition
 from a native queue or prove that a process executes a transaction once.
+
+## Checking the visit condition
+
+[Coverage](check/recovery/Coverage.lean) derives the interval condition
+in Schedule from a check on each block in one immutable catalog. The
+caller supplies the queue readback for each block, a consistent mapping
+from message identifiers to labels, sends and transaction sources.
+The visit stream comes from the recorded queue prefixes. Its order and
+length are independent inputs to the payment check.
+
+For each block, QueueReadback checks the counter, stopping rule and
+matching descriptors for newly processed visits. Each counted descriptor
+must have a payment in that block. Each payment needs a counted descriptor
+or a send in the same block. Every visit that is not newly processed
+must have a payment in the earlier ledger. This excludes an unpaid
+stopping visit or a transit import without a corresponding payment.
+
+A label outstanding at the first read has no earlier payment. If sends
+are unique, no later block can send it again. The two block checks
+therefore imply that a visit to this label in the interval occurs exactly
+when it is paid there. Given successful paired reads and collection,
+matching queues at both ends and unique sends and receipts in the
+catalog, `checkedCost` recovers the same payment rows up to permutation,
+the same count and the same total fee in both orders.
+
+The example includes an immediate payment, an old visit, a new payment
+and a repeated read. The proofs assume the observations and mappings
+above. They do not derive them from storage, establish a native visit
+order or guarantee recovery after an arbitrary failure.
