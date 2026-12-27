@@ -1737,3 +1737,29 @@ The proof still assumes unique positions and legal processing changes
 over the entire original forest. It gives no evidence that the native
 iterator actually decoded every root or that the atomic counter was
 loaded from the specified record list.
+
+### Inserting children into the pending stack
+
+[QueueFrontier.lean](check/recovery/QueueFrontier.lean) models the
+comparator and insertion path in `ab768332` at
+`rtos/src/validator/out_msg_queue.rs` lines 2036–2082 and 2138–2162.
+The vector is stored in reverse pop order. Equal times compare prefix
+widths first. Only full 352-bit keys compare the trailing 256-bit
+identifier. The projected order allows ties between branches.
+
+For each insertion it suffices to check the two immediate neighbours
+where present. The left child enters first. The right child's position
+refers to the resulting stack. The theorem `frontier` propagates order
+and valid time bounds through any finite sequence of such updates.
+The theorem `popImports` applies the early-stop result using the initial
+stack and these local checks. It retains the assumptions about distinct
+positions, legal status updates, counted records and lookups.
+
+The snapshot checker builds a proof of a complete traversal from a
+decoded node table, stacks and insertion positions in pop order.
+Child references are one-based. It checks both child trees and compares
+the reconstructed stack to the next frame. The eight guards exercise
+a complete traversal, a bad time bound, a wrong position, an out-of-range
+position, a missing frame, ties and both sides of the branch/leaf order.
+This does not certify the native binary search, raw label decoding,
+selection of neighbour roots or correspondence of every native call.
