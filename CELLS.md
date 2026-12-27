@@ -2112,3 +2112,22 @@ natural-number spending. With initially admitted counters,
 of `Cells.Charges.run`. The proof assumes fixed limits and serialized
 charges. It does not prove the sizes passed by each native caller,
 lock behavior or failure of external storage.
+
+### Native history counter check
+
+The native round 13 run with `CODEC_TOOLS` requires standalone Kani
+on a 64-bit target. For each requested RTOS revision it checks the
+digest of the error type and the complete `add` function extracted
+from `rtos/src/history_read_budget.rs`. Identical extracts share
+one verification run. A change to the selected source lines requires
+review before the check will run.
+
+The `admitted` harness compares the helper with an exact 128-bit sum
+and the wrapping comparison used by `Cells.Counters.addWord`. It
+also checks that a rejected request leaves the original value intact.
+The `reservations` harness assumes prior usage and reserved bytes fit
+together and checks the allowance left after subtracting both. The
+test changes the limit comparison to reject equality, requires an
+admission counterexample, restores the extract and verifies both
+harnesses. The concrete budget error replaces the generic error
+wrapper. The check observes acceptance and the updated counter only.
