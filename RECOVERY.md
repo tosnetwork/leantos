@@ -2273,3 +2273,36 @@ The projection must use the same external context for both packets.
 A production reader that also consults physical offsets or an evolving
 transaction log needs a separate argument that its snapshots agree.
 The proof does not establish atomic storage or count native executions.
+
+## Snapshot projection
+
+[Project](check/recovery/Project.lean) reads the workchain and height
+from an ordinary full shard state header at a selected root. The model
+uses chain codes 0 and 1 for the masterchain and workchain zero. This
+partial header check assumes a well-formed state. It follows the first
+reference and looks up a supplied queue by physical slot. A ticket
+supplies the inclusion height, label and ordered transaction rows.
+Given a bidirectional frame certificate, equal root indices and tickets,
+and equal queue lookup results at corresponding slots, both projections
+yield the same block and rows or both fail. Pairing sources in order
+preserves the entire optional snapshot. After a successful projection,
+inserting the paired snapshot immediately after it preserves the scan
+result, including a later failure.
+
+[InclusionMeta](check/recovery/InclusionMeta.lean) uses one catalog
+of block labels and transaction rows keyed by chain code and height.
+Its list of workchain tips starts at masterchain height one. A positive
+masterchain height supplies its own inclusion height. For a positive
+workchain height the first covering tip gives the inclusion height.
+Both must lie within the supplied prefix. Earlier tips are strictly
+lower than the requested workchain height and appending more tips
+preserves a successful first match. Two successful ticket lookups
+from this catalog at corresponding roots discharge the ticket equality
+premise. The queue correspondence is still required.
+
+The catalog and queue tables are external inputs. Lookups use the
+first matching key. Applying this to a history requires consistent
+block and state labels, a complete unbranched sequence of descriptors
+for one unsplit workchain, correct transaction decoding and faithful
+queue extraction. These proofs do not authenticate a catalog, establish
+storage durability or infer successful reads from missing entries.

@@ -153,6 +153,8 @@ EXPECTED = {
     "recovery/Prefix": 3,
     "recovery/Reopen": 7,
     "recovery/RepeatRead": 1,
+    "recovery/Project": 4,
+    "recovery/InclusionMeta": 4,
     "recovery/Carry": 10,
     "recovery/Inclusion": 7,
     "recovery/ValueFlow": 9,
@@ -286,6 +288,8 @@ def audit(d, module):
         "recovery/QueueValue",
         "recovery/ParcelHistory",
         "recovery/Reopen",
+        "recovery/RepeatRead",
+        "recovery/Project",
         "recovery/Frontier",
         "recovery/Schedule",
         "recovery/Coverage",
@@ -449,6 +453,14 @@ def audit(d, module):
         name = "PairedHistory.Readback.Receipts.Reopen.replay"
         if proofs != [name]:
             raise ValueError("review repeated read reports")
+    if module == "recovery/Project":
+        names = ("rowEq", "entries", "snapshotEq", "repeatRead")
+        if proofs != ["Materialize." + name for name in names]:
+            raise ValueError("review projection reports")
+    if module == "recovery/InclusionMeta":
+        names = ("earliest", "stable", "ticketEq", "linked")
+        if proofs != ["Materialize.Inclusion." + name for name in names]:
+            raise ValueError("review inclusion metadata reports")
     if module == "recovery/ParcelHistory":
         names = (
             "history",
