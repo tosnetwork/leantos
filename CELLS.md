@@ -2461,3 +2461,21 @@ the extracted packets followed by the unread suffix reproduce the input
 byte for byte, preserving even the original header fields changed by
 normalization. This result concerns the physical split of a given byte
 stream. It does not imply a unique encoding for a cell graph.
+
+### Re-encoding complete packets and mixed streams
+
+`check/cells/Reencode.lean` follows the exact cuts from PacketList. For a
+legal physical packet, `parse` consumes it in full and calls Reachable.recover
+to reconstruct the roots and all rows. Serializing those fields with
+Layered.frame produces precisely Consumed.normalize of the input. This clears
+the two reserved flag bits and the admitted absent count, retaining the
+widths, index and cache modes, root order, multiplicities and physical slots.
+Reparsing returns the same fields. Two legal packets have equal decoded
+fields exactly when their normalized bytes agree.
+
+For every byte stream, replacing all complete packets with those encodings
+preserves the ordered reader reports, physical lengths and residual suffix.
+The replacement is idempotent, including when the first frame is incomplete.
+This covers the same ordinary generic frames without checksum as PacketList.
+It leaves native writer mode selection, graph reordering, special cells,
+opaque label computation and physical failure cursors outside the theorem.
