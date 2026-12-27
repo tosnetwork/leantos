@@ -2324,3 +2324,27 @@ reserved bits to the encoder's zero value. The native readers also
 accept some noncanonical headers and can stop before a following frame.
 Payload semantics, checksums, stored metadata contents, reachability,
 allocation and native error order remain separate.
+
+## First indexed frame and remainder
+
+[Consumed](check/cells/Consumed.lean) reads the first generic indexed
+frame without a checksum. It ignores both reserved bits and accepts an
+absent count from zero through the cell count. For this structural
+comparison it clears the reserved bits and writes zero into the absent
+count at the original width. It leaves all row descriptors unchanged.
+This header rule does not create missing rows or admit absent cells.
+
+On byte input, success is equivalent to a successful exact read of a
+prefix of the normalized input. The total length of that prefix counts
+bytes in the original input. The result retains the exact original
+suffix, including any flags or counts in the next frame. The earlier
+indexed frame theorem supplies the structural conditions, ends and
+reference counts for the normalized prefix.
+
+Appending bytes to a successful input extends only the remainder. If
+two frames each pass on their own, any proper prefix of the second
+remains unread after the first and cannot yet pass. Supplying the
+missing suffix restores the second result. The caller retains the
+last successful boundary. The model makes no claim about a stream's
+physical cursor after a failed attempt, or allocation, payload
+semantics and native error ordering.
