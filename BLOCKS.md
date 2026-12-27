@@ -272,3 +272,26 @@ fee configuration and representability bounds as Blackhole.
 The projection starts with decoded messages, a resolved destination
 and a single currency. It omits anycast rewriting, other transaction
 admission checks and subsequent execution and commit.
+
+## Ordinary transaction fee handoff
+
+[BurnSettlement](check/block/BurnSettlement.lean) checks a finite sequence
+of ordinary internal transactions for one masterchain account from
+version 12 onward. Each receipt carries the post-transaction balance,
+exported amount including remaining forwarding fees, transaction fee and
+observed blackhole amount. The projection compares the last field with
+the inbound model, checks both sides of the balance equation fit in 120
+bits and passes the resulting balance to the next transaction.
+A rejected prefix stays rejected.
+
+The transaction fees in that sequence supply the block fee input.
+Both visits use distinct keys covering the same entries of a shared
+receipt catalog. The validator may visit credits in a different order.
+Under the fee and burn bounds, the final account balance plus exports,
+collected fees and all burns equals the starting balance plus inbound
+values, imported shard fees, the block reward and incoming message fees.
+
+This projection assumes the account supplies all transaction fees and
+blackhole amounts. Export totals and post-balances are inputs. It does
+not derive the catalog, transaction results or execution order from
+native storage, or establish rollback of attempted native updates.
