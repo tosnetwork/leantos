@@ -1167,6 +1167,21 @@ REPLAY = {
         "enoughFuel",
         "retained",
     ],
+    "ReplayText": [
+        "digits",
+        "readBack",
+        "wordIff",
+        "overflow",
+        "separate",
+        "recovered",
+        "boundaryText",
+        "rows",
+        "retainedText",
+        "numeric",
+        "stackLine",
+        "plainLine",
+        "printed",
+    ],
 }
 
 
