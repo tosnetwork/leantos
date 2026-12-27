@@ -1,6 +1,6 @@
 # Verification on pull requests and main
 
-GitHub Actions checks the sixty-four Lean modules, comparator failure controls
+GitHub Actions checks the seventy Lean modules, comparator failure controls
 and native quorum on both events. This public job needs only the pinned
 sources and Lean distribution. It has read-only permissions.
 
@@ -12,11 +12,11 @@ The intake model needs no additional native corpus.
 The [plain send audit](check/trials/README.md) checks 12 additional Lean
 theorems and compares 17,740 intermediate and final rows with the pinned
 C++ and Rust settlement functions. These declarations and the compound
-stack declarations are counted separately from the sixty-four modules.
+stack declarations are counted separately from the seventy modules.
 
 The hosted [compound stack audit](check/compound/README.md) separately
 checks 70 Lean declarations and a pinned transcript for 40,899 requests.
-It runs on the repository checkout before the sixty-four-module check.
+It runs on the repository checkout before the seventy-module check.
 Rattle executable and native stack comparisons are available locally
 through the audit's optional arguments.
 
@@ -25,8 +25,8 @@ The [extension pair audit](check/extensions/README.md) checks another
 The hosted job uses the same pinned public TOS object already fetched for
 round 2 to reconstruct all 14 plans. It also checks 25 synthetic
 repeated-read rows. Neither native VM nor the Rattle compiler runs in
-this hosted step. Its declarations are separate from the 5,142 in the
-sixty-four modules.
+this hosted step. Its declarations are separate from the 5,206 in the
+seventy modules.
 
 Hosted controls check the [function inventory](BRIDGE.md#function-inventory)
 against the current Rattle sources, proof manifests and decision tables.
@@ -246,7 +246,7 @@ scripts. To post aggregate statuses with the authenticated GitHub CLI,
 pass `--publish` as the third argument. This option requires commit status
 write permission. No logs, local paths or native material are posted.
 
-The runner requires the sixty-four Lean modules, all fifteen theorem artifacts,
+The runner requires the seventy Lean modules, all fifteen theorem artifacts,
 the shared-expression and symbolic checks, native executions, comparator
 failures, the separate quorum failure, 391 other shell mutation failures,
 nine extension pair mutations and restoration. It checks the receipt
@@ -844,3 +844,7 @@ equivalence boundary leaves the protocol decision open.
 The [extension operand model](TVM.md#extension-operands-and-charge-events)
 adds 21 declaration reports and nine inline guards. Its external results
 and charge events are supplied inputs. Native fixture replay is separate.
+
+The [ordered forest modules](CELLS.md#ordered-forests-and-repeated-writes)
+add 64 declaration reports and twelve inline guards. The gate emits
+objects for EntryTrace and the first five of the six additional modules.

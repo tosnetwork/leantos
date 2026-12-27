@@ -2168,3 +2168,28 @@ generates the visit and phase traces from the original bytes. The
 to a successful read, rows sharing a name must agree and retained names
 must be distinct. Labels remain opaque inputs throughout. The results
 are limited to the modeled reader, writer and event generator.
+
+## Ordered forests and repeated writes
+
+[Multiple](check/cells/Multiple.lean) reads a complete frame with a
+nonempty ordered list of in-range roots. Repeated roots are allowed.
+Reference widths range from one to four bytes and offsets from one to
+eight. The index must fit its representation and support the cache flags.
+[R13Readback](check/cells/R13Readback.lean) checks both traversal
+directions on the result, including root order and observations.
+
+[Idempotence](check/cells/Idempotence.lean) feeds each result into the
+next pass. Rewriting in any finite sequence of traversal directions
+preserves the canonical bytes and generated traces after a successful
+first pass. [CanonicalOrder](check/cells/CanonicalOrder.lean) compares
+two successful runs on byte-valued inputs with the same supplied label
+function and depth limit. Output bytes agree exactly when the ordered
+root forests agree, including reference order.
+
+The general run requires equal rows for matching names and distinct
+names among retained rows. [Retained](check/cells/Retained.lean)
+requires only the latter after decoding. [R13Admission](check/cells/R13Admission.lean)
+relates the strict reader to Prefixes.convert. Root observations must
+all have level zero. Reading a first frame also accounts for the exact
+unconsumed suffix. These results concern the modeled readers and writers.
+They leave native label generation and resource limits outside the proof.
