@@ -1573,3 +1573,38 @@ a conflicting old item, a gap and a stale applied bit. The proof assumes
 the supplied observations are accurate. It does not derive them from
 database writes or cover concurrent changes to a handle, missing parents
 or network delivery.
+
+## Reading the applied bit after restart
+
+[Recovery.Applied](check/recovery/Recovery.lean) connects the applied
+bit of a block handle to the serial rescan model. The first eight bytes
+of a stored handle encode a little-endian word. Bit 10 of the high
+32-bit flags field is bit 42 of that word, or mask 4 in byte 5 counting
+from zero. The low 60-bit serialization mask, optional removal of the
+unsaved state flag and restoration of the full identity flag all preserve
+this bit. Six compile-time examples also pin the constants.
+
+In 31cad433 the relevant paths are `rtos/storage/src/types/block_meta.rs`
+and `rtos/storage/src/block_handle_db.rs`. The high flags and applied bit
+also occur in 60298de3. The current serializer can clear the separate
+state flag until the state is saved. Ordinary application can enqueue
+a handle before the write becomes durable. The pending example shows
+why an in-memory bit alone cannot establish the cold value.
+
+Each position in the model denotes one verified block identity. The
+initial cursor must be in range and the disk bits must describe exactly
+that committed prefix. Positions without a record have a clear bit.
+Every observed reference requires a loaded handle for the same item,
+a position no later than the cursor and a bit matching the cold value.
+The next snapshot must agree at every applied bit with the visible
+write, or preserve those bits when the attempt did not survive.
+The model permits changes to other metadata.
+
+Under these conditions the scan is valid and the final snapshot records
+exactly the resulting prefix. Folding the new commits from the initial
+checkpoint produces the state of that prefix. Conversely, each valid
+scan has at least one such sequence of abstract snapshots. This does
+not prove that a particular writer implements those transitions.
+Identity checks, accurate visibility observations, synchronization,
+concurrent updates and agreement with the separate state database
+remain outside this proof.
