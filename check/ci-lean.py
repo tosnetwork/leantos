@@ -26,7 +26,8 @@ EXPECTED = {
     "bridge/RecordSpan": 12,
     "validator/Rules": 6,
     "Fees": 8,
-    "bridge/FeeCommand": 16,
+    "bridge/UnsignedWord": 7,
+    "bridge/FeeCommand": 18,
     "transfer/Accounting": 6,
     "pool/Pool": 15,
     "certificates/Rules": 7,
@@ -48,7 +49,7 @@ EXPECTED = {
     "handover/Handover": 12,
     "restart/Restart": 5,
     "elector/Elector": 13,
-    "bridge/ElectionCommand": 8,
+    "bridge/ElectionCommand": 11,
     "vm/Machine": 2094,
     "vm/ShuffleProgram": 14,
     "vm/ShuffleBits": 19,
@@ -167,6 +168,7 @@ def audit(d, module):
             "ElectionReference.lean",
         )
     if module in (
+        "bridge/UnsignedWord",
         "Fees",
         "elector/Elector",
         "bounce/Bounce",

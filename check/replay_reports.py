@@ -4,13 +4,13 @@ COMMANDS = {
     "fee_replay.main": (
         "FeeCommand",
         "9bd5a484a175206fe110dedd681065bf9fe3430eb35d3eb12f8d19764474d1d5",
-        "opaque labels and decimal u64 words in four fee formats",
+        "opaque labels and ASCII decimal u64 words in four fee formats",
         "receipt triples, retained prefix and stop status",
     ),
     "elector_replay.main": (
         "ElectionCommand",
         "52361526684834f31ec5eaf687027eaefa4d13f181596e60de846a596ae8d0c6",
-        "first ten parsed u32 arguments and election bounds",
+        "first ten ASCII decimal u32 arguments and election bounds",
         "selection, two release attempts and eight output fields or refusal",
     ),
 }
@@ -33,6 +33,8 @@ REPORTS = {
         "reject",
         "decreases",
         "stable",
+        "typedRow",
+        "rejectToken",
     ),
     "ElectionCommand": (
         "order",
@@ -43,6 +45,9 @@ REPORTS = {
         "short",
         "full",
         "safe",
+        "words",
+        "rejectToken",
+        "suffix",
     ),
 }
 
