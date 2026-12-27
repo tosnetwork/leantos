@@ -1,4 +1,4 @@
-"""Recheck sixty-two Lean modules without needing the private native replay corpus."""
+"""Recheck sixty-three Lean modules without needing the private native replay corpus."""
 
 import os
 import re
@@ -43,6 +43,7 @@ EXPECTED = {
     "vm/WordCalls": 18,
     "vm/RegisteredCalls": 15,
     "vm/OptionalCalls": 19,
+    "vm/ExtensionCalls": 21,
     "vm/StoreOrder": 23,
     "cells/Cells": 1098,
     "cells/Overlay": 43,
