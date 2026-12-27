@@ -219,7 +219,57 @@ def check_map_catalog():
         for altered in (actual[:-1], actual + actual[:1], actual + ["extra"]):
             fails(replay.check, module, altered)
     list(map_catalog.catalog())
-    print("PASS mapping inventory 44 controls rejected and restored")
+    links = map_catalog.driver_links
+    original = links.read
+
+    def altered(path, old, new):
+        before = original(path)
+        if before.count(old) != 1:
+            raise ValueError("review driver control " + old)
+
+        def edited(file):
+            return before.replace(old, new) if file == path else original(file)
+
+        with patch.object(links, "read", edited):
+            fails(lambda: list(map_catalog.catalog()))
+
+    with patch.dict(links.PINS, {"block_replay/src/main.rt": "0" * 64}):
+        fails(lambda: list(map_catalog.catalog()))
+    altered(
+        "check/bridge/DriverLinks.tsv",
+        "cells_replay/src/main.rt:3\t",
+        "cells_replay/src/main.rt:4\t",
+    )
+    altered(
+        "check/bridge/ReplayLoops.lean",
+        "namespace ReplayLoops",
+        "namespace ReplayCheckpoint",
+    )
+    altered(
+        "check/bridge/ReplayLoops.lean", "#print axioms ReplayLoops.nestedExact", ""
+    )
+    altered("check/compound/run.py", "#print axioms {x}", "missing {x}")
+    altered("check/extensions/run.py", "#print axioms ", "missing ")
+    altered("check/compound/run.py", "copyExact", "swapExact")
+    altered(
+        "check/bridge/DriverSites.tsv",
+        "check/block/BlockCommand.lean:144",
+        "check/block/BlockCommand.lean:145",
+    )
+    with patch.dict(links.REPLAY, {"ReplayCalls": []}):
+        fails(lambda: list(map_catalog.catalog()))
+    # Both names exist, share their last component and use the same gate.
+    p = "check/bridge/DriverLinks.tsv"
+    before = original(p)
+    changed = (
+        before.replace("ReplayCheckpoint.nestedExact", "TEMP")
+        .replace("ReplayLoops.nestedExact", "ReplayCheckpoint.nestedExact")
+        .replace("TEMP", "ReplayLoops.nestedExact")
+    )
+    with patch.object(links, "read", lambda f: changed if f == p else original(f)):
+        fails(lambda: list(map_catalog.catalog()))
+    list(map_catalog.catalog())
+    print("PASS mapping inventory 54 controls rejected and restored")
 
 
 check_map_catalog()

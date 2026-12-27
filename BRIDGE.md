@@ -92,10 +92,37 @@ The [fee table](FEES.md) and the decision tables below supply the descriptions.
 
 All 359 functions from 15 public libraries have a decision entry.
 The 16 executable sources contain 80 free functions and four Stack
-methods. Twelve rows link conditional command proofs. The other
-72 rows still point to the replay suite. The inventory keeps
-equal local names in separate modules and qualifies methods by receiver.
-Duplicate names or overloads in one scope require explicit review.
+methods. Each of the 84 driver entries lists its own evidence and check.
+The inventory distinguishes equal names by module and receiver.
+Driver rows leave the contract and AnTT fields empty. The relation to
+the executable is a manually reviewed projection under the assumptions
+of the linked theorems. A proof about a helper or a shared route does
+not establish equivalence of its caller or the operation it dispatches.
+
+The twelve entries for the commands described below use their existing
+report manifests. The other 72 entries use [DriverLinks](check/bridge/DriverLinks.tsv)
+for the input domain, observation, scope and qualified names, and
+[DriverSites](check/bridge/DriverSites.tsv) for the Lean declarations and
+axiom reports. The index checks the source pins, qualified names, line
+numbers and the selected gate. For generated reports it records the
+generator line. Run the listed command to check the proofs.
+
+| Command | Entries | Coverage |
+| --- | ---: | --- |
+| `python3 check/ci-lean.py` | 10 | Block framing, cell helpers and commands, unit ballots |
+| `python3 -IB check/extensions/run.py` | 1 | Ordered relay plans and pair receipts |
+| `python3 -IB check/compound/run.py` | 8 | Four Stack methods, accepted compound pairs, dynamic and tuple commands |
+| `python3 check/vm_map.py` | 53 | Numeric helpers, command projections and dedicated streams |
+
+The 300 references in these two tables identify 297 distinct theorems.
+Four calls for selectors 2041 through 2044 share `ReplayCalls.routeExact`.
+Their evidence covers guards, dispatch, charging and tagged output with
+opaque result words. The operations producing those words remain outside
+the claim. For `tvm_replay.main`, `ReplayStream.allTokens` compares only
+the dedicated stream with explicit fuel. An unrecognized family may
+return `outside`. A projected refusal need not imply a host panic.
+Ordinary parsing, allocation, compilation and I/O are assumed except
+where an individual proof explicitly models them.
 
 [RestartDriver](check/bridge/RestartDriver.lean) contributes eight reports
 to the clean decision passes. The gate supplies the pinned ASCII command
