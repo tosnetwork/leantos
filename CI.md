@@ -25,7 +25,7 @@ The [extension pair audit](check/extensions/README.md) checks another
 The hosted job uses the same pinned public TOS object already fetched for
 round 2 to reconstruct all 14 plans. It also checks 25 synthetic
 repeated-read rows. Neither native VM nor the Rattle compiler runs in
-this hosted step. Its declarations are separate from the 4,611 in the
+this hosted step. Its declarations are separate from the 4,618 in the
 thirty-one modules.
 
 Hosted controls check the [function inventory](BRIDGE.md#function-inventory)
@@ -729,7 +729,8 @@ both the hosted Lean audit and round 14.
 The applied-bit proof adds seventeen results on handle serialization,
 visible writes and serial scans. The [state readiness check](RECOVERY.md#saved-state-and-formal-application)
 adds thirteen named results. Nine [retention results](RECOVERY.md#retaining-required-state)
-bring the audit to 142 Recovery reports.
+and seven [checkpoint results](RECOVERY.md#checkpoint-limits-and-required-reads)
+bring the audit to 149 Recovery reports.
 The [rescan proof](RECOVERY.md#rescanning-committed-shard-references) adds
 eleven results and six compile-time checks of replay and refusal in both gates.
 The [outbound queue checks](RECOVERY.md#outbound-queue-admission-and-dispatch)

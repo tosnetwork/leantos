@@ -1657,3 +1657,31 @@ state tables from 21 and 26 entries to 17 and 22, then 15 and 20.
 Retained handle flags alone did not establish a successful table lookup.
 The model does not derive the live collection policy or its protected
 positions from production node progress.
+
+### Checkpoint limits and required reads
+
+[Recovery.Floor](check/recovery/Recovery.lean) takes the matching
+checkpoint height for each logical position as an optional input. Only
+a height strictly below a matched limit is eligible. Equality and an
+absent match both protect the entry. The physical write order used by
+collection can differ from both position and height.
+
+For an exact applied prefix and a fixed read set, `coveredReads` requires
+every cycle to respect the limits at the required positions inside that
+prefix. Under this assumption any finite sequence of deletion cycles
+preserves whether the read set is served. This includes an initially
+incomplete table. `reads` also gives a sufficient condition after a
+serial rescan starting from persisted state.
+
+For advancement from height f, the model checks the unsigned 32-bit
+sum and requires the head to exceed f + 1024. It separately checks
+rotation, minimum reference, key, client and keeper bounds. The result
+of the expiry comparison is an input. The model does not implement
+floating-point time or derive the shard lookup.
+
+Two offline histories at `31cad433` had head heights 11 and 14. They
+kept the genesis limit under ordinary maintenance. To test recovery,
+the fixture separately installed checkpoints 3, 5 and 6 from each history.
+The production restart path restored those limits and applied the policy.
+These short histories cannot demonstrate autonomous advancement on a
+long chain.
