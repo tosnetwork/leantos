@@ -1900,3 +1900,23 @@ These are properties of supplied observations. A missing package can leave
 a group unconfirmed even if a receipt has already been written. The boundary
 alone cannot authorize replay, establish durable writes or prove service
 availability. Native probes and storage atomicity remain outside this model.
+
+## Paired restart observations
+
+[PairedHistory](check/recovery/PairedHistory.lean) compares two snapshots
+against one fixed catalog ordered by first inclusion height. It checks
+the ordered identities, including opaque state roots, and applied bits
+22 and 10 respectively. The C++ scan may trail its shard cursor. Four
+Rust progress values must agree with that cursor. Both initial and
+garbage collection heights in the C++ fixture are zero.
+
+Start with a successful paired read and pass its second result to
+`collect`. Every subsequent cut must succeed and the heights must be
+nondecreasing. Repeating a cut contributes no blocks. For any finite
+accepted trace, appending the deltas to the initial history reconstructs
+the last prefix, including delivery order, fee sum and root sequence.
+Projected identifiers remain distinct if they are distinct in the catalog.
+
+The catalog supplies the transactions and effects. This proves a property
+of the observations. It assumes a shared history and does not establish
+exactly-once execution inside either node or recovery across forks.
