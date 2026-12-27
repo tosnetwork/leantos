@@ -2385,3 +2385,33 @@ Insufficient budget reports the first unpaid cumulative charge.
 Changing the suffix after the first refusal cannot change the outcome.
 The model assumes default continuations. It excludes reached partial
 instructions, implicit jumps across cells and other reached opcodes.
+
+## Implicit jumps and cell loads
+
+[PageFetch](check/vm/PageFetch.lean) extends the single-cell page model
+to ordinary chains with one reference per link. It checks the FF00 and
+successful FFF0 prefix cells and carries the remaining stack into the
+next cell. With no bits left, an implicit jump costs 10 before a first
+load costing 100. An empty final cell adds 5 for the implicit return.
+If a cell ends in FF followed by zero to seven bits, the VM attempts a
+26-unit fetch and a 50-unit exception with code 6. A child cannot supply
+the missing bits. The first unpaid charge determines the exhaustion cost.
+
+[PageReload](check/vm/PageReload.lean) models a separate root program.
+Each PUSHREF, PUSHREFSLICE or PUSHREFCONT consumes one reference and is
+followed by DROP. Both instructions cost 18 each. The slice and
+continuation forms also load the cell. PUSHREF alone leaves it unread.
+One last reference supplies the implicit jump target. A load costs 25
+if the key was already present and 100 otherwise. The same prefix saves
+75 on entry to a previously loaded target. For example, PUSHREFSLICE and
+DROP followed by a jump to the same empty cell and an implicit return
+cost 176. Loading a different cell before jumping to the empty cell
+costs 251. The continuation after this jump uses the single-cell model.
+
+These results assume ordinary cells, default continuations and page zero,
+and enough stack capacity for the temporary push. The chain assumes cold
+loads. The separate root model takes initial cache membership and reference
+keys as inputs. Its list semantics allow arbitrary lengths. A physical
+root with the final jump reference has room for at most three push pairs.
+The models do not decode a bag of cells, derive reference identities,
+or track a cache across transactions.
