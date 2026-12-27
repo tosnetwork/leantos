@@ -97,6 +97,7 @@ from full_evidence import (
     EXTENSION_PAIRS,
     GROUPS,
     REPEATED_COMMIT,
+    STACK_METHODS,
     TARGETS,
     check_controls,
     check_cpp,
@@ -269,7 +270,18 @@ def check_map_catalog():
     with patch.object(links, "read", lambda f: changed if f == p else original(f)):
         fails(lambda: list(map_catalog.catalog()))
     list(map_catalog.catalog())
-    print("PASS mapping inventory 54 controls rejected and restored")
+    methods = links.stack_contracts
+    with patch.object(methods, "PIN", "0" * 64):
+        fails(lambda: list(map_catalog.catalog()))
+    with patch.object(methods, "REPORTS", methods.REPORTS[:-1]):
+        fails(lambda: list(map_catalog.catalog()))
+    with patch.dict(
+        methods.METHODS,
+        {"tvm_replay.Stack.copy": methods.METHODS["tvm_replay.Stack.swap"]},
+    ):
+        fails(lambda: list(map_catalog.catalog()))
+    list(map_catalog.catalog())
+    print("PASS mapping inventory 57 controls rejected and restored")
 
 
 check_map_catalog()
@@ -2311,7 +2323,7 @@ for group, markers in GROUPS.items():
     if group == "proofs":
         if len(set(EXTENSION_PAIRS)) != 5:
             raise ValueError("extension pair receipt count")
-        for mark in EXTENSION_PAIRS:
+        for mark in (*EXTENSION_PAIRS, STACK_METHODS):
             fails(validate, group, data.replace(mark, ""))
             fails(validate, group, data + mark + "\n")
             fails(validate, group, data.replace(mark, mark + " changed"))

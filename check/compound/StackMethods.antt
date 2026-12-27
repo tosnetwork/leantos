@@ -1,0 +1,30 @@
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌
+from native.Bool use ltb, eqb
+from std.Bool use cond
+
+abbrev pub swapFault : ℕ → ℕ → ℕ → ℕ → ℕ
+swapFault f n i j = cond (eqb f 0) (cond (ltb i n) (cond (ltb j n) 0 2) 2) f
+
+abbrev pub swapDepth : ℕ → ℕ
+swapDepth n = n
+
+abbrev pub swapSource : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ
+swapSource f n i j k = cond (eqb (swapFault f n i j) 0) (cond (eqb k i) j (cond (eqb k j) i k)) k
+
+abbrev pub copyFault : ℕ → ℕ → ℕ → ℕ
+copyFault f n i = cond (eqb f 0) (cond (ltb i n) 0 2) f
+
+abbrev pub copyDepth : ℕ → ℕ → ℕ → ℕ
+copyDepth f n i = cond (eqb (copyFault f n i) 0) (n + 1) n
+
+abbrev pub copySource : ℕ → ℕ → ℕ → ℕ → ℕ
+copySource f n i k = cond (eqb (copyFault f n i) 0) (cond (eqb k 0) i (k - 1)) k
+
+abbrev pub dropFault : ℕ → ℕ → ℕ → ℕ
+dropFault f n i = cond (eqb f 0) (cond (ltb i n) 0 2) f
+
+abbrev pub dropDepth : ℕ → ℕ → ℕ → ℕ
+dropDepth f n i = cond (eqb (dropFault f n i) 0) (n - 1) n
+
+abbrev pub dropSource : ℕ → ℕ → ℕ → ℕ → ℕ
+dropSource f n i k = cond (eqb (dropFault f n i) 0) (cond (ltb k i) k (k + 1)) k

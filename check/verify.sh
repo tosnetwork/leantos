@@ -117,6 +117,7 @@ check/elector-negative.sh
 python3 check/round11.py "$@"
 python3 check/vm/inventory.py | cmp - check/vm/coverage.tsv
 check/antt.sh tvm
+python3 -IB check/compound/run.py --antt
 bazel build --define checked=off //tvm //tvm_replay
 test -s bazel-bin/tvm/tvm.theorem
 test -s bazel-bin/tvm_replay/tvm_replay.verdict

@@ -5,6 +5,7 @@ import csv
 import hashlib
 import re
 
+import stack_contracts
 from compare import ROOT
 from vm_map import REPLAY
 
@@ -139,6 +140,9 @@ def projections(sources, expected):
         if hashlib.sha256((ROOT / path).read_bytes()).hexdigest() != digest:
             raise ValueError("review driver source " + path)
     sites = audit_sites()
+    stack_contracts.sources()
+    if not stack_contracts.METHODS.keys() <= expected:
+        raise ValueError("review Stack driver coverage")
     compound = read("check/compound/run.py")
     grouped = manifest(compound, "COMMAND_REPORTS")
     methods = manifest(compound, "STACK_REPORTS")
@@ -170,7 +174,11 @@ def projections(sources, expected):
         ):
             raise ValueError("review compound report assignment " + key)
         used.update(facts)
+        if key in stack_contracts.METHODS:
+            drivers[key] = stack_contracts.mapped(key, names)
+            continue
         drivers[key] = (
+            "",
             names,
             domain,
             result,
