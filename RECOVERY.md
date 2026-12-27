@@ -2238,3 +2238,23 @@ equation above. Local block checks can still accept a later reissue or a
 receipt with a changed envelope. The examples exercise both distinctions.
 These results concern decoded records and do not establish event order
 between chains, delivery, persistent recovery or authenticity of labels.
+
+### Reopening a ledger while queues drain
+
+[Restore](check/recovery/Restore.lean) combines Reopen with ParcelHistory.
+Two paired readbacks must refer to one catalog and the endpoints of a
+successful scan. Equal shard progress then leaves the snapshot unchanged
+and emits no rows. When progress advances, the extra transaction keys
+and fees are exactly the ledger of the newly included block suffix.
+
+For two linked chains with no new sends and empty ending queues, removals
+are a permutation of the initial parcels. Suppose their message keys are
+distinct, all removed keys are paid in the final snapshot, and every new
+credit comes from a removal. The additional credits are then precisely
+the initial keys missing from the earlier paid list, up to permutation.
+An already paid message may still be queued. Its removal creates no second
+credit. The fee increment is the sum over all additional transaction rows.
+
+The queue conditions and the readback inputs must be supplied separately.
+The proof neither guarantees eventual payment nor derives snapshot
+availability, source authenticity or the number of internal executions.
