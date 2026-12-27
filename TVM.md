@@ -2178,3 +2178,26 @@ Inputs are the logical code bits of one cell with default exception handling.
 An empty tail returns normally if paid. Unsupported instruction families
 produce no model result. Native bit extraction, BOC framing and resource
 limits remain separate from these theorems.
+
+## First stopping instruction in a shuffle stream
+
+[ShuffleStream](check/vm/ShuffleStream.lean) fetches only the next reached
+instruction. Each successful fetch consumes bits. For any successful scan
+and any initial counters, the streaming interpreter agrees with execution
+of the decoded events. A failed instruction also determines the result
+when the remaining bits cannot be decoded by this model. Replacing the
+suffix after that instruction then leaves the result unchanged.
+
+For any mixed word list followed by a truncated event, the priority theorem
+splits the words at the first stop. It assumes neither a paid prefix nor
+sufficient stack depth. Every preceding step is paid and has a valid
+operation with enough operands. The prefix cost is ten per word plus its
+bit length. An unpaid body stops at the attempted cumulative cost. After
+a paid body, a malformed instruction or missing operand attempts another
+50. If that payment fails, the exit is internal code 14 and the step count
+is the prefix length plus three. Otherwise the exception is 6 or 2. An
+unpaid body and a paid exception both take the prefix length plus two steps.
+
+The model shares the prior single-cell and default exception assumptions.
+A reached unsupported instruction yields no model result. No native
+decoding, error handling or register semantics are certified here.
