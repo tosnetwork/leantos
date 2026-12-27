@@ -85,3 +85,58 @@ access, a zero divisor, recursion and a reversed branch must be rejected.
 The original modules must pass again. Python optimization mode disables
 assertions and is rejected. This check covers the specified wrappers
 only. It does not extend to linking or instruction selection.
+
+## Bounce fees in the released validator
+
+The [bounce modules](check/bounce) model a successful fee split and
+accumulation in the Linux v2026.12 validator at b4d6c8e8. The entry is
+inside prepare_bounce_phase after the message debit. See
+crypto/block/transaction.cpp lines 3141–3143 and 4112–4114,
+crypto/common/bigint.hpp lines 708–735 and
+crypto/common/refcnt.hpp lines 412–425 at that revision.
+
+| ABI | ELF virtual address interval | Inputs | Arguments at the next call |
+|---|---|---|---|
+| x86-64 SysV | [0x1bfdbfc, 0x1bfdc23) | r14, r15+r12, rbp | rsi = r14+32, rdi = rbp−176 |
+| AArch64 | [0x1a5c5dc, 0x1a5c604) | x20, x23, sp | x0 = x20+32, x8 = sp+192 |
+
+The SHA256 digests of the two validator-engine assets are
+`7a0f516d53d334011838fb6d3b3b8373973dad2f9f7996beb9adac1213571825`
+for x86-64 and
+`970adaf391010342964ee98fc2cae3b1234fff6689a4bd68400a6f4932ea265d`
+for AArch64. The ranges exclude the make_refint call. The public Lean
+check uses the embedded instruction lists and does not download the assets.
+
+1. Bounce describes the 64-bit fee, 32-bit fraction and wide product.
+   Steps gives handwritten transitions for nine and ten instruction
+   encodings respectively. Entries supply the object, price and frame
+   addresses. The model reads the amount at offset 24 and fraction at
+   offset 28 from their respective objects. It writes the remainder at
+   offset 24 and the collected amount at offset 32 of the first object.
+   It observes memory and two arguments. Temporary registers may start
+   with arbitrary values. Condition flags are outside the observation.
+2. Read loads both fields as little-endian bytes and uses the source
+   argument for the second field. Accumulate models balanced base
+   2^52 digits, signed carries and normalization. Chain removes high
+   zeros, retaining one zero digit for zero after a write. Each event
+   supplies its own machine entry. Only the accumulator passes between
+   events. An empty batch returns its initial digits unchanged.
+3. Shared and Owner model exclusive reuse and copying on shared writes.
+   Owner.sequence constructs a finite execution with exact reference
+   counts and unchanged amounts for the other holders. Reshare permits
+   adding references before each event. Its examples exercise both
+   architectures, the high byte of a fee and repeated sharing.
+
+For conservation, each fraction is at most 65536. The nonnegative
+initial amount has at most three valid digits and its sum with all
+collected fees must be below 2^120. The final accumulator plus all
+remainders then equals the initial accumulator plus all input fees.
+
+Run `python3 check/ci-lean.py` in the documented CI environment.
+The 55 declarations assume valid entry state, accessible nonwrapping
+addresses, disjoint objects, sufficient stack space, exact initial
+reference counts and successful allocation and copying. The instruction
+interpretation, hardware decoding and ABI mapping remain trusted.
+The code after the first call is modeled mathematically. Finite emulator
+checks through accumulation do not prove those instructions, concurrent
+access, allocation failure, exceptions, cleanup or the full transaction.

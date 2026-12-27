@@ -1,4 +1,4 @@
-"""Recheck ninety-five Lean modules without needing the private native replay corpus."""
+"""Recheck Lean modules without needing the private native replay corpus."""
 
 import os
 import re
@@ -13,6 +13,14 @@ from printed import ATTEMPT, check_printed, division_controls, layout_controls
 from round2 import TOS
 
 EXPECTED = {
+    "bounce/Bounce": 6,
+    "bounce/Steps": 7,
+    "bounce/Accumulate": 12,
+    "bounce/Read": 5,
+    "bounce/Shared": 9,
+    "bounce/Chain": 8,
+    "bounce/Owner": 5,
+    "bounce/Reshare": 3,
     "Contract": 3,
     "bridge/RecordSpan": 12,
     "validator/Rules": 6,
@@ -115,6 +123,13 @@ def audit(d, module):
     source_file = ROOT / "check" / (module + ".lean")
     args = [source_file]
     if module in (
+        "bounce/Bounce",
+        "bounce/Steps",
+        "bounce/Accumulate",
+        "bounce/Read",
+        "bounce/Shared",
+        "bounce/Chain",
+        "bounce/Owner",
         "vm/Machine",
         "vm/SeedContext",
         "vm/DigestInput",
