@@ -2282,3 +2282,22 @@ the counter bounds. Repeated roots and edges contribute separately.
 The input is the data section, with any index cache bits already removed.
 This does not check the outer header, root cap, checksums, stored metadata
 contents, reachability, payload canonicality or memory allocation.
+
+## Indexed body bytes
+
+[IndexedBody](check/cells/IndexedBody.lean) consumes the index and data
+section together. It decodes one fixed-width big-endian word per row.
+With caching enabled the upper bits give the end offset and the low bit
+must equal the test for more than one use. The finite counters from the
+same body scan include root positions and every child slot.
+
+For byte input whose suffix after the index is an encoding of valid
+rows, the check succeeds exactly when the index bytes are canonical,
+all entries fit the index width, the reference ranges hold and the
+counters fit. Success returns the cumulative ends and every count.
+Every proper prefix fails, including cuts within the index. This uses
+the same reference width and root count assumptions as Preflight.
+The caller supplies widths, row count, roots and cache mode. Header
+admission, checksums, metadata contents and storage effects remain
+outside this check. The theorem concerns functional results and does
+not require a particular native order of checks.
