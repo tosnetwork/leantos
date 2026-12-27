@@ -233,3 +233,22 @@ uses a weaker bound for that earlier stage.
 The proof is about arithmetic projections. A valid configuration alone
 does not establish the numeric premises. The models assume consistent
 inputs from the two paths and omit other currencies and block checks.
+
+## Blackhole credits
+
+[Blackhole](check/block/Blackhole.lean) adds a finite list of amounts
+destroyed by successful transactions to the preceding fee model.
+The builder accumulates them between the imported and local fee burns.
+The validator maintains a separate accumulator and adds it to the fee
+burns at the end. It may visit the same amounts in a different order.
+
+Under the fee model's bounds and successful shard subtraction, if total
+destruction fits in 120 bits, every prefix fits and both orders produce
+the same result. Total destruction plus collected fees equals gross fees
+including the block reward plus the blackhole credits. These credits
+do not reduce collected fees again. Empty lists recover the fee-only
+projections. Invalid shard subtraction remains a refusal.
+
+The permutation, initial zero balances and successful processing of the
+credits are assumptions. The proof does not establish credit origin,
+scheduling, lock success or complete block validation.
