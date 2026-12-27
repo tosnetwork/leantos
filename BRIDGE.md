@@ -721,13 +721,14 @@ It does not verify the text parser, extraction from Rattle or compiled code.
 
 ### Mixed replay records
 
-The restored TVM pass composes the division model with twenty-five more
+The restored TVM pass composes the division model with thirty more
 commands. Each route uses the earlier route as its fallback. Each
 `routeExact` proof relates the driver calculations to their Machine
 counterparts at the same decoded inputs.
 
 | Commands | Lean namespace | Operations |
 |---|---|---|
+| 2010–2014 | ReplayCells | Cold loads, builders and stores |
 | 2018–2020 | ReplayFlow | Reference targets, argument passing and exceptions |
 | 2022–2023 | ReplayControl | Registers and exit flow |
 | 2021 and 2048 | ReplayLoops | Single and nested loops |
@@ -765,6 +766,32 @@ value updates and the final charge. Each inner visit uses an expanded
 list of costs. The translation from the driver loops to these traces
 still requires source comparison.
 
+[ReplayCells](check/bridge/ReplayCells.lean) handles commands 2010–2014
+with 6, 7, 7, 39 and 10 arguments respectively. Only the stack entries
+of 2010–2013 use signed tokens. A nonnegative value n becomes 2n and
+−(n+1) becomes 2n+1. The stack theorem recovers every signed entry.
+Keys, exit codes and charges keep their original values. The bit store
+proof shows that all entries of its stack are nonnegative.
+
+Like 2025, command 2010 prints the original key text. The comparison
+requires canonical unsigned decimal keys below 2^64.
+
+The opening model charges a cold load before checking the special flag.
+Nonzero markers set the flag. The
+[builder](check/bridge/ReplayBuilder.lean) and
+[store](check/bridge/ReplayStore.lean) routes restrict the projection
+to 19 and 18 supported opcodes respectively. Other selectors in these
+two families are outside the comparison domain even if the driver
+accepts them. A refusal in the projection need not imply a driver panic.
+Both routes account for setup and conditional allocation.
+[Integer stores](check/bridge/ReplayInteger.lean) consume 32 low bytes
+and one sign byte, which must be 0 or 255. The proof covers byte order,
+width checks and quiet restoration.
+[Bit stores](check/bridge/ReplayBitStore.lean) combine the low and high
+32-bit words before checking literal width and trimming the payload.
+These are proofs of the numeric driver calculations against Machine.
+They do not settle differences between native implementations.
+
 [ReplayStream](check/bridge/ReplayStream.lean) proves that both
 streams agree on every list of natural numbers at every fuel limit.
 `boundary` shows that a row consumes exactly its declared width.
@@ -772,12 +799,12 @@ streams agree on every list of natural numbers at every fuel limit.
 `retained` preserves the outputs of a completed prefix when the remaining
 tokens are rejected or outside these routes. An unknown opcode with fuel
 remaining is outside this model. A truncated record or invalid key is
-refused. The two streams share framing, so twenty independent compile-time
+refused. The two streams share framing, so twenty-seven independent compile-time
 checks fix the widths, two-record output, truncated suffix, key limit and
 outside case. With a completed prefix, a trailing key and command 2025
 without its four arguments now produce a refusal. An unknown command
 still stops outside the model. Both preserve the completed prefix.
-The inventory now checks 184 replay results including the
+The inventory now checks 236 replay results including the
 40 for division. Text parsing and source extraction remain separate.
 
 For 2022 and 2023 the [control projections](check/bridge/ReplayControl.lean)

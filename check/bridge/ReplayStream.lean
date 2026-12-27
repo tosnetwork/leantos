@@ -1,5 +1,5 @@
 namespace ReplayStream
-open ReplayLoops (route lengthFor routeExact Tokens)
+open ReplayCells (route lengthFor routeExact Tokens)
 
 structure Row where
   key : Nat
@@ -115,6 +115,18 @@ theorem retained (rs : List Row) (tail : Tokens) (fuel : Nat) (limit : rs.length
       simp only [Option.map_some]
       simp [ih n (by simpa using limit) ok]
 -- Fix the framing shared by the two streams independently of their equality.
+#guard [2010,2011,2012,2013,2014].map lengthFor == [6,7,7,39,10]
+#guard stream true 3 [1,2010,59,131,3,8,1,0,2,2011,60,1000,2,20,2,3,3,3,2012,24,1000,3,0,4,0,1] =
+  (.complete,[[1,0,131,2,1],[2,0,75,1],[3,0,67,0,2,1]])
+#guard stream true 2 ([4,2013,0,1000,2,0,0,10,3] ++ List.replicate 32 0 ++
+    [5,2014,128,1000,2,0,0,1,0,0,5,0]) =
+  (.complete,[[4,0,85,0,0,0,0,0,0,0,2,2],[5,0,65,0,0,0,0,0,0,0,0,1,0]])
+#guard stream true 2 [1,2010,58,125,3,8,1,1,7,2011,60,1000,2,20,2,3] =
+  (.refused,[[1,14,126,252]])
+#guard stream true 1 ([1,2013,0,1000,2,0,0,10] ++ List.replicate 32 0 ++ [1]) =
+  (.refused,[])
+#guard stream true 1 [1,2014,128,1000,2,0,0,8,0,0,5,0] = (.refused,[])
+#guard stream true 1 [1,2012,16,1000,3,0,5,0,1] = (.refused,[])
 #guard [2018,2019,2020].map lengthFor == [8,6,5]
 #guard [2022,2023].map lengthFor == [5,5]
 #guard [2021,2048].map lengthFor == [5,6]
