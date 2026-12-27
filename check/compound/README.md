@@ -20,7 +20,7 @@ The default check uses only files from this checkout, the Python standard librar
 - The CP0 range file supplies 29 assigned intervals. Splitting at opcode boundaries gives 44 slices covering 39,927 distinct encodings. A second enumeration checks the exact available argument space, including the holes at 548000–54FFFF and 6C0000–6C0FFF.
 - The proof imports the contiguous stack section of `check/vm/Machine.lean`, beginning at the Shuffle type and ending with the compound boundary audit. No alternate copy of the reference semantics is maintained here.
 - `Ordinary.lean` follows forward operation lists. `Segments.lean` proves the reverse operation. `Blocks.lean` links rotation and repeated removal to the backwards position map. `All.lean` joins all 29 intervals. In particular, `Compound.agreement` proves equality of receipts at every natural depth and gas budget for an accepted encoding. The wire header decodes unambiguously and adjacent keys do not collide under the input and key bounds in `header` and `disjoint`.
-- The harness checks the axiom reports for 95 declarations. It expects twelve targeted edits of source fragments or registry metadata to fail for their stated reason, then checks that the Lean kernel rejects three excluded encodings.
+- The harness checks the axiom reports for 134 declarations. It expects eighteen targeted edits of source fragments or registry metadata to fail for their stated reason, then checks that the Lean kernel rejects three excluded encodings.
 - Executable Lean replay covers one request per encoding plus 972 depth and charge probes at the endpoints of each slice. Every Rattle row is checked using the complete output digest when the program is supplied. The native comparison checks versions 16 and 17, including commitment, full stack, steps and C4/C5. At target depth 256 it starts with 255 tags and executes PUSHINT 0 first. `Compound.prepared` accounts for the extra 18 gas, including the gas payload on exhaustion. The adapter also accounts for one additional step.
 
 Every run checks that the primary requests cover each assigned encoding
@@ -65,3 +65,38 @@ in the proofs uses natural numbers. Numeric wire equality does not prove
 the host parser, machine casts or textual printing. The agreement theorem
 requires an assigned encoding and does not describe arbitrary initial
 stack faults or the other driver commands.
+
+## Dynamic stack and tuple commands
+
+The same audit registers another 39 reports in `COMMAND_REPORTS`.
+It loads both sections for each of `Machine.Dynamic` and `Machine.Tuples`
+from the repository model, stopping before the later dynamic lemmas
+that depend on other compound definitions.
+
+- [DynamicCommand](DynamicCommand.lean) proves the vector operations,
+  missing and invalid operand order, room checks, metering and output
+  bounds. It uses the mutable swap and the existing compound wire format.
+  The supported dynamic opcodes are 96 through 107 except 102.
+- [TupleCommand](TupleCommand.lean) checks padding, update, indexed
+  reads, nested paths, conditional insertion, faults and the two stages
+  of charging after the base cost. Its output is bottom first with tuple
+  delimiters. The supported bytes are 0–141, 160–167 and 176–257.
+  Shape is at most 5, or at most 3 for bytes from 160 onwards.
+  Conditional insertion uses depth at most 2. The argument is at most 256.
+
+These are seven-word numeric command projections. Dynamic and tuple
+rows use selectors offset by 768 and 1024, respectively. Both have depth
+at most 255 and 32-bit operands and budgets. The scaled key must leave
+room for 256 dynamic or 258 tuple output positions in 64 bits.
+`TupleCommand.allTokens` compares two projections of the mixed stream,
+including accepted compound rows. Each `retained` theorem preserves the
+following projected result. A completed row may carry a VM error. An
+unsupported selector or a refused stream in these models does not
+specify how other commands or the host parser behave.
+
+The runner checks the driver and helper source fingerprints and rules
+out earlier selector overlap. The new models include manually translated
+branches. The audit checks their internal correspondence and concrete
+examples. Its 40,899-request transcript still covers compound operations
+only. The separate Round 12 executable comparisons cover dynamic and
+tuple operations. No compiler or native equivalence theorem is claimed.

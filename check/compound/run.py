@@ -20,6 +20,9 @@ MODULES = (
     "Blocks",
     "All",
     "Mutable",
+    "CommandBase",
+    "DynamicCommand",
+    "TupleCommand",
     "Audit",
 )
 
@@ -51,6 +54,77 @@ STACK_REPORTS = {
         "wireExact",
     ),
 }
+
+
+COMMAND_REPORTS = {
+    "dynamic": [
+        "DynamicCommand.removeOne",
+        "DynamicCommand.pullExact",
+        "DynamicCommand.prefixReverse",
+        "DynamicCommand.blocks",
+        "DynamicCommand.insertExact",
+        "DynamicCommand.trimExact",
+        "DynamicCommand.loseExact",
+        "DynamicCommand.first",
+        "DynamicCommand.rollback",
+        "DynamicCommand.swapValues",
+        "DynamicCommand.vectorExact",
+        "DynamicCommand.faultExact",
+        "DynamicCommand.roomSafe",
+        "DynamicCommand.receiptExact",
+        "DynamicCommand.lengthBound",
+        "DynamicCommand.keyBound",
+        "DynamicCommand.entryExact",
+        "DynamicCommand.allTokens",
+        "DynamicCommand.retained",
+    ],
+    "tuple_result": [
+        "TupleCommand.padExact",
+        "TupleCommand.writeExact",
+        "TupleCommand.targetSafe",
+        "TupleCommand.suffix",
+        "TupleCommand.readExact",
+        "TupleCommand.typedExact",
+        "TupleCommand.treeExact",
+        "TupleCommand.insertExact",
+        "TupleCommand.rawExact",
+    ],
+    "tuple_row": [
+        "TupleCommand.soundTyped",
+        "TupleCommand.select",
+        "TupleCommand.soundTrial",
+        "TupleCommand.finishExact",
+        "TupleCommand.receiptExact",
+        "TupleCommand.bound",
+        "TupleCommand.header",
+        "TupleCommand.keys",
+        "TupleCommand.entryExact",
+        "TupleCommand.allTokens",
+        "TupleCommand.retained",
+    ],
+}
+
+
+def command_base():
+    """Import the two reference models and the lemmas used by the commands."""
+    src = (ROOT / "check/vm/Machine.lean").read_text()
+    blocks = ["import Mutable"]
+    for name in ("Dynamic", "Tuples"):
+        ns = "Machine." + name
+        start, end = "namespace " + ns, "end " + ns
+        sections = re.findall(
+            "^" + re.escape(start) + r"$.*?^" + re.escape(end) + "$",
+            src,
+            re.MULTILINE | re.DOTALL,
+        )
+        require(len(sections) == 2, ns + " sections")
+        # Later compound theorems depend on additional machine definitions.
+        if name == "Dynamic":
+            body, sep, _ = sections[1].partition("theorem pickSingle ")
+            require(sep, "dynamic boundary")
+            sections[1] = body + end
+        blocks.extend(sections)
+    return "\n".join(blocks) + "\n"
 
 
 def cases(spans):
@@ -90,10 +164,17 @@ def lean(temp, *args, **opts):
 
 def compile_all(temp):
     names = []
+    (temp / "CommandBase.lean").write_text(command_base())
     for name in MODULES:
         path = temp / (name + ".lean")
         if name == "Audit":
-            require(len(names) == len(set(names)) == 95, "theorem inventory")
+            require(len(names) == len(set(names)) == 134, "theorem inventory")
+            command_names = [x for group in COMMAND_REPORTS.values() for x in group]
+            require(
+                [x for x in names if x.startswith(("DynamicCommand.", "TupleCommand."))]
+                == command_names,
+                "command reports",
+            )
             registered = {
                 "Compound.Mutable." + theorem
                 for group in STACK_REPORTS.values()
@@ -104,7 +185,7 @@ def compile_all(temp):
                 "mutable stack reports",
             )
             path.write_text(
-                "import Mutable\n" + "".join(f"#print axioms {x}\n" for x in names)
+                "import TupleCommand\n" + "".join(f"#print axioms {x}\n" for x in names)
             )
         if not path.exists():
             src = (HERE / path.name).read_text()
@@ -136,6 +217,12 @@ def compile_all(temp):
 
 def controls(temp, main, lib, ordinary, ranges):
     samples = [
+        (main, "if op == 2000 {", "if op == 1159 {", "dispatcher shadow"),
+        (main, "s.swap(0,a);", "s.swap(1,a);", "dynamic changed"),
+        (main, "if k == 13 {", "if k == 12 {", "tuple_result changed"),
+        (main, "out.len()*1000000+gas", "out.len()*10000+gas", "tuple_row changed"),
+        (lib, "if x + y > n { 2 }", "if x + y >= n { 2 }", "room changed"),
+        (lib, "used += extra as u16;", "used += 1;", "tuple_meter changed"),
         (main, "self.slots[i] = a;", "self.slots[i] = b;", "stack changed"),
         (
             main,
