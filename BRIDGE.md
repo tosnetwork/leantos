@@ -92,8 +92,8 @@ The [fee table](FEES.md) and the decision tables below supply the descriptions.
 
 All 359 functions from 15 public libraries have a decision entry.
 The 16 executable sources contain 80 free functions and four Stack
-methods. Eleven rows link conditional command proofs. The other
-73 rows still point to the replay suite. The inventory keeps
+methods. Twelve rows link conditional command proofs. The other
+72 rows still point to the replay suite. The inventory keeps
 equal local names in separate modules and qualifies methods by receiver.
 Duplicate names or overloads in one scope require explicit review.
 
@@ -183,6 +183,25 @@ The model starts with a list of argument strings. The translation of
 native loops, host conversion routines, machine arithmetic, printing
 and resource availability remain assumptions. These results do not
 prove compiler correctness or account persistence.
+
+For `transfer_replay.main`, the shared check appends three modules.
+[TransferPath](check/bridge/TransferPath.lean) relates two balances,
+a single pending message and collected fees to the transfer network.
+[TransferOutcome](check/bridge/TransferOutcome.lean) compares the nine
+numeric result fields with the transaction model.
+[TransferDriver](check/bridge/TransferDriver.lean) compares the register
+loop with the path reader, including completed output before rejection.
+A 23-word header declares the number of 15-word events. Unused words
+are ignored. A status-zero transaction keeps the previous state and
+differs from a rejected command. For checked inputs and sane prices,
+`commandPath` gives the output, final register relation, network path and
+conservation including any value and fees still in transit.
+
+The 65 reports concern natural-number projections. The input model
+assumes parsed u128 words and a representable initial balance sum.
+It trusts the source projection and tariff semantics. Arithmetic at
+machine width, parsing, host resources, compiler behavior and I/O remain
+outside these proofs.
 
 The index checks coverage, source pins and proof inventories. It does
 not run the proof kernels. The commands above check the selected

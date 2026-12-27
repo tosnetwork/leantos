@@ -263,6 +263,11 @@ def catalog():
         raise ValueError("review pool driver entry")
     if "payments.main" not in sources or "payments.main" in public:
         raise ValueError("review payment driver entry")
+    decision_map.transfer_projection()
+    if "transfer_replay.main" not in sources or "transfer_replay.main" in public:
+        raise ValueError("review transfer driver entry")
+    for ns, names in decision_map.TRANSFER_REPORTS.items():
+        proof_names(names, [bridge / (ns + ".lean")], ns)
     decision_map.command_projection()
     commands = decision_map.COMMANDS
     if not commands.keys() <= sources.keys() - public or {
@@ -288,6 +293,22 @@ def catalog():
             replay_reports.REPORTS[module], [bridge / (module + ".lean")], module
         )
     for k, row in sources.items():
+        if k == "transfer_replay.main":
+            yield (
+                *row,
+                "",
+                "",
+                " ".join(
+                    ns + "." + name
+                    for ns, names in decision_map.TRANSFER_REPORTS.items()
+                    for name in names
+                ),
+                "two accounts, one slot, numeric tariffs and declared steps",
+                "register trace, output prefix and network path for checked transfers",
+                "python3 check/decision_map.py",
+                "conditional driver projection, not a public decision",
+            )
+            continue
         if k in replay_reports.COMMANDS:
             module, _, domain, output = replay_reports.COMMANDS[k]
             yield (
