@@ -6,7 +6,8 @@ open QueueLabels Cells.SharedGraph.Multiple SharedView Inclusion
 
 structure Leaf where
   key : Nat
-  created : Nat
+  -- Leaf augmentation. An explicit emitted_lt overrides the message creation time.
+  leafTime : Nat
   enqueued : Nat
   fee : Nat
   deriving DecidableEq, Repr
@@ -60,7 +61,7 @@ def pending (labels : Labels) (v : View) (i : Nat) : Option (List String) := do
   let xs ← leaves v i
   xs.mapM fun x => do
     let (msg,env) ← labels.lookup x.key
-    return msg ++ ":" ++ env ++ ":" ++ toString x.created ++ ":" ++ toString x.fee
+    return msg ++ ":" ++ env ++ ":" ++ toString x.leafTime ++ ":" ++ toString x.fee
 
 def load (c : Catalog) (labels : Labels) (p : Reencode.Packet) (i : Nat) : Option Source := do
   let m ← ticket c (view p) i
@@ -161,11 +162,11 @@ theorem replay (c : Catalog) (labels : Labels) {a b : List Selection}
   obtain ⟨ys,ey,m⟩ := together c labels h ok
   exact ⟨ys,ey,(snapshotEq m).symm.trans got,duplicate x p before after⟩
 
--- Regular addresses, a two-byte remaining fee and no metadata in this fixture.
+-- The v2 fixture has emitted_lt 24000012, fee 6054 and no metadata.
 private def envelope (odd : Bool) (bytes : List Nat) : View :=
   ⟨fun _ => some (false,odd,0::0::bytes,1),fun _ _ => False⟩
 
-#guard amount (envelope true [0x50,0x06,0x02,0x17,0xa6,0x20]) 0 [] == some 6054
+#guard amount (envelope true [0x50,0x06,0x02,0x17,0xa6,0x80,0,0,0,0,0xb7,0x1b,0x06,0x20]) 0 [] == some 6054
 #guard amount (envelope false [0x40,0x06,0x02,0x17,0xa6]) 0 [] == some 6054
 #guard amount (envelope false [0x40,0x06,0x00]) 0 [] == some 0
 #guard amount (envelope false [0x40,0x06,0x02,0x17]) 0 [] == none

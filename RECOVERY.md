@@ -2312,9 +2312,13 @@ storage durability or infer successful reads from missing entries.
 [Pending](check/recovery/Pending.lean) reads the outgoing queue from the
 first reference of the selected state. It traverses the augmented dictionary
 in left-to-right order using the existing label decoder. At each leaf it
-reads a 352-bit routing and message key, the creation and enqueue times,
+reads a 352-bit routing and message key, the leaf augmentation and enqueue time,
 and the remaining forwarding fee from a referenced envelope. The scan
-uses the message and envelope labels, creation time and remaining fee.
+uses the message and envelope labels, leaf augmentation and remaining fee.
+On a well-formed queue, the leaf augmentation is the emission time.
+It falls back to the message creation time when the envelope omits
+`emitted_lt`. The scan does not read the creation field of the message
+or require equality of these two times.
 Queue order comes from the dictionary, including the 96 routing bits.
 
 Given a bidirectional certificate and equal root indices, the ordered
