@@ -92,15 +92,26 @@ The [fee table](FEES.md) and the decision tables below supply the descriptions.
 
 All 359 functions from 15 public libraries have a decision entry.
 The 16 executable sources contain 80 free functions and four Stack
-methods. Ten rows link conditional command proofs. The other
-74 rows still point to the replay suite. The inventory keeps
+methods. Eleven rows link conditional command proofs. The other
+73 rows still point to the replay suite. The inventory keeps
 equal local names in separate modules and qualifies methods by receiver.
 Duplicate names or overloads in one scope require explicit review.
+
+[RestartDriver](check/bridge/RestartDriver.lean) contributes eight reports
+to the clean decision passes. The gate supplies the pinned ASCII command
+source and the existing recovery and action terms. The fixed loop model
+renders that source and produces all 18 keys in order. Reapplying the
+recovery step preserves the decision at every key. Code 3 is a normal
+decision. The command reads neither arguments nor standard input.
+The predicted successful exit, empty diagnostics and 80 output bytes
+assume ordinary Rust loop execution, formatting and successful writes.
+The proof covers the example command only. It leaves process restarts
+and persistent state outside its scope.
 
 For the six committee, vote and recovery entries, the same command
 checks [eleven record expressions](check/bridge/ConsensusRecords.antt)
 in AnTT and renders them into the existing Lean decisions on both
-clean runs. The catalog checks five driver source pins and requires
+clean runs. The catalog checks six driver source pins and requires
 each qualified report. The two sets of reports cover these inputs.
 
 * [CommitteeDriver](check/bridge/CommitteeDriver.lean) has 18 reports.

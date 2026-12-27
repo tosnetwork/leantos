@@ -269,7 +269,9 @@ def catalog():
         k.split(".")[0] for k in commands
     } != set(decision_map.COMMAND_PINS):
         raise ValueError("review command sources")
-    for ns in ("CommitteeDriver", "VoteDriver"):
+    if {c[0] for c in commands.values()} != set(decision_map.COMMAND_MODULES):
+        raise ValueError("review command modules")
+    for ns in decision_map.COMMAND_MODULES:
         names = [
             fact for n, facts, _, _ in commands.values() if n == ns for fact in facts
         ]
