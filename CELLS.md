@@ -2522,3 +2522,21 @@ decoded fields and unread bytes on the next read. These statements use the
 existing Frame.checksum and ordinary generic frame restrictions. They leave
 native writer order, resource overheads, physical failure positions and
 special cells outside the proof.
+
+### Shared paths after renumbering
+
+[SharedView](check/cells/SharedView.lean) compares packets through their
+ordered roots and child references. Its certificate checks the inferred
+slot tables in both directions against the normalized row keys. One
+direction alone can collapse two equal leaves into one shared leaf.
+The two checks together imply that every in-range slot returns to its
+original number after mapping there and back.
+
+The view gives the content and child count at each root and path, or
+no result if a step fails. It also records whether two successful paths
+end at the same slot. Both observations survive renumbering. The keys
+retain the level mask, special flag, payload and completion information.
+Physical widths and stored tables are outside this comparison.
+
+The result requires successful checks. It does not imply that inference
+always succeeds or that a reader accepts either physical frame.

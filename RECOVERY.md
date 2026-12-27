@@ -2258,3 +2258,18 @@ credit. The fee increment is the sum over all additional transaction rows.
 The queue conditions and the readback inputs must be supplied separately.
 The proof neither guarantees eventual payment nor derives snapshot
 availability, source authenticity or the number of internal executions.
+
+### Repeated reads after renumbering
+
+[RepeatRead](check/recovery/RepeatRead.lean) uses the
+[shared path view](CELLS.md#shared-paths-after-renumbering) and a single
+function from that view to a snapshot. Given a certificate in both
+directions, inserting the second packet immediately after the first
+leaves the scan unchanged for any earlier and later snapshots. This
+covers failure as well as the final snapshot and additional rows on
+success.
+
+The projection must use the same external context for both packets.
+A production reader that also consults physical offsets or an evolving
+transaction log needs a separate argument that its snapshots agree.
+The proof does not establish atomic storage or count native executions.
