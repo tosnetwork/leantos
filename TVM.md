@@ -2064,3 +2064,25 @@ representable integers and counters, data-only slices and no extra stack
 transfer charges. Packet proofs cover one ordinary byte-aligned code cell
 of up to 127 bytes without references, index or checksum. External results
 are opaque. These models do not determine transaction persistence.
+
+## Extension operands and charge events
+
+[ExtensionCalls](check/vm/ExtensionCalls.lean) covers F93100 through
+F93103 and F93200 through F93202 with DROP and COMMIT. The model checks
+depth before an upfront charge, then checks fields from the top of the
+stack. Suite selection checks that the tag fits a byte before inspecting
+the four cells. The version limit applies after those fields pass.
+The path form checks the remaining operands before the index limit.
+
+The caller supplies the operation result, permitted lane values and an
+ordered list of charge events. The meter carries the list of previously
+loaded cell identifiers across calls. A first load costs 100 and a
+repeat costs 25. The cutoff theorem gives the cumulative charge at
+the first unpaid event. The link theorem describes the stack, steps,
+state and continuation under successful checks and sufficient funds.
+
+The model assumes ordinary representable integers and one byte-aligned
+code cell of at most 127 bytes without references, index or checksum.
+The local v16 and v17 replay uses fourteen public fixtures, suite success
+at tag one and path depth one. It does not establish general event
+generation, malformed input coverage or external library behavior.
