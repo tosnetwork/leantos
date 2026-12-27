@@ -43,6 +43,8 @@ def record (op : Nat) : RecordSpan :=
   | 2017 => {header := 4, first := lastCount}
   | 2024 => {header := 5, first := fun xs =>
       if xs[0]?.getD 0 / 2 % 2 = 1 then 33 else xs[3]?.getD 0}
+  | 2041 => {header := 5}
+  | 2042 | 2043 | 2044 => {header := 3}
   | _ => {header := ReplayFixed.lengthFor op}
 
 def lengthFor (op : Nat) := (record op).header
@@ -79,8 +81,16 @@ theorem truncated (op : Nat) (xs ys : Tokens)
 #guard size (record 2009) [100,4,2,0,0,2,5,6,3] == 108
 #guard size (record 2024) [2,1000,2,63,2] == 38
 #guard size (record 2024) [1,1000,2,63,2] == 68
+
+theorem dedicated (op : Nat) (lo : 2000 ≤ op) (hi : op ≤ 2048) : 0 < lengthFor op := by
+  have h : (List.range 49).all (fun i => decide (0 < lengthFor (2000+i))) = true := by decide
+  have e := List.all_eq_true.mp h (op-2000) (List.mem_range.mpr (by omega))
+  rw [show 2000+(op-2000)=op by omega] at e
+  exact of_decide_eq_true e
+
 end ReplaySpan
 #print axioms ReplaySpan.lower
 #print axioms ReplaySpan.stableSize
 #print axioms ReplaySpan.stableSpan
 #print axioms ReplaySpan.truncated
+#print axioms ReplaySpan.dedicated
