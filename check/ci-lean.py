@@ -137,6 +137,8 @@ EXPECTED = {
     "cells/SharedView": 6,
     "cells/CheckedFrame": 15,
     "recovery/Recovery": 149,
+    "recovery/AppliedPath": 10,
+    "recovery/SessionWrite": 7,
     "recovery/ArchiveQueue": 9,
     "recovery/NeighborQueue": 37,
     "recovery/QueueKinds": 18,
@@ -280,6 +282,7 @@ def audit(d, module):
         "cells/Reencode",
         "cells/SharedView",
         "recovery/Recovery",
+        "recovery/AppliedPath",
         "recovery/PairedHistory",
         "recovery/PairedEffects",
         "recovery/Once",
@@ -469,6 +472,33 @@ def audit(d, module):
         names = ("ordered", "pair", "together", "replay", "status")
         if proofs != ["Materialize.Pending." + name for name in names]:
             raise ValueError("review pending queue reports")
+    if module == "recovery/AppliedPath":
+        names = (
+            "unlinked",
+            "unapplied",
+            "exactWalk",
+            "stop",
+            "unique",
+            "onePass",
+            "repeated",
+            "noMoreEffects",
+            "witness",
+            "recovery",
+        )
+        if proofs != ["Recovery.AppliedPath." + name for name in names]:
+            raise ValueError("review applied path reports")
+    if module == "recovery/SessionWrite":
+        names = (
+            "retained",
+            "recorded",
+            "effect",
+            "unchangedIff",
+            "split",
+            "comparable",
+            "restart",
+        )
+        if proofs != ["Recovery.SessionWrite." + name for name in names]:
+            raise ValueError("review session write reports")
     if module == "recovery/StatePosition":
         names = (
             "strict",

@@ -2360,3 +2360,30 @@ same state observation. Both routes preserve success and failure
 under a bidirectional layout certificate. Reading a genesis queue does
 not create a payment ticket. The positive-height rule and the strict
 header checks in the existing snapshot projection remain unchanged.
+
+## Applied successors and session writes
+
+[AppliedPath](check/recovery/AppliedPath.lean) starts from a known block
+in an immutable snapshot. It follows a stored successor only if that
+successor is applied. A successful bounded walk gives the unique maximal
+path. A missing link or an unapplied target ends the path. Exhausting the
+bound while an applied successor remains returns no result. The bound
+controls the model's recursion. A completed recovery checkpoint emits no
+more chain effects for later attempts.
+
+[SessionWrite](check/recovery/SessionWrite.lean) checks consecutive write
+numbers and a fixed key and value. After any nonempty accepted log, the
+table contains the value at that key and preserves every other entry.
+The first write can insert a missing entry or replace a different value.
+The whole table stays unchanged exactly when it already held that value.
+Every write still advances the sequence number.
+
+The restart theorem starts with an accepted log of one write per
+successor. It derives the stable value for later walks of the same path.
+In the example six successors take sequence 1 to 7 and two further
+walks take it to 19. These are conditional model results. They assume
+a successful traversal and a fixed metadata write per successor. The
+examples omit rotation, other concurrent writes and changes in session
+membership. The models do not establish that every node takes this path,
+that all native logs satisfy the check or that storage survives arbitrary
+interruptions.
