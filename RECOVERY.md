@@ -1633,3 +1633,27 @@ the final pre-applied shard changed from upper handle bits `0x30115` to
 These observations do not establish visibility for arbitrary writers or
 retention during concurrent collection. The missing-table and unsaved
 examples describe abstract inputs without asserting production reachability.
+
+### Retaining required state
+
+[Recovery.Retain](check/recovery/Recovery.lean) separates the set of
+positions a reader needs from the set of positions in the applied
+prefix. The model takes the write order, eligibility, initial selection,
+deletion recheck and successful synchronization as inputs. The candidate
+prefix stops at the first ineligible position. A failed synchronization
+leaves the table unchanged. Selection and the later recheck must both
+authorize removal.
+
+For a fixed exact applied prefix, `retainedIff` characterizes any finite
+sequence of these deletion cycles. All required positions in the prefix
+remain usable exactly when they were usable initially and no cycle
+removed any of them. Other positions may already be absent. The theorem
+holds with a fixed read set and unchanged handle words. It excludes
+reinsertion, regeneration and a moving prefix. The separate `restart`
+result starts from a serial rescan and an initially persisted prefix.
+
+In two offline histories at `31cad433`, a controlled policy reduced the
+state tables from 21 and 26 entries to 17 and 22, then 15 and 20.
+Retained handle flags alone did not establish a successful table lookup.
+The model does not derive the live collection policy or its protected
+positions from production node progress.
