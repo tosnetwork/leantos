@@ -2031,3 +2031,36 @@ integers, non-integer placeholders and no extra stack transfer charges.
 Both grammars track commits with a flag. Packet proofs assume one
 byte-aligned ordinary code cell of up to 127 bytes without references,
 index or checksum. The two grammars are checked separately.
+
+## Registered and optional calls
+
+[RegisteredCalls](check/vm/RegisteredCalls.lean) checks three stack slots
+before testing operand types, message validity, signature length and
+key bounds. For F910 and F911, the first ten registrations share one
+allowance and each further registration costs 4000. F914 and F915
+each cost 3500 without consuming the allowance. These body charges
+exclude instruction fetch. Both Boolean replies count after successful
+preparation. The model pushes −1 for true and zero for false.
+
+[OptionalCalls](check/vm/OptionalCalls.lean) tracks four integer operands
+for F912 and two for F913. After preparation the respective costs are
+1526 and 1276 including fetch, whether the opaque reply is absent or
+contains three words. The v16 and v17 interface normalizes 27 and 28
+in the third F912 stack slot to zero and one.
+
+F912 has two observed validation orders. With two integers at the top,
+a third integer outside 0 through 255, and a non-integer fourth value,
+the C++ projection reports 5 and the Rust projection reports 7. Neither
+invokes the external operation. The exactConflict theorem characterizes
+when modeled receipts differ for a common initial state and external
+function. The program must reach that mixed error with at least 76 gas
+remaining, including 26 for fetch and 50 for the exception. The result
+leaves the choice of protocol rule open.
+
+Each grammar includes DROP and COMMIT. Successful sequence totals require
+sufficient gas and normal termination. A receipt tracks exit, gas, steps,
+a commit flag and the abstract stack. Native comparisons assume ordinary
+representable integers and counters, data-only slices and no extra stack
+transfer charges. Packet proofs cover one ordinary byte-aligned code cell
+of up to 127 bytes without references, index or checksum. External results
+are opaque. These models do not determine transaction persistence.
