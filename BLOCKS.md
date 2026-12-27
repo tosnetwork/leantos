@@ -448,3 +448,26 @@ running message counts, including the declared size of a partial record.
 Identifiers are opaque numbers. Process diagnostics, resource exhaustion,
 compiler behavior and the correspondence of the hand-modeled control
 flow to native execution remain outside the Lean proof.
+
+## Delivery to the sending account
+
+[SelfRoute](check/block/SelfRoute.lean) adds eight proofs for one ordinary
+masterchain account with at most one outstanding internal message. The
+two-account `Transit.deliver` rule still requires distinct addresses. Here
+the false slot supplies the only account cursor. A send debits the message,
+remaining forwarding fee and local fee from that balance. Each delivery
+requires the current cursor, the same owner at both endpoints, the exact
+pending envelope, matching outgoing amounts and a checked transaction.
+The original hop rule splits the remaining forwarding fee.
+
+The proofs relate the failed delivery to `ReturnPhase.build` given restored
+balance, sufficient value and the version, timing and message conditions.
+When a returned message settles, the final credit starts from the failed
+delivery's post-state even if its balance equals another snapshot's.
+Any accepted finite path conserves the one account balance plus pending
+value and fees, transaction fees, routing charges and recorded burn.
+
+This is an economic projection. The initial send requires the observed
+debit equation. Snapshots, prices, phase outcomes and message identifiers
+are supplied. The proofs do not derive VM execution, account history
+links, queue ordering, native serialization or final account persistence.
