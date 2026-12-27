@@ -421,3 +421,30 @@ labels and state balances are supplied. The record projects only the
 fields needed by the transit checks. This result does not execute a VM,
 derive message size or prove physical delivery. Disabled and underfunded
 returns specify no outgoing reply and leave other transaction effects open.
+
+## Block replay arguments and output
+
+[BlockCommand](check/block/BlockCommand.lean) models
+[block_replay.main](block_replay/src/main.rt) and the three
+[block helpers](blocks/src/lib.rt). The history scan keeps the last
+matching account. A broken link sets code 8 when the accumulated code
+is zero. A nonzero code prevents further state updates, while the driver
+continues printing transaction and output rows. The completion line uses
+the old root and zeroes the paid amount and message counters on rollback.
+
+The text model accepts unsigned ASCII decimal tokens with optional plus
+and leading zeroes. It stops scanning at the first invalid or out-of-range
+token. The complete-command theorem allows an arbitrary ignored suffix.
+It covers any uniform choice of plus and zero padding on the input
+words and returns the exact decimal rows with spaces and newlines.
+Malformed transaction headers preserve previous rows. If an output
+identifier is missing, the current header already includes the declared
+size and only available identifiers appear. The success flag describes
+command completion, independently of the block result code.
+
+The command proofs use representable input words and total fees below
+2^120. Comparison with the native program additionally needs representable
+running message counts, including the declared size of a partial record.
+Identifiers are opaque numbers. Process diagnostics, resource exhaustion,
+compiler behavior and the correspondence of the hand-modeled control
+flow to native execution remain outside the Lean proof.
