@@ -1,6 +1,6 @@
 # Verification on pull requests and main
 
-GitHub Actions checks the forty Lean modules, comparator failure controls
+GitHub Actions checks the forty-three Lean modules, comparator failure controls
 and native quorum on both events. This public job needs only the pinned
 sources and Lean distribution. It has read-only permissions.
 
@@ -12,11 +12,11 @@ The intake model needs no additional native corpus.
 The [plain send audit](check/trials/README.md) checks 12 additional Lean
 theorems and compares 17,740 intermediate and final rows with the pinned
 C++ and Rust settlement functions. These declarations and the compound
-stack declarations are counted separately from the forty modules.
+stack declarations are counted separately from the forty-three modules.
 
 The hosted [compound stack audit](check/compound/README.md) separately
 checks 70 Lean declarations and a pinned transcript for 40,899 requests.
-It runs on the repository checkout before the forty-module check.
+It runs on the repository checkout before the forty-three-module check.
 Rattle executable and native stack comparisons are available locally
 through the audit's optional arguments.
 
@@ -25,8 +25,8 @@ The [extension pair audit](check/extensions/README.md) checks another
 The hosted job uses the same pinned public TOS object already fetched for
 round 2 to reconstruct all 14 plans. It also checks 25 synthetic
 repeated-read rows. Neither native VM nor the Rattle compiler runs in
-this hosted step. Its declarations are separate from the 4,804 in the
-forty modules.
+this hosted step. Its declarations are separate from the 4,862 in the
+forty-three modules.
 
 Hosted controls check the [function inventory](BRIDGE.md#function-inventory)
 against the current Rattle sources, proof manifests and decision tables.
@@ -246,7 +246,7 @@ scripts. To post aggregate statuses with the authenticated GitHub CLI,
 pass `--publish` as the third argument. This option requires commit status
 write permission. No logs, local paths or native material are posted.
 
-The runner requires the forty Lean modules, all fifteen theorem artifacts,
+The runner requires the forty-three Lean modules, all fifteen theorem artifacts,
 the shared-expression and symbolic checks, native executions, comparator
 failures, the separate quorum failure, 391 other shell mutation failures,
 nine extension pair mutations and restoration. It checks the receipt
@@ -827,3 +827,7 @@ the four modules. Their external word results are parameters.
 
 [QueueHistory](RECOVERY.md#counting-imports-across-blocks) imports
 NeighborQueue and adds 11 reports and ten guards for processing histories.
+
+The three [fixed-width slice models](TVM.md#fixed-width-slice-calls)
+add 58 theorem reports and nine executable guards. They check the order
+of operand validation and gas charges with opaque external results.
