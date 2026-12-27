@@ -2337,3 +2337,26 @@ Labels are external. The first matching entry for each full key must
 identify the message and envelope throughout the paired reads. A
 changed envelope for the same key requires a new check of that premise.
 The proof makes no claim about write durability or delivery deadlines.
+
+## Full shard positions
+
+[StatePosition](check/recovery/StatePosition.lean) distinguishes two
+ways to read the same ordinary unsplit state header. Both require a
+zero prefix length and the other header checks in Project. The strict
+identifier reader accepts only a zero prefix value. Its result equals
+Project.position. The state reader also accepts the 64-bit value with
+only the top bit set. The lower 63 bits must be zero. That bit belongs
+to the prefix value, separate from the preceding constructor and length.
+
+This models the common full-shard state case for workchain zero and
+the masterchain. It preserves strict successes and characterizes the
+only extra prefix admitted by the state route. The distinction applies
+at any height. The reader does not validate arbitrary shard identifiers
+or the rest of the state.
+
+Each position can be paired with the ordered leaves read from the
+first reference by Pending. A successful strict observation has the
+same state observation. Both routes preserve success and failure
+under a bidirectional layout certificate. Reading a genesis queue does
+not create a payment ticket. The positive-height rule and the strict
+header checks in the existing snapshot projection remain unchanged.
