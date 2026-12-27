@@ -721,7 +721,7 @@ It does not verify the text parser, extraction from Rattle or compiled code.
 
 ### Mixed replay records
 
-The restored TVM pass composes the division model with thirty-four more
+The restored TVM pass composes the division model with thirty-seven more
 commands. Each route uses the earlier route as its fallback. Each
 `routeExact` proof relates the driver calculations to their Machine
 counterparts at the same decoded inputs.
@@ -730,6 +730,8 @@ counterparts at the same decoded inputs.
 |---|---|---|
 | 2001, 2003, 2004 and 2007 | ReplayFixed | Arithmetic, capacity, windows and loads |
 | 2010–2014 | ReplayCells | Cold loads, builders and stores |
+| 2015 and 2017 | ReplayVariable | Special cell completion and control flow |
+| 2016 | ReplayPush | Data push and continuation probes |
 | 2018–2020 | ReplayFlow | Reference targets, argument passing and exceptions |
 | 2022–2023 | ReplayControl | Registers and exit flow |
 | 2021 and 2048 | ReplayLoops | Single and nested loops |
@@ -818,19 +820,44 @@ canonical key restriction applies.
   windows. These routes keep the original argument order, including
   the precedence of a missing operand over a type error.
 
+[ReplaySpan](check/bridge/ReplaySpan.lean) computes the argument count
+from a fixed header and up to two payloads. For two payloads the first
+stage also consumes the next count. Each stage may inspect only the
+prefix it consumes. Appending a suffix to a complete row therefore
+preserves its span. The layouts for 2000, 2002, 2005, 2006, 2008, 2009
+and 2024 have eight separate checks and remain outside execution.
+
+[ReplayVariable](check/bridge/ReplayVariable.lean) checks special cell
+completion (2015) and control flow (2017). It compares supplied child
+labels byte for byte and checks depths. The header lengths are five and
+four. The payloads contain the rounded byte count plus 32 bytes per
+reference for 2015, and the declared argument list for 2017.
+
+[ReplayPush](check/bridge/ReplayPush.lean) handles 2016 with three header
+fields and the declared code bytes. It reuses the bit store scan. The
+comparison uses the data push model's supported reference counts and
+continuation bodies. A shape that the model excludes can still yield an
+early budget error in the driver before a later shape assertion.
+On an unsupported call body the driver can even print part of a row
+before rejecting it. Only complete rows are compared.
+These three routes keep the natural output values.
+
+
 [ReplayStream](check/bridge/ReplayStream.lean) proves that both
 streams agree on every list of natural numbers at every fuel limit.
 `boundary` shows that a row consumes exactly its declared width.
+`cutRow` rejects every strict argument prefix of a complete row with
+positive fuel, even if the cut removes a length field.
 `mixed` relates rows to their concatenated tokens given sufficient fuel.
 `retained` preserves the outputs of a completed prefix when the remaining
 tokens are rejected or outside these routes. An unknown opcode with fuel
 remaining is outside this model. A truncated record or invalid key is
-refused. The two streams share framing, so thirty-four independent compile-time
+refused. The two streams share framing, so forty-three independent compile-time
 checks fix the widths, two-record output, truncated suffix, key limit and
 outside case. With a completed prefix, a trailing key and command 2025
 without its four arguments now produce a refusal. An unknown command
 still stops outside the model. Both preserve the completed prefix.
-The inventory now checks 290 replay results including the
+The inventory now checks 319 replay results including the
 40 for division. Text parsing and source extraction remain separate.
 
 For 2022 and 2023 the [control projections](check/bridge/ReplayControl.lean)
