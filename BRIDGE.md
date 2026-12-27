@@ -798,3 +798,21 @@ step. Command 2019 covers argument counts, stack restoration and fault
 priority. The model excludes kinds 2 and 8 when the continuation field
 is 2. It makes no prediction about native rejection in these cases.
 Command 2020 checks the exception number, argument and charged result.
+
+## Variable record boundaries
+
+[RecordSpan](check/bridge/RecordSpan.lean) checks framing for ten
+commands outside the fixed-width mixed replay stream. Commands 2000,
+2006, 2008, 2015, 2016, 2017 and 2024 select a payload length from a
+fixed header. Commands 2002, 2005 and 2009 read another length after
+the first variable field. Each metadata slot in 2009 occupies 33 tokens.
+
+Each length calculation sees only the prefix available at that stage.
+A complete row retains its width under arbitrary suffixes and a strict
+prefix of that row is refused. Given a row count, the scanner recovers
+the original rows in order and leaves all trailing tokens unchanged.
+
+The proofs operate on lists of natural numbers. They check structural
+lengths only. A successful split says nothing about key bounds, argument
+validity, command execution or metering. These ten layouts do not raise
+the number of commands handled by ReplayStream.
