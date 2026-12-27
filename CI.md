@@ -87,8 +87,8 @@ stack declarations are counted separately from the 136 modules.
 
 The hosted [compound stack audit](check/compound/README.md) separately
 checks 134 Lean declarations, including 39 on dynamic stack and tuple
-commands, five mutable helper reports in a separate module, and a pinned transcript for 40,899 compound requests.
-The private suite also checks nine mutable helper maps with AnTT.
+commands, ten mutable helper and dispatch reports in a separate module, and a pinned transcript for 40,899 compound requests.
+The private suite also checks twelve mutable helper and dispatch maps with AnTT.
 The hosted audit runs on the checkout before the 136-module check.
 Rattle executable and native stack comparisons are available locally
 through the audit's optional arguments.

@@ -28,3 +28,12 @@ dropDepth f n i = cond (eqb (dropFault f n i) 0) (n - 1) n
 
 abbrev pub dropSource : ℕ → ℕ → ℕ → ℕ → ℕ
 dropSource f n i k = cond (eqb (dropFault f n i) 0) (cond (ltb k i) k (k + 1)) k
+
+abbrev pub runFault : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ
+runFault f n a i j = cond (eqb a 0) (swapFault f n i j) (cond (eqb a 1) (copyFault f n i) (cond (eqb a 2) (dropFault f n i) 6))
+
+abbrev pub runDepth : ℕ → ℕ → ℕ → ℕ → ℕ
+runDepth f n a i = cond (eqb a 1) (copyDepth f n i) (cond (eqb a 2) (dropDepth f n i) n)
+
+abbrev pub runSource : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ
+runSource f n a i j k = cond (eqb a 0) (swapSource f n i j k) (cond (eqb a 1) (copySource f n i k) (cond (eqb a 2) (dropSource f n i k) k))

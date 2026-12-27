@@ -95,7 +95,7 @@ The 16 executable sources contain 80 free functions and four Stack
 methods. Each of the 84 driver entries lists its own evidence and check.
 The inventory distinguishes equal names by module and receiver.
 Driver rows leave the inline contract and direct specification fields
-empty. Three Stack helpers fill the mapped AnTT field with external
+empty. Three Stack helpers and selected Stack.run branches fill the mapped AnTT field with external
 [method contracts](check/compound/StackMethods.antt). The relation to
 the executable is a manually reviewed projection under the assumptions
 of the linked theorems. A proof about a helper or a shared route does
@@ -113,12 +113,12 @@ generator line. Run the listed command to check the proofs.
 | --- | ---: | --- |
 | `python3 check/ci-lean.py` | 10 | Block framing, cell helpers and commands, unit ballots |
 | `python3 -IB check/extensions/run.py` | 1 | Ordered relay plans and pair receipts |
-| `python3 -IB check/compound/run.py` | 5 | Stack.run, accepted compound pairs, dynamic and tuple commands |
-| `python3 -IB check/compound/run.py --antt` | 3 | Stack.swap, Stack.copy and Stack.drop_at |
+| `python3 -IB check/compound/run.py` | 4 | Accepted compound pairs, dynamic and tuple commands |
+| `python3 -IB check/compound/run.py --antt` | 4 | Stack.swap, Stack.copy, Stack.drop_at and selected Stack.run branches |
 | `python3 check/vm_map.py` | 53 | Numeric helpers, command projections and dedicated streams |
 
 The [method checker](check/stack_contracts.py) adds the postcondition
-reports for those three methods to the existing helper entries. See the
+reports for these methods to the existing entries. See the
 [stack audit](check/compound/README.md) for bounds and assumptions.
 
 The 300 references in these two tables identify 297 distinct theorems.
