@@ -92,8 +92,8 @@ The [fee table](FEES.md) and the decision tables below supply the descriptions.
 
 All 359 functions from 15 public libraries have a decision entry.
 The 16 executable sources contain 80 free functions and four Stack
-methods. The payment driver row links a numeric projection. The other
-83 rows still point to the replay suite. The inventory keeps
+methods. The payment and pool drivers link numeric projections. The other
+82 rows still point to the replay suite. The inventory keeps
 equal local names in separate modules and qualifies methods by receiver.
 Duplicate names or overloads in one scope require explicit review.
 
@@ -108,6 +108,18 @@ Argument parsing into unsigned 128-bit words, the translation of loops,
 printing, and compilation remain assumptions. The source pin requires
 review when the driver changes. The resume lemma passes an explicit
 state and does not establish process persistence.
+
+For `pool_replay.main`, the same clean decision checks append
+[16 pool driver results](check/bridge/PoolDriver.lean). Two scans over
+previously spent identifiers agree with membership in the model.
+The driver appends successful spends while the model prepends them.
+Permutation preserves membership and length without assuming equal
+list order. A six-word header precedes twelve words per event. The
+checks compare the sequential reader with indexed access and track the
+output prefix on refusal. The model treats identifiers as opaque and
+takes validity flags as inputs. The reference side adds a domain guard
+to the existing oracle. Parsing, native code generation and persistence
+remain outside these results.
 
 The index checks coverage, source pins and proof inventories. It does
 not run the proof kernels. The commands above check the selected

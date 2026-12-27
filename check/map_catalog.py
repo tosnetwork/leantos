@@ -256,9 +256,25 @@ def catalog():
         raise ValueError("review decision and driver counts")
     decision_map.payment_projection()
     proof_names(decision_map.PAYMENT_REPORTS, [bridge / "PaymentDriver.lean"], "Pay")
+    decision_map.pool_projection()
+    proof_names(decision_map.POOL_REPORTS, [bridge / "PoolDriver.lean"], "PoolDrive")
+    if "pool_replay.main" not in sources or "pool_replay.main" in public:
+        raise ValueError("review pool driver entry")
     if "payments.main" not in sources or "payments.main" in public:
         raise ValueError("review payment driver entry")
     for k, row in sources.items():
+        if k == "pool_replay.main":
+            yield (
+                *row,
+                "",
+                "",
+                " ".join("PoolDrive." + n for n in decision_map.POOL_REPORTS),
+                "numeric pool header, event words and supplied validity flags",
+                "ordered observations and rejection prefix under spent-list permutation",
+                "python3 check/decision_map.py",
+                "conditional driver projection, not a public decision",
+            )
+            continue
         if k == "payments.main":
             yield (
                 *row,

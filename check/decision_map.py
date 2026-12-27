@@ -304,14 +304,46 @@ def payment_projection():
     return (ROOT / "check/bridge/PaymentDriver.lean").read_text()
 
 
+POOL_REPORTS = (
+    "gateEq",
+    "scan",
+    "permit",
+    "ledger",
+    "one",
+    "sameGuard",
+    "budget",
+    "printed",
+    "readShort",
+    "stream",
+    "path",
+    "cursor",
+    "refused",
+    "width",
+    "indexedEq",
+    "complete",
+)
+POOL_DRIVER_SOURCE = "21cd16a1153ccab899855dac65da9663434150c7bec4935224ea40acb3f92d43"
+
+
+def pool_projection():
+    src = ROOT / "pool_replay/src/main.rt"
+    if hashlib.sha256(src.read_bytes()).hexdigest() != POOL_DRIVER_SOURCE:
+        raise ValueError("review pool driver projection")
+    return (ROOT / "check/bridge/PoolDriver.lean").read_text()
+
+
 def check_payments(output):
+    check_driver(output, "Pay", PAYMENT_REPORTS)
+
+
+def check_driver(output, namespace, expected):
     reports = re.findall(
-        r"^'Pay\.(\w+)' (?:depends on axioms: \[propext(?:, Classical.choice)?(?:, Quot.sound)?\]|does not depend on any axioms)$",
+        rf"^'{namespace}\.(\w+)' (?:depends on axioms: \[propext(?:, Classical.choice)?(?:, Quot.sound)?\]|does not depend on any axioms)$",
         output,
         re.MULTILINE,
     )
-    if sorted(reports) != sorted(PAYMENT_REPORTS):
-        raise ValueError("unexpected payment proof inventory: " + str(reports))
+    if sorted(reports) != sorted(expected):
+        raise ValueError(f"unexpected {namespace} proof inventory: " + str(reports))
 
 
 def check(d, mutant):
@@ -375,6 +407,7 @@ def check(d, mutant):
     defs.append((ROOT / "check/bridge/Decisions.lean").read_text())
     if not mutant:
         defs.append(payment_projection())
+        defs.append(pool_projection())
     (d / "Maps.lean").write_text("\n".join(defs))
     proc = subprocess.run(
         ["lean", "-DwarningAsError=true", "Maps.lean"],
@@ -485,6 +518,7 @@ def check(d, mutant):
         raise ValueError(proc.stdout)
     else:
         check_payments(proc.stdout)
+        check_driver(proc.stdout, "PoolDrive", POOL_REPORTS)
         print(proc.stdout)
 
 

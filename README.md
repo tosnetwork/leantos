@@ -13,8 +13,8 @@ or [RTOS](https://github.com/tosnetwork/rtos) clients.
 
 The [function inventory](BRIDGE.md#function-inventory) links the 359
 public decisions to their Rattle contracts, Lean facts and AnTT expressions.
-It lists 84 driver functions and methods separately. The payment driver
-entry links a conditional proof of the numeric command stream.
+It lists 84 driver functions and methods separately. The payment and pool
+entries link conditional proofs of numeric command streams.
 
 ## Quorum threshold
 
