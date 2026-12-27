@@ -1881,3 +1881,22 @@ uncommitted block of the same immutable input preserves the concatenated
 descriptor list. Choosing that boundary correctly, committing atomically
 and establishing coverage beyond the observed prefix remain external
 obligations.
+
+## Recovery boundary from observations
+
+[QueueBoundary](check/recovery/QueueBoundary.lean) groups blocks by
+checkpoint. Each group carries four supplied observations about cursors,
+state readback, archive packages and block handles. The boundary is the
+longest initial run for which all four checks hold. A later complete group
+cannot bridge a gap. Checking that initial run again preserves it.
+
+For an admitted history, the imports on either side concatenate to the
+original descriptor log and match the observed receipts up to permutation.
+Keeping the old complete prefix intact while replacing the suffix preserves
+its log and appends only the newly complete part. Repeating the same block
+history with the same completion decisions yields the same prefix log.
+
+These are properties of supplied observations. A missing package can leave
+a group unconfirmed even if a receipt has already been written. The boundary
+alone cannot authorize replay, establish durable writes or prove service
+availability. Native probes and storage atomicity remain outside this model.
