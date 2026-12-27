@@ -100,12 +100,101 @@ end StackMethods
 namespace StackMethods
 open Compound.Mutable
 
--- Stack.run branches made entirely of helper calls and explicit fault writes.
+-- The two segment operations do not short-circuit on a prior fault.
+def rotate (s : State) (i j : Nat) : State :=
+  let xs := s.2
+  if xs.length < i+j+2 then (2,xs) else
+  (s.1,(xs.drop (j+1)).take (i+1) ++ (xs.take (j+1) ++ xs.drop (i+j+2)))
+
+def reversePart (s : State) (i j : Nat) : State :=
+  let xs := s.2
+  if xs.length < i+j+2 then (2,xs) else
+  (s.1,xs.take j ++ (((xs.drop j).take (i+2)).reverse ++ xs.drop (i+j+2)))
+
+-- This direct overwrite precedes the helper's fault check.
+def replaceTop (s : State) (i : Nat) : State :=
+  if i < s.2.length then dropAt (s.1,s.2.set i (atSlot s.2 0)) 0 else (2,s.2)
+
+def direct (s : State) (out : State) (a i j : Nat) :=
+  post s.2 out (common_directFault s.1 s.2.length a i j)
+    (common_directDepth s.1 s.2.length a i) (common_directSource s.1 s.2.length a i j)
+
+theorem rotatePost (s : State) (i j : Nat) : direct s (rotate s i j) 4 i j := by
+  by_cases short : s.2.length < i+j+2
+  · simp [direct,rotate,post,common_directFault,common_directDepth,common_directSource,short]
+  have a : ((s.2.drop (j+1)).take (i+1)).length = i+1 := by simp; omega
+  have b : (s.2.take (j+1)).length = j+1 := by simp; omega
+  simp only [direct,rotate,post,common_directFault,common_directDepth,common_directSource,
+    short,show (4:Nat) ≠ 5 by decide,↓reduceIte, List.length_append,a,b,List.length_drop]
+  refine ⟨trivial,by omega,?_⟩
+  intro k hk
+  unfold atSlot
+  by_cases l : k < i+1
+  · rw [List.getElem?_append_left (by omega),List.getElem?_take,ite_eq_left l,List.getElem?_drop,
+      ite_eq_left (show k < i+j+2 by omega),ite_eq_left l,Nat.add_comm (j+1) k]
+    exact ⟨by omega,rfl⟩
+  rw [List.getElem?_append_right (by omega),a]
+  by_cases m : k < i+j+2
+  · rw [List.getElem?_append_left (by omega),List.getElem?_take,ite_eq_left (show k-(i+1) < j+1 by omega),
+      ite_eq_left m,ite_eq_right l]
+    exact ⟨by omega,rfl⟩
+  rw [List.getElem?_append_right (by omega),b,List.getElem?_drop,ite_eq_right m,
+    show i+j+2+(k-(i+1)-(j+1)) = k by omega]
+  exact ⟨hk,rfl⟩
+
+theorem reversePost (s : State) (i j : Nat) : direct s (reversePart s i j) 6 i j := by
+  by_cases short : s.2.length < i+j+2
+  · simp [direct,reversePart,post,common_directFault,common_directDepth,common_directSource,short]
+  have a : (s.2.take j).length = j := by simp; omega
+  have b : ((s.2.drop j).take (i+2)).length = i+2 := by simp; omega
+  simp only [direct,reversePart,post,common_directFault,common_directDepth,common_directSource,
+    short,show (6:Nat) ≠ 5 by decide,show (6:Nat) ≠ 4 by decide,↓reduceIte,
+    List.length_append,a,b,List.length_reverse,List.length_drop]
+  refine ⟨trivial,by omega,?_⟩
+  intro k hk
+  unfold atSlot
+  by_cases l : k < j
+  · rw [List.getElem?_append_left (by omega),List.getElem?_take,ite_eq_left l,
+      ite_eq_left (show k < i+j+2 by omega),ite_eq_left l]
+    exact ⟨hk,rfl⟩
+  rw [List.getElem?_append_right (by omega),a]
+  by_cases m : k < i+j+2
+  · rw [List.getElem?_append_left (by rw [List.length_reverse]; omega),
+      List.getElem?_reverse (by omega),b,List.getElem?_take,ite_eq_left (show i+2-1-(k-j) < i+2 by omega),
+      List.getElem?_drop,ite_eq_left m,ite_eq_right l,
+      show i+2-1-(k-j) = i+j+1-k by omega]
+    exact ⟨by omega,rfl⟩
+  rw [List.getElem?_append_right (by rw [List.length_reverse]; omega),List.length_reverse,b,
+    List.getElem?_drop,ite_eq_right m,show i+j+2+(k-j-(i+2)) = k by omega]
+  exact ⟨hk,rfl⟩
+
+theorem replacePost (s : State) (i : Nat) : direct s (replaceTop s i) 5 i 0 := by
+  by_cases h : i < s.2.length
+  · have p := dropPost (s.2.set i (atSlot s.2 0)) s.1 0
+    unfold post at p
+    rw [List.length_set] at p
+    have z : 0 < s.2.length := by omega
+    simp only [direct,replaceTop,post,common_directFault,common_directDepth,common_directSource,
+      h,↓reduceIte,common_dropDepth,common_dropFault,z] at p ⊢
+    refine ⟨p.1.trans (by split <;> simp_all),p.2.1,?_⟩
+    intro k hk
+    obtain ⟨bound,e⟩ := p.2.2 k hk
+    rw [e]
+    unfold atSlot
+    rw [List.getElem?_set,ite_eq_left h]
+    split <;> split <;> first | omega | (constructor <;> first | omega | rfl)
+  · simp [direct,replaceTop,post,common_directFault,common_directDepth,common_directSource,
+      common_dropDepth,common_dropFault,h]
+    split <;> simp_all
+
 inductive Call where
   | exchange (i j : Nat)
   | copy (i : Nat)
   | drop (i : Nat)
   | reject
+  | rotateLeft (i j : Nat)
+  | replace (i : Nat)
+  | reverseSlice (i j : Nat)
 open Call
 
 def fields : Call → Nat × Nat × Nat
@@ -113,12 +202,18 @@ def fields : Call → Nat × Nat × Nat
   | copy i => (1,i,0)
   | drop i => (2,i,0)
   | reject => (3,0,0)
+  | rotateLeft i j => (4,i,j)
+  | replace i => (5,i,0)
+  | reverseSlice i j => (6,i,j)
 
 def applyCall (s : State) : Call → State
   | exchange i j => narrowedSwap s.2 s.1 i j
   | copy i => dup s i
   | drop i => dropAt s i
   | reject => (6,s.2)
+  | rotateLeft i j => rotate s i j
+  | replace i => replaceTop s i
+  | reverseSlice i j => reversePart s i j
 
 structure View where
   fault : Nat
@@ -144,16 +239,18 @@ theorem actionPost (s : State) (c : Call) (bound : s.2.length ≤ 65536) :
   | exchange i j => exact narrowedPost _ _ i j bound
   | copy i => exact copyPost _ _ i
   | drop i => exact dropPost _ _ i
+  | rotateLeft i j => exact rotatePost s i j
+  | replace i => exact replacePost s i
+  | reverseSlice i j => exact reversePost s i j
   | reject => exact ⟨rfl,rfl,fun _ h => ⟨h,rfl⟩⟩
 
 def copies (cs : List Call) := cs.countP (fun c => (fields c).1 == 1)
 
 theorem growth (s : State) (c : Call) (cs : List Call) :
     (applyCall s c).2.length + copies cs ≤ s.2.length + copies (c :: cs) := by
-  cases c <;> simp [copies,fields,applyCall,narrowedSwap,dup,dropAt]
-  all_goals split <;> try split
-  all_goals simp [List.length_eraseIdx] <;> try omega
-  split <;> omega
+  cases c <;> simp [copies,fields,applyCall,narrowedSwap,dup,dropAt,rotate,replaceTop,reversePart]
+  all_goals repeat' split
+  all_goals simp [List.length_eraseIdx] <;> first | omega | (split <;> omega)
 
 theorem sequencePost (s : State) (cs : List Call)
     (bound : s.2.length + copies cs ≤ 65536) :
@@ -171,12 +268,10 @@ theorem sequencePost (s : State) (cs : List Call)
     obtain ⟨h,e⟩ := rest.2.2 k hk
     exact ⟨(first _ h).1,e.trans (first _ h).2⟩
 
--- None marks the three branches with direct slot updates.
 def plan (op arg : Nat) : Option (List Call) :=
   let x := arg / 256 % 16
   let y := arg / 16 % 16
   let z := arg % 16
-  if op = 0x55 ∨ op = 0x57 ∨ op = 0x5e then none else
   some (
     if op = 0x10 then if y = 0 ∨ y ≥ z then [reject] else [exchange y z]
     else if op = 0x11 then [exchange 0 arg]
@@ -196,6 +291,9 @@ def plan (op arg : Nat) : Option (List Call) :=
       | 6 => [copy x, exchange 0 1, copy y, exchange 0 1, exchange 0 z]
       | 7 => [copy x, copy (y+1), copy (z+2)]
       | _ => [reject]
+    else if op = 0x55 then [rotateLeft y z]
+    else if op = 0x57 then [replace arg]
+    else if op = 0x5e then [reverseSlice y z]
     else if op = 0x56 then [copy arg]
     else if op = 0x58 then [exchange 1 2, exchange 0 1]
     else if op = 0x59 then [exchange 0 1, exchange 1 2]
@@ -209,13 +307,13 @@ def plan (op arg : Nat) : Option (List Call) :=
     else if op = 0x6c then if y = 0 then [reject] else List.replicate y (drop z)
     else [reject])
 
+theorem planTotal (op arg : Nat) : ∃ cs, plan op arg = some cs :=
+  ⟨_,rfl⟩
+
 theorem planLength (op arg : Nat) (cs : List Call) (h : plan op arg = some cs) :
     cs.length ≤ 15 := by
   unfold plan at h
   dsimp only at h
-  by_cases p : op = 0x55 ∨ op = 0x57 ∨ op = 0x5e
-  · rw [ite_eq_left p] at h; contradiction
-  rw [ite_eq_right p] at h
   have he := Option.some.inj h
   clear h
   subst cs
@@ -238,10 +336,21 @@ private def sample (s : State) (op arg : Nat) :=
 #guard sample (2,[1]) 0x6c 0 == some (6,[1])
 #guard sample (2,[1]) 0x5f 0xf0 == some (2,[1])
 #guard sample (0,[4]) 0x54 0x7000 == some (0,[4,4,4,4])
-#guard sample (0,[1]) 0x57 0 == none
+#guard sample (0,[1]) 0x57 0 == some (0,[])
+#guard sample (7,[1,3,4]) 0x57 2 == some (7,[1,3,1])
+#guard sample (0,[1,3,4]) 0x57 2 == some (0,[3,1])
+#guard sample (7,[1,3,4]) 0x57 3 == some (2,[1,3,4])
+#guard sample (6,[1,2,3,4]) 0x55 0x10 == some (6,[2,3,1,4])
+#guard sample (6,[1,2,3,4]) 0x5e 0x01 == some (6,[1,3,2,4])
+#guard sample (6,[1,2,3,4]) 0x5e 0x12 == some (2,[1,2,3,4])
+#guard [copy 4, rotateLeft 0 0, reverseSlice 0 1, replace 2, drop 0].foldl applyCall (0,[1,2,3]) == (2,[2,3,2])
 end StackMethods
+#print axioms StackMethods.rotatePost
+#print axioms StackMethods.reversePost
+#print axioms StackMethods.replacePost
 #print axioms StackMethods.actionPost
 #print axioms StackMethods.growth
 #print axioms StackMethods.sequencePost
+#print axioms StackMethods.planTotal
 #print axioms StackMethods.planLength
 #print axioms StackMethods.dispatchPost

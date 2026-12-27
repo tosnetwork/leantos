@@ -20,25 +20,30 @@ The default check uses only files from this checkout, the Python standard librar
 With the checked toolchain, run `python3 -IB check/compound/run.py --antt`.
 The hosted invocation checks the Lean side without needing AnTT.
 
-[StackMethods.antt](StackMethods.antt) specifies three fields per method.
+[StackMethods.antt](StackMethods.antt) specifies three fields per action family.
 For any incoming fault and top-relative slot indices, the fields give the
 outgoing fault, the resulting depth and the source position for each
-valid output. Existing faults preserve the stack. An invalid index on a
+valid output. The three helpers preserve the stack on prior faults. An invalid index on a
 clean stack produces fault 2 and leaves all slots in place. A successful
 copy inserts at the top. Deletion removes the selected slot.
 
 [StackMethods.lean](StackMethods.lean) proves that `Compound.Mutable`
-satisfies these postconditions on arbitrary lists, including the source
+satisfies the three helper postconditions on arbitrary lists, including the source
 bounds of every output. For the driver's exchange calls, `narrowedPost`
 also models conversion to u16 after the bounds checks, assuming input
 depth at most 65536. It covers equal indices. Host capacity for a copy,
 allocation, and translation of the pinned method bodies are assumptions.
 
-The external `Stack.run` contract covers helper-only branches, explicit
-fault writes and the default rejection. The hand-written `plan` leaves
-0x55, 0x57 and 0x5e out because they update slots directly. On selected
-branches, `runFault`, `runDepth` and `runSource` describe one call at a
-time (0 exchange, 1 copy, 2 deletion, 3 explicit rejection).
+The external `Stack.run` contract includes all branches of the hand-written
+plan. Each call uses `runFault`, `runDepth` and `runSource` (0 exchange,
+1 copy, 2 deletion, 3 explicit rejection, 4 rotate, 5 replace and pop,
+6 reverse). For the last three tags the `direct` fields track updates
+even when an earlier fault exists. A short segment or invalid replacement
+sets fault 2. Valid rotations and reversals retain the old fault and
+still move slots. The 0x57 overwrite precedes the call to drop_at, so
+a prior fault suppresses only deletion. `planTotal` includes the default
+rejection and `dispatchPost` checks the entire resulting plan.
+
 `sequencePost` composes source indices back to the original input in
 reverse order while computing fault and depth forward. Helper failures
 retain earlier updates. Explicit rejection sets fault 6 even when a
@@ -52,11 +57,11 @@ assuming representable inputs and successful allocation. The replay
 caller restricts the argument to 65535. The dispatcher translation to
 `plan` remains a manual projection of the pinned reference.
 
-The renderer parses twelve fields for both kernels. AnTT compares the
+The renderer parses fifteen fields for both kernels. AnTT compares the
 original definitions with the rendered terms. Lean checks the terms
 against the mutable model. The gate changes a swap fault, a copy depth,
-a deletion source and each of the three dispatch fields separately.
-It restores the original terms and checks all ten Lean reports.
+a deletion source and each dispatch and direct field separately.
+It restores the original terms and checks all fourteen Lean reports.
 
 ## What passes
 

@@ -365,7 +365,7 @@ def main():
     parser.add_argument(
         "--antt",
         action="store_true",
-        help="also check all twelve mutable method fields with AnTT",
+        help="also check all fifteen mutable method fields with AnTT",
     )
     opts = parser.parse_args()
     sys.path.insert(0, str(ROOT / "check"))

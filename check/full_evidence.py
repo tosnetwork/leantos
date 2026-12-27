@@ -45,7 +45,7 @@ from recovery_store import marker as storage_marker
 
 from cells import minimum, payload, readback, readers
 
-STACK_METHODS = "PASS three Stack helpers and partial run, twelve AnTT maps, ten Lean reports, six joint mutations"
+STACK_METHODS = "PASS three Stack helpers and run, fifteen AnTT maps, fourteen Lean reports, nine joint mutations"
 
 EXTENSION_PAIRS = (
     "PASS seven extension pair Lean maps",
