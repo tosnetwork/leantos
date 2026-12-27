@@ -1,0 +1,15 @@
+from Prim.Native.Nat use ℕ, ◌+◌, ◌*◌, ◌/◌, ◌%◌
+from native.Bool use ltb
+from std.Bool use cond
+
+abbrev pub wordReady : ℕ → ℕ
+wordReady x = cond (ltb x 72057594037927936) 1 0
+
+abbrev pub wordNext : ℕ → ℕ → ℕ
+wordNext x b = x * 256 + b % 256
+
+abbrev pub emitHigh : ℕ → ℕ
+emitHigh x = x / 256
+
+abbrev pub emitLow : ℕ → ℕ
+emitLow x = x % 256

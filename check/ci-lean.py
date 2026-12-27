@@ -1,11 +1,13 @@
 """Recheck Lean modules without needing the private native replay corpus."""
 
+import argparse
 import os
 import re
 import tempfile
 from pathlib import Path
 
 import block_intake
+import byte_contracts
 import recovery_partial
 import replay_reports
 import vm_catalog
@@ -298,7 +300,7 @@ def audit(d, module):
     print(module, len(proofs), "PASS", flush=True)
 
 
-def main(d):
+def main(d, byte_antt=False):
     os.environ["LEAN_PATH"] = str(d)
     for mod in [
         "Simplex/Quorum",
@@ -363,9 +365,18 @@ def main(d):
             )
             layout_controls(d)
         audit(d, module)
+        if module == "cells/CellWords":
+            byte_contracts.audit(d, byte_antt)
     print("Lean summary", len(EXPECTED), "modules", sum(EXPECTED.values()), "theorems")
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--byte-antt",
+        action="store_true",
+        help="also check the four byte conversion fields with AnTT",
+    )
+    opts = parser.parse_args()
     with tempfile.TemporaryDirectory() as tmp:
-        main(Path(tmp))
+        main(Path(tmp), opts.byte_antt)

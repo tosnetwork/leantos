@@ -281,7 +281,18 @@ def check_map_catalog():
     ):
         fails(lambda: list(map_catalog.catalog()))
     list(map_catalog.catalog())
-    print("PASS mapping inventory 57 controls rejected and restored")
+    conversion = links.byte_contracts
+    with patch.object(conversion, "PIN", "0" * 64):
+        fails(lambda: list(map_catalog.catalog()))
+    with patch.object(conversion, "REPORTS", conversion.REPORTS[:-1]):
+        fails(lambda: list(map_catalog.catalog()))
+    with patch.dict(
+        conversion.METHODS,
+        {"cells_replay.emit": conversion.METHODS["cells_replay.word"]},
+    ):
+        fails(lambda: list(map_catalog.catalog()))
+    list(map_catalog.catalog())
+    print("PASS mapping inventory 60 controls rejected and restored")
 
 
 check_map_catalog()

@@ -95,8 +95,10 @@ The 16 executable sources contain 80 free functions and four Stack
 methods. Each of the 84 driver entries lists its own evidence and check.
 The inventory distinguishes equal names by module and receiver.
 Driver rows leave the inline contract and direct specification fields
-empty. Three Stack helpers and all Stack.run branches fill the mapped AnTT field with external
-[method contracts](check/compound/StackMethods.antt). The relation to
+empty. Three Stack helpers and all Stack.run branches use external
+[method contracts](check/compound/StackMethods.antt). The word and emit
+helpers use [byte conversion fields](check/cells/ByteConversion.antt).
+These six entries populate the mapped AnTT field. The relation to
 the executable is a manually reviewed projection under the assumptions
 of the linked theorems. A proof about a helper or a shared route does
 not establish equivalence of its caller or the operation it dispatches.
@@ -111,12 +113,17 @@ generator line. Run the listed command to check the proofs.
 
 | Command | Entries | Coverage |
 | --- | ---: | --- |
-| `python3 check/ci-lean.py` | 10 | Block framing, cell helpers and commands, unit ballots |
+| `python3 check/ci-lean.py` | 8 | Block framing, cell helpers and commands, unit ballots |
+| `python3 check/ci-lean.py --byte-antt` | 2 | cells_replay.word and cells_replay.emit |
 | `python3 -IB check/extensions/run.py` | 1 | Ordered relay plans and pair receipts |
 | `python3 -IB check/compound/run.py` | 4 | Accepted compound pairs, dynamic and tuple commands |
 | `python3 -IB check/compound/run.py --antt` | 4 | Stack.swap, Stack.copy, Stack.drop_at and all Stack.run branches |
 | `python3 check/vm_map.py` | 53 | Numeric helpers, command projections and dedicated streams |
 
+The [byte conversion checker](check/byte_contracts.py) adds seven
+[reports](check/cells/ByteConversion.lean) to the word and emit entries,
+including two round trips shared between them. See the
+[integer conversion checks](CELLS.md#integer-conversion-checks).
 The [method checker](check/stack_contracts.py) adds the postcondition
 reports for these methods to the existing entries. See the
 [stack audit](check/compound/README.md) for bounds and assumptions.

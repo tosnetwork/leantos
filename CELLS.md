@@ -2479,3 +2479,28 @@ The replacement is idempotent, including when the first frame is incomplete.
 This covers the same ordinary generic frames without checksum as PacketList.
 It leaves native writer mode selection, graph reordering, special cells,
 opaque label computation and physical failure cursors outside the theorem.
+
+## Integer conversion checks
+
+The [four integer fields](check/cells/ByteConversion.antt) describe the
+accumulator guard, the multiply-and-append step, division by 256 and
+the low byte. The [conversion proofs](check/cells/ByteConversion.lean)
+compose these steps and compare them with the indexed read and shift
+loops in [CellWords](check/cells/CellWords.lean).
+
+For byte lists and widths zero through eight, reading at an offset
+returns a value exactly when enough bytes remain. The Lean model uses
+`none` for a missing span. The executable expects the caller to supply
+a valid span. Writing appends the low bytes of the u64 in big-endian
+order and preserves the prior output. Reading the appended bytes gives
+the input modulo 256 raised to the width, including when the requested
+width truncates the value. Writing a successful read reproduces the
+selected bytes.
+
+The default Lean runner checks seven reports and changes each scalar
+field separately to check rejection. With the private tools,
+`python3 check/ci-lean.py --byte-antt` also compares each rendered
+field with its original definition in AnTT. The scalar fields and loop
+projections are external contracts. The correspondence from executable
+source to the Lean loops relies on manual review. Machine index capacity
+and successful allocation remain caller assumptions.
