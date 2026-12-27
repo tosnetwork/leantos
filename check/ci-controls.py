@@ -201,6 +201,13 @@ def check_map_catalog():
     fails(
         decisions.check_driver, "\n".join(reports), "PoolDrive", decisions.POOL_REPORTS
     )
+    for name in decisions.TRANSFER_PINS:
+        with patch.dict(decisions.TRANSFER_PINS, {name: "0" * 64}):
+            fails(lambda: list(map_catalog.catalog()))
+    for ns in decisions.TRANSFER_REPORTS:
+        with patch.dict(decisions.TRANSFER_REPORTS, {ns: ["missing"]}):
+            fails(lambda: list(map_catalog.catalog()))
+    fails(decisions.check_transfer, "\n".join(commands))
     replay = map_catalog.replay_reports
     for key, (module, _, domain, output) in replay.COMMANDS.items():
         with patch.dict(replay.COMMANDS, {key: (module, "0" * 64, domain, output)}):
@@ -212,7 +219,7 @@ def check_map_catalog():
         for altered in (actual[:-1], actual + actual[:1], actual + ["extra"]):
             fails(replay.check, module, altered)
     list(map_catalog.catalog())
-    print("PASS mapping inventory 38 controls rejected and restored")
+    print("PASS mapping inventory 44 controls rejected and restored")
 
 
 check_map_catalog()

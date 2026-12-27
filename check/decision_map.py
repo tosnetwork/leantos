@@ -484,6 +484,100 @@ def check_commands(output):
         check_driver(output, ns, expected)
 
 
+TRANSFER_PINS = {
+    "transfer_replay/src/main.rt": "a178fedaba805911e0760e0f678ec2bf6525c18e1dd8f62068516f5748e20f6b",
+    "fees/src/lib.rt": "a49bd84e8d42d8dee54b383cca51893f11a66e7bdf64c812b6dfe944917882ba",
+}
+TRANSFER_REPORTS = {
+    "TransferPath": [
+        "both",
+        "network",
+        "accepted",
+        "path",
+        "conserved",
+        "retry",
+        "slot",
+        "forward",
+        "back",
+        "wiring",
+        "status",
+        "destination",
+        "routing",
+        "deliver",
+        "settled",
+        "forwardBound",
+        "flags",
+        "guard",
+        "bookBound",
+        "refused",
+        "printed",
+        "one",
+        "reachable",
+        "stream",
+        "parse",
+        "complete",
+        "stop",
+        "noSlot",
+        "short",
+        "settledPath",
+        "resume",
+        "bookGuard",
+        "reject",
+        "invariant",
+        "start",
+        "available",
+        "transfer",
+        "value",
+    ],
+    "TransferOutcome": [
+        "lowerMin",
+        "fine",
+        "sendAll",
+        "backAll",
+        "book",
+        "baseEq",
+        "funding",
+        "process",
+        "zero",
+        "refused",
+        "accepted",
+        "conserved",
+    ],
+    "TransferDriver": [
+        "values",
+        "before",
+        "arguments",
+        "encoding",
+        "call",
+        "storeEq",
+        "step",
+        "line",
+        "path",
+        "collected",
+        "aligned",
+        "initialPath",
+        "words",
+        "driver",
+        "commandPath",
+    ],
+}
+
+
+def transfer_projection():
+    for name, digest in TRANSFER_PINS.items():
+        if hashlib.sha256((ROOT / name).read_bytes()).hexdigest() != digest:
+            raise ValueError("review transfer projection: " + name)
+    return [
+        (ROOT / "check/bridge" / (name + ".lean")).read_text()
+        for name in TRANSFER_REPORTS
+    ]
+
+
+def check_transfer(output):
+    for ns, names in TRANSFER_REPORTS.items():
+        check_driver(output, ns, names)
+
+
 def check(d, mutant):
     defs = [
         "import Transfer.Conservation",
@@ -552,6 +646,7 @@ def check(d, mutant):
             raise ValueError(proc.stdout)
     defs.append((ROOT / "check/bridge/Decisions.lean").read_text())
     if not mutant:
+        defs.extend(transfer_projection())
         defs.append(payment_projection())
         defs.append(pool_projection())
         defs.extend(command_projection())
@@ -664,6 +759,7 @@ def check(d, mutant):
     ):
         raise ValueError(proc.stdout)
     else:
+        check_transfer(proc.stdout)
         check_payments(proc.stdout)
         check_driver(proc.stdout, "PoolDrive", POOL_REPORTS)
         check_commands(proc.stdout)
