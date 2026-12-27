@@ -2504,3 +2504,21 @@ field with its original definition in AnTT. The scalar fields and loop
 projections are external contracts. The correspondence from executable
 source to the Lean loops relies on manual review. Machine index capacity
 and successful allocation remain caller assumptions.
+
+### Reading a packet with a checksum trailer
+
+[CheckedFrame](check/cells/CheckedFrame.lean) accepts exactly a legal
+PacketList frame with bit 6 raised and the corresponding four checksum bytes
+appended, followed by any untouched suffix. The ordinary reader determines
+the body cut after lowering that bit. The trailer is compared against the
+original flagged bytes, including any admitted reserved bits or absent
+count. No checksum bytes from a following packet are required.
+
+Every strict prefix of a valid checked frame fails as a standalone input.
+Extending a successful read preserves the decoded packet and appends the
+extension to the remainder. Writing the result with Layered.frame in checksum
+mode normalizes the header, recomputes the trailer and preserves the length,
+decoded fields and unread bytes on the next read. These statements use the
+existing Frame.checksum and ordinary generic frame restrictions. They leave
+native writer order, resource overheads, physical failure positions and
+special cells outside the proof.
