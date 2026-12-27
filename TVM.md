@@ -2306,3 +2306,22 @@ leaves instruction validity undecided.
 
 The token results do not derive the split into prefix and suffix from
 arbitrary raw bits or cover all invalid operands.
+
+### Reading raw shuffle bits
+
+[ShuffleRaw](check/vm/ShuffleRaw.lean) reads the bit list directly.
+The scanner preserves every valid encoded prefix, including its order,
+for any following bits. On a complete encoded list the evaluator agrees
+with the byte evaluator for any budget and initial stack of natural numbers.
+
+If invalidFee prices the suffix, the scanner cannot fetch a valid step
+there. This includes the two reserved ranges even with a full operand.
+After an encoded prefix, exit 6 occurs exactly when the stack can execute
+the prefix and the budget covers ten per prefix instruction, eight per
+prefix byte, the suffix price and the 50-unit exception charge. If the
+prefix ran successfully and was paid, charged gives the resulting report
+even when the remaining budget cannot cover the fault.
+
+The scanner can return no result when it lacks a step and a price.
+For example, a complete 10 11 (hex) has an invalid operand outside these
+priced suffixes. The scan does not model arbitrary unsupported tails.
