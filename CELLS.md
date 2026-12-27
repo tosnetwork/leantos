@@ -2301,3 +2301,26 @@ The caller supplies widths, row count, roots and cache mode. Header
 admission, checksums, metadata contents and storage effects remain
 outside this check. The theorem concerns functional results and does
 not require a particular native order of checks.
+
+## Complete indexed frames
+
+[IndexedFrame](check/cells/IndexedFrame.lean) takes a single byte list.
+It parses the generic header and ordered root table before reading the
+indexed body. The input must have an index, zero reserved bits, zero
+absent cells and no checksum. It must end at the advertised boundary.
+
+For byte input, success with a given header is equivalent to the existence
+of a matching frame of valid rows that meets both header predicates,
+field and index widths, root and forward edge ranges and counter bounds.
+The proof reconstructs the encoded rows from the successful scan. The
+caller supplies neither row validity nor widths, roots, cache mode or
+the split between index and data. The returned end offsets and counts
+include every row. Root and child occurrences contribute separately.
+No proper prefix or nonempty extension of a successful frame can pass
+this exact-length reader.
+
+This is a structural check. The reader intentionally restricts the
+reserved bits to the encoder's zero value. The native readers also
+accept some noncanonical headers and can stop before a following frame.
+Payload semantics, checksums, stored metadata contents, reachability,
+allocation and native error order remain separate.
