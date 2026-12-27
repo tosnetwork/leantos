@@ -555,3 +555,34 @@ the original same-account model.
 The models take address indexes, bytes, fees and event order as inputs.
 They do not decode addresses from messages, check the funding source,
 establish scheduler behavior or prove actual validator distributions.
+
+## Half-value replies
+
+[HalfReply](check/block/HalfReply.lean) extends the distinct-account
+[queue model](#queue-acceptance-and-receipt-identity). The caller supplies
+the classification as an ordinary mode-one half-value request. For a
+balance b and incoming amount v, let g be the fixed charge before the
+send action, l the local action fee and r the remaining forwarding fee.
+Use the full pre-action charge including storage when applicable.
+
+* Below g, the available amount b + v is outside the quote.
+* At or above g but below g + floor(v / 2) + l + r, the quote gives
+  code 37. The receipt consumes the head without emitting a reply.
+  It leaves b + v - g on the account and charges g.
+* At or above the second threshold, the reply sends floor(v / 2) and
+  reserves r. The transaction fee is g + l. The original incoming route
+  balance enters the fee ledger on either accepted receipt.
+
+The priced check reads b from the recipient lane and binds the proposed
+fee, final balance and optional output to this quote. It also requires
+the corresponding queue operation to succeed. A plain receipt alone
+does not establish that the action failed. A successful reply comprises
+two adjacent accounting entries. Their intermediate balance is internal
+to the calculation. It is not a transaction boundary.
+
+If the first attempt was exactly one unit short and could pay g, a fresh
+input of the same value with the same charges and no intervening balance
+change passes the quote exactly when v exceeds g. It leaves v - g - 1.
+This is a test of the amount available for a new send. It does not establish
+arrival of a fresh input, replay an earlier message or verify the contract,
+prices, destination selection or storage policy.
