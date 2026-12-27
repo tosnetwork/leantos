@@ -252,3 +252,23 @@ projections. Invalid shard subtraction remains a refusal.
 The permutation, initial zero balances and successful processing of the
 credits are assumptions. The proof does not establish credit origin,
 scheduling, lock success or complete block validation.
+
+## Inbound blackhole amounts
+
+[BurnSource](check/block/BurnSource.lean) links ordinary internal
+messages to the credit list used by Blackhole. Before version 12 the
+extra field contributes an IHR fee and the combined amount must fit
+in 120 bits. Starting at version 12 the extra field is a flag value
+from 0 through 3 and leaves the amount unchanged.
+
+For a fresh transaction on the masterchain, a nonzero prepared amount
+moves to the burn field when the configured address matches all 256
+destination bits. Other messages keep the prepared amount available.
+The two fields sum to the prepared amount for each admitted message
+and over any finite list. The block theorem assumes that the validator
+observes a permutation of the same messages, subject to the same
+fee configuration and representability bounds as Blackhole.
+
+The projection starts with decoded messages, a resolved destination
+and a single currency. It omits anycast rewriting, other transaction
+admission checks and subsequent execution and commit.
