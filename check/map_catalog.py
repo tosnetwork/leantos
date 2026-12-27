@@ -1,4 +1,4 @@
-"""Index the checked decisions and list every unproved Rattle driver separately."""
+"""Index public decisions and the conditional evidence for executable drivers."""
 
 import argparse
 import csv
@@ -8,6 +8,7 @@ import sys
 from collections import Counter
 
 import decision_map
+import driver_links
 import fee_map
 import relay_map
 import replay_reports
@@ -292,6 +293,12 @@ def catalog():
         proof_names(
             replay_reports.REPORTS[module], [bridge / (module + ".lean")], module
         )
+    linked = (
+        {"transfer_replay.main", "pool_replay.main", "payments.main"}
+        | commands.keys()
+        | replay_reports.COMMANDS.keys()
+    )
+    projections = driver_links.projections(sources, sources.keys() - public - linked)
     for k, row in sources.items():
         if k == "transfer_replay.main":
             yield (
@@ -360,16 +367,7 @@ def catalog():
             )
             continue
         if k not in public:
-            yield (
-                *row,
-                "",
-                "",
-                "",
-                "",
-                "",
-                "check/verify.sh --main",
-                "driver, no cross-language proof",
-            )
+            yield (*row, "", "", *projections[k])
             continue
         antt, domain, output = docs[k]
         direct = set(re.findall(r"specs\.(\w+)", row[3]))
