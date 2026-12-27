@@ -2148,3 +2148,23 @@ rows without an extra observation table. Cached offsets require a body
 of at most 32,767 bytes. The results assume fitting tables, valid depths
 and externally supplied labels. They preserve the given ordering and
 leave label generation and canonical mode 27 outside the model.
+
+## From ordered source graphs to mode 27
+
+[Canonical](check/cells/Canonical.lean) starts with a successful
+`readMode` on byte-valued input in the ordered graph subset above.
+The model reorders the graph, writes mode 27 and reads it back with
+the same root observation. [Supplied](check/cells/Supplied.lean) bounds
+the output by 17 + 285n bytes for n source rows. Output references
+occupy one byte and offsets occupy one to three bytes. With the proved
+frame parameters, `Boundary.isolate` rejects every strict prefix.
+
+[Routes](check/cells/Routes.lean) maps references to output slots.
+[ObservedOrder](check/cells/ObservedOrder.lean) checks the resulting
+postorder table. [VisitOrder](check/cells/VisitOrder.lean) recovers
+that order from accepted events. [EntryTrace](check/cells/EntryTrace.lean)
+generates the visit and phase traces from the original bytes. The
+`domain` theorem characterizes success of this last step. In addition
+to a successful read, rows sharing a name must agree and retained names
+must be distinct. Labels remain opaque inputs throughout. The results
+are limited to the modeled reader, writer and event generator.
