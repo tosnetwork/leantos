@@ -105,6 +105,12 @@ repeated-read rows. Neither native VM nor the Rattle compiler runs in
 this hosted step. Its declarations are separate from the 5,943 in the
 142 modules.
 
+The Lean runner checks seven additional
+[integer conversion reports](CELLS.md#integer-conversion-checks)
+after CellWords. They are separate from the main inventory. The full
+runner uses `python3 check/ci-lean.py --byte-antt` and requires exactly
+one success line for all four AnTT maps and their mutations.
+
 Hosted controls check the [function inventory](BRIDGE.md#function-inventory)
 against the current Rattle sources, proof manifests and decision tables.
 The full suite also requires the inventory receipt and the separate

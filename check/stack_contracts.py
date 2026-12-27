@@ -79,12 +79,12 @@ def mapped(key, original):
     )
 
 
-def kernel(temp, antt, target):
+def kernel(temp, antt, target, *, declarations=45, project="stack"):
     (temp / "src").mkdir(exist_ok=True)
     (temp / "antt-project.json").write_text(
         json.dumps(
             {
-                "name": "stack",
+                "name": project,
                 "mounts": {"std": str(LIB), "native": str(LIB / "native")},
                 "native-extensions": ["nat"],
             }
@@ -107,7 +107,7 @@ def kernel(temp, antt, target):
     else:
         ok = (
             proc.returncode == 0
-            and "45 declaration(s) admitted, 0 rejected, 0 with holes"
+            and f"{declarations} declaration(s) admitted, 0 rejected, 0 with holes"
             in proc.stdout + proc.stderr
         )
     if not ok:

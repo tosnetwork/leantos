@@ -5,6 +5,7 @@ import csv
 import hashlib
 import re
 
+import byte_contracts
 import stack_contracts
 from compare import ROOT
 from vm_map import REPLAY
@@ -140,6 +141,9 @@ def projections(sources, expected):
         if hashlib.sha256((ROOT / path).read_bytes()).hexdigest() != digest:
             raise ValueError("review driver source " + path)
     sites = audit_sites()
+    byte_contracts.sources()
+    if not byte_contracts.METHODS.keys() <= expected:
+        raise ValueError("review byte conversion coverage")
     stack_contracts.sources()
     if not stack_contracts.METHODS.keys() <= expected:
         raise ValueError("review Stack driver coverage")
@@ -174,6 +178,9 @@ def projections(sources, expected):
         ):
             raise ValueError("review compound report assignment " + key)
         used.update(facts)
+        if key in byte_contracts.METHODS:
+            drivers[key] = byte_contracts.mapped(key, names)
+            continue
         if key in stack_contracts.METHODS:
             drivers[key] = stack_contracts.mapped(key, names)
             continue
