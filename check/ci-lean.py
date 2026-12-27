@@ -31,6 +31,7 @@ EXPECTED = {
     "pool/Pool": 15,
     "certificates/Rules": 7,
     "finality/Finality": 6,
+    "finality/Ballot": 31,
     "block/Block": 5,
     "block/BlockCommand": 34,
     "block/Intake": 33,
