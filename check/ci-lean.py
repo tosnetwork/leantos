@@ -136,6 +136,7 @@ EXPECTED = {
     "cells/Reencode": 12,
     "cells/SharedView": 6,
     "cells/CheckedFrame": 15,
+    "cells/CheckedStream": 10,
     "recovery/Recovery": 149,
     "recovery/AppliedPath": 10,
     "recovery/SessionWrite": 7,
@@ -281,6 +282,7 @@ def audit(d, module):
         "cells/PacketList",
         "cells/Reencode",
         "cells/SharedView",
+        "cells/CheckedFrame",
         "recovery/Recovery",
         "recovery/AppliedPath",
         "recovery/PairedHistory",
@@ -512,6 +514,23 @@ def audit(d, module):
         )
         if proofs != ["Materialize.StatePosition." + name for name in names]:
             raise ValueError("review state position reports")
+    if module == "cells/CheckedStream":
+        names = (
+            "tailBytes",
+            "step",
+            "sound",
+            "complete",
+            "exact",
+            "extend",
+            "encoded",
+            "preserve",
+            "stable",
+            "splitAt",
+        )
+        if proofs != [
+            "Cells.SharedGraph.Multiple.CheckedStream." + name for name in names
+        ]:
+            raise ValueError("review checked stream reports")
     if module == "recovery/ParcelHistory":
         names = (
             "history",

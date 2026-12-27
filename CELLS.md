@@ -2540,3 +2540,22 @@ Physical widths and stored tables are outside this comparison.
 
 The result requires successful checks. It does not imply that inference
 always succeeds or that a reader accepts either physical frame.
+
+### Counted streams of checked frames
+
+[CheckedStream](check/cells/CheckedStream.lean) reads a requested number
+of consecutive checked frames. For byte input, success is equivalent to
+a decomposition into exactly that many wrapped legal packets and the
+untouched suffix. The packets may have different widths and index modes.
+Requesting zero returns the entire input as the suffix.
+
+A successful read can be split at any intermediate frame count. Appending
+bytes after it leaves the decoded packets intact and extends the suffix.
+Rewriting the consumed frames preserves the total byte length, packets
+and unread bytes. Repeating the rewrite gives the same bytes.
+
+If the request cannot be completed, the reader returns no batch and the
+rewrite returns the original bytes. An external reader may have advanced
+through some complete frames before stopping. The model makes no claim
+about rollback of its cursor. The scope is the ordinary generic format
+and trailer check described by CheckedFrame.
