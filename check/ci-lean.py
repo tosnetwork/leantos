@@ -59,6 +59,7 @@ EXPECTED = {
     "elector/Elector": 13,
     "bridge/ElectionCommand": 11,
     "vm/Machine": 2094,
+    "vm/AddressStore": 4,
     "vm/PageChain": 19,
     "vm/PageFetch": 13,
     "vm/PageReload": 12,
