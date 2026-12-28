@@ -151,4 +151,63 @@ theorem fundedReload (cache : Cache) (keys : List Nat) (retain clear : Bool) (bu
     (reloadFees (retain && clear) (loads cache (attempts retain clear keys))) [] (by simpa)
 
 #print axioms fundedReload
+
+/-- Input cells are top first. The preserved base and returned stack are bottom first.
+Intermediate flags are dropped. A second DROP removes a retained cell. -/
+def failedSteps (retain clear : Bool) (base : List (Item Nat)) :
+    Nat → List Nat → Option (List Nat × List (Item Nat))
+  | 0, cells => some ([],base ++ cells.reverse.map Item.cell)
+  | _+1, [] => none
+  | n+1, k::ks => do
+    let kept := if retain then k::ks else ks
+    if n = 0 then
+      return ([k],base ++ kept.reverse.map Item.cell ++ [.num 0])
+    let (reads,stack) ← failedSteps retain clear base n (if clear then ks else kept)
+    return (k::reads,stack)
+
+theorem repeatedTop (base : List (Item Nat)) (k : Nat) (ks : List Nat) (n : Nat) :
+    failedSteps true false base (n+1) (k::ks) =
+      some (List.replicate (n+1) k,base ++ (k::ks).reverse.map Item.cell ++ [.num 0]) := by
+  induction n with
+  | zero => rfl
+  | succ n ih =>
+    rw [failedSteps]
+    simp [ih,List.replicate_succ]
+
+theorem failedStack (retain clear : Bool) (base : List (Item Nat)) (k : Nat) (ks : List Nat) :
+    failedSteps retain clear base (ks.length+1) (k::ks) =
+      some (attempts retain clear (k::ks),base ++
+        (if retain then
+          (if clear then [(k::ks).getLast? |>.getD 0] else (k::ks).reverse).map Item.cell
+         else []) ++ [.num 0]) := by
+  by_cases h : retain = true ∧ clear = false
+  · obtain ⟨rfl,rfl⟩ := h
+    rw [repeatedTop]
+    simp [attempts,List.replicate_succ]
+  induction ks generalizing k with
+  | nil => cases retain <;> cases clear <;> rfl
+  | cons x xs ih =>
+    rw [List.length_cons,failedSteps]
+    cases retain <;> cases clear <;> simp_all [attempts]
+
+#print axioms repeatedTop
+#print axioms failedStack
+
+def reloadResult (cache : Cache) (retain clear : Bool) (base : List (Item Nat))
+    (keys : List Nat) (budget : Nat) : Option (Result Nat) := do
+  let (reads,stack) ← failedSteps retain clear base keys.length keys
+  let used := Page.charge budget 0 (reloadFees (retain && clear) (loads cache reads))
+  return if budget < used then (14,used,[.num used]) else (0,used,stack)
+
+theorem reloadCharge (cache : Cache) (retain clear : Bool) (base : List (Item Nat))
+    (keys : List Nat) (budget : Nat) :
+    (reloadResult cache retain clear base keys budget).map (fun r => r.2.1) =
+      some (reloadGas cache retain clear keys budget) := by
+  cases keys with
+  | nil => simp [reloadResult,failedSteps,reloadGas,attempts]; split <;> rfl
+  | cons k ks =>
+    simp [reloadResult,failedStack,reloadGas]
+    grind
+
+#print axioms reloadCharge
 end Machine.QuietProjection

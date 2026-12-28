@@ -2691,6 +2691,12 @@ extra DROP costs 18 per transition on fully funded runs. reloadGas
 models the first unpaid charge and includes one final return. It assumes
 no other charges or cache resets.
 
+failedSteps consumes top-first inputs and returns bottom-first outputs.
+failedStack derives both the attempted keys and the final stack above
+an arbitrary base. reloadCharge connects that execution to reloadGas.
+On exhaustion reloadResult reports internal code 14 and only the
+first unpaid cumulative charge. External receipts use -14.
+
 AddressStore.strictEnd relates the strict store predicate to reading a
 complete MsgMetadata field sequence with no residual bits or references.
 It assumes a valid four-bit constructor, uint32 depth and a standard
