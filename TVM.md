@@ -2710,3 +2710,11 @@ byte count and the shortest unsigned big-endian representation, with
 zero encoded by an empty amount. The round trip covers both tags and
 the standard metadata subset. Simple and extended routing addresses
 and the contents of the referenced message are outside this theorem.
+
+AddressStore.allRoutes covers regular, simple and extended intermediate
+addresses in either position. The signed workchain is preserved as its
+8- or 32-bit wire word. hopUnique rules out ambiguous prefix decoding.
+With canonical fees and standard metadata, envelopeLimit bounds the
+root at 757 bits and exactly one message reference. This is the generic
+wire format. The C++ Record_std entry point requires two regular hops.
+The theorem treats the referenced message as opaque.

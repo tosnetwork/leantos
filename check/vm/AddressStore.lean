@@ -474,4 +474,158 @@ theorem invalidRoute (a : Routing) (xs : List Bool) (w : a.width < 16)
 
 #print axioms regularRound
 #print axioms invalidRoute
+
+-- Simple and extended workchains are represented by their raw signed
+-- wire words, so the original width is observable even for small IDs.
+inductive Hop where
+  | regular (count : Nat)
+  | named (extended : Bool) (workchain prefixWord : Nat)
+  deriving DecidableEq, Repr
+
+def wcWidth (extended : Bool) := if extended then 32 else 8
+
+def Hop.valid : Hop → Prop
+  | .regular k => k ≤ 96
+  | .named e wc word => wc < 2^wcWidth e ∧ word < 2^64
+
+def putHop : Hop → List Bool
+  | .regular k => false :: wireBits 7 k
+  | .named e wc word => true :: e :: (wireBits (wcWidth e) wc ++ wireBits 64 word)
+
+def getHop : List Bool → Option (Hop × List Bool)
+  | false :: xs =>
+    let k := wireNat (xs.take 7)
+    if 7 ≤ xs.length ∧ k ≤ 96 then some (.regular k,xs.drop 7) else none
+  | true :: e :: xs =>
+    let n := wcWidth e
+    let ys := xs.drop n
+    if n+64 ≤ xs.length then
+      some (.named e (wireNat (xs.take n)) (wireNat (ys.take 64)),ys.drop 64)
+    else none
+  | _ => none
+
+theorem hopRound (a : Hop) (xs : List Bool) (ok : a.valid) :
+    getHop (putHop a ++ xs) = some (a,xs) := by
+  cases a with
+  | regular k =>
+    change k ≤ 96 at ok
+    simp only [putHop,List.cons_append,getHop,wireTake,wireDrop,wireRound 7 k (by omega)]
+    simp [wireLength,ok]
+  | named e wc word =>
+    obtain ⟨w,p⟩ := ok
+    simp only [putHop,List.cons_append,List.append_assoc,getHop,wireTake,wireDrop,
+      wireRound _ _ w,wireRound _ _ p]
+    simp [wireLength]
+
+theorem hopUnique (a b : Hop) (x y : List Bool) (ha : a.valid) (hb : b.valid)
+    (same : putHop a ++ x = putHop b ++ y) : a = b ∧ x = y := by
+  have h := hopRound a x ha
+  rw [same,hopRound b y hb] at h
+  simpa using (Eq.symm h)
+
+def putPair (a b : Hop) := putHop a ++ putHop b
+
+def getPair (bits : List Bool) : Option (Hop × Hop × List Bool) := do
+  let (a,mid) ← getHop bits
+  let (b,rest) ← getHop mid
+  return (a,b,rest)
+
+theorem pairRound (a b : Hop) (xs : List Bool) (ha : a.valid) (hb : b.valid) :
+    getPair (putPair a b ++ xs) = some (a,b,xs) := by
+  simp [putPair,getPair,List.append_assoc,hopRound a _ ha,hopRound b _ hb]
+
+theorem hopSize (a : Hop) :
+    (putHop a).length = 8 ∨ (putHop a).length = 74 ∨ (putHop a).length = 98 := by
+  cases a with
+  | regular => simp [putHop,wireLength]
+  | named e _ _ => cases e <;> simp [putHop,wireLength,wcWidth]
+
+#print axioms hopRound
+#print axioms hopUnique
+#print axioms pairRound
+#print axioms hopSize
+
+structure PathFields where
+  first : Hop
+  second : Hop
+  width : Nat
+  fee : Nat
+  deriving DecidableEq, Repr
+
+def PathFields.valid (a : PathFields) :=
+  a.first.valid ∧ a.second.valid ∧ a.width < 16 ∧ a.fee < 2^(8*a.width) ∧
+    (a.width = 0 ∨ 2^(8*(a.width-1)) ≤ a.fee)
+
+def putPath (a : PathFields) :=
+  putPair a.first a.second ++ (wireBits 4 a.width ++ wireBits (8*a.width) a.fee)
+
+def getPath (bits : List Bool) : Option (PathFields × List Bool) := do
+  let (a,b,c) ← getPair bits
+  let n := wireNat (c.take 4)
+  let d := c.drop 4
+  let fee := wireNat (d.take (8*n))
+  if 4+8*n ≤ c.length ∧ (n = 0 ∨ 2^(8*(n-1)) ≤ fee) then
+    return (⟨a,b,n,fee⟩,d.drop (8*n))
+  else none
+
+theorem pathRound (a : PathFields) (xs : List Bool) (ok : a.valid) :
+    getPath (putPath a ++ xs) = some (a,xs) := by
+  obtain ⟨ha,hb,w,f,m⟩ := ok
+  unfold putPath getPath
+  rw [List.append_assoc,pairRound _ _ _ ha hb]
+  simp only [Option.bind,Bind.bind,List.append_assoc,wireTake,wireDrop,
+    wireRound 4 _ w,wireRound _ _ f]
+  simp [m,wireLength]
+
+def putEnvelope (a : PathFields) (v : EnvelopeTail) : Payload :=
+  let body := if usesV2 v then putTail v ([],[]) else ([],[v.1])
+  ([false,true,false,usesV2 v] ++ (putPath a ++ body.1),body.2)
+
+def getEnvelope (p : Payload) : Option (PathFields × EnvelopeTail) := do
+  let false :: true :: false :: v2 :: bits := p.1 | none
+  let (a,rest) ← getPath bits
+  let v ← readEnvelopeEnd v2 (rest,p.2)
+  return (a,v)
+
+theorem allRoutes (a : PathFields) (v : EnvelopeTail) (ha : a.valid) (hv : tailValid v) :
+    getEnvelope (putEnvelope a v) = some (a,v) := by
+  have h := envelopeRound v hv
+  have empty : getPath (putPath a) = some (a,[]) := by simpa using pathRound a [] ha
+  cases e : usesV2 v <;>
+    simp only [e,Bool.false_eq_true,ite_false,ite_true] at h <;>
+    simp [putEnvelope,e,getEnvelope,pathRound a _ ha,empty,h]
+
+theorem pathLimit (a : PathFields) (h : a.valid) : (putPath a).length ≤ 320 := by
+  have x := hopSize a.first
+  have y := hopSize a.second
+  have w := h.2.2.1
+  simp only [putPath,putPair,List.length_append,wireLength]
+  omega
+
+#guard getHop [true] = none
+#guard getHop (putHop (.regular 97)) = none
+#guard getHop (putHop (.named false 255 0)) = some (.named false 255 0,[])
+#guard getHop (putHop (.named true (2^32-1) (2^64-1))) =
+  some (.named true (2^32-1) (2^64-1),[])
+#guard getHop (putHop (.named true 0 0)).dropLast = none
+
+#print axioms pathRound
+#print axioms allRoutes
+#print axioms pathLimit
+
+theorem envelopeLimit (a : PathFields) (v : EnvelopeTail) (ha : a.valid) (hv : tailValid v) :
+    (putEnvelope a v).1.length ≤ 757 ∧ (putEnvelope a v).2 = [v.1] := by
+  have path := pathLimit a ha
+  obtain ⟨msg,t,md⟩ := v
+  obtain ⟨ht,hm⟩ := hv
+  have timeBound : (putOpt id t).length ≤ 65 := by
+    cases t <;> simp [optValid] at ht <;> simp [putOpt,ht]
+  have metaBound : (putOpt packMeta md).length ≤ 368 := by
+    cases md with
+    | none => decide
+    | some m => simp [putOpt,metaLength m hm]
+  unfold putEnvelope
+  split <;> simp [putTail] <;> omega
+
+#print axioms envelopeLimit
 end Machine.AddressStore
