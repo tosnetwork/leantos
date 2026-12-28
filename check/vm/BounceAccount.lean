@@ -20,9 +20,9 @@ def Account.atAddress (address : Bits) : Account → Bool
   | .absent => true
   | .active addr .. => addr == address
 
-def extra : Bits → Option (Bool × Bits)
-  | false::false::false::tail => some (false,tail)
-  | false::false::true::tail => (takeWord 256 tail).map (fun x => (true,x.2))
+def extra : Bits → Option (Option Nat × Bits)
+  | false::false::false::tail => some (none,tail)
+  | false::false::true::tail => (takeWord 256 tail).map (fun x => (some x.1,x.2))
   | _ => none
 
 def optional (n : Nat) : Bits → Option Bits
@@ -35,9 +35,9 @@ def activeLayout (xs : Bits) (refs : List Nat) : Option Unit := do
   let [code,data,library] ← optional 2 tail | none
   guard (refs.length = code.toNat + data.toNat + library.toNat)
 
-def details (p : Payload) : Option ((Account × Nat) × Bool) := do
+def rawLayout (p : Payload) : Option ((Account × Nat) × Option Nat) := do
   match p with
-  | ([false],[]) => return ((.absent,0),false)
+  | ([false],[]) => return ((.absent,0),none)
   | (true::xs,refs) =>
     let (addr,a) ← getEndpoint xs
     let (cells,b) ← variableWord 3 7 a
@@ -49,6 +49,9 @@ def details (p : Payload) : Option ((Account × Nat) × Bool) := do
     activeLayout state refs
     return ((.active addr paid lt amount cells bits,e.length),stored)
   | _ => none
+
+def details (p : Payload) : Option ((Account × Nat) × Bool) :=
+  (rawLayout p).map (fun x => (x.1,x.2.isSome))
 
 def layout (p : Payload) : Option (Account × Nat) := (details p).map Prod.fst
 
@@ -112,7 +115,7 @@ theorem missing (s : Shard) (decoded : shard pre = some s) (absent : read s.acco
 
 theorem absentIff (bits : Bits) (refs : List Nat) :
     decode (false::bits,refs) = some .absent ↔ bits = [] ∧ refs = [] := by
-  cases bits <;> cases refs <;> simp [decode,layout,details]
+  cases bits <;> cases refs <;> simp [decode,layout,details,rawLayout]
 
 #guard decode ([false],[]) == some .absent
 #guard decode ([false],[0]) == none
@@ -342,6 +345,58 @@ theorem detailsLayout (p : Payload) (acc : Account)
 #guard !needsFull true false true 26 [1] [1]
 #guard !needsFull false false false 26 [1] [1]
 #guard needsFull false true true 1 [1,2] [2,1]
+
+/-- On a rebuild only the presence of a freshly computed hash is checked. -/
+def dictionaryOK (store master full : Bool) (threshold count : Nat)
+    (prior next : Option Nat) : Bool :=
+  if store && !master then
+    if full then next.isSome == decide (threshold ≤ count) else next == prior
+  else next.isNone
+
+def checkOutput (read : Read) (steps : Nat) (store master : Bool) (threshold : Nat)
+    (p q : Payload) : Option Bool := do
+  let ((.active _ _ _ _ c w,m),prior) ← rawLayout p | none
+  let ((.active _ _ _ _ d v,n),next) ← rawLayout q | none
+  let used ← updateStat read steps store master prior.isSome c w m n p.2 q.2
+  return used == (d,v) && dictionaryOK store master
+    (needsFull store master prior.isSome c p.2 q.2) threshold d prior next
+
+variable (threshold : Nat) (prior next : Option Nat)
+
+theorem reusedDictionary :
+    dictionaryOK true false false threshold cells prior next = true ↔ next = prior := by
+  simp [dictionaryOK]
+
+theorem rebuiltDictionary :
+    dictionaryOK true false true threshold cells prior next = true ↔
+      next.isSome = decide (threshold ≤ cells) := by
+  simp [dictionaryOK]
+
+theorem outputExact (p q : Payload) (x y : Bits) (i j k l m n d v : Nat)
+    (hp : rawLayout p = some ((.active x i j k cells bits,old),prior))
+    (hq : rawLayout q = some ((.active y l m n d v,new),next))
+    (counted : recount read steps old p.2 = some (cells,bits)) :
+    checkOutput read steps store master threshold p q = some true ↔
+      recount read steps new q.2 = some (d,v) ∧
+      dictionaryOK store master (needsFull store master prior.isSome cells p.2 q.2)
+        threshold d prior next = true := by
+  simp [checkOutput,hp,hq,updateExact read steps cells bits store master prior.isSome
+    old new p.2 q.2 counted,bind,pure,Option.bind_eq_some_iff]
+  constructor
+  · rintro ⟨a,b,h,⟨rfl,rfl⟩,ok⟩
+    exact ⟨h,ok⟩
+  · rintro ⟨h,ok⟩
+    exact ⟨d,v,h,⟨rfl,rfl⟩,ok⟩
+
+#guard dictionaryOK true false true 26 26 none (some 0)
+#guard !dictionaryOK true false true 26 25 none (some 0)
+#guard !dictionaryOK true false false 26 37 (some 1) (some 2)
+#guard dictionaryOK true false false 26 25 (some 0) (some 0)
+#guard !dictionaryOK true true false 26 37 (some 0) (some 0)
+#guard !dictionaryOK false false true 26 37 none (some 1)
+#print axioms reusedDictionary
+#print axioms rebuiltDictionary
+#print axioms outputExact
 #print axioms fullIff
 #print axioms updateExact
 #print axioms detailsLayout

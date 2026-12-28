@@ -68,7 +68,7 @@ EXPECTED = {
     "vm/AddressStore": 54,
     "vm/BounceDecision": 39,
     "vm/BounceDescription": 27,
-    "vm/BounceAccount": 18,
+    "vm/BounceAccount": 21,
     "vm/AddressBudget": 5,
     "vm/AddressMarker": 7,
     "vm/AddressReceipt": 7,
