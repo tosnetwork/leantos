@@ -67,6 +67,7 @@ EXPECTED = {
     "vm/QuietProjection": 5,
     "vm/AddressStore": 54,
     "vm/BounceDecision": 39,
+    "vm/BounceDescription": 6,
     "vm/AddressBudget": 5,
     "vm/AddressMarker": 7,
     "vm/AddressReceipt": 7,

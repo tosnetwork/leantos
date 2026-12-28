@@ -2795,3 +2795,17 @@ Skipped execution carries a negated reason without counters. Compute
 and action failures carry the corresponding exit or result code plus
 gas used and VM steps. The gas counter is separate from the gas charge.
 The checker does not execute the transaction or decode its descriptor.
+
+### Ordinary bounce descriptions
+
+`vm/BounceDescription` parses a restricted ordinary aborted transaction
+description and its ordered leaf bitstrings. It reads the credit, gas
+charge, failure fields, action fee, storage counts and forwarding split.
+The verifier compares these with the message pair and graph traversal.
+The supported layout has storage before credit, no rent or due fees,
+unchanged status, no extra currencies, a successful bounce and no
+destruction. For failed actions the recorded action fee represents the
+already capped fine. State-limit and request flags are supplied.
+Unobserved fields such as VM state hashes are skipped by width.
+The proofs cover successful verification and selected parsing rules,
+not arbitrary transactions or authentication of the supplied cells.
