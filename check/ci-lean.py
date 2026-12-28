@@ -96,6 +96,7 @@ EXPECTED = {
     "vm/ExtensionCalls": 21,
     "vm/StoreOrder": 23,
     "cells/Cells": 1098,
+    "cells/RootScan": 5,
     "cells/CellWords": 27,
     "cells/CellLayouts": 40,
     "cells/CellCommand": 31,
