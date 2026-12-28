@@ -35,9 +35,9 @@ def activeLayout (xs : Bits) (refs : List Nat) : Option Unit := do
   let [code,data,library] ← optional 2 tail | none
   guard (refs.length = code.toNat + data.toNat + library.toNat)
 
-def decode (p : Payload) : Option Account := do
+def layout (p : Payload) : Option (Account × Nat) := do
   match p with
-  | ([false],[]) => return .absent
+  | ([false],[]) => return (.absent,0)
   | (true::xs,refs) =>
     let (addr,a) ← getEndpoint xs
     let (cells,b) ← variableWord 3 7 a
@@ -47,8 +47,10 @@ def decode (p : Payload) : Option Account := do
     let (lt,f) ← takeWord 64 e
     let (amount,false::true::state) ← variableWord 4 16 f | none
     activeLayout state refs
-    return .active addr paid lt amount cells bits
+    return (.active addr paid lt amount cells bits,e.length)
   | _ => none
+
+def decode (p : Payload) : Option Account := (layout p).map Prod.fst
 
 def fromShard (read : Read) (wrapper : Payload) : Option Account := do
   let s ← shard wrapper
@@ -108,7 +110,7 @@ theorem missing (s : Shard) (decoded : shard pre = some s) (absent : read s.acco
 
 theorem absentIff (bits : Bits) (refs : List Nat) :
     decode (false::bits,refs) = some .absent ↔ bits = [] ∧ refs = [] := by
-  cases bits <;> cases refs <;> simp [decode]
+  cases bits <;> cases refs <;> simp [decode,layout]
 
 #guard decode ([false],[]) == some .absent
 #guard decode ([false],[0]) == none
@@ -226,6 +228,50 @@ theorem pricedDebit (ok : priced read steps t limit requested id pre post specia
 #guard charge false true 1 0 1 3 [⟨0,0,1,0,65536⟩] == 2
 #guard charge false true 1 0 0 3 [⟨0,0,1,0,65536⟩] == 0
 
+def recount (read : Read) (steps rootBits : Nat) (refs : List Nat) : Option (Nat × Nat) := do
+  let keys ← walk (storageView read) steps refs []
+  return (keys.length + 1,rootBits + (keys.map (BounceDecision.width (storageView read))).sum)
+
+def usage (read : Read) (steps : Nat) (wrapper : Payload) : Option Bool := do
+  let s ← shard wrapper
+  let p ← read s.accountKey
+  let (account,n) ← layout p
+  match account with
+  | .absent => return true
+  | .active _ _ _ _ c b => return (← recount read steps n p.2) == (c,b)
+
+theorem recountExact (n : Nat) (refs : List Nat)
+    (ok : recount read steps n refs = some (cells,bits)) :
+    ∃ keys : List Nat, keys.Nodup ∧ (∀ k, k ∈ keys ↔ Reach (storageView read) refs k) ∧
+      cells = keys.length + 1 ∧ bits = n + (keys.map (BounceDecision.width (storageView read))).sum := by
+  unfold recount at ok
+  simp only [bind,pure,Option.bind_eq_some_iff,Option.some.injEq,Prod.mk.injEq] at ok
+  obtain ⟨keys,h,rfl,rfl⟩ := ok
+  obtain ⟨nd,all⟩ := reachableOnce _ _ _ _ h
+  exact ⟨keys,nd,all,rfl,rfl⟩
+
+theorem activeUsage (s : Shard) (p : Payload) (n : Nat) (addr : Bits) (lt amount : Nat)
+    (hs : shard post = some s) (hp : read s.accountKey = some p)
+    (hl : layout p = some (.active addr paid lt amount cells bits,n)) :
+    usage read steps post = some true ↔ recount read steps n p.2 = some (cells,bits) := by
+  simp [usage,hs,hp,hl,bind,pure,Option.bind_eq_some_iff]
+
+#guard recount (fun _ => some ([true],[])) 3 4 [1,1] == some (2,5)
+#guard recount (fun _ => none) 2 4 [1] == none
+def metered := do
+  let ok ← priced read steps t limit requested id pre post special mc ps
+  let a ← usage read steps pre
+  let b ← usage read steps post
+  return ok && a && b
+
+theorem meteredIff : metered read steps t limit requested id pre post special mc ps = some true ↔
+    priced read steps t limit requested id pre post special mc ps = some true ∧
+    usage read steps pre = some true ∧ usage read steps post = some true := by
+  simp [metered,bind,pure,Option.bind_eq_some_iff,and_assoc]
+
+#print axioms meteredIff
+#print axioms recountExact
+#print axioms activeUsage
 #print axioms splitAccrued
 #print axioms ceiling
 #print axioms noElapsed
