@@ -2507,3 +2507,18 @@ This theorem concerns the argument and projected account. It does not
 assert that serialized transactions differ only in this field. Step
 counts and exit codes can also differ. A subsequent transaction can
 carry the previous transaction hash even when account data agree.
+
+### Integer store rejection priority
+
+[IntegerPriority.lean](check/vm/IntegerPriority.lean) compares the
+capacity-first Machine.IntegerStore write with validation of the value
+first. It assumes a decoded store, valid width and well-typed operands.
+The two policies disagree for a strict NaN or when space is insufficient
+and the value is NaN or outside the representable range. Quiet rejection
+retains the operands in their original order. For NaN with space available
+both quiet paths return the same flag.
+
+Both policies agree on whether the VM raises an exception. With the same
+setup and instruction costs, the disagreement is observable only when
+gas covers the implicit return or exception charge. This comparison
+does not choose the protocol rule or establish native equivalence.
