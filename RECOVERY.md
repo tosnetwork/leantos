@@ -2434,3 +2434,18 @@ matching opening parcels and sends to closing parcels and deliveries.
 It keeps shard imports and recoveries explicit. The matching premise
 concerns deliveries, independent of later physical queue removal.
 It does not prove message provenance or authenticate the supplied tips.
+
+### Delivered parcels awaiting cleanup
+
+[QueueCleanup.lean](check/recovery/QueueCleanup.lean) counts parcels by
+their full identity, including the envelope and remaining fee. It follows
+two linked sequences of checked physical queue updates. At each endpoint
+the caller partitions the two queues into undelivered parcels and delivered
+parcels still awaiting removal.
+
+Under these conditions, matching the opening stale parcels and deliveries
+to removals and closing stale parcels is equivalent to the transit matching
+condition. The corrected balance keeps stale amounts at both endpoints,
+so removing a previously delivered parcel creates no new export. The
+partitions and their correspondence to actual delivery records still
+require external evidence. No cleanup deadline is assumed.
