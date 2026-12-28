@@ -2727,3 +2727,12 @@ body or its child reference. inlineFits characterizes root capacity.
 childFits bounds the message root only. The model assumes the table
 contains the specified message and does not authenticate cell identities,
 decode child body contents or validate transactions.
+
+AddressStore.linkedBounce follows a bounced internal message through
+inline or referenced NewBounceBody data to the original body and
+NewBounceOriginalInfo. The signed exit code uses a 32-bit wire word.
+The body has exactly two ordered references and 73 or 137 bits according
+to compute phase presence. Original information assumes an empty extra
+currency dictionary. The theorem takes the table links as hypotheses.
+It does not derive the bounce decision, authenticate identities, or
+interpret the original application payload.
