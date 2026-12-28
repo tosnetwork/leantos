@@ -2636,3 +2636,18 @@ The model starts after header validation and assumes the same byte list.
 Failure carries no cursor or error description. These proofs cover the
 Lean readers. Native allocation, later cell decoding and the connection
 to each production loop remain separate obligations.
+
+### Indexed cell boundaries
+
+`check/cells/IndexPartition.lean` checks adjacent offsets against a list
+of independently supplied cell widths. Given the initial position, cell
+number, cache mode, reference list and final limit, the same index cannot
+describe two different lists of widths. Splitting at any cell boundary
+preserves the absolute position and cell number in the suffix. Both parts
+use the original reference list for cache bits.
+
+The `readers` theorem connects the arithmetic check to `bounded` and
+`streaming` via the existing record validity and byte reconstruction
+conditions. Arithmetic alone permits zero lengths. Decoding still requires
+valid records. The proof concerns Lean readers and assumes natural number
+offsets. It does not cover native machine arithmetic or allocation.

@@ -102,6 +102,7 @@ EXPECTED = {
     "cells/CellCommand": 31,
     "cells/Overlay": 43,
     "cells/Prefixes": 307,
+    "cells/IndexPartition": 5,
     "cells/PrunedChain": 23,
     "cells/SharedGraph": 9,
     "cells/GraphInverse": 10,
