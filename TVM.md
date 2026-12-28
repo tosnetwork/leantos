@@ -2601,3 +2601,11 @@ Appending an empty slice still costs 18. On overflow STSLICE stops the
 sequence before ENDC. The exception costs 50, with code 8 if covered
 and out-of-gas if the exception itself is unpaid. The model uses lengths
 and reference counts and assumes the source slice exists.
+
+IntegerReopen uses RefFlow.schedule for repeated CTOS on the same
+ordinary cell. Each extra DUP, CTOS and DROP adds 79, including a
+25-unit repeat access. An initially cached key saves 75. Zero extra
+passes with a cold key agree with IntegerStack.executeSequence, and
+failed append admission bypasses all opens. The model assumes a stable
+cell key, a valid write and sufficient stack space. It does not derive
+cell identity from the native representation.
