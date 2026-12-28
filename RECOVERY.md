@@ -2604,3 +2604,16 @@ This check assumes a trusted observation on the same fixed history.
 An observed response alone does not guarantee durable storage. Failure
 can indicate that more replay is needed. A stale observation cannot
 rule out later progress, and replacing both sources can go undetected.
+
+### Checking multiple retained observations
+
+[ObservationLog.lean](check/recovery/ObservationLog.lean) requires a
+nonempty list from one chain. It checks each height and root against
+the same anchored history and confirms the snapshot once. A match at
+the greatest height cannot mask a conflicting earlier root. The result
+is equivalent to requiring each individual check to return the same
+suffix. Reordering or duplicating records preserves acceptance.
+
+This specification replays a prefix per record. It does not establish
+that the list is complete, authentic or durable. In particular, removing
+all newer observations may allow an older snapshot to pass.

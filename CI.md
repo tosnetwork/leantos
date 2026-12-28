@@ -1,6 +1,6 @@
 # Verification on pull requests and main
 
-GitHub Actions checks the 192 Lean modules, comparator failure controls
+GitHub Actions checks the 193 Lean modules, comparator failure controls
 and native quorum on both events. This public job needs only the pinned
 sources and Lean distribution. It has read-only permissions.
 
@@ -138,13 +138,13 @@ The intake model needs no additional native corpus.
 The [plain send audit](check/trials/README.md) checks 12 additional Lean
 theorems and compares 17,740 intermediate and final rows with the pinned
 C++ and Rust settlement functions. These declarations and the compound
-stack declarations are counted separately from the 192 modules.
+stack declarations are counted separately from the 193 modules.
 
 The hosted [compound stack audit](check/compound/README.md) separately
 checks 163 Lean declarations, including 68 on dynamic stack and tuple
 commands, fourteen mutable helper and dispatch reports in a separate module, and a pinned transcript for 40,899 compound requests.
 The private suite also checks fifteen mutable helper and dispatch maps with AnTT.
-The hosted audit runs on the checkout before the 192-module check.
+The hosted audit runs on the checkout before the 193-module check.
 Rattle executable and native stack comparisons are available locally
 through the audit's optional arguments.
 
@@ -153,8 +153,8 @@ The [extension pair audit](check/extensions/README.md) checks another
 The hosted job uses the same pinned public TOS object already fetched for
 round 2 to reconstruct all 14 plans. It also checks 25 synthetic
 repeated-read rows. Neither native VM nor the Rattle compiler runs in
-this hosted step. Its declarations are separate from the 6,335 in the
-192 modules.
+this hosted step. Its declarations are separate from the 6,338 in the
+193 modules.
 
 The Lean runner checks seven additional
 [integer conversion reports](CELLS.md#integer-conversion-checks)
@@ -380,7 +380,7 @@ scripts. To post aggregate statuses with the authenticated GitHub CLI,
 pass `--publish` as the third argument. This option requires commit status
 write permission. No logs, local paths or native material are posted.
 
-The runner requires the 192 Lean modules, all fifteen theorem artifacts,
+The runner requires the 193 Lean modules, all fifteen theorem artifacts,
 the shared-expression and symbolic checks, native executions, comparator
 failures, the separate quorum failure, 391 other shell mutation failures,
 nine extension pair mutations and restoration. It checks the receipt
@@ -686,7 +686,7 @@ For reuse, compare the **full** tree to the indicated build. Only
 formal/ and .github/workflows/formal.yml may differ. Require the
 full IDs in both registries and recheck the three artifact hashes.
 Replay transfer, pool, block, recovery and codec for each tree. Compare
-192 SEND receipts with C++ for each fresh dispatch-enabled build.
+193 SEND receipts with C++ for each fresh dispatch-enabled build.
 The rows include previews and do not imply the inputs have merged.
 
 ### RTOS send series after the depth and broadcast changes
@@ -717,7 +717,7 @@ for each fresh build. For each reuse row, compare the entire tree
 against the named build. Only files under formal/ and the formal
 workflow may differ. Verify all three digests again after copying.
 Replay transfers, pool, block, recovery and codec for every row.
-Compare the 192 SEND receipts with the C++ receipts at each fresh
+Compare the 193 SEND receipts with the C++ receipts at each fresh
 dispatch, production send and SDCUTLAST build. The table records
 approved combinations, including previews of changes awaiting merge.
 
