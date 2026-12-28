@@ -2850,7 +2850,7 @@ and derives the two native balances used in the conservation equation.
 It handles an absent account or a standard active account without due
 payment or extra currencies. It checks transaction status bits, active
 addresses and the post-payment time and logical time for a single output.
-The reader checks StateInit shape and reference count. It does not
+The base reader checks StateInit shape and reference count. On its own it does not
 authenticate keys, execute code, recompute storage statistics or validate
 the supplied rent schedule.
 
