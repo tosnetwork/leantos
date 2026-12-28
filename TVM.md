@@ -2609,3 +2609,12 @@ passes with a cold key agree with IntegerStack.executeSequence, and
 failed append admission bypasses all opens. The model assumes a stable
 cell key, a valid write and sufficient stack space. It does not derive
 cell identity from the native representation.
+
+IntegerReopen.program emits the byte-aligned, single-cell fixture.
+decodeCell checks the prescribed prefix and parses the repeated opens,
+the final CTOS, a nonnegative PUSHINT16 width and the D7 load. With
+a valid store, matching load, sufficient builder space and a stable key,
+executable combines the code-size check and the modeled budget test.
+The fixed part takes 12 to 15 bytes. Each extra pass takes three, so
+at most 37 or 38 fit. This parser covers this fixture only and does
+not verify the VM decoder or programs that continue in another cell.
