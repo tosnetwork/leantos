@@ -2448,3 +2448,18 @@ Both can still report exhaustion. Quiet reports first differ at 67
 when the result is visible. Capping the attempted gas at the supplied
 budget distinguishes only strict outcomes with a budget above 67.
 This cap models a quantity of gas, not a full transaction fee.
+
+### Conditional persistent marker after address storage
+
+[AddressMarker.lean](check/vm/AddressMarker.lean) uses the same input
+domain as AddressBudget. After the store, the quiet variant uses IFRET
+to return immediately on failure. Otherwise PUSHREF and POP c4 install
+a constant marker distinct from the initial value. There is no earlier
+commit. The model reports the final committed value or its absence,
+not the tentative register contents during execution.
+
+For differing store decisions, committed outcomes first differ at 80
+gas for quiet stores and 111 for strict stores. The capped amounts only
+differ above those thresholds. The quiet success path requires 129 gas
+to commit the new marker. These claims use a fixed instruction schedule
+and exclude transaction-level storage fees and actions.

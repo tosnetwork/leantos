@@ -61,6 +61,7 @@ EXPECTED = {
     "vm/Machine": 2094,
     "vm/AddressStore": 4,
     "vm/AddressBudget": 5,
+    "vm/AddressMarker": 7,
     "vm/PageChain": 19,
     "vm/PageFetch": 13,
     "vm/PageReload": 12,
