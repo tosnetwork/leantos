@@ -2415,3 +2415,21 @@ keys as inputs. Its list semantics allow arbitrary lengths. A physical
 root with the final jump reference has room for at most three push pairs.
 The models do not decode a bag of cells, derive reference identities,
 or track a cache across transactions.
+
+### Standard address store capacity
+
+[AddressStore.lean](check/vm/AddressStore.lean) compares the exact
+layout check in Machine.Address with a prefix parser followed by an
+append of the whole slice. The comparison covers FA52 through FA55
+on non-null slices with a readable 267-bit standard address prefix
+without anycast, a valid destination, and enough gas. It assumes that
+prefix parsing succeeds and that the references can be read.
+
+The two results differ exactly when the source carries trailing bits
+or references and the entire append fits within 1,023 bits and four
+references. The model preserves reference order. Quiet success returns
+the extended builder and false. Quiet failure restores the source and
+builder with an implicit true flag. Strict failure signals overflow.
+
+This comparison describes the two choices. It does not establish which
+one the protocol requires or prove either native implementation correct.
