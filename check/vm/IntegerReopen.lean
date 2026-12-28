@@ -610,4 +610,53 @@ theorem failedAccess (left right : Ops) (g : Nat) (coldKey : key ∉ cache)
 #guard play 110 [] [.pay 10,.load 9] [] = (0,110,[])
 #print axioms accessWindow
 #print axioms failedAccess
+theorem splitLoad (ops : Ops) (hit : key ∈ keys ops) :
+    ∃ l r : Ops, ops = l ++ .load key :: r ∧ key ∉ keys l := by
+  induction ops with
+  | nil => simp [keys] at hit
+  | cons op rest ih =>
+    by_cases h : op = .load key
+    · exact ⟨[], rest, by simp [h], by simp [keys]⟩
+    have hr : key ∈ keys rest := by
+      cases op <;> simp_all [keys,eq_comm]
+    obtain ⟨l,r,e,u⟩ := ih hr
+    refine ⟨op :: l,r,by simp [e],?_⟩
+    cases op <;> simp_all [keys,eq_comm]
+
+theorem oneReduction (ops : Ops) (fresh : key ∉ cache) :
+    (schedule (key :: cache) ops).sum + (if key ∈ keys ops then 75 else 0) =
+      (schedule cache ops).sum := by
+  rw [← show touch cache key = key :: cache by simp [touch,fresh]]
+  split
+  next hit =>
+    obtain ⟨l,r,rfl,u⟩ := splitLoad key ops hit
+    obtain ⟨a,b⟩ := firstAccess cache key l r fresh u
+    rw [a,b]
+    simp only [List.sum_append,List.sum_cons]
+    omega
+  next miss => simp [beforeFirst cache key ops miss]
+
+theorem warmMany (ops : Ops) (added : Cache) (h : (added ++ cache).Nodup) :
+    (schedule (added ++ cache) ops).sum +
+      75 * (added.filter fun i => decide (i ∈ keys ops)).length = (schedule cache ops).sum := by
+  induction added with
+  | nil => simp
+  | cons i tail ih =>
+    rw [List.cons_append,List.nodup_cons] at h
+    have step := oneReduction (tail ++ cache) i ops h.1
+    have prev := ih h.2
+    by_cases hit : i ∈ keys ops <;> simp [hit] at step ⊢ <;> omega
+
+theorem prefixBudget (ops : Ops) (added : Cache) (h : (added ++ cache).Nodup)
+    (i g : Nat) (stack : List Nat) :
+    (play g (added ++ cache) (ops.take i) stack).1 = 0 ↔
+      (schedule cache (ops.take i)).sum ≤
+        g + 75 * (added.filter fun j => decide (j ∈ keys (ops.take i))).length := by
+  rw [succeeds,← warmMany cache (ops.take i) added h]
+  omega
+
+#print axioms splitLoad
+#print axioms oneReduction
+#print axioms warmMany
+#print axioms prefixBudget
 end Machine.IntegerReopen
