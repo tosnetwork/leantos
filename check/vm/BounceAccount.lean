@@ -957,6 +957,177 @@ theorem build256 (rows : List StatRow) (nonempty : rows ≠ []) (s : StrictKeys 
   intro x hx y hy
   rw [Nat.shiftRight_eq_zero _ _ (fits x hx),Nat.shiftRight_eq_zero _ _ (fits y hy)]
 
+
+theorem wireSplit (n i x : Nat) (le : i ≤ n) :
+    wireBits n x = wireBits (n-i) (x >>> i) ++ wireBits i x := by
+  induction i generalizing n x with
+  | zero => simp [wireBits]
+  | succ i ih =>
+    cases n with
+    | zero => omega
+    | succ n =>
+      rw [wireBits,ih n (x/2) (by omega),Nat.succ_sub_succ_eq_sub,wireBits]
+      rw [show i+1 = 1+i by omega,Nat.shiftRight_add]
+      simp [Nat.shiftRight_eq_div_pow,List.append_assoc]
+
+theorem wireBranch (n i x y : Nat) (le : i < n)
+    (high : x >>> (i+1) = y >>> (i+1)) :
+    wireBits n y = (wireBits n x).take (n-(i+1)) ++ y.testBit i :: wireBits i y := by
+  rw [wireSplit n (i+1) y le,wireSplit n (i+1) x le,high]
+  have h := wireLength (n-(i+1)) (y >>> (i+1))
+  have take := List.take_left (l₁ := wireBits (n-(i+1)) (y >>> (i+1))) (l₂ := wireBits (i+1) x)
+  rw [h] at take
+  rw [take]
+  congr 1
+  rw [wireSplit (i+1) i y (by omega)]
+  simp [wireBits,Nat.testBit_eq_decide_div_mod_eq,Nat.shiftRight_eq_div_pow]
+
+theorem orderedSplit (xs : List StatRow) (i : Nat)
+    (s : StrictKeys xs) (high : SharedHigh (i+1) xs) :
+    xs.filter (fun r => !r.1.testBit i) ++ xs.filter (fun r => r.1.testBit i) = xs := by
+  induction xs with
+  | nil => rfl
+  | cons x xs ih =>
+    obtain ⟨lt,sorted⟩ := List.pairwise_cons.mp s
+    have tail : SharedHigh (i+1) xs :=
+      fun a ha b hb => high a (by simp [ha]) b (by simp [hb])
+    have eq := ih sorted tail
+    cases h : x.1.testBit i with
+    | false => simp [h,eq]
+    | true =>
+      have empty : xs.filter (fun r => !r.1.testBit i) = [] := by
+        apply List.filter_eq_nil_iff.mpr
+        intro a ha
+        have same := high x (by simp) a (by simp [ha])
+        rw [Nat.shiftRight_add,Nat.shiftRight_add,Nat.shiftRight_eq_div_pow,
+          Nat.shiftRight_eq_div_pow] at same
+        have lo := Nat.div_le_div_right (c := 2^i) (Nat.le_of_lt (lt a ha))
+        simp only [Nat.shiftRight_eq_div_pow] at same
+        simp [Nat.testBit_eq_decide_div_mod_eq] at h ⊢
+        omega
+      simp [h,empty] at eq ⊢
+      exact eq
+
+def atWidth (n : Nat) (r : StatRow) : BitRow := (wireBits n r.1,r.2)
+def fieldsFit (r : StatRow) := r.2.1 < 2^32 ∧ r.2.2 < 4
+
+theorem buildImage (fuel n : Nat) (xs : List StatRow) (tree : StatTrie)
+    (ok : buildTrie fuel n xs = some tree) (s : StrictKeys xs) (shared : SharedHigh n xs)
+    (fits : ∀ a ∈ xs, fieldsFit a) :
+    ∃ t : ParsedTrie, t.Valid n ∧ tree.nodes = t.encode n ∧ t.entries = xs.map (atWidth n) := by
+  induction fuel generalizing n xs tree with
+  | zero => simp [buildTrie] at ok
+  | succ fuel ih =>
+    match xs with
+    | [] => simp [buildTrie] at ok
+    | [(k,c,d)] =>
+      simp [buildTrie] at ok
+      subst tree
+      obtain ⟨hc,hd⟩ := fits (k,c,d) (by simp)
+      refine ⟨.leaf (wireBits n k) (c,d),?_,?_,rfl⟩
+      · simpa [wireLength] using ParsedTrie.Valid.leaf (wireBits n k) c d hc hd
+      · simp [StatTrie.nodes,ParsedTrie.encode]
+    | x::y::ys =>
+      let z := (y::ys).getLast (by simp)
+      let d := bitWidth (x.1 ^^^ z.1)
+      let i := d-1
+      let rows := x::y::ys
+      let common := (wireBits n x.1).take (n-d)
+      obtain ⟨pos,le,_,high⟩ := splitHigh x y ys n s shared
+      change 0 < d at pos
+      change d ≤ n at le
+      change SharedHigh d rows at high
+      have next : i+1 = d := by unfold i; omega
+      rw [← next] at high
+      have len : common.length = n-d := by simp [common,wireLength]
+      have side (b : Bool) (child : StatTrie)
+          (built : buildTrie fuel i (rows.filter (fun a => a.1.testBit i == b)) = some child) :
+          ∃ t : ParsedTrie, t.Valid i ∧ child.nodes = t.encode i ∧
+            t.entries.map (fun (k,v) => (common ++ b::k,v)) =
+              (rows.filter (fun a => a.1.testBit i == b)).map (atWidth n) := by
+        obtain ⟨t,valid,enc,ent⟩ := ih _ _ _ built (List.Pairwise.filter _ s)
+          (branchHigh i rows high b) (fun a ha => fits a (List.mem_filter.mp ha).1)
+        refine ⟨t,valid,enc,?_⟩
+        rw [ent,List.map_map]
+        apply List.map_congr_left
+        intro a ha
+        obtain ⟨mem,bit⟩ := List.mem_filter.mp ha
+        have split := wireBranch n i x.1 a.1 (by omega) (high x (by simp [rows]) a mem)
+        rw [next,beq_iff_eq.mp bit] at split
+        exact Prod.ext split.symm rfl
+      simp only [buildTrie,bind,pure,Option.bind_eq_some_iff,Option.some.injEq,
+        List.partition_eq_filter_filter,Function.comp_def,Bool.not_not] at ok
+      obtain ⟨_,_,l,hl,r,hr,rfl⟩ := ok
+      obtain ⟨lt,vl,el,ml⟩ := side false l (by simpa using hl)
+      obtain ⟨rt,vr,er,mr⟩ := side true r (by simpa using hr)
+      refine ⟨.fork common lt rt,?_,?_,?_⟩
+      · have h := ParsedTrie.Valid.fork common lt rt i vl vr
+        rw [show common.length + 1 + i = n by omega] at h
+        exact h
+      · rw [StatTrie.nodes,ParsedTrie.encode,el,er,show n-common.length-1 = i by omega]
+      · rw [ParsedTrie.entries,ml,mr,← List.map_append]
+        simp only [Bool.beq_eq_decide_eq]
+        exact congrArg (List.map (atWidth n)) (by simpa using orderedSplit rows i s high)
+
+theorem checkedTotal (rows : List StatRow) (unique : (rows.map Prod.fst).Nodup)
+    (fits : ∀ a ∈ rows, a.1 < 2^256 ∧ fieldsFit a) :
+    ∃ t, checkedBuild rows = some t := by
+  by_cases empty : rows = []
+  · subst rows
+    exact ⟨none,rfl⟩
+  let cmp := fun a b : StatRow => decide (a.1 ≤ b.1)
+  let xs := rows.mergeSort cmp
+  have perm := List.mergeSort_perm rows cmp
+  have nd : (xs.map Prod.fst).Nodup := (perm.map Prod.fst).nodup_iff.mpr unique
+  have sorted := List.pairwise_mergeSort (le := cmp)
+    (by simp [cmp]; intros; omega) (by simp [cmp]; intros; omega) rows
+  have strict : StrictKeys xs := by
+    unfold List.Nodup at nd
+    rw [List.pairwise_map] at nd
+    exact (sorted.and nd).imp (by simp [cmp]; intros; omega)
+  have valid : ∀ a ∈ xs, a.1 < 2^256 ∧ fieldsFit a :=
+    fun a ha => fits a (perm.mem_iff.mp ha)
+  have ne : xs ≠ [] := by
+    intro eq
+    have h : xs.length = rows.length := perm.length_eq
+    simp [eq] at h
+    exact empty (List.length_eq_zero_iff.mp h.symm)
+  obtain ⟨raw,h⟩ := build256 xs ne strict (fun a ha => (valid a ha).1)
+  have high : SharedHigh 256 xs := by
+    intro x hx y hy
+    rw [Nat.shiftRight_eq_zero _ _ (valid x hx).1,Nat.shiftRight_eq_zero _ _ (valid y hy).1]
+  obtain ⟨t,v,enc,ent⟩ := buildImage _ _ _ _ h strict high (fun a ha => (valid a ha).2)
+  have parsed := parseEncoded t 256 v 257 (by decide) []
+  rw [List.append_nil,← enc] at parsed
+  have width : rows.all (fun r => decide (r.1 < 2^256)) = true :=
+    List.all_eq_true.mpr (fun a ha => decide_eq_true (fits a ha).1)
+  refine ⟨some t,?_⟩
+  have cert : bindRows rows raw.nodes = some t := by
+    unfold bindRows
+    change t.entries = (rows.mergeSort cmp).map keyRow at ent
+    simp only [width,guard,parsed,ent,cmp,bind,ite_true,pure,Option.bind]
+  unfold checkedBuild
+  simp only [List.isEmpty_eq_false_iff.mpr empty,Bool.false_eq_true,↓reduceIte]
+  change buildTrie 257 256 (rows.mergeSort (fun a b => a.1 ≤ b.1)) = some raw at h
+  simp [h,cert]
+
+
+theorem ordinaryTotal (read : Read) (steps : Nat) (roots : List Nat) (rows : List StatRow)
+    (input : ordinaryRows read steps roots = some rows) :
+    ∃ t, checkedBuild rows = some t ∧
+      ∀ k v, k < 2^256 → (t.bind (fun x => x.find (wireBits 256 k)) = some v ↔ (k,v) ∈ rows) := by
+  obtain ⟨t,ok⟩ := checkedTotal rows (rowsExact read steps roots rows input).1 (by
+    rintro ⟨k,c,d⟩ mem
+    obtain ⟨hk,_,hc,rfl⟩ := rowBounds read steps roots rows input k c d mem
+    exact ⟨hk,hc,by simp⟩)
+  exact ⟨t,ok,fun k v h => checkedLookup rows t ok k h v⟩
+
+#print axioms wireSplit
+#print axioms wireBranch
+#print axioms orderedSplit
+#print axioms buildImage
+#print axioms checkedTotal
+#print axioms ordinaryTotal
 #print axioms xorZero
 #print axioms lastBound
 #print axioms branchHigh
