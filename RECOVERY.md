@@ -2476,3 +2476,13 @@ as well. Regrouping the interval by chain preserves the resulting counts.
 With checked, linked updates on each chain, the live opening parcels and
 new sends match the live closing parcels and deliveries in the interval.
 The caller still supplies the interleaving and both physical snapshots.
+
+### Carrying unimported fees across a replay window
+
+[WindowLedger.lean](check/recovery/WindowLedger.lean) joins the live
+parcel balance to both account replays and fee imports. The batch starts
+with the unimported shard rows from the previous cut followed by the
+new shard rows. Only the latter advance the shard state. The equation
+counts outstanding fees at both cuts and keeps shard recovery explicit.
+It assumes the supplied pending rows belong to the opening cut and the
+master tips describe the correct shard history.
