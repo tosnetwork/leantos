@@ -2891,6 +2891,8 @@ Given accurate old counts and active layouts, `ordinaryReuse` characterizes acce
 
 `queueMinimum` traverses both children at each fork of a nonempty outbound queue. It checks each leaf against the creation time of its referenced internal message under a v1 regular envelope, each fork against the child minimum and the wrapper against the root. On success the reported time occurs among the collected times and bounds all of them from below. This assumes a supplied cell table and excludes emitted-time overrides.
 
+For a successful nonempty scan, `earliestMember` exhibits a 352-bit path attaining the minimum and `memberBound` bounds every member by its referenced message creation time. The inline enqueue timestamp can differ. `queueSummary` also recognizes the empty wrapper with a zero augmentation and no references.
+
 For ordinary cells on a supplied acyclic graph, `ordinaryRows` produces one storage dictionary entry per reachable identity. It counts every root occurrence and every reference from each distinct reachable parent, with 32-bit positive counts and zero Merkle depth. It checks key width but assumes key identity and ordinary cell kind. This does not encode the dictionary trie or compute its root hash.
 
 `trieNodes` sorts ordinary storage rows by their 256-bit keys, builds the binary dictionary and emits node bits in preorder. `labelCost` bounds the chosen encoding by each applicable label form. Successful builds preserve leaf count and have twice that many nodes minus one.
