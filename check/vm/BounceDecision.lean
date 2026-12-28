@@ -397,6 +397,75 @@ private def four : Table := fun _ => some ⟨1,[1,1,1,1]⟩
 #guard walk four 6 [1,1] [] == some [1]
 #guard walk four 20 [1,1] [] == some [1]
 
+-- The same lookup supplies the payloads for decoding and for counting.
+def storageView (read : Nat → Option Payload) : Table :=
+  fun k => (read k).map fun p => ⟨p.1.length,p.2⟩
+
+def priceBody (read : Nat → Option Payload) (steps : Nat) (tariff : Tariff)
+    (body : Payload) : Option (Origin × Prices) := do
+  let b ← getBounce body
+  let info ← read b.info
+  let origin ← getOrigin info
+  let fee ← storagePrices (storageView read) steps b.original b.info tariff
+  return (origin,fee)
+
+def priceEnvelope (read : Nat → Option Payload) (steps : Nat) (tariff : Tariff)
+    (root : Payload) : Option (Origin × Prices) := do
+  let (_,_,msg) ← openMessage read root
+  guard msg.bounced
+  let p ← resolveBody read msg.body
+  priceBody read steps tariff p
+
+variable (b : Bounce) (o : Origin) (hb : b.valid) (ho : o.valid)
+  (info : lookup b.info = some (putOrigin o))
+
+include hb ho info in
+theorem decodedPrice :
+    priceBody lookup fuel t (putBounce b) =
+      (storagePrices (storageView lookup) fuel b.original b.info t).map (o,·) := by
+  simp [priceBody,bounceRound b hb,info,originRound o ho]
+  cases storagePrices (storageView lookup) fuel b.original b.info t <;> rfl
+
+include ha hv hm link in
+theorem decodedEnvelope (flag : m.bounced = true)
+    (body : resolveBody lookup m.body = some (putBounce b)) :
+    priceEnvelope lookup fuel t (putEnvelope a v) = priceBody lookup fuel t (putBounce b) := by
+  simp [priceEnvelope,linkedRound lookup a v m ha hv hm link,flag,guard,body]
+
+include hb ho info in
+theorem completeBody (full : Complete (storageView lookup) domain)
+    (orig : b.original ∈ domain) (inDomain : b.info ∈ domain) :
+    ∃ keys : List Nat, keys.Nodup ∧
+      (∀ k, k ∈ keys ↔ Reach (storageView lookup) [b.original,b.info] k) ∧
+      priceBody lookup (2+4*domain.length) t (putBounce b) =
+        some (o,prices t (keys.map (width (storageView lookup))).sum keys.length) := by
+  obtain ⟨keys,nd,cover,priced⟩ := boundedQuote t (storageView lookup) domain full
+    b.original b.info orig inDomain
+  refine ⟨keys,nd,cover,?_⟩
+  rw [decodedPrice lookup t _ b o hb ho info,priced]
+  rfl
+
+theorem noInfo (p : Payload) (decoded : getBounce p = some b) (missing : lookup b.info = none) :
+    priceBody lookup fuel t p = none := by
+  simp [priceBody,decoded,missing]
+
+include ha hv hm link in
+theorem notBounced (flag : m.bounced = false) :
+    priceEnvelope lookup fuel t (putEnvelope a v) = none := by
+  simp [priceEnvelope,linkedRound lookup a v m ha hv hm link,flag,guard]
+
+include hb ho info in
+theorem missingOriginal (missing : lookup b.original = none) :
+    priceBody lookup fuel t (putBounce b) = none := by
+  rw [decodedPrice lookup t _ b o hb ho info]
+  cases fuel <;> simp [storagePrices,walk,storageView,missing]
+
+#print axioms decodedPrice
+#print axioms decodedEnvelope
+#print axioms completeBody
+#print axioms noInfo
+#print axioms notBounced
+#print axioms missingOriginal
 #print axioms enough
 #print axioms boundedQuote
 #print axioms moreFuel
