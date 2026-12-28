@@ -2157,6 +2157,41 @@ theorem writeExact (before after : Read) (oldRoot newRoot : Nat) (key k : Bits)
   · simpa [e] using congrArg (fun rows => (k,v) ∈ rows) others |>.to_iff
 
 #print axioms writeExact
+/-- Check a successful Add, excluding both replacement and idempotent writes. -/
+def queueAdd (before after : Read) (oldRoot newRoot : Nat) (key : Bits)
+    (value : Payload) : Option Bool := do
+  let rows ← queueSnapshot before oldRoot
+  let written ← queueWrite before after oldRoot newRoot key value
+  return written && rows.all (fun row => row.1 != key)
+
+/-- A successful lookup_delete must also return the previous binding. -/
+def queueTake (before after : Read) (oldRoot newRoot : Nat) (key : Bits)
+    (value : Payload) : Option Bool := do
+  let deleted ← queueDelete before after oldRoot newRoot key
+  return deleted && queueMember before oldRoot key value
+
+theorem addExact (before after : Read) (oldRoot newRoot : Nat) (key : Bits)
+    (value : Payload) (ok : queueAdd before after oldRoot newRoot key value = some true) :
+    (∀ v, queueMember before oldRoot key v ≠ true) ∧
+    ∀ k v, queueMember after newRoot k v = true ↔
+      (k = key ∧ v = value) ∨ (k ≠ key ∧ queueMember before oldRoot k v = true) := by
+  simp [queueAdd,bind,pure,Option.bind_eq_some_iff] at ok
+  obtain ⟨rows,h,written,absent⟩ := ok
+  refine ⟨?_,fun k v => writeExact before after oldRoot newRoot key k value v written⟩
+  intro v present
+  have mem := (snapshotMember before oldRoot rows key v h).mpr present
+  exact absent key v.1 v.2 mem rfl
+
+theorem takeExact (before after : Read) (oldRoot newRoot : Nat) (key : Bits)
+    (value : Payload) (ok : queueTake before after oldRoot newRoot key value = some true) :
+    queueMember before oldRoot key value = true ∧
+    ∀ k v, queueMember after newRoot k v = true ↔
+      queueMember before oldRoot k v = true ∧ k ≠ key := by
+  simp [queueTake,bind,pure,Option.bind_eq_some_iff] at ok
+  exact ⟨ok.2,fun k v => deleteExact before after oldRoot newRoot key k v ok.1⟩
+
+#print axioms addExact
+#print axioms takeExact
 #print axioms rowPath
 #print axioms snapshotMember
 #print axioms deleteExact

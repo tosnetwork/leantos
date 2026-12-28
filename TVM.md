@@ -2897,6 +2897,8 @@ For a successful nonempty scan, `earliestMember` exhibits a 352-bit path attaini
 
 `queueWrite` checks insertion and replacement. The new snapshot must contain exactly one target row with the supplied inline value. All other rows must remain unchanged in order. This checks the supplied snapshots without proving a runtime write succeeded.
 
+`queueAdd` checks the Add-only policy of the C++ outbound queue. It excludes both overwrites and repeated identical writes. `queueTake` requires the supplied previous value and checks removal of its key. Both check successful snapshot transitions only. Runtime error handling and other implementations require separate evidence.
+
 For ordinary cells on a supplied acyclic graph, `ordinaryRows` produces one storage dictionary entry per reachable identity. It counts every root occurrence and every reference from each distinct reachable parent, with 32-bit positive counts and zero Merkle depth. It checks key width but assumes key identity and ordinary cell kind. This does not encode the dictionary trie or compute its root hash.
 
 `trieNodes` sorts ordinary storage rows by their 256-bit keys, builds the binary dictionary and emits node bits in preorder. `labelCost` bounds the chosen encoding by each applicable label form. Successful builds preserve leaf count and have twice that many nodes minus one.
