@@ -265,6 +265,7 @@ def audit(d, module):
         "vm/IntegerEntry",
         "vm/IntegerStack",
         "vm/AddressStore",
+        "vm/BounceDecision",
         "vm/AddressMarker",
         "vm/AddressReceipt",
         "vm/AddressFollow",
