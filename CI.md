@@ -686,7 +686,7 @@ For reuse, compare the **full** tree to the indicated build. Only
 formal/ and .github/workflows/formal.yml may differ. Require the
 full IDs in both registries and recheck the three artifact hashes.
 Replay transfer, pool, block, recovery and codec for each tree. Compare
-193 SEND receipts with C++ for each fresh dispatch-enabled build.
+192 SEND receipts with C++ for each fresh dispatch-enabled build.
 The rows include previews and do not imply the inputs have merged.
 
 ### RTOS send series after the depth and broadcast changes
@@ -717,7 +717,7 @@ for each fresh build. For each reuse row, compare the entire tree
 against the named build. Only files under formal/ and the formal
 workflow may differ. Verify all three digests again after copying.
 Replay transfers, pool, block, recovery and codec for every row.
-Compare the 193 SEND receipts with the C++ receipts at each fresh
+Compare the 192 SEND receipts with the C++ receipts at each fresh
 dispatch, production send and SDCUTLAST build. The table records
 approved combinations, including previews of changes awaiting merge.
 
