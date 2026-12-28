@@ -1122,6 +1122,87 @@ theorem ordinaryTotal (read : Read) (steps : Nat) (roots : List Nat) (rows : Lis
     exact ⟨hk,hc,by simp⟩)
   exact ⟨t,ok,fun k v h => checkedLookup rows t ok k h v⟩
 
+
+/-- Level-zero ordinary cells. The digest function consumes the exact bit string
+    of the byte-aligned representation. -/
+def cellPad (xs : Bits) :=
+  if xs.length % 8 = 0 then xs
+  else xs ++ true :: List.replicate (7 - xs.length % 8) false
+
+def cellHeader (refs : Nat) (xs : Bits) :=
+  wireBits 8 refs ++ wireBits 8 (xs.length / 8 + (xs.length+7) / 8) ++ cellPad xs
+
+abbrev CellResult := Nat × Nat
+
+def forkInput (xs : Bits) (l r : CellResult) :=
+  cellHeader 2 xs ++ wireBits 16 l.1 ++ wireBits 16 r.1 ++
+    wireBits 256 l.2 ++ wireBits 256 r.2
+
+def StatTrie.root (hash : Bits → Nat) : StatTrie → CellResult
+  | .leaf xs => (0,hash (cellHeader 0 xs))
+  | .fork xs l r =>
+    let a := l.root hash
+    let b := r.root hash
+    (1 + max a.1 b.1,hash (forkInput xs a b))
+
+def ParsedTrie.asCells : ParsedTrie → Nat → StatTrie
+  | .leaf xs (c,d),n => .leaf (dictLabel n xs ++ (wireBits 32 c ++ wireBits 2 d))
+  | .fork xs l r,n =>
+    let next := n-xs.length-1
+    .fork (dictLabel n xs) (l.asCells next) (r.asCells next)
+
+theorem paddedSize (xs : Bits) : (cellPad xs).length = 8*((xs.length+7)/8) := by
+  unfold cellPad
+  split
+  · omega
+  · simp only [List.length_append,List.length_cons,List.length_replicate]
+    omega
+
+theorem forkSize (xs : Bits) (l r : CellResult) :
+    (forkInput xs l r).length = 560 + 8*((xs.length+7)/8) := by
+  simp only [forkInput,cellHeader,List.length_append,wireLength,paddedSize]
+  omega
+
+theorem cellsEncode (t : ParsedTrie) (n : Nat) : (t.asCells n).nodes = t.encode n := by
+  induction t generalizing n with
+  | leaf xs v => cases v; rfl
+  | fork xs l r il ir => simp [ParsedTrie.asCells,StatTrie.nodes,ParsedTrie.encode,il,ir]
+
+theorem rootDepth (hash : Bits → Nat) (t : ParsedTrie) (n : Nat) (valid : t.Valid n) :
+    ((t.asCells n).root hash).1 ≤ n := by
+  induction valid with
+  | leaf => simp [ParsedTrie.asCells,StatTrie.root]
+  | fork xs l r m _ _ il ir =>
+    simp only [ParsedTrie.asCells,StatTrie.root,show xs.length+1+m-xs.length-1 = m by omega]
+    omega
+
+theorem nodeFits (t : ParsedTrie) (n : Nat) (valid : t.Valid n) (width : n ≤ 256)
+    (xs : Bits) (mem : xs ∈ (t.asCells n).nodes) : xs.length ≤ 1023 := by
+  induction valid with
+  | leaf bits c d _ _ =>
+    simp [ParsedTrie.asCells,StatTrie.nodes] at mem
+    subst xs
+    simp only [List.length_append,wireLength]
+    have := (labelCost bits.length bits).1
+    omega
+  | fork bits l r m _ _ il ir =>
+    simp only [ParsedTrie.asCells,StatTrie.nodes,List.mem_cons,List.mem_append,
+      show bits.length+1+m-bits.length-1 = m by omega] at mem
+    rcases mem with rfl|h|h
+    · have := (labelCost (bits.length+1+m) bits).1
+      omega
+    · exact il (by omega) h
+    · exact ir (by omega) h
+
+#guard cellPad [false,true] == [false,true,true,false,false,false,false,false]
+#guard cellHeader 0 [] == List.replicate 16 false
+#guard forkInput [] (1,3) (2,4) == cellHeader 2 [] ++ wireBits 16 1 ++ wireBits 16 2 ++
+  wireBits 256 3 ++ wireBits 256 4
+#print axioms paddedSize
+#print axioms forkSize
+#print axioms cellsEncode
+#print axioms rootDepth
+#print axioms nodeFits
 #print axioms wireSplit
 #print axioms wireBranch
 #print axioms orderedSplit
