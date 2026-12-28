@@ -1487,6 +1487,87 @@ theorem rentChainUnique (xs ys : List (Nat × Payload)) (other : Payload) (x y :
   rw [ha] at ha'
   cases ha'
   exact ⟨endEq,by omega⟩
+
+structure BounceTotals where
+  incoming : Nat
+  returned : Nat
+  forward : Nat
+  fees : Nat
+  deriving DecidableEq
+
+/-- Read transaction amounts independently of acceptance. The remaining
+    forwarding fee travels with the output and is separate from total fees. -/
+def bounceTotals (read : Read) : List Nat → Option BounceTotals
+  | [] => some ⟨0,0,0,0⟩
+  | k::ks => do
+    let tx ← read k
+    let h ← header tx
+    let (first,last) ← messages read h.messages
+    let input ← getInternal first
+    let output ← getInternal last
+    let rest ← bounceTotals read ks
+    return ⟨input.value.value + rest.incoming,output.value.value + rest.returned,
+      output.fee.value + rest.forward,h.total + rest.fees⟩
+
+theorem rentChainFlow (xs : List (Nat × Payload)) (total : Nat) (initial final : Account)
+    (hp : fromShard read pre = some initial) (hq : fromShard read post = some final)
+    (ok : runRent pre xs post = some total) :
+    ∃ f, bounceTotals read (xs.map Prod.fst) = some f ∧
+      initial.balance + f.incoming = final.balance + f.returned + f.forward + f.fees := by
+  induction xs generalizing pre initial total with
+  | nil =>
+    have same : pre = post := by
+      by_cases h : pre = post
+      · exact h
+      · simp [rentChain,h] at ok
+    subst post
+    rw [hp] at hq
+    cases hq
+    exact ⟨⟨0,0,0,0⟩,rfl,by simp⟩
+  | cons entry xs ih =>
+    obtain ⟨k,m⟩ := entry
+    simp [rentChain,bind,pure,Option.bind_eq_some_iff] at ok
+    obtain ⟨valid,_,_,_,_,_,_,_,rest,tail,rfl⟩ := ok
+    have price := ((meteredStorageIff read steps t limit requested k pre m special mc ps store
+      threshold digest).mp valid).1
+    have verified := (pricedFields read steps t limit requested k pre m special mc ps price).1
+    obtain ⟨tx,h,first,last,input,output,a,b,ht,hh,hm,hi,ho,ha,hb,eq⟩ :=
+      conserved read steps t limit requested k pre m special verified
+    rw [hp] at ha
+    cases ha
+    obtain ⟨f,hf,balance⟩ := ih m rest b hb tail
+    refine ⟨⟨input.value.value + f.incoming,output.value.value + f.returned,
+      output.fee.value + f.forward,h.total + f.fees⟩,?_,?_⟩
+    · simp [bounceTotals,ht,hh,hm,hi,ho,hf]
+    · dsimp
+      omega
+
+theorem rentChainSettlement (xs : List (Nat × Payload)) (total : Nat)
+    (ok : runRent pre xs post = some total) :
+    ∃ f, bounceTotals read (xs.map Prod.fst) = some f ∧
+      f.incoming + total = f.returned + f.forward + f.fees := by
+  obtain ⟨a,b,_,_,ha,hb,_,_,_,debit⟩ :=
+    rentChainSound read steps t limit requested pre post special mc ps store threshold digest xs total ok
+  obtain ⟨f,hf,balance⟩ :=
+    rentChainFlow read steps t limit requested pre post special mc ps store threshold digest xs total a b ha hb ok
+  exact ⟨f,hf,by omega⟩
+
+theorem bounceTotalsAppend (xs ys : List Nat) (f g : BounceTotals)
+    (left : bounceTotals read xs = some f) (right : bounceTotals read ys = some g) :
+    bounceTotals read (xs ++ ys) = some
+      ⟨f.incoming + g.incoming,f.returned + g.returned,f.forward + g.forward,f.fees + g.fees⟩ := by
+  induction xs generalizing f with
+  | nil =>
+    simp [bounceTotals] at left
+    subst f
+    simpa using right
+  | cons k ks ih =>
+    simp [bounceTotals,bind,pure,Option.bind_eq_some_iff] at left
+    obtain ⟨txB,txR,ht,h,hh,fB,fR,lB,lR,hm,input,hi,output,ho,r,hr,rfl⟩ := left
+    simp [bounceTotals,ht,hh,hm,hi,ho,ih r hr,Nat.add_assoc]
+#print axioms rentChainFlow
+#print axioms rentChainSettlement
+#print axioms bounceTotalsAppend
 #print axioms rentChainSound
 #print axioms rentChainTime
 #print axioms rentChainUnique
