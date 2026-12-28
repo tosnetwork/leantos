@@ -2563,3 +2563,18 @@ The caller must supply the actual applied states and the original row
 lists. An older valid checkpoint can also pass. The checker cannot infer
 the latest durable checkpoint from a client cursor, establish atomic
 writes or decide whether external notifications should be repeated.
+
+### Locating the applied prefix from markers
+
+[AppliedPrefix.lean](check/recovery/AppliedPrefix.lean) takes one applied
+bit for the anchor and one for every candidate in chain order. The
+anchor and a contiguous prefix must be marked, with all remaining bits
+clear. It replays the marked rows and returns their endpoint and the
+remaining rows. A successful recovery identifies the endpoint height
+relative to the anchor and supplies the ResumePosition check for each
+chain. Completing both suffixes preserves the chain-local result.
+
+The reader must bind the bits to a complete ordered candidate list
+from a consistent snapshot and compare the reconstructed state to the
+database. A stale but internally consistent snapshot can pass. The
+checker does not select among forks or infer publication progress.
