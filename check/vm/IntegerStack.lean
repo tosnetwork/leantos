@@ -398,4 +398,109 @@ theorem exhaustedLoad (op w refs g c : Nat) (x : Int) (suffix : List Nat) (extra
   exact stopGas k extra g c before after _ splitAt paid short
 
 #print axioms exhaustedLoad
+
+-- None omits STSLICE. Some ([],0) still executes it.
+abbrev Addition := Option (List Nat × Nat)
+
+def bitsOf (a : Addition) := (a.getD ([],0)).1
+def refsOf (a : Addition) := (a.getD ([],0)).2
+
+def admission (w : Nat) (a : Addition) : Output :=
+  match a with
+  | none => (0,[Int.ofNat w,0])
+  | some (bits,refs) => Builder.step 0xce 2 w 0 bits.length refs
+
+def throughAppend (k : Nat) :=
+  [18,18] ++ (if rev k then [18] else []) ++ [18,26] ++
+  (if quiet k then [18] else []) ++ [18]
+
+def executeSequence (first : Bool) (k op g w : Nat) (x : Int) (a : Addition) :=
+  if (admission w a).1 = 0 then
+    report g (sequenceCosts k a.isSome) (reload first k op w (refsOf a) x (bitsOf a))
+  else report g (throughAppend k) (8,[0])
+
+theorem admitted (w : Nat) (a : Addition) (hw : w ≤ 1023) :
+    (admission w a).1 = 0 ↔ w + (bitsOf a).length ≤ 1023 ∧ refsOf a ≤ 4 := by
+  cases a with
+  | none => simp [admission,bitsOf,refsOf,hw]
+  | some val =>
+    rcases val with ⟨bits,r⟩
+    simp [admission,bitsOf,refsOf,Builder.step,Builder.append,Builder.fits]
+    split <;> simp_all
+
+theorem prefixCosts :
+    sequenceCosts k true = throughAppend k ++ [18,500,18,100,34,26] := by rfl
+
+theorem appendFee :
+    (throughAppend k).sum + 50 = 148 + (if rev k then 18 else 0) +
+      (if quiet k then 18 else 0) := by
+  unfold throughAppend
+  cases rev k <;> cases quiet k <;> decide
+
+theorem rejected (g : Nat) :
+    report g (throughAppend k) (8,[0]) =
+      (8,(throughAppend k).sum+50,[0]) ↔ (throughAppend k).sum+50 ≤ g := by
+  let cs := throughAppend k ++ [50]
+  have hs : 0 + cs.sum = (throughAppend k).sum+50 := by simp [cs]
+  simp only [report,show (8 : Nat) ≠ 0 by decide,ite_false]
+  by_cases h : 0 + cs.sum ≤ g
+  · rw [Builder.spendCovered g 0 cs h,hs]
+    simp [show ¬g < (throughAppend k).sum + 50 by omega,show (throughAppend k).sum+50 ≤ g by omega]
+  · have ho := spendOver g 0 cs (by omega)
+    rw [ite_eq_left ho]
+    simp; omega
+
+#print axioms admitted
+#print axioms prefixCosts
+#print axioms appendFee
+#print axioms rejected
+
+theorem completed (op w g : Nat) (x : Int) (a : Addition)
+    (hk : k < 8) (hop : op < 8) (parity : op%2 = k%2)
+    (limitW : w ≤ 257-k%2) (fit : Bits.fits (signed k) w x) :
+    executeSequence first k op g w x a =
+      (0,sequenceGas k a.isSome, Numbers.encode x ++
+        (if op%4 ≥ 2 then [] else
+          [Int.ofNat w,Int.ofNat (w+(bitsOf a).length),0,Int.ofNat (refsOf a)]) ++
+        (if op ≥ 4 then [-1] else [])) ↔
+      (w + (bitsOf a).length ≤ 1023 ∧ refsOf a ≤ 4) ∧ sequenceGas k a.isSome ≤ g := by
+  unfold executeSequence
+  split
+  · rename_i ha
+    have hc := (admitted w a (by omega)).mp ha
+    rw [meteredLoad first k op w (refsOf a) g x (bitsOf a) a.isSome hk hop parity limitW fit]
+    exact (and_iff_right hc).symm
+  · rename_i ha
+    have hc := mt (admitted w a (by omega)).mpr ha
+    simp only [hc,false_and,iff_false]
+    simp only [report, show (8 : Nat) ≠ 0 by decide,ite_false]
+    generalize Builder.spend g 0 (throughAppend k ++ [50]) = used
+    split <;> simp
+
+theorem overLimit (op w g : Nat) (x : Int) (xs : List Nat) (r : Nat)
+    (over : 1023 < w + xs.length ∨ 4 < r) :
+    executeSequence first k op g w x (some (xs,r)) =
+      (8,(throughAppend k).sum+50,[0]) ↔ (throughAppend k).sum+50 ≤ g := by
+  have hf : ¬Builder.fits w 0 xs.length r := by unfold Builder.fits; omega
+  simp [executeSequence,admission,Builder.step,Builder.append,hf,rejected]
+
+#guard executeSequence false 0 0 147 1 0 (some (List.replicate 1023 0,0)) = (14,148,[148])
+#guard executeSequence true 0 0 148 1 0 (some (List.replicate 1023 0,0)) = (8,148,[0])
+#guard (executeSequence true 0 0 781 0 0 none).1 = 0
+#guard (executeSequence true 0 0 781 0 0 (some ([],0))).1 = 14
+#guard (executeSequence false 0 0 799 0 0 (some ([],4))).1 = 0
+#print axioms completed
+#print axioms overLimit
+
+theorem unpaidException (op w g : Nat) (x : Int) (xs : List Nat) (r : Nat)
+    (over : 1023 < w + xs.length ∨ 4 < r)
+    (paid : (throughAppend k).sum ≤ g) (short : g < (throughAppend k).sum + 50) :
+    executeSequence first k op g w x (some (xs,r)) =
+      (14,(throughAppend k).sum+50,[Int.ofNat ((throughAppend k).sum+50)]) := by
+  have hf : ¬Builder.fits w 0 xs.length r := by unfold Builder.fits; omega
+  have he := unpaid g 0 50 (throughAppend k) [] (by omega) (by omega)
+  simp only [Nat.zero_add] at he
+  simp [executeSequence,admission,Builder.step,Builder.append,hf,report,he,short]
+
+#print axioms unpaidException
 end Machine.IntegerStack
