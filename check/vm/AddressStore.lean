@@ -225,4 +225,143 @@ theorem metaRemainder (p : Payload) (v : Fields) (rest : Payload)
 #print axioms metaIff
 #print axioms metaTruncated
 #print axioms metaRemainder
+
+-- Start after the v2 tag, routing addresses and forwarding fee.
+-- The message reference is consumed before the two optional fields.
+def putOpt (put : α → List Bool) : Option α → List Bool
+  | none => [false]
+  | some v => true :: put v
+
+def getOpt (get : Payload → Option (α × Payload)) (p : Payload) :
+    Option (Option α × Payload) :=
+  match p.1 with
+  | [] => none
+  | false :: bs => some (none,bs,p.2)
+  | true :: bs => (get (bs,p.2)).map fun (v,r) => (some v,r)
+
+def Encodes (put : α → List Bool) (get : Payload → Option (α × Payload))
+    (valid : α → Prop) : Prop :=
+  ∀ p v r, get p = some (v,r) ↔ valid v ∧ (put v ++ r.1,r.2) = p
+
+def optValid (valid : α → Prop) : Option α → Prop
+  | none => True
+  | some v => valid v
+
+theorem optionalCodec {put : α → List Bool} {get : Payload → Option (α × Payload)}
+    {valid : α → Prop} (h : Encodes put get valid) :
+    Encodes (putOpt put) (getOpt get) (optValid valid) := by
+  rintro ⟨_ | ⟨b,bs⟩,rs⟩ v r
+  · cases v <;> simp [getOpt,putOpt]
+  cases b <;> cases v <;> simp [getOpt,putOpt,optValid,Option.map_eq_some_iff,h _ _ _]
+  all_goals cases r <;> simp [Prod.ext_iff,eq_comm]
+
+def getTime (p : Payload) : Option (List Bool × Payload) :=
+  if 64 ≤ p.1.length then some (p.1.take 64,p.1.drop 64,p.2) else none
+
+theorem timeCodec : Encodes id getTime (fun t => t.length = 64) := by
+  rintro ⟨bits,rs⟩ t ⟨suffix,refs'⟩
+  constructor
+  · simp only [getTime]
+    split
+    · intro e
+      cases e
+      simp [Nat.min_eq_left (by assumption : 64 ≤ bits.length)]
+    · simp
+  · rintro ⟨h,e⟩
+    cases e
+    simp [getTime,← h]
+
+abbrev EnvelopeTail := Nat × Option (List Bool) × Option Fields
+
+def tailValid (v : EnvelopeTail) :=
+  optValid (fun t : List Bool => t.length = 64) v.2.1 ∧ optValid Fields.valid v.2.2
+
+def putTail (v : EnvelopeTail) (r : Payload) : Payload :=
+  (putOpt id v.2.1 ++ putOpt packMeta v.2.2 ++ r.1,v.1 :: r.2)
+
+def getTail (p : Payload) : Option (EnvelopeTail × Payload) := do
+  let msg :: rs := p.2 | none
+  let (time,mid) ← getOpt getTime (p.1,rs)
+  let (md,rest) ← getOpt unpackMeta mid
+  return ((msg,time,md),rest)
+
+theorem tailCodec (p : Payload) (v : EnvelopeTail) (r : Payload) :
+    getTail p = some (v,r) ↔ tailValid v ∧ putTail v r = p := by
+  obtain ⟨bits,rs⟩ := p
+  obtain ⟨msg,time,md⟩ := v
+  cases rs with
+  | nil => simp [getTail,putTail]
+  | cons i rs =>
+    have ht := optionalCodec timeCodec
+    have hm := optionalCodec (show Encodes packMeta unpackMeta Fields.valid from metaIff)
+    simp [getTail,Option.bind_eq_some_iff,ht _ _ _,hm _ _ _,tailValid,putTail,List.append_assoc]
+
+    constructor
+    · rintro ⟨a,m,b,⟨ha,he,hb⟩,d,⟨hd,hm',hr⟩,hi,rfl,rfl⟩
+      exact ⟨⟨ha,hd⟩,by rw [hm',he],hi.symm,hr.trans hb⟩
+    · rintro ⟨⟨ht',hd⟩,he,hi,hr⟩
+      exact ⟨time,_,_,⟨ht',he,rfl⟩,md,⟨hd,rfl,hr⟩,hi.symm,rfl,rfl⟩
+
+def completeTail (p : Payload) : Option EnvelopeTail := do
+  let (v,rest) ← getTail p
+  if rest = ([],[]) then some v else none
+
+theorem completeIff (p : Payload) (v : EnvelopeTail) :
+    completeTail p = some v ↔ tailValid v ∧ putTail v ([],[]) = p := by
+  unfold completeTail
+  cases e : getTail p with
+  | none => simp [← tailCodec,e]
+  | some pair =>
+    obtain ⟨u,r⟩ := pair
+    rw [← tailCodec,e]
+    by_cases h : r = ([],[]) <;> simp [h]
+
+theorem noMessage (bits : List Bool) : getTail (bits,[]) = none := by
+  simp [getTail]
+
+theorem tailRefs (p : Payload) (v : EnvelopeTail) (r : Payload)
+    (ok : getTail p = some (v,r)) : p.2 = v.1 :: r.2 := by
+  rw [← ((tailCodec p v r).mp ok).2]
+  rfl
+
+#guard getTail ([false,false,true],[3,7]) = some ((3,none,none),[true],[7])
+#guard completeTail ([false,false],[3]) = some (3,none,none)
+#guard completeTail ([false,false],[3,7]) = none
+#guard getTail ([true,false],[3]) = none
+#guard getTail ([false,true],[3]) = none
+
+#print axioms optionalCodec
+#print axioms timeCodec
+#print axioms tailCodec
+#print axioms completeIff
+#print axioms noMessage
+#print axioms tailRefs
+
+-- Structural decoding above admits two absent fields. Both pinned
+-- writers use tag 4 for that case and the v2 reader rejects it.
+def usesV2 (v : EnvelopeTail) := v.2.1.isSome || v.2.2.isSome
+
+def readEnvelopeEnd (v2 : Bool) (p : Payload) : Option EnvelopeTail :=
+  if v2 then (completeTail p).filter usesV2
+  else match p with
+    | ([],[msg]) => some (msg,none,none)
+    | _ => none
+
+theorem v2Iff (p : Payload) (v : EnvelopeTail) :
+    readEnvelopeEnd true p = some v ↔
+      (tailValid v ∧ putTail v ([],[]) = p) ∧ usesV2 v = true := by
+  simp [readEnvelopeEnd,Option.filter_eq_some_iff,completeIff]
+
+theorem envelopeRound (v : EnvelopeTail) (h : tailValid v) :
+    readEnvelopeEnd (usesV2 v) (if usesV2 v then putTail v ([],[]) else ([],[v.1])) =
+      some v := by
+  cases e : usesV2 v
+  · obtain ⟨m,_ | t,_ | d⟩ := v <;> simp [usesV2] at e <;> rfl
+  · simp [v2Iff,h,e]
+
+#guard readEnvelopeEnd true ([false,false],[7]) = none
+#guard readEnvelopeEnd false ([],[7]) = some (7,none,none)
+
+#print axioms v2Iff
+#print axioms envelopeRound
 end Machine.AddressStore
