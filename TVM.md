@@ -2618,3 +2618,11 @@ executable combines the code-size check and the modeled budget test.
 The fixed part takes 12 to 15 bytes. Each extra pass takes three, so
 at most 37 or 38 fit. This parser covers this fixture only and does
 not verify the VM decoder or programs that continue in another cell.
+
+IntegerReopen.splitPaid covers a single implicit continuation reference
+between complete passes. The first cell ends after ENDC or a DROP,
+and the second ends with the load. Concatenating their bytes recovers
+the original program. The first cell fits 39 or 40 passes and the
+second fits 40. With distinct data and code keys, the added cost is
+10 plus the continuation access tariff (100 cold or 25 cached).
+The reference link and key identities are inputs to the model.

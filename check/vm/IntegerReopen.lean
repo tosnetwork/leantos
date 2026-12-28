@@ -187,4 +187,103 @@ theorem executable (first : Bool) (op g w : Nat) (x : Int) (a : Addition)
 #print axioms byteRange
 #print axioms decodeProgram
 #print axioms executable
+
+-- Split at a complete DUP, CTOS, DROP boundary. The first cell has a
+-- single continuation reference. Its target contains the final load.
+def passes : Nat → List Nat
+  | 0 => []
+  | m+1 => 0x20 :: 0xd0 :: 0x30 :: passes m
+
+def firstCell (k m : Nat) (extra : Bool) := prefixBytes k extra ++ passes m
+def lastCell (op w n : Nat) := openBytes n ++ [0x81,w/256,w%256,0xd7,op]
+def firstLimit (k : Nat) (extra : Bool) := (127 - (prefixBytes k extra).length)/3
+
+variable (m target : Nat)
+
+theorem flatten (op w : Nat) :
+    firstCell k m extra ++ lastCell op w n = program k op w (m+n) extra := by
+  have h : passes m ++ openBytes n = openBytes (m+n) := by
+    induction m with
+    | zero => simp [passes]
+    | succ m ih => simp [passes,Nat.succ_add,openBytes,ih]
+  simp only [firstCell,lastCell,program,List.append_assoc,← h]
+
+theorem twoCells (op w : Nat) :
+    (8*(firstCell k m extra).length ≤ 1023 ∧ 8*(lastCell op w n).length ≤ 1023) ↔
+      m ≤ firstLimit k extra ∧ n ≤ 40 := by
+  have hp : (passes m).length = 3*m := by
+    induction m with
+    | zero => rfl
+    | succ m ih => simp [passes,ih]; omega
+  simp only [firstCell,lastCell,List.length_append,hp,openLength,firstLimit,prefixBytes]
+  cases rev k <;> cases quiet k <;> cases extra <;> simp <;> omega
+
+def across (key target n : Nat) : Nat → List RefFlow.Op
+  | 0 => .pay 10 :: .load target :: trace key n
+  | m+1 => .pay 18 :: .pay 18 :: .load key :: .pay 18 :: across key target n m
+
+theorem jumpCost (distinct : target ≠ key) :
+    (schedule cache (across key target n m)).sum =
+      (schedule cache (trace key (m+n))).sum + 10 + tariff cache target := by
+  induction m generalizing cache with
+  | zero =>
+    have ht : tariff (touch cache target) key = tariff cache key := by
+      simp [tariff,touched,Ne.symm distinct]
+    simp [across,schedule,openings,ht]
+    omega
+  | succ m ih =>
+    have ht : tariff (touch cache key) target = tariff cache target := by
+      simp [tariff,touched,distinct]
+    rw [Nat.succ_add m n]
+    simp only [trace,across]
+    simp only [List.cons_append,List.nil_append,schedule,List.sum_cons,ih,ht]
+    omega
+
+#print axioms flatten
+#print axioms twoCells
+#print axioms jumpCost
+
+def splitCosts (cache : Cache) (key target m n k : Nat) (extra : Bool) :=
+  [18,18] ++ (if rev k then [18] else []) ++ [18,26] ++
+  (if quiet k then [18] else []) ++ (if extra then [18] else []) ++
+  [18,500] ++ schedule cache (across key target n m) ++ [34,26]
+
+theorem splitTotal (distinct : target ≠ key) :
+    (splitCosts cache key target m n k extra ++ [5]).sum + 100 =
+      sequenceGas k extra + tariff cache key + 79*(m+n) + 10 + tariff cache target := by
+  have h := total cache key (m+n) k extra
+  have j := jumpCost cache key n m target distinct
+  simp only [splitCosts,charges,List.sum_append] at h ⊢
+  omega
+
+theorem splitPaid (first : Bool) (op g w : Nat) (x : Int) (a : Addition)
+    (hk : k < 8) (hop : op < 8) (parity : op%2 = k%2)
+    (limitW : w ≤ 257-k%2) (fit : Bits.fits (signed k) w x)
+    (space : w + (bitsOf a).length ≤ 1023 ∧ refsOf a ≤ 4)
+    (distinct : target ≠ key) :
+    (8*(firstCell k m a.isSome).length ≤ 1023 ∧ 8*(lastCell op w n).length ≤ 1023) ∧
+      (admission w a).1 = 0 ∧
+      (report g (splitCosts cache key target m n k a.isSome)
+        (reload first k op w (refsOf a) x (bitsOf a))).1 = 0 ↔
+    (m ≤ firstLimit k a.isSome ∧ n ≤ 40) ∧
+      sequenceGas k a.isSome + tariff cache key + 79*(m+n) + 10 + tariff cache target ≤ g+100 := by
+  rw [twoCells,(admitted w a (by omega)).mpr space]
+  have hs := (storeLoad first k op 0 w (refsOf a) x (bitsOf a)
+    hk hop parity limitW fit (by omega)).2
+  simp only [reload,hs,report,ite_true]
+  let costs := splitCosts cache key target m n k a.isSome ++ [5]
+  have he : costs.sum + 100 = _ := splitTotal cache key n k a.isSome m target distinct
+  by_cases h : 0 + costs.sum ≤ g
+  · rw [Builder.spendCovered g 0 costs h,ite_eq_right (by omega)]
+    simp only [and_true]
+    omega
+  · rw [ite_eq_left (spendOver g 0 costs (by omega))]
+    simp only [true_and]; omega
+
+#guard firstLimit 0 false = 40
+#guard firstLimit 7 true = 39
+#guard (splitCosts [] 1 2 40 40 0 false).sum + 5 = 7211
+#guard (splitCosts [2] 1 2 40 40 0 false).sum + 5 = 7136
+#print axioms splitTotal
+#print axioms splitPaid
 end Machine.IntegerReopen
