@@ -2670,6 +2670,8 @@ unchanged. After a funded setup, replay the body with the remaining
 budget, setup keys and emitted stack entries. Add setup expenditure to
 the resulting charge and to the singleton failure stack on exhaustion.
 
+IntegerPriority.strictNanVisible proves that after operand and width validation, strict NaN store reports differ exactly when the budget covers the prefix and the 50 gas exception charge. With the prefix paid, strictNanReceipts gives both reports. Below that threshold both report out of gas. At or above it the capacity-first model reports 8 for overflow or 5 otherwise, and the value-first model reports 4. This projection excludes custom handlers.
+
 IntegerPriority.nanCommitGap compares quiet NaN writes followed by
 EQINT against either sign, IFRET and PUSHINT 0. With validated operands
 and identical prefix costs through the store, only a capacity conflict

@@ -124,4 +124,48 @@ theorem nanCommitGap (rev little signed : Bool) (n w : Nat) (x : Int)
 #print axioms branchSuccess
 #print axioms branchGap
 #print axioms branchWindow
+
+theorem strictNanCodes (rev little signed : Bool) (n w : Nat) (x : Int) :
+    write false rev little signed true n w x = (if 1023 < n+w then 8 else 5,[0]) ∧
+    valueFirst false rev little signed true n w x = (4,[0]) := by
+  by_cases h : 1023 < n+w <;> simp [write,valueFirst,h,reject]
+
+theorem strictNanVisible (rev little signed : Bool) (n w : Nat) (x : Int)
+    (costs : List Nat) (g : Nat) :
+    report g costs (write false rev little signed true n w x) ≠
+      report g costs (valueFirst false rev little signed true n w x) ↔
+    costs.sum + 50 ≤ g := by
+  obtain ⟨a,b⟩ := strictNanCodes rev little signed n w x
+  rw [a,b]
+  by_cases h : 1023 < n+w <;> simp only [h,ite_true,ite_false] <;>
+    rw [visible g costs _ _ (by decide)] <;> simp
+
+theorem strictNanReceipts (rev little signed : Bool) (n w : Nat) (x : Int)
+    (costs : List Nat) (g : Nat) (paid : costs.sum ≤ g) :
+    let fee := costs.sum + 50
+    let result := fun code : Nat =>
+      if g < fee then (14,fee,[Int.ofNat fee]) else (code,fee,[0])
+    report g costs (write false rev little signed true n w x) =
+      result (if 1023 < n+w then 8 else 5) ∧
+    report g costs (valueFirst false rev little signed true n w x) = result 4 := by
+  obtain ⟨a,b⟩ := strictNanCodes rev little signed n w x
+  have step : Builder.spend g 0 (costs ++ [50]) = costs.sum + 50 := by
+    suffices ∀ (cs : List Nat) (u : Nat), u + cs.sum ≤ g →
+        Builder.spend g u (cs ++ [50]) = u + cs.sum + 50 by
+      simpa using this costs 0 (by omega)
+    intro cs
+    induction cs with
+    | nil => intro u h; simp [Builder.spend]
+    | cons c cs ih =>
+      intro u h
+      simp only [List.sum_cons] at h
+      have ok : ¬g < u+c := by omega
+      simp only [List.cons_append, Builder.spend, ok, ite_false, List.sum_cons]
+      rw [ih (u+c) (by omega)]
+      omega
+  rw [a,b]
+  by_cases h : 1023 < n+w <;> simp [report,h,step]
+#print axioms strictNanCodes
+#print axioms strictNanVisible
+#print axioms strictNanReceipts
 end Machine.IntegerPriority
