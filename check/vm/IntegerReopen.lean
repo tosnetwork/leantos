@@ -700,4 +700,71 @@ theorem overlapBudget (added : Cache) (ops : Ops) (n g : Nat) (stack : List Nat)
 #print axioms normalized
 #print axioms overlapCost
 #print axioms overlapBudget
+
+theorem unpaidSuffix (g used : Nat) (xs ys : List Nat) (start : used ≤ g) (short : g < used + xs.sum) :
+    Builder.spend g used (xs ++ ys) = Builder.spend g used xs := by
+  induction xs generalizing used with
+  | nil =>
+    simp at short; omega
+  | cons x xs ih =>
+    simp only [List.sum_cons] at short
+    simp only [List.cons_append,Builder.spend]
+    split
+    · rfl
+    · exact ih _ (by omega) (by omega)
+
+theorem paidSuffix (g used : Nat) (xs ys : List Nat) (paid : used + xs.sum ≤ g) :
+    Builder.spend g used (xs ++ ys) = Builder.spend g (used + xs.sum) ys := by
+  induction xs generalizing used with
+  | nil => simp
+  | cons x xs ih =>
+    simp only [List.sum_cons,← Nat.add_assoc] at paid ⊢
+    rw [List.cons_append,Builder.spend,ite_eq_right (by omega),ih _ paid]
+
+theorem shiftSpend (g used offset : Nat) (xs : List Nat) :
+    Builder.spend (offset + g) (offset + used) xs = offset + Builder.spend g used xs := by
+  induction xs generalizing used with
+  | nil => rfl
+  | cons x xs ih =>
+    rw [Builder.spend,Builder.spend,Nat.add_assoc]
+    split <;> split
+    · rfl
+    · omega
+    · omega
+    · exact ih _
+
+theorem setupFailure (setup body : Ops) (g : Nat) (stack : List Nat)
+    (short : g < (schedule cache setup).sum) :
+    play g cache (setup ++ body) stack = play g cache setup stack := by
+  have h := ArgFlow.covers (schedule cache setup) g 0
+  have bad : g < Builder.spend g 0 (schedule cache setup) := by omega
+  simp only [play,scheduleAppend,unpaidSuffix g 0 _ _ (Nat.zero_le _) (by simpa using short),ite_eq_left bad]
+
+def includeSetup (cost : Nat) (result : Nat × Nat × List Nat) :=
+  (result.1,cost + result.2.1,if result.1 = 0 then result.2.2 else [cost + result.2.1])
+
+theorem setupPaid (setup body : Ops) (g : Nat) (stack : List Nat) :
+    let cost := (schedule cache setup).sum
+    play (cost + g) cache (setup ++ body) stack =
+      includeSetup cost (play g (keys setup ++ cache) body (stack ++ emit setup)) := by
+  have eq := sameFees (collect cache (keys setup)) (keys setup ++ cache) body
+    (by intro i; simp [allVisited])
+  dsimp only
+  simp only [play,scheduleAppend,eq,emitAppend,List.append_assoc]
+  rw [paidSuffix _ _ _ _ (by omega),Nat.zero_add]
+  have h := shiftSpend g 0 (schedule cache setup).sum (schedule (keys setup ++ cache) body)
+  rw [Nat.add_zero] at h
+  rw [h]
+  simp only [Nat.add_lt_add_iff_left]
+  split <;> simp [includeSetup]
+
+#guard play 99 [] [.load 2,.load 2] [7] = (14,100,[100])
+#guard play 100 [] [.load 2,.load 2] [7] = (14,125,[125])
+#guard play 125 [] [.load 2,.load 2] [7] = (0,125,[7])
+
+#print axioms unpaidSuffix
+#print axioms paidSuffix
+#print axioms shiftSpend
+#print axioms setupFailure
+#print axioms setupPaid
 end Machine.IntegerReopen
