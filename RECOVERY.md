@@ -2449,3 +2449,18 @@ condition. The corrected balance keeps stale amounts at both endpoints,
 so removing a previously delivered parcel creates no new export. The
 partitions and their correspondence to actual delivery records still
 require external evidence. No cleanup deadline is assumed.
+
+### Classifying delivered parcels from events
+
+[DeliveryOrder.lean](check/recovery/DeliveryOrder.lean) starts with two
+empty queues and linked, checked updates. At a cut it checks unique send
+keys, unique deliveries, a matching send for every delivery and a matching
+delivery for every removal. Matching uses the complete parcel. Filtering
+the final queues by the delivered set then supplies the stale amount in
+the corrected balance. This derives the closing partition and cleanup
+condition used by QueueCleanup.
+
+The cut check alone says nothing about the order of earlier events.
+For a supplied chronological interleaving, everyCut tests all prefixes
+through each block boundary. It does not recover ordering within a block
+or prove the authenticity of the event stream.
