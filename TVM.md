@@ -2877,6 +2877,8 @@ For active account pairs `checkOutput` checks stored cells and bits plus Storage
 
 Given accurate old counts and active layouts, `ordinaryReuse` characterizes acceptance by recount and unchanged storage field. On a full rebuild below threshold, `ordinaryBelow` requires recount, no field and successful ordinary row extraction. At or above threshold, `ordinaryGraph` ties the checked root to a trie whose lookups recover reachability, incoming multiplicity and zero Merkle depth for every 256-bit key. These statements assume enabled storage outside the masterchain.
 
+`meteredStorage` combines pricing and both usage checks with storage validation of the same shard accounts. The storage check accepts two exact account_none cells or a pair passing `checkOrdinary`. It excludes creation and removal. Absent cells carry no storage statistics. The storage check alone does not validate transaction flags or fees.
+
 For ordinary cells on a supplied acyclic graph, `ordinaryRows` produces one storage dictionary entry per reachable identity. It counts every root occurrence and every reference from each distinct reachable parent, with 32-bit positive counts and zero Merkle depth. It checks key width but assumes key identity and ordinary cell kind. This does not encode the dictionary trie or compute its root hash.
 
 `trieNodes` sorts ordinary storage rows by their 256-bit keys, builds the binary dictionary and emits node bits in preorder. `labelCost` bounds the chosen encoding by each applicable label form. Successful builds preserve leaf count and have twice that many nodes minus one.

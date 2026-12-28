@@ -1335,6 +1335,69 @@ theorem ordinaryGraph (large : limitN ≤ d) :
   · rintro ⟨ok,rows,t,ks,a,b,h,_⟩
     exact ⟨⟨ok,by simp [dictionaryOK,h,large]⟩,rows,t,a,b,h⟩
 end
+
+/-- Storage policy for stable account kinds. Creation and removal require
+    separate transition rules. Absence is the exact account_none cell. -/
+def stableStorage (hash : Bits → BitVec 256) (read : Read) (steps : Nat)
+    (store master : Bool) (threshold : Nat) (p q : Payload) : Option Bool :=
+  if p = ([false],[]) ∨ q = ([false],[]) then
+    some (p == ([false],[]) && q == ([false],[]))
+  else checkOrdinary hash read steps store master threshold p q
+
+variable (digest : Bits → BitVec 256)
+
+theorem stableStorageIff (p q : Payload) :
+    stableStorage digest read steps store master threshold p q = some true ↔
+      (p = ([false],[]) ∧ q = ([false],[])) ∨
+      checkOrdinary digest read steps store master threshold p q = some true := by
+  by_cases a : p = ([false],[])
+  · subst p
+    simp [stableStorage,checkOrdinary,checkOutput,rawLayout]
+  by_cases b : q = ([false],[])
+  · subst q
+    have e : rawLayout ([false],[]) = some ((.absent,0),none) := rfl
+    cases h : rawLayout p with
+    | none => simp [stableStorage,a,checkOrdinary,checkOutput,h]
+    | some r => rcases r with ⟨⟨acc,n⟩,field⟩; cases acc <;> simp [stableStorage,a,checkOrdinary,checkOutput,h,e]
+  simp [stableStorage,a,b]
+
+def wrappedStorage (hash : Bits → BitVec 256) (read : Read) (steps : Nat)
+    (store master : Bool) (threshold : Nat) (pre post : Payload) : Option Bool := do
+  let a ← shard pre
+  let b ← shard post
+  let p ← read a.accountKey
+  let q ← read b.accountKey
+  stableStorage hash read steps store master threshold p q
+
+def meteredStorage := do
+  let ok ← metered read steps t limit requested id pre post special mc ps
+  let storage ← wrappedStorage digest read steps store mc threshold pre post
+  return ok && storage
+
+theorem meteredStorageIff :
+    meteredStorage read steps t limit requested id pre post special mc ps store threshold digest = some true ↔
+      priced read steps t limit requested id pre post special mc ps = some true ∧
+      usage read steps pre = some true ∧ usage read steps post = some true ∧
+      wrappedStorage digest read steps store mc threshold pre post = some true := by
+  simp [meteredStorage,bind,pure,Option.bind_eq_some_iff,meteredIff,and_assoc]
+
+theorem wrappedStorageIff (s r : Shard) (p q : Payload)
+    (a : shard pre = some s) (b : shard post = some r)
+    (hp : read s.accountKey = some p) (hq : read r.accountKey = some q) :
+    wrappedStorage digest read steps store master threshold pre post = some true ↔
+      (p = ([false],[]) ∧ q = ([false],[])) ∨
+      checkOrdinary digest read steps store master threshold p q = some true := by
+  simp [wrappedStorage,a,b,hp,hq,stableStorageIff]
+
+#guard stableStorage (fun _ => 0) (fun _ => none) 0 true false 26
+  ([false],[]) ([false],[]) == some true
+#guard stableStorage (fun _ => 0) (fun _ => none) 0 true false 26
+  ([false],[]) ([false],[1]) == some false
+#guard stableStorage (fun _ => 0) (fun _ => none) 0 true false 26
+  ([false,false],[]) ([false],[]) == some false
+#print axioms stableStorageIff
+#print axioms meteredStorageIff
+#print axioms wrappedStorageIff
 #print axioms ordinaryReuse
 #print axioms ordinaryBelow
 #print axioms ordinaryGraph
