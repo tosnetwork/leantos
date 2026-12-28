@@ -2328,6 +2328,42 @@ theorem traceCount (table : Read) (root : Nat) (steps : List QueueStep)
         omega
 
 #print axioms traceCount
+/-- Read the endpoint without consulting intermediate operations. -/
+def endMember (table : Read) (root : Nat) (key : Bits) (v : Payload) : List QueueStep → Bool
+  | [] => queueMember table root key v
+  | s::ss => endMember s.table s.root key v ss
+
+/-- Replay a single binding from operation fields alone, ignoring output cells. -/
+def replayMember (key : Bits) (v : Payload) (initial : Bool) (steps : List QueueStep) : Bool :=
+  steps.foldl (fun prior s => if key == s.key then s.adding && v == s.value else prior) initial
+
+theorem traceMember (table : Read) (root : Nat) (steps : List QueueStep)
+    (final : Nat) (key : Bits) (v : Payload) (ok : queueTrace table root steps = some final) :
+    endMember table root key v steps =
+      replayMember key v (queueMember table root key v) steps := by
+  induction steps generalizing table root with
+  | nil => rfl
+  | cons s ss ih =>
+    have next : queueMember s.table s.root key v =
+        (if key == s.key then s.adding && v == s.value else queueMember table root key v) ∧
+        queueTrace s.table s.root ss = some final := by
+      cases b : s.adding
+      · simp [queueTrace,b,bind,Option.bind_eq_some_iff,guard] at ok
+        refine ⟨?_,ok.2⟩
+        have h := (takeExact table s.table root s.root s.key s.value ok.1).2 key v
+        apply Bool.eq_iff_iff.mpr
+        rw [h]
+        by_cases e : key = s.key <;> simp [e]
+      · simp [queueTrace,b,bind,Option.bind_eq_some_iff,guard] at ok
+        refine ⟨?_,ok.2⟩
+        have h := (addExact table s.table root s.root s.key s.value ok.1).2 key v
+        apply Bool.eq_iff_iff.mpr
+        rw [h]
+        by_cases e : key = s.key <;> simp [e]
+    rw [endMember,ih _ _ next.2,next.1]
+    rfl
+
+#print axioms traceMember
 #print axioms rowPath
 #print axioms snapshotMember
 #print axioms deleteExact
