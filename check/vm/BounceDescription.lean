@@ -204,6 +204,117 @@ theorem missingByte (n limit bytes : Nat) (bits : Bits)
   by_cases h : bytes < limit <;>
     simp [variableWord,takeRound n bytes bits fits,h,guard,failure,truncated]
 
+-- A single outgoing message has dictionary key zero. All three label
+-- forms encode the entire 15-bit key in one edge.
+def zeroKey (xs : Bits) : Bool :=
+  xs == [true,true,false,true,true,true,true] ||
+  xs == [true,false,true,true,true,true] ++ List.replicate 15 false ||
+  xs == [false] ++ List.replicate 15 true ++ List.replicate 16 false
+
+structure Header where
+  account : Bits
+  clock : Clock
+  total : Nat
+  messages : Nat
+  update : Nat
+  description : Nat
+
+def header (root : Payload) : Option Header := do
+  let [messages,update,description] := root.2 | none
+  let (7,a) ← takeWord 4 root.1 | none
+  guard (256 ≤ a.length)
+  let (lt,b) ← takeWord 64 (a.drop 256)
+  let (_,c) ← takeWord 320 b
+  let (now,d) ← takeWord 32 c
+  let (1,e) ← takeWord 15 d | none
+  let (_,f) ← takeWord 4 e
+  let (total,[false]) ← variableWord 4 16 f | none
+  return ⟨a.take 256,⟨lt,0,now⟩,total,messages,update,description⟩
+
+abbrev Read := Nat → Option Payload
+
+def messages (read : Read) (id : Nat) : Option (Payload × Payload) := do
+  let ([true,true],[src,dict]) ← read id | none
+  let (label,[dst]) ← read dict | none
+  guard (zeroKey label)
+  let input ← read src
+  let output ← read dst
+  return (input,output)
+
+def leaf (read : Read) (id : Nat) : Option Bits := do
+  let (xs,[]) ← read id | none
+  return xs
+
+def receipt (read : Read) (limit requested : Bool) (id : Nat) : Option Receipt := do
+  let (root,refs) ← read id
+  guard (refs.length ≤ 2)
+  let children ← refs.mapM (leaf read)
+  parse limit requested root children
+
+def fees (r : Receipt) :=
+  r.localFee + BurnFlow.Flow.Blackhole.ReturnPhase.gas (phase r.outcome) + fine (phase r.outcome)
+
+def transaction (read : Read) (steps : Nat) (tariff : Tariff)
+    (limit requested : Bool) (root : Payload) : Option Bool := do
+  let h ← header root
+  let (first,last) ← messages read h.messages
+  let r ← receipt read limit requested h.description
+  let input ← getInternal first
+  let valid ← verify read steps tariff h.clock first last r
+  return valid && h.total == fees r && h.account == input.dst.drop 8
+
+variable (read : Read) (steps : Nat) (limit requested : Bool) (root : Payload)
+
+theorem transactionFields (ok : transaction read steps t limit requested root = some true) :
+    ∃ h first last recd input,
+      header root = some h ∧ messages read h.messages = some (first,last) ∧
+      receipt read limit requested h.description = some recd ∧ getInternal first = some input ∧
+      verify read steps t h.clock first last recd = some true ∧
+      h.total = fees recd ∧ h.account = input.dst.drop 8 := by
+  unfold transaction at ok
+  simp only [bind,pure,Option.bind_eq_some_iff,Option.some.injEq,Bool.and_eq_true,
+    beq_iff_eq] at ok
+  obtain ⟨h,hh,⟨first,last⟩,hm,recd,hr,input,hi,valid,hv,⟨v,total⟩,addr⟩ := ok
+  exact ⟨h,first,last,recd,input,hh,hm,hr,hi,v ▸ hv,total,addr⟩
+
+theorem transactionConservation (ok : transaction read steps t limit requested root = some true) :
+    ∃ h first last input output,
+      header root = some h ∧ messages read h.messages = some (first,last) ∧
+      getInternal first = some input ∧ getInternal last = some output ∧
+      h.account = input.dst.drop 8 ∧
+      output.value.value + output.fee.value + h.total = input.value.value := by
+  obtain ⟨h,first,last,recd,input,hh,hm,_,hi,hv,total,addr⟩ :=
+    transactionFields t read steps limit requested root ok
+  obtain ⟨_,i',output,_,_,visited,hi',ho,_,_,_,ha⟩ :=
+    verified recd t read steps h.clock first last hv
+  rw [hi] at hi'
+  cases hi'
+  refine ⟨h,first,last,input,output,hh,hm,hi,ho,addr,?_⟩
+  have credit := conservedCredit recd input output visited (storageView read) t ha
+  rw [total]
+  unfold fees
+  omega
+
+theorem missingPair (h : Header) (decoded : header root = some h)
+    (absent : read h.messages = none) :
+    transaction read steps t limit requested root = none := by
+  simp [transaction,decoded,messages,absent]
+
+theorem missingDescription (h : Header) (decoded : header root = some h)
+    (absent : read h.description = none) :
+    transaction read steps t limit requested root = none := by
+  simp [transaction,decoded,receipt,absent]
+
+#guard zeroKey [true,true,false,true,true,true,true]
+#guard !zeroKey [true,true,true,true,true,true,true]
+#guard zeroKey ([true,false,true,true,true,true] ++ List.replicate 15 false)
+#guard zeroKey ([false] ++ List.replicate 15 true ++ List.replicate 16 false)
+#guard !zeroKey ([false] ++ List.replicate 15 true ++ List.replicate 15 false)
+
+#print axioms transactionFields
+#print axioms transactionConservation
+#print axioms missingPair
+#print axioms missingDescription
 #print axioms variableRound
 #print axioms variableUpper
 #print axioms amountWord
