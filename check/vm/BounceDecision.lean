@@ -303,6 +303,104 @@ private def shared : Table
 #guard walk shared 5 [1,3] [] == none
 #guard ((storagePrices shared 4 1 2 ⟨0,65536,65536,0⟩).map Prices.full) == some 12
 
+-- Each fresh key adds at most four references. Every step consumes
+-- one work item, including duplicate references.
+def Complete (table : Table) (domain : List Nat) :=
+  ∀ k ∈ domain, ∃ c, table k = some c ∧ c.refs.length ≤ 4 ∧ c.refs ⊆ domain
+
+variable (domain : List Nat)
+
+theorem enough (full : Complete db domain) (pending : todo ⊆ domain)
+    (inside : seen ⊆ domain) (unique : seen.Nodup)
+    (budget : todo.length + 4 * domain.length ≤ fuel + 4 * seen.length) :
+    ∃ keys, walk db fuel todo seen = some keys := by
+  induction fuel generalizing todo seen with
+  | zero =>
+    have bound := unique.length_le_of_subset inside
+    have empty : todo.length = 0 := by omega
+    simp [List.eq_nil_of_length_eq_zero empty,walk]
+  | succ n ih =>
+    cases todo with
+    | nil => simp [walk]
+    | cons k ks =>
+      have member : k ∈ domain := pending (by simp)
+      have tail : ks ⊆ domain := fun _ h => pending (by simp [h])
+      simp only [List.length_cons] at budget
+      simp only [walk]
+      split
+      · exact ih ks seen tail inside unique (by omega)
+      · obtain ⟨c,h,arity,refs⟩ := full k member
+        rw [h]
+        apply ih (c.refs ++ ks) (k::seen)
+        · intro i hi
+          exact (List.mem_append.mp hi).elim (fun r => refs r) (fun r => tail r)
+        · intro i hi
+          rcases List.mem_cons.mp hi with rfl|old
+          · exact member
+          · exact inside old
+        · simp_all
+        · simp only [List.length_append,List.length_cons]
+          omega
+
+theorem boundedQuote (full : Complete db domain) (a b : Nat)
+    (ha : a ∈ domain) (hb : b ∈ domain) :
+    ∃ keys : List Nat, keys.Nodup ∧ (∀ k, k ∈ keys ↔ Reach db [a,b] k) ∧
+      storagePrices db (2 + 4 * domain.length) a b t =
+        some (prices t (keys.map (width db)).sum keys.length) := by
+  obtain ⟨keys,h⟩ := enough db (2 + 4 * domain.length) [a,b] [] domain full
+    (by simp [ha,hb]) (by simp) (by simp) (by simp)
+  obtain ⟨nd,exactKeys⟩ := reachableOnce db _ _ _ h
+  exact ⟨keys,nd,exactKeys,by simp [storagePrices,h]⟩
+
+theorem moreFuel (extra : Nat) (ok : walk db fuel todo seen = some result) :
+    walk db (fuel + extra) todo seen = some result := by
+  induction fuel generalizing todo seen with
+  | zero => cases todo <;> simp_all [walk]
+  | succ n ih =>
+    cases todo with
+    | nil => simp_all [walk]
+    | cons k ks =>
+      rw [Nat.succ_add]
+      simp only [walk] at ok ⊢
+      split
+      · rename_i h
+        rw [ite_eq_left h] at ok
+        exact ih _ _ ok
+      · rename_i h
+        rw [ite_eq_right h] at ok
+        cases hd : db k with
+        | none => simp [hd] at ok
+        | some c =>
+          rw [hd] at ok
+          exact ih (c.refs ++ ks) (k::seen) ok
+
+def evaluateGraph (table : Table) (steps original info : Nat) (tariff : Tariff)
+    (read : Nat → Option Payload) (root : Payload) (outcome : Outcome) :=
+  (storagePrices table steps original info tariff).bind fun q => evaluate read root outcome q
+
+include ha hv hm link in
+theorem graphDecision (full : Complete db domain) (i j extra : Nat)
+    (hi : i ∈ domain) (hj : j ∈ domain) (matchFields : matchesInput m e) :
+    ∃ keys : List Nat, keys.Nodup ∧ (∀ k, k ∈ keys ↔ Reach db [i,j] k) ∧
+      evaluateGraph db (2 + 4 * domain.length + extra) i j t lookup (putEnvelope a v) x =
+        some (decideReturn (phase x) (prices t (keys.map (width db)).sum keys.length) e) := by
+  obtain ⟨keys,h⟩ := enough db (2 + 4 * domain.length) [i,j] [] domain full
+    (by simp [hi,hj]) (by simp) (by simp) (by simp)
+  obtain ⟨nd,coverage⟩ := reachableOnce db _ _ _ h
+  refine ⟨keys,nd,coverage,?_⟩
+  unfold evaluateGraph storagePrices
+  rw [moreFuel db _ _ _ _ extra h]
+  exact linkedDecision lookup a v m e x _ ha hv hm link matchFields
+
+private def four : Table := fun _ => some ⟨1,[1,1,1,1]⟩
+#guard walk four 5 [1,1] [] == none
+#guard walk four 6 [1,1] [] == some [1]
+#guard walk four 20 [1,1] [] == some [1]
+
+#print axioms enough
+#print axioms boundedQuote
+#print axioms moreFuel
+#print axioms graphDecision
 #print axioms distinctKeys
 #print axioms walkSpec
 #print axioms minimal
