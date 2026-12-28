@@ -63,7 +63,7 @@ EXPECTED = {
     "vm/IntegerDispatch": 4,
     "vm/IntegerEntry": 5,
     "vm/IntegerStack": 29,
-    "vm/IntegerReopen": 42,
+    "vm/IntegerReopen": 46,
     "vm/AddressStore": 4,
     "vm/AddressBudget": 5,
     "vm/AddressMarker": 7,
