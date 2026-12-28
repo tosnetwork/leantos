@@ -364,4 +364,114 @@ theorem envelopeRound (v : EnvelopeTail) (h : tailValid v) :
 
 #print axioms v2Iff
 #print axioms envelopeRound
+
+-- Fixed-width, most significant bit first.
+def wireNat (xs : List Bool) := xs.foldl (fun n b => 2*n + b.toNat) 0
+
+def wireBits : Nat → Nat → List Bool
+  | 0, _ => []
+  | n+1, x => wireBits n (x/2) ++ [decide (x%2 = 1)]
+
+theorem wireLength (n x : Nat) : (wireBits n x).length = n := by
+  induction n generalizing x with
+  | zero => rfl
+  | succ n ih => simp [wireBits,ih]
+
+theorem wireRound (n x : Nat) (h : x < 2^n) : wireNat (wireBits n x) = x := by
+  induction n generalizing x with
+  | zero => simp at h; subst x; rfl
+  | succ n ih =>
+    rw [Nat.pow_succ] at h
+    have half := ih (x/2) (by omega)
+    unfold wireNat at *
+    simp only [wireBits,List.foldl_append,List.foldl_cons,List.foldl_nil,half]
+    by_cases b : x%2 = 1 <;> simp [b] <;> omega
+
+structure Routing where
+  current : Nat
+  nextHop : Nat
+  width : Nat
+  fee : Nat
+  deriving DecidableEq, Repr
+
+def Routing.valid (a : Routing) : Prop :=
+  a.current ≤ 96 ∧ a.nextHop ≤ 96 ∧ a.width < 16 ∧ a.fee < 2^(8*a.width) ∧
+    (a.width = 0 ∨ 2^(8*(a.width-1)) ≤ a.fee)
+
+instance (a : Routing) : Decidable a.valid := by unfold Routing.valid; infer_instance
+
+def putRoute (a : Routing) :=
+  wireBits 8 a.current ++ wireBits 8 a.nextHop ++ wireBits 4 a.width ++
+    wireBits (8*a.width) a.fee
+
+def getRoute (bits : List Bool) : Option (Routing × List Bool) :=
+  let b := bits.drop 8
+  let c := b.drop 8
+  let d := c.drop 4
+  let n := wireNat (c.take 4)
+  let a : Routing := ⟨wireNat (bits.take 8), wireNat (b.take 8), n, wireNat (d.take (8*n))⟩
+  if 20 + 8*n ≤ bits.length ∧ a.valid then some (a,d.drop (8*n)) else none
+
+theorem wireTake (n x : Nat) (xs : List Bool) :
+    (wireBits n x ++ xs).take n = wireBits n x := by
+  simpa only [wireLength] using List.take_left (l₁ := wireBits n x) (l₂ := xs)
+
+theorem wireDrop (n x : Nat) (xs : List Bool) :
+    (wireBits n x ++ xs).drop n = xs := by
+  simpa only [wireLength] using List.drop_left (l₁ := wireBits n x) (l₂ := xs)
+
+theorem routeRound (a : Routing) (xs : List Bool) (h : a.valid) :
+    getRoute (putRoute a ++ xs) = some (a,xs) := by
+  obtain ⟨cur,nxt,w,fee,minimal⟩ := h
+  have c := wireRound 8 a.current (by omega)
+  have b := wireRound 8 a.nextHop (by omega)
+  have n := wireRound 4 a.width w
+  have f := wireRound _ _ fee
+  simp only [getRoute,putRoute,List.append_assoc,wireDrop,wireTake,c,b,n,f]
+  simp only [List.length_append,wireLength]
+  split
+  · rfl
+  · rename_i bad
+    exact False.elim (bad ⟨by omega,⟨cur,nxt,w,fee,minimal⟩⟩)
+
+#print axioms wireLength
+#print axioms wireRound
+#print axioms wireTake
+#print axioms wireDrop
+#print axioms routeRound
+
+def putRegular (a : Routing) (v : EnvelopeTail) : Payload :=
+  let body := if usesV2 v then putTail v ([],[]) else ([],[v.1])
+  ([false,true,false,usesV2 v] ++ (putRoute a ++ body.1),body.2)
+
+def getRegular (p : Payload) : Option (Routing × EnvelopeTail) := do
+  let false :: true :: false :: v2 :: bits := p.1 | none
+  let (a,rest) ← getRoute bits
+  let v ← readEnvelopeEnd v2 (rest,p.2)
+  return (a,v)
+
+theorem regularRound (a : Routing) (v : EnvelopeTail) (ha : a.valid) (hv : tailValid v) :
+    getRegular (putRegular a v) = some (a,v) := by
+  have h := envelopeRound v hv
+  have empty : getRoute (putRoute a) = some (a,[]) := by simpa using routeRound a [] ha
+  cases e : usesV2 v <;>
+    simp only [e,Bool.false_eq_true,ite_false,ite_true] at h <;>
+    simp [putRegular,e,getRegular,routeRound a _ ha,empty,h]
+
+theorem invalidRoute (a : Routing) (xs : List Bool) (w : a.width < 16)
+    (c : a.current < 256) (n : a.nextHop < 256) (f : a.fee < 2^(8*a.width))
+    (bad : ¬ a.valid) : getRoute (putRoute a ++ xs) = none := by
+  simp only [getRoute,putRoute,List.append_assoc,wireDrop,wireTake,wireRound 8 _ c,
+    wireRound 8 _ n,wireRound 4 _ w,wireRound _ _ f]
+  simp [bad]
+
+#guard getRoute (putRoute ⟨96,0,0,0⟩) = some (⟨96,0,0,0⟩,[])
+#guard getRoute (putRoute ⟨97,0,0,0⟩) = none
+#guard getRoute (putRoute ⟨0,97,0,0⟩) = none
+#guard getRoute (putRoute ⟨0,96,2,255⟩) = none
+#guard getRoute (putRoute ⟨0,96,2,256⟩) = some (⟨0,96,2,256⟩,[])
+#guard getRoute (putRoute ⟨0,96,15,2^120-1⟩) = some (⟨0,96,15,2^120-1⟩,[])
+
+#print axioms regularRound
+#print axioms invalidRoute
 end Machine.AddressStore

@@ -2702,3 +2702,11 @@ bits and references. readEnvelopeEnd models complete consumption on
 the common standard-address subset. It requires tag 4 when both fields
 are absent and tag 5 otherwise. The caller supplies the decoded tag
 choice. The routing prefix and the referenced message remain opaque.
+
+AddressStore.regularRound adds the tag, two regular intermediate
+addresses and the forwarding fee to the envelope ending. Each address
+uses an eight-bit field with value 0 through 96. The fee uses a four-bit
+byte count and the shortest unsigned big-endian representation, with
+zero encoded by an empty amount. The round trip covers both tags and
+the standard metadata subset. Simple and extended routing addresses
+and the contents of the referenced message are outside this theorem.
