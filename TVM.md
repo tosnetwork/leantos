@@ -2893,6 +2893,8 @@ Given accurate old counts and active layouts, `ordinaryReuse` characterizes acce
 
 For a successful nonempty scan, `earliestMember` exhibits a 352-bit path attaining the minimum and `memberBound` bounds every member by its referenced message creation time. The inline enqueue timestamp can differ. `queueSummary` also recognizes the empty wrapper with a zero augmentation and no references.
 
+`queueDelete` compares the complete ordered key and inline value lists of two supplied snapshots. Enumeration and path membership agree in both directions. Acceptance removes the specified key and preserves every other key and inline value, including when the target is absent. Augmentation values and the authenticity of referenced cells require separate checks.
+
 For ordinary cells on a supplied acyclic graph, `ordinaryRows` produces one storage dictionary entry per reachable identity. It counts every root occurrence and every reference from each distinct reachable parent, with 32-bit positive counts and zero Merkle depth. It checks key width but assumes key identity and ordinary cell kind. This does not encode the dictionary trie or compute its root hash.
 
 `trieNodes` sorts ordinary storage rows by their 256-bit keys, builds the binary dictionary and emits node bits in preorder. `labelCost` bounds the chosen encoding by each applicable label form. Successful builds preserve leaf count and have twice that many nodes minus one.

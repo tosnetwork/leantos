@@ -2016,6 +2016,129 @@ theorem emptySummary (wrapper : Nat) (t : Nat) :
     simp only [h,false_and,iff_false]
     intro bad
     exact List.not_mem_nil (minimumWitness read wrapper _ bad).1
+
+abbrev QueueRow := Bits × Payload
+
+def prependEdge (label : Bits) (bit : Bool) (row : QueueRow) : QueueRow :=
+  (label ++ bit::row.1,row.2)
+
+def queueRows (table : Read) : Nat → Nat → Nat → Option (List QueueRow)
+  | 0,_,_ => none
+  | fuel+1,n,node => do
+    let (bits,refs) ← table node
+    let (label,rest) ← readLabel n bits
+    if label.length = n then
+      guard (64 ≤ rest.length)
+      return [(label,rest.drop 64,refs)]
+    else
+      let [left,right] := refs | none
+      guard (label.length < n ∧ rest.length = 64)
+      let a ← queueRows table fuel (n-label.length-1) left
+      let b ← queueRows table fuel (n-label.length-1) right
+      return a.map (prependEdge label false) ++ b.map (prependEdge label true)
+
+theorem pathInRows {node : Nat} {key : Bits} {value : Payload}
+    (path : QueuePath read node key value) (fuel : Nat) (rows : List QueueRow)
+    (ok : queueRows read fuel key.length node = some rows) : (key,value) ∈ rows := by
+  induction path generalizing fuel rows with
+  | leaf h l a =>
+    cases fuel with
+    | zero => simp [queueRows] at ok
+    | succ fuel =>
+      simp [queueRows,h,l,guard,← a] at ok
+      subst rows
+      simp
+  | @fork node bits left right label aug bit tail value h l a child ih =>
+    cases fuel with
+    | zero => simp [queueRows] at ok
+    | succ fuel =>
+      have small : label.length < (label ++ bit::tail).length := by simp
+      have size : (label ++ bit::tail).length - label.length - 1 = tail.length := by simp
+      simp only [queueRows,h,l,ite_eq_right (Nat.ne_of_lt small),size,bind,pure,Option.bind_some] at ok
+      simp [guard,a,Option.bind_eq_some_iff] at ok
+      obtain ⟨x,hx,y,hy,rfl⟩ := ok
+      cases bit
+      · exact List.mem_append_left _ (List.mem_map.mpr ⟨(tail,value),ih fuel x hx,rfl⟩)
+      · exact List.mem_append_right _ (List.mem_map.mpr ⟨(tail,value),ih fuel y hy,rfl⟩)
+
+theorem rowPath (fuel n node : Nat) (rows : List QueueRow) (key : Bits) (value : Payload)
+    (ok : queueRows read fuel n node = some rows) (mem : (key,value) ∈ rows) :
+    key.length = n ∧ QueuePath read node key value := by
+  induction fuel generalizing n node rows key with
+  | zero => simp [queueRows] at ok
+  | succ fuel ih =>
+    simp [queueRows,bind,pure,Option.bind_eq_some_iff] at ok
+    obtain ⟨bits,refs,h,label,rest,l,r⟩ := ok
+    split at r
+    · rename_i size
+      simp [guard,Option.bind_eq_some_iff] at r
+      obtain ⟨enough,rfl⟩ := r
+      simp at mem
+      obtain ⟨rfl,rfl⟩ := mem
+      subst n
+      exact ⟨rfl,.leaf (aug := rest.take 64) h (by simpa using l) (by simp [enough])⟩
+    · split at r <;> try contradiction
+      simp [guard,Option.bind_eq_some_iff] at r
+      obtain ⟨⟨small,width⟩,a,ha,b,hb,rfl⟩ := r
+      rcases List.mem_append.mp mem with left | right
+      · obtain ⟨⟨k,v⟩,m,e⟩ := List.mem_map.mp left
+        simp [prependEdge] at e
+        obtain ⟨rfl,rfl⟩ := e
+        obtain ⟨hk,path⟩ := ih _ _ _ k ha m
+        have size : (label ++ false::k).length = n := by simp; omega
+        exact ⟨size,.fork h (by rw [size]; exact l) width path⟩
+      · obtain ⟨⟨k,v⟩,m,e⟩ := List.mem_map.mp right
+        simp [prependEdge] at e
+        obtain ⟨rfl,rfl⟩ := e
+        obtain ⟨hk,path⟩ := ih _ _ _ k hb m
+        have size : (label ++ true::k).length = n := by simp; omega
+        exact ⟨size,.fork h (by rw [size]; exact l) width path⟩
+
+def queueSnapshot (table : Read) (wrapper : Nat) : Option (List QueueRow) :=
+  match table wrapper with
+  | some (true::aug,[root]) => if aug.length = 64 then queueRows table 353 352 root else none
+  | some (false::aug,[]) => if aug = List.replicate 64 false then some [] else none
+  | _ => none
+
+theorem snapshotMember (wrapper : Nat) (rows : List QueueRow) (key : Bits) (value : Payload)
+    (ok : queueSnapshot read wrapper = some rows) :
+    (key,value) ∈ rows ↔ queueMember read wrapper key value = true := by
+  unfold queueSnapshot at ok
+  split at ok <;> try contradiction
+  · rename_i aug root h
+    split at ok <;> try contradiction
+    rename_i size
+    rw [queueMemberExact read wrapper root aug key value h]
+    constructor
+    · intro mem
+      obtain ⟨n,path⟩ := rowPath read _ _ _ _ _ _ ok mem
+      exact ⟨n,size,path⟩
+    · rintro ⟨n,_,path⟩
+      rw [← n] at ok
+      exact pathInRows read path _ _ ok
+  · rename_i aug h
+    split at ok <;> try contradiction
+    cases ok
+    simp [queueMember,h]
+
+/-- Compare full snapshots. Repeating a deletion of a missing key is a no-op. -/
+def queueDelete (before after : Read) (oldRoot newRoot : Nat) (key : Bits) : Option Bool := do
+  let xs ← queueSnapshot before oldRoot
+  let ys ← queueSnapshot after newRoot
+  return key.length == 352 && ys == xs.filter (fun row => row.1 != key)
+
+theorem deleteExact (before after : Read) (oldRoot newRoot : Nat) (key k : Bits)
+    (value : Payload) (ok : queueDelete before after oldRoot newRoot key = some true) :
+    queueMember after newRoot k value = true ↔
+      queueMember before oldRoot k value = true ∧ k ≠ key := by
+  simp [queueDelete,bind,pure,Option.bind_eq_some_iff] at ok
+  obtain ⟨xs,h,g,_⟩ := ok
+  rw [← snapshotMember before _ _ _ _ h,← snapshotMember after _ _ _ _ g]
+  simp
+#print axioms pathInRows
+#print axioms rowPath
+#print axioms snapshotMember
+#print axioms deleteExact
 #print axioms pathTime
 #print axioms timePath
 #print axioms earliestMember
