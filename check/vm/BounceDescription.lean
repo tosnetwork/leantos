@@ -159,6 +159,55 @@ theorem verified (read : Nat → Option Payload) (steps : Nat) (clock : Clock)
 #guard variableWord 3 7 (wireBits 3 1 ++ wireBits 8 1) == some (1,[])
 #guard (parse false true [] []).isNone
 
+def encodeWord (n bytes value : Nat) := wireBits n bytes ++ wireBits (8*bytes) value
+
+theorem variableRound (n limit bytes value : Nat) (tail : Bits)
+    (size : bytes < limit) (width : limit ≤ 2^n)
+    (fits : value < 2^(8*bytes)) (canonical : bytes = 0 ∨ 2^(8*(bytes-1)) ≤ value) :
+    variableWord n limit (encodeWord n bytes value ++ tail) = some (value,tail) := by
+  have small := Nat.lt_of_lt_of_le size width
+  simp [variableWord,encodeWord,List.append_assoc,takeRound n bytes _ small,
+    takeRound _ _ _ fits,canonical,size,guard]
+
+theorem variableUpper (n limit : Nat) (xs : Bits) (value : Nat) (tail : Bits)
+    (ok : variableWord n limit xs = some (value,tail)) :
+    ∃ bytes, bytes < limit ∧ xs.length = n + 8*bytes + tail.length := by
+  unfold variableWord at ok
+  cases h : takeWord n xs with
+  | none => simp [h] at ok
+  | some p =>
+    obtain ⟨bytes,rest⟩ := p
+    by_cases size : bytes < limit
+    · cases g : takeWord (8*bytes) rest with
+      | none => simp [h,size,guard,g] at ok
+      | some p =>
+        obtain ⟨v,t⟩ := p
+        simp [h,size,guard,g] at ok
+        unfold takeWord at h g
+        split at h <;> simp_all
+        split at ok <;> simp [failure] at ok
+        refine ⟨bytes,size,?_⟩
+        rw [← ok.2,← g.2.2,← h.2]
+        rw [← h.2,List.length_drop] at g
+        simp only [List.length_drop]
+        omega
+    · simp [h,size,guard,failure] at ok
+
+theorem amountWord (a : Amount) (tail : Bits) (valid : a.valid) :
+    variableWord 4 16 (putAmount a ++ tail) = some (a.value,tail) := by
+  exact variableRound 4 16 a.width a.value tail valid.1 (by decide) valid.2.1 valid.2.2
+
+theorem missingByte (n limit bytes : Nat) (bits : Bits)
+    (fits : bytes < 2^n) (short : bits.length < 8*bytes) :
+    variableWord n limit (wireBits n bytes ++ bits) = none := by
+  have truncated : takeWord (8*bytes) bits = none := by simp [takeWord,show ¬8*bytes ≤ bits.length by omega]
+  by_cases h : bytes < limit <;>
+    simp [variableWord,takeRound n bytes bits fits,h,guard,failure,truncated]
+
+#print axioms variableRound
+#print axioms variableUpper
+#print axioms amountWord
+#print axioms missingByte
 #print axioms exactFields
 #print axioms conservedCredit
 #print axioms measuredPrice

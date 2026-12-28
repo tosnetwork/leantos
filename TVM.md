@@ -2809,3 +2809,8 @@ already capped fine. State-limit and request flags are supplied.
 Unobserved fields such as VM state hashes are skipped by width.
 The proofs cover successful verification and selected parsing rules,
 not arbitrary transactions or authentication of the supplied cells.
+
+The description parser has round-trip and truncation results for
+canonical variable-width words, including compatibility with the
+internal message amount encoder. A successful parse consumes the length
+prefix and eight bits per declared byte, leaving the suffix untouched.
