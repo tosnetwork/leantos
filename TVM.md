@@ -2866,3 +2866,5 @@ for special accounts and equal the transaction time otherwise. The
 same special flag drives both this check and the rent exemption.
 
 For ordinary active accounts without extra currencies, `metered` recounts both storage slices from last_trans_lt through StateInit and their distinct reachable children before accepting the fee check. Absent accounts carry no statistics. Keys and payloads are supplied, and this does not validate hashes, incremental cache updates or special cell semantics.
+
+Given correct old counts and unchanged ordered references over one shared table, `adjustExact` proves that replacing the root width gives the same result as recounting. `adjustedUsage` relates this to the decoded active post-state. A changed reference requires a separate recount. This does not show which path the runtime selected or establish cache validity.
