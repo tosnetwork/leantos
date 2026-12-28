@@ -628,4 +628,166 @@ theorem envelopeLimit (a : PathFields) (v : EnvelopeTail) (ha : a.valid) (hv : t
   split <;> simp [putTail] <;> omega
 
 #print axioms envelopeLimit
+
+-- Internal message subset with standard endpoints, no extra currencies
+-- and no StateInit. Inline bodies preserve all remaining references.
+structure Amount where
+  width : Nat
+  value : Nat
+  deriving DecidableEq, Repr
+
+def Amount.valid (a : Amount) :=
+  a.width < 16 ∧ a.value < 2^(8*a.width) ∧
+  (a.width = 0 ∨ 2^(8*(a.width-1)) ≤ a.value)
+
+def putAmount (a : Amount) :=
+  wireBits 4 a.width ++ wireBits (8*a.width) a.value
+
+def getAmount (xs : List Bool) : Option (Amount × List Bool) :=
+  let w := wireNat (xs.take 4)
+  let rest := xs.drop 4
+  let x := wireNat (rest.take (8*w))
+  if 4+8*w ≤ xs.length ∧ (w = 0 ∨ 2^(8*(w-1)) ≤ x) then
+    some (⟨w,x⟩,rest.drop (8*w))
+  else none
+
+theorem amountRound (a : Amount) (xs : List Bool) (h : a.valid) :
+    getAmount (putAmount a ++ xs) = some (a,xs) := by
+  obtain ⟨w,f,m⟩ := h
+  simp only [getAmount,putAmount,List.append_assoc,wireTake,wireDrop,
+    wireRound 4 _ w,wireRound _ _ f]
+  simp [m,wireLength]
+
+def putEndpoint (a : List Bool) := [true,false,false] ++ a
+def getEndpoint (xs : List Bool) : Option (List Bool × List Bool) :=
+  if xs.take 3 = [true,false,false] ∧ 267 ≤ xs.length then
+    some ((xs.drop 3).take 264,(xs.drop 3).drop 264)
+  else none
+
+theorem endpointRound (a xs : List Bool) (h : a.length = 264) :
+    getEndpoint (putEndpoint a ++ xs) = some (a,xs) := by
+  simp [getEndpoint,putEndpoint,← h]
+
+inductive MsgBody where
+  | inlineData (p : Payload)
+  | child (ref : Nat)
+  deriving DecidableEq, Repr
+
+def putBody : MsgBody → Payload
+  | .inlineData (bits,rs) => (false :: false :: bits,rs)
+  | .child i => ([false,true],[i])
+
+def getBody : Payload → Option MsgBody
+  | (false :: false :: xs,rs) => some (.inlineData (xs,rs))
+  | ([false,true],[i]) => some (.child i)
+  | _ => none
+
+theorem bodyRound (b : MsgBody) : getBody (putBody b) = some b := by
+  cases b <;> rfl
+
+structure Internal where
+  ihrDisabled : Bool
+  bounce : Bool
+  bounced : Bool
+  src : List Bool
+  dst : List Bool
+  value : Amount
+  flags : Amount
+  fee : Amount
+  created : List Bool
+  body : MsgBody
+  deriving DecidableEq, Repr
+
+def Internal.valid (m : Internal) :=
+  m.src.length = 264 ∧ m.dst.length = 264 ∧ m.value.valid ∧
+    m.flags.valid ∧ m.fee.valid ∧ m.created.length = 96
+
+def putInternal (m : Internal) : Payload :=
+  (false :: m.ihrDisabled :: m.bounce :: m.bounced ::
+    (putEndpoint m.src ++ (putEndpoint m.dst ++ (putAmount m.value ++
+      false :: (putAmount m.flags ++ (putAmount m.fee ++
+        (m.created ++ (putBody m.body).1)))))),(putBody m.body).2)
+
+def getInternal (p : Payload) : Option Internal := do
+  let false :: ihr :: b :: bounced :: xs := p.1 | none
+  let (src,x) ← getEndpoint xs
+  let (dst,y) ← getEndpoint x
+  let (value,false :: z) ← getAmount y | none
+  let (flags,u) ← getAmount z
+  let (fee,t) ← getAmount u
+  guard (96 ≤ t.length)
+  let body ← getBody (t.drop 96,p.2)
+  return ⟨ihr,b,bounced,src,dst,value,flags,fee,t.take 96,body⟩
+
+theorem internalRound (m : Internal) (h : m.valid) :
+    getInternal (putInternal m) = some m := by
+  obtain ⟨s,d,v,g,f,t⟩ := h
+  simp only [getInternal,putInternal,endpointRound _ _ s,endpointRound _ _ d,
+    amountRound _ _ v,amountRound _ _ g,amountRound _ _ f,Bind.bind,Option.bind]
+  cases e : m.body <;> simp [← t,guard,putBody,getBody,← e]
+
+
+def openMessage (lookup : Nat → Option Payload) (root : Payload) :
+    Option (PathFields × EnvelopeTail × Internal) := do
+  let (a,v) ← getEnvelope root
+  let cell ← lookup v.1
+  let m ← getInternal cell
+  return (a,v,m)
+
+theorem linkedRound (lookup : Nat → Option Payload) (a : PathFields)
+    (v : EnvelopeTail) (m : Internal) (ha : a.valid) (hv : tailValid v)
+    (hm : m.valid) (link : lookup v.1 = some (putInternal m)) :
+    openMessage lookup (putEnvelope a v) = some (a,v,m) := by
+  simp [openMessage,allRoutes a v ha hv,link,internalRound m hm]
+
+theorem missingMessage (lookup : Nat → Option Payload) (a : PathFields)
+    (v : EnvelopeTail) (ha : a.valid) (hv : tailValid v) (missing : lookup v.1 = none) :
+    openMessage lookup (putEnvelope a v) = none := by
+  simp [openMessage,allRoutes a v ha hv,missing]
+
+theorem internalSize (m : Internal) (h : m.valid) :
+    (putInternal m).1.length = 647 + 8*(m.value.width + m.flags.width + m.fee.width) +
+      (putBody m.body).1.length := by
+  obtain ⟨s,d,_,_,_,t⟩ := h
+  simp [putInternal,putEndpoint,putAmount,wireLength,s,d,t]
+  omega
+
+#guard getBody ([false,true],[42]) = some (.child 42)
+#guard getBody ([false,true],[]) = none
+#guard getBody ([false,true],[42,43]) = none
+#guard getBody ([false,true,true],[42]) = none
+#guard getBody ([false,false,true],[42]) = some (.inlineData ([true],[42]))
+
+#print axioms amountRound
+#print axioms endpointRound
+#print axioms bodyRound
+#print axioms internalRound
+#print axioms linkedRound
+#print axioms missingMessage
+#print axioms internalSize
+
+def fitsCell (p : Payload) := p.1.length ≤ 1023 ∧ p.2.length ≤ 4
+
+theorem inlineFits (m : Internal) (h : m.valid) (p : Payload)
+    (b : m.body = .inlineData p) :
+    fitsCell (putInternal m) ↔
+      8*(m.value.width + m.flags.width + m.fee.width) + p.1.length ≤ 374 ∧
+      p.2.length ≤ 4 := by
+  unfold fitsCell
+  rw [internalSize m h]
+  simp only [putInternal,b,putBody,List.length_cons]
+  omega
+
+theorem childFits (m : Internal) (h : m.valid) (i : Nat) (b : m.body = .child i) :
+    fitsCell (putInternal m) := by
+  have v := h.2.2.1.1
+  have g := h.2.2.2.1.1
+  have f := h.2.2.2.2.1.1
+  unfold fitsCell
+  rw [internalSize m h]
+  simp [putInternal,b,putBody]
+  omega
+
+#print axioms inlineFits
+#print axioms childFits
 end Machine.AddressStore
