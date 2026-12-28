@@ -2670,6 +2670,13 @@ unchanged. After a funded setup, replay the body with the remaining
 budget, setup keys and emitted stack entries. Add setup expenditure to
 the resulting charge and to the singleton failure stack on exhaustion.
 
+SpecialMeter compares immediate and delayed exhaustion checks on CF23
+early rejection after three setup instructions. The attempted charges
+differ exactly at budgets 80 through 579. Capping at the transaction
+limit gives the same billed gas after a funded prefix. The fee theorem
+uses a common linear price and excludes flat fees. Equal fees do not
+imply identical receipts or transaction roots.
+
 QuietProjection models an isolated cold XLOADQ refusal on a cell with
 an optional DROP of the flag. The current OpenCell projection keeps
 only zero, while the stack effect in doc/tvm.tex (D73B) retains the
