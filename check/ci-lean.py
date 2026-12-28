@@ -59,7 +59,7 @@ EXPECTED = {
     "elector/Elector": 13,
     "bridge/ElectionCommand": 11,
     "vm/Machine": 2094,
-    "vm/IntegerPriority": 9,
+    "vm/IntegerPriority": 12,
     "vm/IntegerDispatch": 4,
     "vm/IntegerEntry": 5,
     "vm/IntegerStack": 29,
