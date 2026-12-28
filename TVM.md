@@ -2493,3 +2493,17 @@ positive store gas price and differing store decisions, the projections
 first differ at 81 gas for quiet stores and 111 for strict stores.
 The former can differ in balance alone before the marker is committed.
 The latter can differ in data alone at exactly 111.
+
+### Exhaustion arguments and equal account projections
+
+[AddressHistory.lean](check/vm/AddressHistory.lean) models the optional
+exhaustion argument as the prefix plus the attempted gas. For opposite
+store decisions under the AddressFollow assumptions, the projected data
+and balance agree while the arguments differ exactly at budgets 62
+through 110 for strict stores and 80 for quiet stores. At the quiet
+boundary, one path returns early while the other exhausts its budget.
+
+This theorem concerns the argument and projected account. It does not
+assert that serialized transactions differ only in this field. Step
+counts and exit codes can also differ. A subsequent transaction can
+carry the previous transaction hash even when account data agree.
