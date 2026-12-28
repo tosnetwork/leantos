@@ -1276,6 +1276,68 @@ theorem ordinaryOutput (hash : Bits → BitVec 256) (read : Read) (steps thresho
 #guard matchesRebuild (fun _ => 0) 26 25 none none
 #guard !matchesRebuild (fun _ => 7) 26 26 (some (.leaf (wireBits 256 0) (1,0))) (some 8)
 #guard matchesRebuild (fun _ => 7) 26 26 (some (.leaf (wireBits 256 0) (1,0))) (some 7)
+
+section
+variable {hash : Bits → BitVec 256} {rd : Read} {fuel limitN : Nat}
+  {p q : Payload} {x y : Bits} {i j k l m n d v c w u z : Nat} {before after : Option Nat}
+  (hp : rawLayout p = some ((.active x i j k c w,u),before))
+  (hq : rawLayout q = some ((.active y l m n d v,z),after))
+  (counted : recount rd fuel u p.2 = some (c,w))
+include hp hq counted
+
+theorem ordinaryReuse (reuse : needsFull true false before.isSome c p.2 q.2 = false) :
+    checkOrdinary hash rd fuel true false limitN p q = some true ↔
+      recount rd fuel z q.2 = some (d,v) ∧ after = before := by
+  have e := outputExact rd fuel c w true false u z limitN before after p q x y i j k l m n d v hp hq counted
+  rw [reuse,reusedDictionary] at e
+  rw [← e]
+  cases a : checkOutput rd fuel true false limitN p q with
+  | none => simp [checkOrdinary,a]
+  | some b => cases b <;> simp [checkOrdinary,a,hp,hq,reuse]
+
+variable (full : needsFull true false before.isSome c p.2 q.2 = true)
+include full
+
+theorem ordinaryBelow (small : d < limitN) :
+    checkOrdinary hash rd fuel true false limitN p q = some true ↔
+      recount rd fuel z q.2 = some (d,v) ∧ after = none ∧
+        (ordinaryRows rd fuel q.2).isSome = true := by
+  have e := outputExact rd fuel c w true false u z limitN before after p q x y i j k l m n d v hp hq counted
+  rw [full] at e
+  have r : checkOrdinary hash rd fuel true false limitN p q = some true ↔
+      checkOutput rd fuel true false limitN p q = some true ∧
+      verifyRebuild hash rd fuel q.2 limitN d after = some true := by
+    cases a : checkOutput rd fuel true false limitN p q with
+    | none => simp [checkOrdinary,a]
+    | some b => cases b <;> simp [checkOrdinary,a,hp,hq,full]
+  rw [r,e]
+  cases a : ordinaryRows rd fuel q.2 with
+  | none => simp [verifyRebuild,a]
+  | some rows =>
+    obtain ⟨t,b,_⟩ := ordinaryTotal rd fuel q.2 rows a
+    cases after <;> simp [verifyRebuild,a,b,matchesRebuild,dictionaryOK,Nat.not_le.mpr small]
+
+theorem ordinaryGraph (large : limitN ≤ d) :
+    checkOrdinary hash rd fuel true false limitN p q = some true ↔
+      recount rd fuel z q.2 = some (d,v) ∧
+      ∃ rows t ks, ordinaryRows rd fuel q.2 = some rows ∧ checkedBuild rows = some (some t) ∧
+        after = some (storedRoot hash t) ∧ walk (storageView rd) fuel q.2 [] = some ks ∧
+        ∀ key refs depth, key < 2^256 →
+          (t.find (wireBits 256 key) = some (refs,depth) ↔
+            Reach (storageView rd) q.2 key ∧
+            refs = (incoming (storageView rd) q.2 ks).count key ∧ depth = 0) := by
+  rw [ordinaryOutput c w u z before after hash rd fuel limitN p q x y i j k l m n d v hp hq full large,
+      outputExact rd fuel c w true false u z limitN before after p q x y i j k l m n d v hp hq counted,full]
+  constructor
+  · rintro ⟨⟨ok,_⟩,rows,t,a,b,h⟩
+    obtain ⟨ks,s,f⟩ := graphLookup rd fuel q.2 rows (some t) a b
+    exact ⟨ok,rows,t,ks,a,b,h,s,f⟩
+  · rintro ⟨ok,rows,t,ks,a,b,h,_⟩
+    exact ⟨⟨ok,by simp [dictionaryOK,h,large]⟩,rows,t,a,b,h⟩
+end
+#print axioms ordinaryReuse
+#print axioms ordinaryBelow
+#print axioms ordinaryGraph
 #print axioms matchesAbove
 #print axioms matchesBelow
 #print axioms matchesPresence
