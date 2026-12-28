@@ -904,6 +904,13 @@ remaining proof, build and tool provenance records.
   three DROPs to inspect the untouched copy, yields equal replies at
   every budget. This compares two return policies for valid ordinary
   builders. Native sharing and bytecode decoding are outside the proof.
+* StoreOrder.Aliases.retryGap starts with a four-reference destination
+  and decoded builder operands. After two quiet failures, DROP removes
+  the flag, SWAP aligns CF1D, and DROP NEWC CF19 replaces the destination.
+  The projected child contents differ exactly for a nonempty source and
+  at least 763 gas with the recorded setup fees. The projection tracks
+  child contents and the untouched stack, excluding serialization and
+  transaction effects. The threshold is specific to this program.
 
 * C8, C9, CE, CF30–CF33, CF35–CF3F and CF50 cover builder creation,
   slice appends, conversion, occupied and free space, depth and capacity
