@@ -2781,3 +2781,11 @@ original amount, reconstructed quote and supplied execution outcome.
 Passing implies conservation and, for a bounce-enabled input of the
 same amount, a send decision. This does not authenticate the sender,
 match transaction identities or derive the execution outcome.
+
+`checkPair` checks both wire messages for a full-body new-format reply
+with standard addresses unchanged by rewriting. It compares the resolved
+original payload, reversed endpoints, original amount and timestamps,
+low flag bits, failure phase, reply clock and accounting. Transaction
+start, previous output count, current time and execution outcome are
+supplied. It does not validate the exit code, compute metadata or cell
+identities, or establish that the pair belongs to a particular block.

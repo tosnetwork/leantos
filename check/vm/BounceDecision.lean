@@ -500,6 +500,109 @@ theorem checkDecoded (cell body : Payload) (decoded : getInternal cell = some m)
       m.bounced = true ∧ m.bounce = false ∧ triggers x = true ∧
       m.value.value + cost x q = o.value.value ∧ m.fee.value + mine q = q.full := by
   simp [checkReply,decoded,found,priced,balancedIff]
+structure Clock where
+  start : Nat
+  prior : Nat
+  now : Nat
+
+def Clock.logical (clock : Clock) := clock.start + 1 + clock.prior
+
+def stamp (lt sec : Nat) := wireBits 64 lt ++ wireBits 32 sec
+
+def phaseNumber : Outcome → Nat
+  | .skipped => 0
+  | .failed _ => 1
+  | .action .. => 2
+
+-- Full-body new-format replies with standard addresses unchanged by
+-- destination rewriting. Compare payloads including reference order.
+def paired (input output : Internal) (origin : Origin) (fee : Prices)
+    (outcome : Outcome) (clock : Clock) : Bool :=
+  input.bounce && output.ihrDisabled &&
+  input.flags.value % 4 == 3 && output.flags.value == 3 &&
+  output.src == input.dst && output.dst == input.src &&
+  input.value == origin.value && input.created == stamp origin.lt origin.atSec &&
+  decide (clock.logical < 2^64) && decide (clock.now < 2^32) &&
+  output.created == stamp clock.logical clock.now &&
+  balanced output origin fee outcome
+
+def checkPair (read : Nat → Option Payload) (steps : Nat) (tariff : Tariff)
+    (outcome : Outcome) (clock : Clock) (first last : Payload) : Option Bool := do
+  let input ← getInternal first
+  let output ← getInternal last
+  let body ← resolveBody read output.body
+  let header ← getBounce body
+  let original ← read header.original
+  let source ← resolveBody read input.body
+  let (origin,fee) ← priceBody read steps tariff body
+  return original == source && header.phase == phaseNumber outcome &&
+    paired input output origin fee outcome clock
+
+variable (input output : Internal) (clock : Clock)
+
+theorem pairedIff :
+    paired input output o q x clock = true ↔
+    input.bounce = true ∧ output.ihrDisabled = true ∧
+    input.flags.value % 4 = 3 ∧ output.flags.value = 3 ∧
+    output.src = input.dst ∧ output.dst = input.src ∧
+    input.value = o.value ∧ input.created = stamp o.lt o.atSec ∧
+    clock.logical < 2^64 ∧ clock.now < 2^32 ∧
+    output.created = stamp clock.logical clock.now ∧ balanced output o q x = true := by
+  simp [paired,and_assoc]
+
+theorem pairedAccounting (ok : paired input output o q x clock = true) :
+    resolve x q input = .sent ∧
+    output.value.value + output.fee.value + paid (phase x) q = input.value.value := by
+  obtain ⟨en,_,_,_,_,_,same,_,_,_,_,bal⟩ := (pairedIff x q o input output clock).mp ok
+  rw [same]
+  exact ⟨acceptedSent output x q o input en (by rw [same]) bal,accounted output x q o bal⟩
+
+theorem pairedTime (ok : paired input output o q x clock = true) :
+    wireNat (output.created.take 64) = clock.logical ∧
+    wireNat (output.created.drop 64) = clock.now := by
+  obtain ⟨_,_,_,_,_,_,_,_,lt,sec,time,_⟩ := (pairedIff x q o input output clock).mp ok
+  rw [time]
+  simp only [stamp,wireTake,wireDrop,wireRound _ _ lt,wireRound _ _ sec,and_self]
+
+theorem checkedPair (first last : Payload)
+    (ok : checkPair lookup fuel t x clock first last = some true) :
+    ∃ i r body header original origin fee,
+      getInternal first = some i ∧ getInternal last = some r ∧
+      resolveBody lookup r.body = some body ∧ getBounce body = some header ∧
+      lookup header.original = some original ∧ resolveBody lookup i.body = some original ∧
+      header.phase = phaseNumber x ∧ priceBody lookup fuel t body = some (origin,fee) ∧
+      paired i r origin fee x clock = true := by
+  unfold checkPair at ok
+  cases hi : getInternal first with
+  | none => simp [hi] at ok
+  | some i =>
+    cases hr : getInternal last with
+    | none => simp [hi,hr] at ok
+    | some r =>
+      cases hb : resolveBody lookup r.body with
+      | none => simp [hi,hr,hb] at ok
+      | some body =>
+        cases hh : getBounce body with
+        | none => simp [hi,hr,hb,hh] at ok
+        | some header =>
+          cases hs : lookup header.original with
+          | none => simp [hi,hr,hb,hh,hs] at ok
+          | some original =>
+            cases hp : resolveBody lookup i.body with
+            | none => simp [hi,hr,hb,hh,hs,hp] at ok
+            | some source =>
+              cases hq : priceBody lookup fuel t body with
+              | none => simp [hi,hr,hb,hh,hq] at ok
+              | some pair =>
+                obtain ⟨origin,fee⟩ := pair
+                simp [hi,hr,hb,hh,hs,hp,hq] at ok
+                exact ⟨i,r,body,header,original,origin,fee,rfl,rfl,hb,hh,hs,
+                  by rw [ok.1.1,hp],ok.1.2,hq,ok.2⟩
+
+#print axioms pairedIff
+#print axioms pairedAccounting
+#print axioms pairedTime
+#print axioms checkedPair
 #print axioms balancedIff
 #print axioms accounted
 #print axioms acceptedSent
