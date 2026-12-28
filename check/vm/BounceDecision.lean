@@ -599,6 +599,78 @@ theorem checkedPair (first last : Payload)
                 exact ⟨i,r,body,header,original,origin,fee,rfl,rfl,hb,hh,hs,
                   by rw [ok.1.1,hp],ok.1.2,hq,ok.2⟩
 
+-- Phase fields read from the transaction description. The gas counter
+-- is distinct from the monetary gas charge in Outcome.
+inductive Failure where
+  | skipped (reason : Nat)
+  | compute (exitCode : Int) (counters : Compute)
+  | action (resultCode : Int) (counters : Compute)
+
+def Failure.header (original info : Nat) : Failure → Bounce
+  | .skipped reason => ⟨original,info,0,-(reason : Int),none⟩
+  | .compute code counters => ⟨original,info,1,code,some counters⟩
+  | .action code counters => ⟨original,info,2,code,some counters⟩
+
+def matchesFailure (failure : Failure) (header : Bounce) (outcome : Outcome) :=
+  header == failure.header header.original header.info &&
+  header.phase == phaseNumber outcome
+
+def checkTrace (read : Nat → Option Payload) (steps : Nat) (tariff : Tariff)
+    (outcome : Outcome) (clock : Clock) (failure : Failure) (first last : Payload) :
+    Option Bool := do
+  let valid ← checkPair read steps tariff outcome clock first last
+  let output ← getInternal last
+  let body ← resolveBody read output.body
+  let header ← getBounce body
+  return valid && matchesFailure failure header outcome
+
+variable (failure : Failure)
+
+theorem skippedIff (reason : Nat) :
+    matchesFailure (.skipped reason) b .skipped = true ↔
+      b.phase = 0 ∧ b.code = -(reason : Int) ∧ b.compute = none := by
+  cases b
+  simp [matchesFailure,Failure.header,phaseNumber,and_comm,and_left_comm]
+
+theorem computeIff (code : Int) (counters : Compute) (charge : Nat) :
+    matchesFailure (.compute code counters) b (.failed charge) = true ↔
+      b.phase = 1 ∧ b.code = code ∧ b.compute = some counters := by
+  cases b
+  simp [matchesFailure,Failure.header,phaseNumber,and_comm,and_left_comm]
+
+theorem actionIff (code : Int) (counters : Compute) (charge f a : Nat)
+    (limit requested : Bool) :
+    matchesFailure (.action code counters) b (.action charge false limit requested f a) = true ↔
+      b.phase = 2 ∧ b.code = code ∧ b.compute = some counters := by
+  cases b
+  simp [matchesFailure,Failure.header,phaseNumber,and_comm,and_left_comm]
+
+theorem traced (first last : Payload)
+    (ok : checkTrace lookup fuel t x clock failure first last = some true) :
+    checkPair lookup fuel t x clock first last = some true ∧
+    ∃ msg body header, getInternal last = some msg ∧
+      resolveBody lookup msg.body = some body ∧ getBounce body = some header ∧
+      header = failure.header header.original header.info ∧ header.phase = phaseNumber x := by
+  unfold checkTrace at ok
+  cases hp : checkPair lookup fuel t x clock first last with
+  | none => simp [hp] at ok
+  | some valid =>
+    cases hm : getInternal last with
+    | none => simp [hm] at ok
+    | some msg =>
+      cases hb : resolveBody lookup msg.body with
+      | none => simp [hm,hb] at ok
+      | some body =>
+        cases hh : getBounce body with
+        | none => simp [hm,hb,hh] at ok
+        | some header =>
+          simp [hp,hm,hb,hh,matchesFailure] at ok
+          exact ⟨by rw [ok.1],msg,body,header,rfl,hb,hh,ok.2⟩
+
+#print axioms skippedIff
+#print axioms computeIff
+#print axioms actionIff
+#print axioms traced
 #print axioms pairedIff
 #print axioms pairedAccounting
 #print axioms pairedTime

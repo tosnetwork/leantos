@@ -2789,3 +2789,9 @@ low flag bits, failure phase, reply clock and accounting. Transaction
 start, previous output count, current time and execution outcome are
 supplied. It does not validate the exit code, compute metadata or cell
 identities, or establish that the pair belongs to a particular block.
+
+`checkTrace` adds a comparison with supplied transaction failure fields.
+Skipped execution carries a negated reason without counters. Compute
+and action failures carry the corresponding exit or result code plus
+gas used and VM steps. The gas counter is separate from the gas charge.
+The checker does not execute the transaction or decode its descriptor.
