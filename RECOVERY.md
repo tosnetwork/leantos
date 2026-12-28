@@ -2510,3 +2510,15 @@ file hash at that height, including for repeated tips. The interval
 proof uses an exact extension of the opening archive and preserves the
 batch guarantee from ImportCut. This model assumes a single shard and
 externally computed labels. It does not parse files or compute hashes.
+
+### Checking both directions at a cut
+
+[PairedCuts.lean](check/recovery/PairedCuts.lean) adds the master archive
+and checks every shard row's reverse reference against it. The two
+archives include their initial anchors and must retain the earlier
+prefixes across the interval. Successful shard walks before and during
+the interval imply that each fresh height exceeds every opening shard
+tip. The interval theorem therefore requires no separate height bound.
+These checks establish reference membership within the two supplied
+prefixes. They do not establish a causal order for arbitrary input
+graphs, authenticate file labels or cover changes in shard topology.
