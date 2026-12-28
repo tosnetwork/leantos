@@ -2814,3 +2814,10 @@ The description parser has round-trip and truncation results for
 canonical variable-width words, including compatibility with the
 internal message amount encoder. A successful parse consumes the length
 prefix and eight bits per declared byte, leaving the suffix untouched.
+
+For a single output at dictionary key zero, `transaction` reads the
+transaction clock, account bits, total fees, both message links and
+the description from a supplied cell table. Accepted replies conserve
+incoming value across returned value, remaining fee and total fees.
+The checker does not follow the state update, validate previous history,
+authenticate cell identities or infer the failed action trigger flags.
