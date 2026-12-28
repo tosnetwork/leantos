@@ -2522,3 +2522,14 @@ Both policies agree on whether the VM raises an exception. With the same
 setup and instruction costs, the disagreement is observable only when
 gas covers the implicit return or exception charge. This comparison
 does not choose the protocol rule or establish native equivalence.
+
+### Integer store dispatch and gas
+
+[IntegerDispatch.lean](check/vm/IntegerDispatch.lean) connects the
+priority comparison to the IntegerStore instruction model. Both paths
+share the existing checks for truncated code, stack depth, width and
+operand types. Only the write step changes. The exactGap theorem
+characterizes when the two modeled reports differ, including setup
+costs, the opcode charge and the final return or exception charge.
+The shared checks are an assumption about the alternative path.
+The result does not establish equivalence to native decoding.
