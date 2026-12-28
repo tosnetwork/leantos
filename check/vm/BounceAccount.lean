@@ -1395,6 +1395,101 @@ theorem wrappedStorageIff (s r : Shard) (p q : Payload)
   ([false],[]) ([false],[1]) == some false
 #guard stableStorage (fun _ => 0) (fun _ => none) 0 true false 26
   ([false,false],[]) ([false],[]) == some false
+
+/-- Replay from a fixed wrapper, threading each supplied successor into the
+    next step. Sum the fees decoded from the transaction receipts. -/
+def rentChain (read : Read) (steps : Nat) (t : Tariff) (limit requested special mc : Bool)
+    (ps : List Period) (store : Bool) (threshold : Nat) (digest : Bits → BitVec 256) :
+    Payload → List (Nat × Payload) → Payload → Option Nat
+  | p,[],q => do
+    if p ≠ q then none else pure ()
+    let _ ← fromShard read p
+    return 0
+  | p,(k,m)::xs,q => do
+    let .true ← meteredStorage read steps t limit requested k p m special mc ps store threshold digest | none
+    let tx ← read k
+    let h ← header tx
+    let r ← receipt read limit requested h.description
+    let rest ← rentChain read steps t limit requested special mc ps store threshold digest m xs q
+    return r.storageFee + rest
+
+local notation "runRent" => rentChain read steps t limit requested special mc ps store threshold digest
+
+theorem rentChainSound (xs : List (Nat × Payload)) (total : Nat)
+    (ok : runRent pre xs post = some total) :
+    ∃ a b s u, fromShard read pre = some a ∧ fromShard read post = some b ∧
+      shard pre = some s ∧ shard post = some u ∧ Chain read s (xs.map Prod.fst) u ∧
+      a.balance = b.balance + total := by
+  induction xs generalizing pre total with
+  | nil =>
+    simp [rentChain,bind,pure,Option.bind_eq_some_iff] at ok
+    have same : pre = post := by
+      by_cases h : pre = post
+      · exact h
+      · simp [h] at ok
+    subst post
+    simp at ok
+    obtain ⟨⟨a,ha⟩,rfl⟩ := ok
+    have e := ha
+    simp [fromShard,bind,Option.bind_eq_some_iff] at e
+    obtain ⟨s,hs,_⟩ := e
+    exact ⟨a,a,s,s,ha,ha,hs,hs,.empty _,by simp⟩
+  | cons entry xs ih =>
+    obtain ⟨k,m⟩ := entry
+    simp [rentChain,bind,pure,Option.bind_eq_some_iff] at ok
+    obtain ⟨valid,_,tx,ht,h,hh,r,hr,rest,tail,rfl⟩ := ok
+    have price := ((meteredStorageIff read steps t limit requested k pre m special mc ps store
+      threshold digest).mp valid).1
+    obtain ⟨v,a,x,y,z,ha,hx,hy,hz,fee⟩ :=
+      pricedFields read steps t limit requested k pre m special mc ps price
+    obtain ⟨a',b,x',y',ha',hb,hx',hy',debit⟩ :=
+      pricedDebit read steps t limit requested k pre m special mc ps price
+    obtain ⟨s,u,_,hs,hu,_,stepOK,_⟩ := checkedFields t read steps limit requested k pre m
+      (accepted read steps t limit requested k pre m special v).1
+    obtain ⟨b',c,u',w,hb',hc,hu',hw,chain,eq⟩ := ih m rest tail
+    simp [ht] at hx hx'
+    subst x x'
+    simp [hh] at hy hy'
+    subst y y'
+    simp [hr] at hz
+    subst z
+    simp [ha] at ha'
+    simp [hb] at hb'
+    simp [hu] at hu'
+    subst a' b' u'
+    exact ⟨a,c,s,w,ha,hc,hs,hw,.cons stepOK chain,by omega⟩
+
+theorem rentChainTime (xs : List (Nat × Payload)) (total : Nat)
+    (ok : runRent pre xs post = some total) (nonempty : xs ≠ []) :
+    ∃ s u, shard pre = some s ∧ shard post = some u ∧ lastTime s < lastTime u := by
+  obtain ⟨_,_,s,u,_,_,hs,hu,chain,_⟩ :=
+    rentChainSound read steps t limit requested pre post special mc ps store threshold digest xs total ok
+  exact ⟨s,u,hs,hu,(chainTime read s u _ chain).2 (by simpa using nonempty)⟩
+
+theorem rentChainUnique (xs ys : List (Nat × Payload)) (other : Payload) (x y : Nat)
+    (left : runRent pre xs post = some x) (right : runRent pre ys other = some y)
+    (ids : xs.map Prod.fst = ys.map Prod.fst) :
+    shard post = shard other ∧ x = y := by
+  obtain ⟨a,b,s,u,ha,hb,hs,hu,c,eq⟩ :=
+    rentChainSound read steps t limit requested pre post special mc ps store threshold digest xs x left
+  obtain ⟨a',b',s',u',ha',hb',hs',hu',c',eq'⟩ :=
+    rentChainSound read steps t limit requested pre other special mc ps store threshold digest ys y right
+  rw [hs] at hs'
+  cases hs'
+  rw [ids] at c
+  have same := chainUnique read s u' u _ c c'
+  subst u'
+  have endEq : shard post = shard other := hu.trans hu'.symm
+  unfold fromShard at hb hb'
+  rw [endEq] at hb
+  rw [hb] at hb'
+  cases hb'
+  rw [ha] at ha'
+  cases ha'
+  exact ⟨endEq,by omega⟩
+#print axioms rentChainSound
+#print axioms rentChainTime
+#print axioms rentChainUnique
 #print axioms stableStorageIff
 #print axioms meteredStorageIff
 #print axioms wrappedStorageIff

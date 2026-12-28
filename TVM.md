@@ -2879,6 +2879,8 @@ Given accurate old counts and active layouts, `ordinaryReuse` characterizes acce
 
 `meteredStorage` combines pricing and both usage checks with storage validation of the same shard accounts. The storage check accepts two exact account_none cells or a pair passing `checkOrdinary`. It excludes creation and removal. Absent cells carry no storage statistics. The storage check alone does not validate transaction flags or fees.
 
+`rentChain` threads successive shard wrappers through metered storage checks under one fixed read table and configuration. Successful replay sums collected storage fees exactly to the initial balance minus the final balance. Nonempty chains advance logical time. The same starting wrapper and transaction IDs determine the final decoded shard and rent total. The empty chain requires an unchanged wrapper and readable account.
+
 For ordinary cells on a supplied acyclic graph, `ordinaryRows` produces one storage dictionary entry per reachable identity. It counts every root occurrence and every reference from each distinct reachable parent, with 32-bit positive counts and zero Merkle depth. It checks key width but assumes key identity and ordinary cell kind. This does not encode the dictionary trie or compute its root hash.
 
 `trieNodes` sorts ordinary storage rows by their 256-bit keys, builds the binary dictionary and emits node bits in preorder. `labelCost` bounds the chosen encoding by each applicable label form. Successful builds preserve leaf count and have twice that many nodes minus one.
