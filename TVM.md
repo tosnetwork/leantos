@@ -2533,3 +2533,17 @@ characterizes when the two modeled reports differ, including setup
 costs, the opcode charge and the final return or exception charge.
 The shared checks are an assumption about the alternative path.
 The result does not establish equivalence to native decoding.
+
+### Dynamic integer store operands
+
+[IntegerEntry.lean](check/vm/IntegerEntry.lean) models CF00 through CF07
+with the stack top first. It requires three items before inspecting
+the width. A non-integer width reports a type error. A NaN width or
+a width outside the signed or unsigned limit reports a range error
+before validation of the other operands. Reversal swaps the positions
+of the builder and value. The modeled result describes the instruction
+outputs only, excluding the untouched tail.
+
+Both write policies have the same success status even when they disagree
+on the error code or quiet flag. The input is already decoded and the
+model assumes enough gas. It does not prove native decoder equivalence.
