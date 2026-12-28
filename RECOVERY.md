@@ -2387,3 +2387,18 @@ examples omit rotation, other concurrent writes and changes in session
 membership. The models do not establish that every node takes this path,
 that all native logs satisfy the check or that storage survives arbitrary
 interruptions.
+
+### Validator fee pools across a replay cut
+
+[FeePool.lean](check/recovery/FeePool.lean) derives the fee balance for
+every successful native-currency ValueFlow replay. It separates rewards,
+imports, ordered transaction fees, inward fees and recovered funds. At
+any cut, the exact intermediate point closes the first balance and opens
+the second. The model retains the existing per-block width checks.
+
+For two chains the caller must supply a separate reconciliation. The
+initial outstanding amount plus the final shard pool must equal the
+final outstanding amount plus the initial shard pool and master imports.
+The proof keeps both endpoints in the equation so delayed imports do
+not disappear through truncated subtraction. It does not establish the
+reconciliation from network delivery or inclusion history.
