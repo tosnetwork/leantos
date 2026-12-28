@@ -2486,3 +2486,16 @@ new shard rows. Only the latter advance the shard state. The equation
 counts outstanding fees at both cuts and keeps shard recovery explicit.
 It assumes the supplied pending rows belong to the opening cut and the
 master tips describe the correct shard history.
+
+### Recovering the unpaid suffix from two cuts
+
+[ImportCut.lean](check/recovery/ImportCut.lean) checks each declared
+shard tip against the last newly covered row or the previous tip on a
+repeat. It checks the imported amount and retains uncovered rows. A
+successful scan with no remainder also passes the inclusion scan.
+Given successful opening and closing scans, if every fresh shard height
+exceeds all opening tips, the new master rows import exactly the batch
+needed by WindowLedger from the opening suffix and fresh rows.
+This checks height and block labels within supplied histories. The
+initial tip, chain linkage and authenticity of those labels remain
+external obligations.
