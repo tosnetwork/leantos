@@ -49,9 +49,9 @@ done
 stage=lean
 (cd "$out/leantos" && sha256sum -c check/finality/driver.sha256)
 (cd "$out/leantos" && python3 check/ci-lean.py --byte-antt) >"$out/lean.log" 2>&1
-grep -Fx 'Lean summary 191 modules 6331 theorems' "$out/lean.log"
+grep -Fx 'Lean summary 192 modules 6335 theorems' "$out/lean.log"
 test "$(grep -Fxc 'PASS four byte conversion AnTT maps, seven Lean reports, four joint mutations' "$out/lean.log")" = 1
-status success lean '6331 Lean theorems across fourteen rounds'
+status success lean '6335 Lean theorems across fourteen rounds'
 stage=suite
 (cd "$out/leantos" && /usr/bin/time -v ./check/verify.sh --main) >"$out/suite.log" 2>&1
 for repo in tos rtos; do
