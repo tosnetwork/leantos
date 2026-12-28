@@ -269,6 +269,43 @@ theorem meteredIff : metered read steps t limit requested id pre post special mc
     usage read steps pre = some true ∧ usage read steps post = some true := by
   simp [metered,bind,pure,Option.bind_eq_some_iff,and_assoc]
 
+/-- Reuse only a previously counted slice with the same ordered reference keys.
+    The payload table is shared across both states. -/
+def adjust (old new : Nat) (before after : List Nat) (cells bits : Nat) :
+    Option (Nat × Nat) := do
+  guard (before = after ∧ old ≤ bits)
+  return (cells,bits - old + new)
+
+theorem adjustExact (old new : Nat) (before after : List Nat)
+    (counted : recount read steps old before = some (cells,bits)) (same : before = after) :
+    adjust old new before after cells bits = recount read steps new after := by
+  subst after
+  unfold recount at counted
+  simp only [bind,pure,Option.bind_eq_some_iff,Option.some.injEq,Prod.mk.injEq] at counted
+  obtain ⟨keys,h,rfl,rfl⟩ := counted
+  simp [adjust,guard,recount,h,Nat.add_comm]
+
+theorem adjustedUsage (s : Shard) (p : Payload) (old new : Nat) (before : List Nat)
+    (addr : Bits) (lt amount nextCells nextBits : Nat)
+    (hs : shard post = some s) (hp : read s.accountKey = some p)
+    (hl : layout p = some (.active addr paid lt amount nextCells nextBits,new))
+    (counted : recount read steps old before = some (cells,bits)) (same : before = p.2) :
+    usage read steps post = some true ↔
+      adjust old new before p.2 cells bits = some (nextCells,nextBits) := by
+  rw [activeUsage read steps post nextCells nextBits paid s p new addr lt amount hs hp hl,
+    adjustExact read steps cells bits old new before p.2 counted same]
+
+theorem changedRefs (old new : Nat) (a b : List Nat) (different : a ≠ b) :
+    adjust old new a b cells bits = none := by
+  simp [adjust,guard,different]
+
+#guard adjust 107 115 [1,2] [1,2] 6 229 == some (6,237)
+#guard adjust 115 107 [1,2] [1,2] 6 237 == some (6,229)
+#guard adjust 107 107 [1,2] [2,1] 6 229 == none
+#guard adjust 107 107 [] [] 1 106 == none
+#print axioms adjustExact
+#print axioms adjustedUsage
+#print axioms changedRefs
 #print axioms meteredIff
 #print axioms recountExact
 #print axioms activeUsage
