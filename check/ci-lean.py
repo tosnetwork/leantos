@@ -47,7 +47,7 @@ EXPECTED = {
     "block/BurnLinks": 7,
     "block/BurnTransactions": 7,
     "block/Transit": 10,
-    "block/ReturnPhase": 12,
+    "block/ReturnPhase": 15,
     "block/SelfRoute": 8,
     "block/Retry": 4,
     "block/RetryTrace": 3,

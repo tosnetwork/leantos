@@ -343,3 +343,105 @@ private def routeExample : State :=
 #print axioms forwardIff
 #print axioms refundTrace
 end BurnFlow.Flow.Blackhole.ReturnPhase
+
+namespace BurnFlow.Flow.Blackhole.ReturnPhase
+open Transit
+
+theorem collapse {s u : State} {m : Envelope} {xs : List (Coin × Coin)}
+    (pending : s.pending = some m) (cap : m.remaining.toNat ≤ m.ceiling.toNat)
+    (ok : forward s xs = some u) :
+    (amount (charges xs)).toNat = charges xs ∧
+    ∃ rest, hop s m (amount (charges xs)) rest = some u := by
+  obtain ⟨r,wire,cost,route,fees,pos,burn⟩ := trace pending ok
+  have fit : charges xs < 2^120 := Nat.lt_of_le_of_lt (by omega) m.remaining.isLt
+  have eq : (amount (charges xs)).toNat = charges xs :=
+    (BitVec.toNat_ofNat _ _).trans (Nat.mod_eq_of_lt fit)
+  refine ⟨eq,r,?_⟩
+  simp only [hop,pending,cap,eq,cost,and_self,ite_true]
+  cases u
+  simp_all
+
+variable (v : Nat) (bal : Nat → Coin) (who : Bool → Source.Address)
+    (p : Phase) (q : Prices) (m : Envelope) (side : Bool) (label time before after : Nat)
+
+theorem emittedCap {s a : State} {send : Delivery} {initial : Envelope}
+    (sent : deliver v none bal who s send = some a) (out : send.output = some initial) :
+    a.pending = some initial ∧ initial.remaining.toNat ≤ initial.ceiling.toNat := by
+  have wire := (binding v none bal who sent).2.2.2.2.1.trans out
+  unfold deliver at sent
+  split at sent
+  · rename_i ok
+    simp only [Bool.and_eq_true,out,routed,decide_eq_true_eq] at ok
+    exact ⟨wire,ok.1.2.2.2.2.1⟩
+  · contradiction
+
+theorem routedRoundTrip {s a b c d u : State} {send refund : Delivery}
+    {initial : Envelope} {there back : List (Coin × Coin)}
+    (sent : deliver v none bal who s send = some a)
+    (out : send.output = some initial)
+    (outbound : forward a there = some b)
+    (generated : attempt v bal who p q m side label time before after b = some c)
+    (inbound : forward c back = some d)
+    (last : deliver v none bal who d refund = some u) :
+    m = {initial with remaining := m.remaining} ∧
+    refund.tx.before = send.tx.after ∧
+    refund.input = {reply p q m label time with remaining := refund.collected} ∧
+    refund.tx.message.value.toNat + fine p + gas p + q.full = initial.value.toNat ∧
+    charges there + m.remaining.toNat = initial.remaining.toNat ∧
+    mine q + charges back + refund.collected.toNat = q.full ∧
+    u.routing = s.routing + send.collected.toNat + initial.remaining.toNat + (q.full - mine q) ∧
+    u.txFees = s.txFees + send.tx.fee.toNat + paid p q + refund.tx.fee.toNat ∧
+    Transit.total bal u = Transit.total bal s := by
+  obtain ⟨wire,cap⟩ := emittedCap v bal who sent out
+  obtain ⟨_,x,hx⟩ := collapse wire cap outbound
+  obtain ⟨pending,_,_,_,_⟩ := handoff v bal who p q m side label time before after generated
+  obtain ⟨_,y,hy⟩ := collapse pending (by exact Nat.le_refl _) inbound
+  obtain ⟨same,_,_,_,value,total⟩ :=
+    roundTrip v bal who p q m side label time before after sent hx generated hy last
+  obtain ⟨input,_,splitFee,route,fees⟩ :=
+    refundTrace v bal who p q m side label time before after generated inbound last
+  obtain ⟨r,received,cost,steps,tx,_,_⟩ := trace wire outbound
+  obtain ⟨_,_,_,_,_,_,_,sentFee,sentRoute⟩ := binding v none bal who sent
+  have eq : m = {initial with remaining := r} := by
+    unfold attempt at generated
+    split at generated
+    · exact Option.some.inj ((binding v none bal who generated).1.symm.trans received)
+    · contradiction
+  have left : m.remaining = r := congrArg Envelope.remaining eq
+  have ident : m.value = initial.value := by rw [eq]
+  refine ⟨by rw [left];exact eq,same,input,by rw [← ident];exact value,?_,splitFee,?_,?_,total⟩
+  · rw [left,Nat.add_comm];exact cost
+  · rw [route,steps,sentRoute,left];omega
+  · rw [fees,tx,sentFee]
+
+namespace RouteExample
+
+private def trial (there back : List (Coin × Coin)) (label before : Nat) := do
+  let names := fun b : Bool => if b then (2 : Source.Address) else 1
+  let balance := fun n : Nat => if n = 0 then (100 : Coin) else if n = 1 then 104 else 108
+  let start : Envelope := ⟨1,2,1,20,5,3,1,true,false⟩
+  let initial : Envelope := ⟨2,1,2,11,3,3,3,true,false⟩
+  let send : Delivery := ⟨false,start,3,
+    ⟨1,2,0,0,0,0,1,1,⟨-1,1,20,0⟩,2,1,[⟨11,3⟩]⟩,some initial⟩
+  let refund : Delivery := ⟨false,⟨label,2,1,6,2,0,5,false,true⟩,0,
+    ⟨1,6,0,2,1,before,3,3,⟨-1,1,6,0⟩,2,0,[]⟩,none⟩
+  let s : State := ⟨fun _ => 0,some start,0,0,0⟩
+  let a ← deliver 14 none balance names s send
+  let b ← forward a there
+  let c ← attempt 14 balance names (.failed 3) ⟨2,0⟩
+    {initial with remaining := 1} true 3 4 0 0 b
+  let d ← forward c back
+  let u ← deliver 14 none balance names d refund
+  pure (u.txFees,u.routing,held u.pending,Transit.total balance u)
+
+#guard trial [(1,2),(1,1)] [(1,1),(1,0)] 3 1 = some (7,8,0,223)
+#guard (trial [(1,2),(1,1)] [(1,1),(1,0)] 4 1).isNone
+#guard (trial [(1,2),(1,1)] [(1,1),(1,0)] 3 0).isNone
+#guard (trial [(1,2),(1,1)] [(1,0),(1,0)] 3 1).isNone
+
+end RouteExample
+
+#print axioms collapse
+#print axioms emittedCap
+#print axioms routedRoundTrip
+end BurnFlow.Flow.Blackhole.ReturnPhase

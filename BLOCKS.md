@@ -423,6 +423,14 @@ refund envelope except its updated remainder. The local share, intermediate
 charges and final collection sum to the full quote. The model takes the
 route and individual charges as inputs and does not select network paths.
 
+`routedRoundTrip` links the original send, any finite outbound route,
+a funded return, any finite inbound route and final receipt. Each accepted
+route reduces to a single hop with the same final state and no truncation
+of its accumulated charge to 120 bits. Empty routes are included. The
+result binds both envelope identities, resumes the sender at its post-send
+state, and accounts separately for routing fees, transaction fees and the
+total held across both accounts, in-flight value and fee pools.
+
 The model assumes no rent, blackhole burn, other deductions or earlier
 outbound messages. Phase results, available action funds, price quote,
 labels and state balances are supplied. The record projects only the
