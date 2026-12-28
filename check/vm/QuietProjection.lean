@@ -100,4 +100,55 @@ theorem historyObservable (initial : Cache) (history : List Nat) (key : Nat)
 
 #print axioms coldRefusal
 #print axioms historyObservable
+
+/-- Every attempted load fails after registration. A single DROP leaves
+the retained cell on top, so the next load sees the same key. -/
+def attempts (retain clear : Bool) (keys : List Nat) : List Nat :=
+  match keys with
+  | [] => []
+  | k::ks => if retain && !clear then k :: List.replicate ks.length k else k::ks
+
+def reloadFees (extra : Bool) : List Nat → List Nat
+  | [] => [5]
+  | [x] => [26,x,5]
+  | x::y::xs => [26,x,18] ++ (if extra then [18] else []) ++ reloadFees extra (y::xs)
+
+def reloadGas (cache : Cache) (retain clear : Bool) (keys : List Nat) (budget : Nat) :=
+  Page.charge budget 0 (reloadFees (retain && clear) (loads cache (attempts retain clear keys)))
+
+theorem reloadSum (extra : Bool) (xs : List Nat) :
+    (reloadFees extra xs).sum = 26 * xs.length + xs.sum +
+      (if extra then 36 else 18) * (xs.length - 1) + 5 := by
+  induction xs with
+  | nil => simp [reloadFees]
+  | cons x xs ih =>
+    cases xs with
+    | nil => simp [reloadFees]; omega
+    | cons y ys =>
+      cases extra <;> simp [reloadFees] at * <;> omega
+
+theorem normalizedCost (cache : Cache) (keys : List Nat) :
+    (reloadFees true (loads cache (attempts true true keys))).sum =
+      (reloadFees false (loads cache (attempts false false keys))).sum +
+        18 * (keys.length - 1) := by
+  have size : (loads cache keys).length = keys.length := by
+    induction keys generalizing cache with
+    | nil => rfl
+    | cons k ks ih => simp [loads,ih]
+  have same (r : Bool) : attempts r true keys = keys := by cases keys <;> simp [attempts]
+  have plain : attempts false false keys = keys := by cases keys <;> simp [attempts]
+  rw [same,plain,reloadSum,reloadSum,size]
+  simp
+  omega
+
+#print axioms reloadSum
+#print axioms normalizedCost
+theorem fundedReload (cache : Cache) (keys : List Nat) (retain clear : Bool) (budget : Nat)
+    (ok : (reloadFees (retain && clear) (loads cache (attempts retain clear keys))).sum ≤ budget) :
+    reloadGas cache retain clear keys budget =
+      (reloadFees (retain && clear) (loads cache (attempts retain clear keys))).sum := by
+  simpa [reloadGas,Page.charge] using Nested.funded budget 0
+    (reloadFees (retain && clear) (loads cache (attempts retain clear keys))) [] (by simpa)
+
+#print axioms fundedReload
 end Machine.QuietProjection
