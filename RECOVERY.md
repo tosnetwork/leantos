@@ -2464,3 +2464,15 @@ The cut check alone says nothing about the order of earlier events.
 For a supplied chronological interleaving, everyCut tests all prefixes
 through each block boundary. It does not recover ordering within a block
 or prove the authenticity of the event stream.
+
+### Resuming with deliveries pending cleanup
+
+[DeliveryWindow.lean](check/recovery/DeliveryWindow.lean) takes two cuts
+of a chronological history audited from empty queues. At each cut, the
+sent parcels must match the physical queues plus removals. Subtracting
+the earlier cleanup equation gives the interval equation, including
+deliveries still queued at the opening cut. This works for empty intervals
+as well. Regrouping the interval by chain preserves the resulting counts.
+With checked, linked updates on each chain, the live opening parcels and
+new sends match the live closing parcels and deliveries in the interval.
+The caller still supplies the interleaving and both physical snapshots.
