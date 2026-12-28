@@ -956,6 +956,14 @@ remaining proof, build and tool provenance records.
   version are recorded separately. Any change to their pinned outcomes
   requires rechecking the discrepancy. The equality comparator remains
   strict for every other input.
+* [ParentLevel](check/vm/ParentLevel.lean) models an ordinary parent mask
+  as the bitwise union of three-bit child masks. For any list, including
+  zero to four references, D766 in the Lean model gives the maximum child
+  bit width (zero for no children), and D767 gives the union. For nonempty
+  lists the union population count equals the maximum child population
+  count exactly when some child carries the entire union. Width and
+  population count differ precisely on masks 2, 4, 5 and 6. This assumes
+  valid child masks and excludes exotic parent construction.
 * Lean proves that any height assignment satisfying the local depth
   equation is unique and equals the longest path length. This includes
   an explicit assignment for nonempty witness chains. For supplied
