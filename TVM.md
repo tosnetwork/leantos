@@ -2827,3 +2827,12 @@ requires a leaf containing tag 0x72 and the two expected 256-bit account
 identifiers in order. An accepted transaction has a unique such pair.
 The account reader supplies the expected identifiers. This does not
 derive the state transition or compute account hashes in Lean.
+
+`checkedStep` additionally reads the pre- and post-transaction
+ShardAccount wrappers. It binds their account references to the update,
+compares the previous transaction record and requires a strictly later
+logical time. The post record contains the supplied transaction key and
+the decoded transaction time. A chain of successful history steps for
+a fixed table, starting wrapper and key sequence has a unique final
+wrapper and advances logical time when nonempty. History steps alone
+do not check message accounting, cell identities or account execution.
