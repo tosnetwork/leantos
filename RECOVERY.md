@@ -2522,3 +2522,16 @@ tip. The interval theorem therefore requires no separate height bound.
 These checks establish reference membership within the two supplied
 prefixes. They do not establish a causal order for arbitrary input
 graphs, authenticate file labels or cover changes in shard topology.
+
+### Requiring an order for cross-chain references
+
+[CausalCuts.lean](check/recovery/CausalCuts.lean) checks a sequence of
+master and shard advances from the two anchors. Each step requires the
+opposite reference, including its file hash, in the prefix available at
+that step. Archive positions start at the anchor even when block heights
+start above zero. A successful schedule consumes both lists exactly.
+A cut admits such a schedule precisely when it passes PairedCuts and
+there is an interleaving respecting the declared references. If neither
+next dependency is available and rows remain, no continuation exists.
+The witness describes a possible order. It does not recover actual
+arrival times, check within-block events or authenticate archive labels.
