@@ -415,6 +415,14 @@ the existing transaction check and preserves the path total. If it is
 forwarded and delivered, the original sender resumes from its post-send
 state and receives the computed message value as its input.
 
+For a single pending envelope initially within its fee ceiling,
+`ReturnPhase.forwardIff` accepts any finite sequence of charge and remainder
+pairs exactly when each pair adds up to the previous remainder. After
+a generated return and successful delivery, `refundTrace` binds the entire
+refund envelope except its updated remainder. The local share, intermediate
+charges and final collection sum to the full quote. The model takes the
+route and individual charges as inputs and does not select network paths.
+
 The model assumes no rent, blackhole burn, other deductions or earlier
 outbound messages. Phase results, available action funds, price quote,
 labels and state balances are supplied. The record projects only the

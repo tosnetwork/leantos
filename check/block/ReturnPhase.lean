@@ -240,3 +240,106 @@ end BurnFlow.Flow.Blackhole.ReturnPhase
 #print axioms BurnFlow.Flow.Blackhole.ReturnPhase.ready
 #print axioms BurnFlow.Flow.Blackhole.ReturnPhase.handoff
 #print axioms BurnFlow.Flow.Blackhole.ReturnPhase.roundTrip
+
+namespace BurnFlow.Flow.Blackhole.ReturnPhase
+open Transit
+
+-- Every hop supplies its own charge and the remaining fee on the wire.
+def forward (s : State) : List (Coin × Coin) → Option State
+  | [] => some s
+  | (fee,rest) :: xs => do
+    let m ← s.pending
+    let u ← hop s m fee rest
+    forward u xs
+
+def charges (xs : List (Coin × Coin)) := (xs.map fun x => x.1.toNat).sum
+
+theorem trace {s u : State} {m : Envelope} {xs : List (Coin × Coin)}
+    (pending : s.pending = some m) (ok : forward s xs = some u) :
+    ∃ rest : Coin, u.pending = some {m with remaining := rest} ∧
+      rest.toNat + charges xs = m.remaining.toNat ∧
+      u.routing = s.routing + charges xs ∧ u.txFees = s.txFees ∧
+      u.position = s.position ∧ u.burned = s.burned := by
+  induction xs generalizing s m with
+  | nil =>
+    simp [forward] at ok
+    subst u
+    exact ⟨m.remaining,by simp [pending,charges]⟩
+  | cons x xs ih =>
+    obtain ⟨fee,rest⟩ := x
+    simp only [forward,pending,Option.bind_some,Option.bind_eq_bind] at ok
+    cases h : hop s m fee rest with
+    | none => simp [h] at ok
+    | some a =>
+      have tail : forward a xs = some u := by simpa [h] using ok
+      unfold hop at h
+      split at h
+      · rename_i cond
+        cases h
+        obtain ⟨r,wire,cost,route,paid,pos,burn⟩ := ih (m := {m with remaining := rest}) rfl tail
+        refine ⟨r,wire,?_,?_,paid,pos,burn⟩
+        · change r.toNat + charges xs = rest.toNat at cost
+          have := cond.2.2
+          simp [charges] at cost ⊢
+          omega
+        · simp [charges,Nat.add_assoc] at route ⊢
+          exact route
+      · contradiction
+
+variable (v : Nat) (bal : Nat → Coin) (who : Bool → Source.Address)
+    (p : Phase) (q : Prices) (m : Envelope) (side : Bool) (label time before after : Nat)
+
+theorem refundTrace {s a b u : State} {xs : List (Coin × Coin)} {refund : Delivery}
+    (generated : attempt v bal who p q m side label time before after s = some a)
+    (path : forward a xs = some b)
+    (last : deliver v none bal who b refund = some u) :
+    refund.input = {reply p q m label time with remaining := refund.collected} ∧
+    refund.tx.message.value.toNat + fine p + gas p + q.full = m.value.toNat ∧
+    mine q + charges xs + refund.collected.toNat = q.full ∧
+    u.routing = s.routing + m.remaining.toNat + (q.full - mine q) ∧
+    u.txFees = s.txFees + paid p q + refund.tx.fee.toNat := by
+  obtain ⟨out,fees,route,_,_⟩ := handoff v bal who p q m side label time before after generated
+  obtain ⟨rest,wire,cost,steps,tx,_,_⟩ := trace out path
+  obtain ⟨inp,_,_,_,_,got,val,paidTx,paidRoute⟩ := binding v none bal who last
+  have eq := Option.some.inj (inp.symm.trans wire)
+  rw [eq] at got val
+  unfold attempt at generated
+  split at generated
+  · rename_i enabled
+    obtain ⟨value,splitFee,_⟩ := exact p q m label time enabled.2
+    change refund.collected = rest at got
+    refine ⟨by rw [got,eq],by rw [val]; exact value,?_,?_,by rw [paidTx,tx,fees]⟩
+    · rw [got]; omega
+    · rw [paidRoute,steps,route,got]; omega
+  · contradiction
+
+#print axioms trace
+def consistent (start : Coin) : List (Coin × Coin) → Prop
+  | [] => True
+  | (fee,rest) :: xs => rest.toNat + fee.toNat = start.toNat ∧ consistent rest xs
+
+theorem forwardIff {s : State} {m : Envelope} (xs : List (Coin × Coin))
+    (pending : s.pending = some m) (cap : m.remaining.toNat ≤ m.ceiling.toNat) :
+    (forward s xs).isSome = true ↔ consistent m.remaining xs := by
+  induction xs generalizing s m with
+  | nil => simp [forward,consistent]
+  | cons x xs ih =>
+    obtain ⟨fee,rest⟩ := x
+    by_cases h : rest.toNat + fee.toNat = m.remaining.toNat
+    · let a := {s with pending := some {m with remaining := rest}, routing := s.routing + fee.toNat}
+      have next : hop s m fee rest = some a := by simp [hop,pending,cap,h,a]
+      have bound : rest.toNat ≤ m.ceiling.toNat := by omega
+      simpa [forward,pending,next,consistent,h] using
+        ih (s := a) (m := {m with remaining := rest}) rfl bound
+    · simp [forward,pending,hop,consistent,h]
+
+private def routeExample : State :=
+  ⟨fun _ => 0,some ⟨7,1,2,10,5,5,1,false,true⟩,0,0,0⟩
+
+#guard (forward routeExample [(2,3),(1,2),(2,0)]).map State.routing = some 5
+#guard (forward routeExample [(2,3),(1,1),(2,0)]).isNone
+#guard (forward routeExample []).map State.routing = some 0
+
+#print axioms forwardIff
+#print axioms refundTrace
+end BurnFlow.Flow.Blackhole.ReturnPhase
