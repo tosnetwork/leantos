@@ -737,6 +737,102 @@ theorem parseEncoded (t : ParsedTrie) (n : Nat) (h : t.Valid n) (fuel : Nat)
       simp [ParsedTrie.encode,parseTrie,dec,shorter,next,guard,
         il fuel (by omega),ir fuel (by omega)]
 
+
+abbrev BitRow := Bits × Nat × Nat
+
+def ParsedTrie.entries : ParsedTrie → List BitRow
+  | .leaf xs v => [(xs,v)]
+  | .fork xs l r =>
+    l.entries.map (fun (k,v) => (xs ++ false::k,v)) ++
+    r.entries.map (fun (k,v) => (xs ++ true::k,v))
+
+theorem entriesIff (t : ParsedTrie) (k : Bits) (v : Nat × Nat) :
+    (k,v) ∈ t.entries ↔ t.find k = some v := by
+  rw [lookupIff]
+  induction t generalizing k with
+  | leaf xs w => simp [ParsedTrie.entries,ParsedTrie.path,eq_comm]
+  | fork xs l r il ir =>
+    simp only [ParsedTrie.entries,List.mem_append,List.mem_map,Prod.exists,Prod.mk.injEq,
+      ParsedTrie.path]
+    constructor
+    · rintro (⟨a,b,c,h,e,eq⟩|⟨a,b,c,h,e,eq⟩)
+      · exact .inl ⟨a,e.symm,(il a).mp (eq ▸ h)⟩
+      · exact .inr ⟨a,e.symm,(ir a).mp (eq ▸ h)⟩
+    · rintro (⟨a,e,h⟩|⟨a,e,h⟩)
+      · exact .inl ⟨a,v.1,v.2,(il a).mpr h,e.symm,rfl⟩
+      · exact .inr ⟨a,v.1,v.2,(ir a).mpr h,e.symm,rfl⟩
+
+def keyRow (row : StatRow) : BitRow := (wireBits 256 row.1,row.2)
+
+def bindRows (rows : List StatRow) (nodes : List Bits) : Option ParsedTrie := do
+  guard (rows.all (fun r => decide (r.1 < 2^256)))
+  let (t,[]) ← parseTrie 257 256 nodes | none
+  guard (t.entries = (rows.mergeSort (fun a b => a.1 ≤ b.1)).map keyRow)
+  return t
+
+theorem boundLookup (rows : List StatRow) (nodes : List Bits) (t : ParsedTrie)
+    (ok : bindRows rows nodes = some t) (k : Nat) (fits : k < 2^256) (v : Nat × Nat) :
+    t.find (wireBits 256 k) = some v ↔ (k,v) ∈ rows := by
+  unfold bindRows at ok
+  simp [bind,pure,Option.bind_eq_some_iff,guard] at ok
+  rw [← entriesIff]
+  obtain ⟨width,a,b,_,h⟩ := ok
+  cases b with
+  | cons => contradiction
+  | nil =>
+    simp [Option.bind_eq_some_iff] at h
+    obtain ⟨he,rfl⟩ := h
+    rw [he,List.mem_map]
+    constructor
+    · rintro ⟨⟨i,c,d⟩,hm,eq⟩
+      rw [List.mem_mergeSort] at hm
+      have hi : i < 2^256 := width i c d hm
+      have same := congrArg (fun x : BitRow => wireNat x.1) eq
+      simp only [keyRow,wireRound _ _ hi,wireRound _ _ fits] at same
+      have hv : (c,d) = v := congrArg Prod.snd eq
+      exact same ▸ hv ▸ hm
+    · intro hm
+      exact ⟨(k,v),List.mem_mergeSort.mpr hm,rfl⟩
+
+def checkedBuild (rows : List StatRow) : Option (Option ParsedTrie) := do
+  if rows.isEmpty then return none
+  let tree ← buildTrie 257 256 (rows.mergeSort (fun a b => a.1 ≤ b.1))
+  return some (← bindRows rows tree.nodes)
+
+theorem checkedLookup (rows : List StatRow) (t : Option ParsedTrie)
+    (ok : checkedBuild rows = some t) (k : Nat) (fits : k < 2^256) (v : Nat × Nat) :
+    t.bind (fun x => x.find (wireBits 256 k)) = some v ↔ (k,v) ∈ rows := by
+  unfold checkedBuild at ok
+  split at ok
+  · rename_i h
+    simp at h
+    subst rows
+    cases ok
+    simp
+  · simp only [bind,pure,Option.bind_eq_some_iff,Option.some.injEq] at ok
+    obtain ⟨tree,_,x,h,rfl⟩ := ok
+    exact boundLookup rows tree.nodes x h k fits v
+
+theorem graphLookup (rows : List StatRow) (t : Option ParsedTrie)
+    (input : ordinaryRows read steps roots = some rows) (ok : checkedBuild rows = some t) :
+    ∃ ks, walk (storageView read) steps roots [] = some ks ∧
+      ∀ k c d, k < 2^256 →
+        (t.bind (fun x => x.find (wireBits 256 k)) = some (c,d) ↔
+          Reach (storageView read) roots k ∧
+          c = (incoming (storageView read) roots ks).count k ∧ d = 0) := by
+  obtain ⟨_,ks,h,r⟩ := rowsExact read steps roots rows input
+  exact ⟨ks,h,fun k c d fits => (checkedLookup rows t ok k fits (c,d)).trans (r k c d)⟩
+
+#guard (checkedBuild []).isSome
+#guard (checkedBuild [(2,1,0),(1,2,0)]).isSome
+#guard (checkedBuild [(1,1,0),(1,2,0)]).isNone
+#guard (checkedBuild [(2^256,1,0)]).isNone
+#guard (checkedBuild [(1,2^32,0)]).isNone
+#guard (checkedBuild [(1,1,4)]).isNone
+#print axioms entriesIff
+#print axioms boundLookup
+#print axioms checkedLookup
+#print axioms graphLookup
 #print axioms stripIff
 #print axioms parseEncoded
 #print axioms lookupIff
