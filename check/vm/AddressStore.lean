@@ -790,4 +790,133 @@ theorem childFits (m : Internal) (h : m.valid) (i : Nat) (b : m.body = .child i)
 
 #print axioms inlineFits
 #print axioms childFits
+
+-- NewBounceBody, with a signed 32-bit exit code.
+def exitWord (x : Int) : Nat := (if x < 0 then x + 4294967296 else x).toNat
+def exitInt (n : Nat) : Int := if n < 2147483648 then n else (n : Int) - 4294967296
+
+theorem exitRound (x : Int) (lo : -2147483648 ≤ x) (hi : x < 2147483648) :
+    exitWord x < 2^32 ∧ exitInt (exitWord x) = x := by
+  unfold exitInt exitWord
+  split <;> split <;> omega
+
+abbrev Compute := Nat × Nat
+
+def computeValid (p : Compute) := p.1 < 2^32 ∧ p.2 < 2^32
+
+def putCompute (p : Compute) := wireBits 32 p.1 ++ wireBits 32 p.2
+
+def getCompute (xs : List Bool) : Option (Option Compute) :=
+  match xs with
+  | [false] => some none
+  | true :: bits =>
+    if bits.length = 64 then some (some (wireNat (bits.take 32),wireNat (bits.drop 32)))
+    else none
+  | _ => none
+
+theorem computeRound (c : Option Compute) (h : optValid computeValid c) :
+    getCompute (putOpt putCompute c) = some c := by
+  cases c with
+  | none => rfl
+  | some p =>
+    change computeValid p at h
+    simp [getCompute,putOpt,putCompute,wireLength,
+      wireRound _ _ h.1,wireRound _ _ h.2]
+
+structure Bounce where
+  original : Nat
+  info : Nat
+  phase : Nat
+  code : Int
+  compute : Option Compute
+  deriving DecidableEq, Repr
+
+def Bounce.valid (b : Bounce) :=
+  b.phase < 256 ∧ -2147483648 ≤ b.code ∧ b.code < 2147483648 ∧ optValid computeValid b.compute
+
+def putBounce (b : Bounce) : Payload :=
+  (wireBits 32 0xfffffffe ++ (wireBits 8 b.phase ++
+    (wireBits 32 (exitWord b.code) ++ putOpt putCompute b.compute)),[b.original,b.info])
+
+def getBounce (p : Payload) : Option Bounce := do
+  let [original,info] := p.2 | none
+  let xs := p.1.drop 32
+  let ys := xs.drop 8
+  guard (p.1.take 32 = wireBits 32 0xfffffffe)
+  let c ← getCompute (ys.drop 32)
+  return ⟨original,info,wireNat (xs.take 8),exitInt (wireNat (ys.take 32)),c⟩
+
+theorem bounceRound (b : Bounce) (h : b.valid) : getBounce (putBounce b) = some b := by
+  obtain ⟨ph,lo,hi,c⟩ := h
+  obtain ⟨w,e⟩ := exitRound b.code lo hi
+  simp only [getBounce,putBounce,wireTake,wireDrop,wireRound 8 _ ph,
+    wireRound 32 _ w,e,computeRound _ c]
+  simp [guard]
+
+theorem bounceSize (b : Bounce) :
+    (putBounce b).1.length = (if b.compute.isSome then 137 else 73) ∧
+      (putBounce b).2 = [b.original,b.info] := by
+  cases e : b.compute <;> simp [putBounce,e,putOpt,putCompute,wireLength]
+
+#print axioms exitRound
+#print axioms computeRound
+#print axioms bounceRound
+#print axioms bounceSize
+
+-- NewBounceOriginalInfo with an empty extra-currency dictionary.
+structure Origin where
+  value : Amount
+  lt : Nat
+  atSec : Nat
+  deriving DecidableEq, Repr
+
+def Origin.valid (o : Origin) := o.value.valid ∧ o.lt < 2^64 ∧ o.atSec < 2^32
+
+def putOrigin (o : Origin) : Payload :=
+  (putAmount o.value ++ false :: (wireBits 64 o.lt ++ wireBits 32 o.atSec),[])
+
+def getOrigin (p : Payload) : Option Origin := do
+  let (value,false :: bits) ← getAmount p.1 | none
+  guard (p.2 = [] ∧ bits.length = 96)
+  return ⟨value,wireNat (bits.take 64),wireNat (bits.drop 64)⟩
+
+theorem originRound (o : Origin) (h : o.valid) : getOrigin (putOrigin o) = some o := by
+  obtain ⟨v,t,s⟩ := h
+  simp [getOrigin,putOrigin,amountRound _ _ v,wireLength,wireRound _ _ t,wireRound _ _ s,guard]
+
+def resolveBody (lookup : Nat → Option Payload) : MsgBody → Option Payload
+  | .inlineData p => some p
+  | .child i => lookup i
+
+def readBounce (lookup : Nat → Option Payload) (root : Payload) :
+    Option (Bounce × Payload × Origin) := do
+  let (_,_,m) ← openMessage lookup root
+  guard m.bounced
+  let p ← resolveBody lookup m.body
+  let b ← getBounce p
+  let original ← lookup b.original
+  let cell ← lookup b.info
+  let o ← getOrigin cell
+  return (b,original,o)
+
+theorem linkedBounce (lookup : Nat → Option Payload) (a : PathFields)
+    (v : EnvelopeTail) (m : Internal) (b : Bounce) (o : Origin) (original : Payload)
+    (ha : a.valid) (hv : tailValid v) (hm : m.valid) (hb : b.valid) (ho : o.valid)
+    (link : lookup v.1 = some (putInternal m)) (flag : m.bounced = true)
+    (body : resolveBody lookup m.body = some (putBounce b))
+    (src : lookup b.original = some original) (info : lookup b.info = some (putOrigin o)) :
+    readBounce lookup (putEnvelope a v) = some (b,original,o) := by
+  simp [readBounce,linkedRound lookup a v m ha hv hm link,flag,guard,body,
+    bounceRound b hb,src,info,originRound o ho]
+
+#guard exitInt 0xffffffff = -1
+#guard exitInt 0x80000000 = -2147483648
+#guard getCompute [true] = none
+#guard getCompute [false,false] = none
+#guard getBounce (putBounce ⟨1,2,0,-2,none⟩) = some ⟨1,2,0,-2,none⟩
+#guard getBounce (putBounce ⟨2,1,255,2147483647,some (0,17)⟩) =
+  some ⟨2,1,255,2147483647,some (0,17)⟩
+
+#print axioms originRound
+#print axioms linkedBounce
 end Machine.AddressStore
