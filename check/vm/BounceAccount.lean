@@ -1726,6 +1726,100 @@ theorem enqueuedUnique (cur hop : Nat) (p q : PendingBounce) (key : Nat)
   obtain ⟨bits,env,data,h,g,f,_,t⟩ := (enqueuedExact read cur hop p key).mp a
   obtain ⟨bits',env',data',h',g',f',_,t'⟩ := (enqueuedExact read cur hop q key).mp b
   grind
+
+/-- A path in a nonempty HashmapAug node. Augmentation words are skipped
+    here. The leaf contains an inline EnqueuedMsg after its 64-bit word. -/
+inductive QueuePath (table : Read) : Nat → Bits → Payload → Prop where
+  | leaf {node bits refs key aug value} :
+      table node = some (bits,refs) →
+      readLabel key.length bits = some (key,aug ++ value) →
+      aug.length = 64 → QueuePath table node key (value,refs)
+  | fork {node bits left right label aug bit tail value} :
+      table node = some (bits,[left,right]) →
+      readLabel (label ++ bit::tail).length bits = some (label,aug) →
+      aug.length = 64 → QueuePath table (if bit then right else left) tail value →
+      QueuePath table node (label ++ bit::tail) value
+
+def queueFind (table : Read) : Nat → Nat → Bits → Option Payload
+  | 0,_,_ => none
+  | fuel+1,node,key => do
+    let (bits,refs) ← table node
+    let (label,rest) ← readLabel key.length bits
+    guard (key.take label.length = label)
+    match key.drop label.length with
+    | [] =>
+      guard (64 ≤ rest.length)
+      return (rest.drop 64,refs)
+    | bit::tail =>
+      let [left,right] := refs | none
+      guard (rest.length = 64)
+      queueFind table fuel (if bit then right else left) tail
+
+theorem queuePathComplete {node : Nat} {key : Bits} {value : Payload}
+    (path : QueuePath read node key value) (fuel : Nat) (enough : key.length < fuel) :
+    queueFind read fuel node key = some value := by
+  induction path generalizing fuel with
+  | leaf h l a =>
+    cases fuel with
+    | zero => omega
+    | succ n => simp [queueFind,h,l,guard,← a]
+  | fork h l a child ih =>
+    cases fuel with
+    | zero => omega
+    | succ n =>
+      simp at enough
+      simp at l
+      simp [queueFind,h,l,guard,a,ih n (by omega)]
+
+theorem queuePathSound (fuel node : Nat) (key : Bits) (value : Payload)
+    (ok : queueFind read fuel node key = some value) : QueuePath read node key value := by
+  induction fuel generalizing node key with
+  | zero => simp [queueFind] at ok
+  | succ n ih =>
+    simp [queueFind,bind,pure,Option.bind_eq_some_iff] at ok
+    obtain ⟨bits,refs,h,label,rest,l,g,r⟩ := ok
+    have pref : key.take label.length = label := by simpa [guard] using g
+    have joined := List.take_append_drop label.length key
+    rw [pref] at joined
+    cases e : key.drop label.length with
+    | nil =>
+      rw [e,List.append_nil] at joined
+      subst key
+      simp [guard,Option.bind_eq_some_iff] at r
+      rw [← r.2]
+      exact .leaf (aug := rest.take 64) h (by simpa using l) (by simp [r.1])
+    | cons bit tail =>
+      rw [e] at joined
+      rw [e] at r
+      simp [guard] at r
+      split at r <;> try contradiction
+      simp [Option.bind_eq_some_iff] at r
+      subst key
+      exact .fork h l r.1 (ih _ _ r.2)
+
+def queueMember (table : Read) (wrapper : Nat) (key : Bits) (value : Payload) : Bool :=
+  match table wrapper with
+  | some (true::aug,[root]) =>
+    key.length == 352 && aug.length == 64 && queueFind table 353 root key == some value
+  | _ => false
+
+theorem queueMemberExact (wrapper root : Nat) (aug key : Bits) (value : Payload)
+    (h : read wrapper = some (true::aug,[root])) :
+    queueMember read wrapper key value = true ↔
+      key.length = 352 ∧ aug.length = 64 ∧ QueuePath read root key value := by
+  simp [queueMember,h,and_assoc]
+  intro n _
+  exact ⟨queuePathSound read _ _ _ _,fun path => queuePathComplete read path 353 (by omega)⟩
+
+theorem queuePathUnique (node : Nat) (key : Bits) (x y : Payload)
+    (a : QueuePath read node key x) (b : QueuePath read node key y) : x = y := by
+  have f := queuePathComplete read a (key.length+1) (by omega)
+  have g := queuePathComplete read b (key.length+1) (by omega)
+  exact Option.some.inj (f.symm.trans g)
+#print axioms queuePathComplete
+#print axioms queuePathSound
+#print axioms queueMemberExact
+#print axioms queuePathUnique
 #print axioms regularRound
 #print axioms enqueuedExact
 #print axioms queueBatchExact
