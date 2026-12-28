@@ -2901,6 +2901,8 @@ For a successful nonempty scan, `earliestMember` exhibits a 352-bit path attaini
 
 `addCount` proves each accepted Add increases the enumerated leaf count by exactly one and the reverse snapshots satisfy `queueTake` with that same binding. The result concerns the logical queue. It does not establish consistency of external counters on failed operations.
 
+`takeCount` proves each successful removal reduces the enumerated leaf count by exactly one. `rowsDistinct` derives key uniqueness from branch bits even for shared children. Neither result assumes that the external counter matches the leaf count.
+
 For ordinary cells on a supplied acyclic graph, `ordinaryRows` produces one storage dictionary entry per reachable identity. It counts every root occurrence and every reference from each distinct reachable parent, with 32-bit positive counts and zero Merkle depth. It checks key width but assumes key identity and ordinary cell kind. This does not encode the dictionary trie or compute its root hash.
 
 `trieNodes` sorts ordinary storage rows by their 256-bit keys, builds the binary dictionary and emits node bits in preorder. `labelCost` bounds the chosen encoding by each applicable label form. Successful builds preserve leaf count and have twice that many nodes minus one.

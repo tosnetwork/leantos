@@ -2221,6 +2221,69 @@ theorem addCount (before after : Read) (oldRoot newRoot : Nat) (key : Bits)
 
 #print axioms splitCount
 #print axioms addCount
+/-- Distinct branch bits separate keys even when both edges share a cell. -/
+theorem rowsDistinct (fuel n node : Nat) (rows : List QueueRow)
+    (ok : queueRows read fuel n node = some rows) :
+    rows.Pairwise (fun x y => x.1 ≠ y.1) := by
+  induction fuel generalizing n node rows with
+  | zero => simp [queueRows] at ok
+  | succ fuel ih =>
+    simp [queueRows,bind,pure,Option.bind_eq_some_iff] at ok
+    obtain ⟨bits,refs,h,label,rest,l,r⟩ := ok
+    split at r
+    · simp [guard,Option.bind_eq_some_iff] at r
+      obtain ⟨_,rfl⟩ := r
+      simp
+    · split at r <;> try contradiction
+      simp [guard,Option.bind_eq_some_iff] at r
+      obtain ⟨_,a,ha,b,hb,rfl⟩ := r
+      rw [List.pairwise_append,List.pairwise_map,List.pairwise_map]
+      refine ⟨by simpa [prependEdge] using ih _ _ _ ha,
+        by simpa [prependEdge] using ih _ _ _ hb,?_⟩
+      intro x hx y hy
+      obtain ⟨u,_,rfl⟩ := List.mem_map.mp hx
+      obtain ⟨v,_,rfl⟩ := List.mem_map.mp hy
+      simp [prependEdge]
+
+theorem uniqueBinding (rows : List QueueRow) (key : Bits) (value : Payload)
+    (unique : rows.Pairwise (fun x y => x.1 ≠ y.1)) (mem : (key,value) ∈ rows) :
+    rows.filter (fun r => r.1 == key) = [(key,value)] := by
+  induction rows with
+  | nil => contradiction
+  | cons r rs ih =>
+    obtain ⟨first,tail⟩ := List.pairwise_cons.mp unique
+    rcases List.mem_cons.mp mem with e | m
+    · subst r
+      have empty : rs.filter (fun x => x.1 == key) = [] := by
+        apply List.filter_eq_nil_iff.mpr
+        intro x hx
+        simpa using Ne.symm (first x hx)
+      simp [empty]
+    · have ne : r.1 ≠ key := first _ m
+      simp [ne,ih tail m]
+
+theorem takeCount (before after : Read) (oldRoot newRoot : Nat) (key : Bits)
+    (value : Payload) (xs ys : List QueueRow)
+    (a : queueSnapshot before oldRoot = some xs) (b : queueSnapshot after newRoot = some ys)
+    (ok : queueTake before after oldRoot newRoot key value = some true) :
+    xs.length = ys.length + 1 := by
+  have mem := (snapshotMember before _ _ _ _ a).mpr
+    (takeExact before after oldRoot newRoot key value ok).1
+  have distinct : xs.Pairwise (fun x y => x.1 ≠ y.1) := by
+    unfold queueSnapshot at a
+    split at a <;> try contradiction
+    · split at a <;> try contradiction
+      exact rowsDistinct before _ _ _ _ a
+    · split at a <;> try contradiction
+      cases a
+      simp
+  simp [queueTake,queueDelete,a,b,bind,pure] at ok
+  rw [splitCount xs key,uniqueBinding xs key value distinct mem,← ok.1.2]
+  simp [Nat.add_comm]
+
+#print axioms rowsDistinct
+#print axioms uniqueBinding
+#print axioms takeCount
 #print axioms rowPath
 #print axioms snapshotMember
 #print axioms deleteExact
