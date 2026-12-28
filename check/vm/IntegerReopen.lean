@@ -659,4 +659,45 @@ theorem prefixBudget (ops : Ops) (added : Cache) (h : (added ++ cache).Nodup)
 #print axioms oneReduction
 #print axioms warmMany
 #print axioms prefixBudget
+
+-- Trace keys may alias both earlier preloads and the original cache.
+def newKeys (added : Cache) : Cache :=
+  collect [] (added.filter fun i => decide (i ∉ cache))
+
+theorem newMember (added : Cache) (i : Nat) :
+    i ∈ newKeys cache added ↔ i ∈ added ∧ i ∉ cache := by
+  simp [newKeys,allVisited]
+
+theorem normalized (added : Cache) :
+    (newKeys cache added ++ collect [] cache).Nodup := by
+  refine List.nodup_append.mpr ⟨once [] _ (by simp),once [] _ (by simp),?_⟩
+  intro a ha b hb e
+  subst b
+  exact (newMember cache added a |>.mp ha).2 (by simpa [allVisited] using hb)
+
+theorem overlapCost (added : Cache) (ops : Ops) :
+    (schedule (added ++ cache) ops).sum +
+      75 * ((newKeys cache added).filter fun i => decide (i ∈ keys ops)).length =
+        (schedule cache ops).sum := by
+  have eq : ∀ i, i ∈ added ++ cache ↔ i ∈ newKeys cache added ++ collect [] cache := by
+    intro i
+    by_cases h : i ∈ cache <;> simp [newMember,allVisited,h]
+  rw [sameFees _ _ ops eq,warmMany _ ops _ (normalized cache added)]
+  rw [sameFees (collect [] cache) cache ops (by intro i; simp [allVisited])]
+
+theorem overlapBudget (added : Cache) (ops : Ops) (n g : Nat) (stack : List Nat) :
+    (play g (added ++ cache) (ops.take n) stack).1 = 0 ↔
+      (schedule cache (ops.take n)).sum ≤ g +
+        75 * ((newKeys cache added).filter fun i => decide (i ∈ keys (ops.take n))).length := by
+  rw [succeeds,← overlapCost cache added (ops.take n)]
+  omega
+
+#guard newKeys [1,1] [1,2,2,1] == [2]
+#guard (schedule ([1,2,2,3] ++ [1,1]) [.load 1,.load 2,.load 2,.load 4]).sum == 175
+#guard (schedule [1,1] [.load 1,.load 2,.load 2,.load 4]).sum == 250
+
+#print axioms newMember
+#print axioms normalized
+#print axioms overlapCost
+#print axioms overlapBudget
 end Machine.IntegerReopen

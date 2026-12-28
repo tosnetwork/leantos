@@ -2658,3 +2658,8 @@ successful replay with a duplicate-free extended cache. Each added key
 that occurs in the prefix reduces the required budget by 75 exactly once.
 Unused keys contribute zero. This concerns scheduled cost and success,
 without comparing actual expenditure after early failure.
+
+IntegerReopen.overlapBudget extends this prefix criterion to arbitrary
+lists of keys. Duplicate preloads, keys already cached and keys unused
+in the prefix do not contribute any further savings. Cache membership
+determines charges even if the initial list itself contains duplicates.
