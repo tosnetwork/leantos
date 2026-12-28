@@ -2568,3 +2568,10 @@ indices restores the original top-first operands under that flag followed
 by the untouched tail. The width is consumed. This decoder is only for
 quiet rejection receipts. It does not reconstruct successful writes or
 the contents of a builder from its length.
+
+For successful CF00–CF07 writes, IntegerStack.receipt proves the receipt
+length and recovers the input integer from the payload under either
+validation order. The accumulator reads most significant bit first and
+uses the sign bit for signed values, including the empty encoding of
+zero. This result assumes a fitting value and available capacity. It
+does not prove the native builder implementation or its cell digest.

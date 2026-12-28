@@ -161,4 +161,80 @@ theorem restoredReport (hk : k < 8) (g : Nat) (cost : List Nat) (top a b : Arg)
 #guard decode .nan (.builder 1) [.other] (14,[1]) = []
 
 #print axioms restoredReport
+
+-- Interpret a big-endian receipt payload by shifting the accumulator.
+def readBits (bits : List Int) : Nat :=
+  bits.foldl (fun acc bit => 2 * acc + bit.toNat) 0
+
+def digits (w u : Nat) : List Int :=
+  (List.range w).map fun i => if u.testBit (w - 1 - i) then 1 else 0
+
+theorem readDigits (w u : Nat) (hu : u < 2^w) : readBits (digits w u) = u := by
+  induction w generalizing u with
+  | zero => simp [digits,readBits]; simp at hu; omega
+  | succ w ih =>
+    have hx : digits (w+1) u = digits w (u/2) ++ [Int.ofNat (u%2)] := by
+      simp only [digits,List.range_succ,List.map_append,List.map_cons,List.map_nil]
+      congr 1
+      · apply List.map_congr_left
+        intro i hi
+        have := List.mem_range.mp hi
+        rw [show w+1-1-i = (w-1-i).succ by omega, Nat.testBit_succ]
+      · simp only [Nat.testBit_zero, Nat.sub_self, Nat.add_sub_cancel]
+        rcases Nat.mod_two_eq_zero_or_one u with h | h <;> simp [h]
+    rw [hx]
+    rw [Nat.pow_succ] at hu
+    have h := ih (u/2) (by omega)
+    simp [readBits] at h ⊢
+    omega
+
+theorem readPayload (w : Nat) (x : Int) :
+    readBits (payload false w x) = (x % 2^w).toNat := by
+  apply readDigits
+  have hp : (0 : Int) < 2^w := Int.pow_pos (by decide)
+  rw [Int.toNat_lt (Int.emod_nonneg _ (by omega))]
+  simpa using Int.emod_lt_of_pos x hp
+
+#print axioms readDigits
+#print axioms readPayload
+
+def readValue (s : Bool) (bits : List Int) : Int :=
+  let u := Int.ofNat (readBits bits)
+  if s ∧ 2^bits.length ≤ 2*u then u - 2^bits.length else u
+
+theorem roundTrip (s : Bool) (w : Nat) (x : Int) (h : Bits.fits s w x) :
+    readValue s (payload false w x) = x := by
+  have hp : (0 : Int) < 2^w := Int.pow_pos (by decide)
+  have len : (payload false w x).length = w := by simp [payload]
+  unfold readValue
+  rw [readPayload,len]
+  simp only [Int.ofNat_eq_natCast,Int.toNat_of_nonneg (Int.emod_nonneg x (show (2:Int)^w ≠ 0 by omega))]
+  cases s <;> simp [Bits.fits] at h ⊢
+  · exact Int.emod_eq_of_lt h.1 h.2
+  · by_cases hn : x < 0
+    · rw [← Int.add_emod_right x (2^w),Int.emod_eq_of_lt (by omega) (by omega)]
+      split <;> omega
+    · rw [Int.emod_eq_of_lt (by omega) (by omega)]
+      split <;> omega
+
+theorem receipt (q r s : Bool) (n w : Nat) (x : Int)
+    (fit : Bits.fits s w x) (space : n+w ≤ 1023) :
+    let out := (if first then valueFirst else write) q r false s false n w x
+    out.1 = 0 ∧ out.2.length = 1 + w + (if q then 1 else 0) ∧
+      readValue s (out.2.tail.take w) = x := by
+  have len : (payload false w x).length = w := by simp [payload]
+  have ht : (payload false w x ++ (if q then [0] else [])).take w = payload false w x := by
+    have he := List.take_left (l₁ := payload false w x) (l₂ := if q then [0] else [])
+    rw [len] at he
+    exact he
+  have cap : ¬1023 < n+w := by omega
+  cases first <;> simp [valueFirst,write,cap,fit,len,ht,roundTrip s w x fit] <;>
+    cases q <;> simp <;> omega
+
+#guard readValue true [1,0,1] = -3
+#guard readValue false [1,0,1] = 5
+#guard readValue true [] = 0
+
+#print axioms roundTrip
+#print axioms receipt
 end Machine.IntegerStack
