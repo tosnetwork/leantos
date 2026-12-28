@@ -71,4 +71,57 @@ theorem visible (budget : Nat) (costs : List Nat) (a b : Output)
 #print axioms sameSuccess
 #print axioms spendOver
 #print axioms visible
+
+/-- Consume the quiet flag with EQINT, IFRET, PUSHINT 0. The comparison
+and return are charged before the two paths separate. -/
+def branchFees (flag target : Int) : List Nat :=
+  [26,18] ++ if flag = target then [] else [18,5]
+
+def branchGas (costs : List Nat) (flag target : Int) (g : Nat) :=
+  Page.charge g 0 (costs ++ branchFees flag target)
+
+theorem quietFlags (rev little signed : Bool) (n w : Nat) (x : Int) (full : 1023 < n+w) :
+    (write true rev little signed true n w x).2.head? = some (-1) ∧
+    (valueFirst true rev little signed true n w x).2.head? = some 1 := by
+  simp [write,valueFirst,full,reject]
+
+theorem branchSuccess (costs : List Nat) (flag target : Int) (g : Nat) :
+    branchGas costs flag target g ≤ g ↔
+      costs.sum + (if flag = target then 44 else 67) ≤ g := by
+  rw [← Nat.not_lt,branchGas,Page.threshold]
+  by_cases h : flag = target <;> simp [branchFees,h]
+
+theorem branchGap (costs : List Nat) (g : Nat) (ready : costs.sum + 67 ≤ g) :
+    branchGas costs (-1) 1 g = branchGas costs 1 1 g + 23 ∧
+    branchGas costs 1 (-1) g = branchGas costs (-1) (-1) g + 23 := by
+  have done (a b : Int) : branchGas costs a b g = costs.sum + (if a = b then 44 else 67) := by
+    have paid : 0 + (costs ++ branchFees a b).sum ≤ g := by
+      by_cases h : a = b <;> simp [branchFees,h] <;> omega
+    rw [branchGas,Page.builderSpend,Builder.spendCovered _ _ _ paid]
+    by_cases h : a = b <;> simp [branchFees,h]
+  rw [done,done,done,done]
+  simp
+
+theorem branchWindow (costs : List Nat) (g : Nat) :
+    (branchGas costs 1 1 g ≤ g ∧ g < branchGas costs (-1) 1 g) ↔
+      costs.sum + 44 ≤ g ∧ g < costs.sum + 67 := by
+  rw [branchSuccess,← Nat.not_le (a := branchGas costs (-1) 1 g),branchSuccess]
+  simp
+
+theorem nanCommitGap (rev little signed : Bool) (n w : Nat) (x : Int)
+    (costs : List Nat) (g : Nat) (target : Int) (sign : target = -1 ∨ target = 1) :
+    let a := (write true rev little signed true n w x).2.headD 0
+    let b := (valueFirst true rev little signed true n w x).2.headD 0
+    (¬(branchGas costs a target g ≤ g ↔ branchGas costs b target g ≤ g)) ↔
+      1023 < n+w ∧ costs.sum + 44 ≤ g ∧ g < costs.sum + 67 := by
+  dsimp only
+  rw [branchSuccess,branchSuccess]
+  rcases sign with rfl | rfl <;> by_cases full : 1023 < n+w <;>
+    simp [write,valueFirst,reject,full] <;> omega
+
+#print axioms nanCommitGap
+#print axioms quietFlags
+#print axioms branchSuccess
+#print axioms branchGap
+#print axioms branchWindow
 end Machine.IntegerPriority
