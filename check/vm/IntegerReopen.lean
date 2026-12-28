@@ -408,4 +408,101 @@ theorem middleLimit (xs : Route) :
 #print axioms passesOpen
 #print axioms chainBytes
 #print axioms middleLimit
+
+-- Count the fixed charges and the minimum 25 per load separately
+-- from the first-access surcharge for each newly seen key.
+def minimumCost (ops : List RefFlow.Op) := fixed ops + 25*(keys ops).length
+
+theorem stageSummary (rest : List RefFlow.Op) (i : Nat) :
+    minimumCost (stage key target rest m) = minimumCost rest + 35 + 79*m ∧
+    (i ∈ keys (stage key target rest m) ↔
+      i = target ∨ i ∈ keys rest ∨ (0 < m ∧ i = key)) := by
+  induction m with
+  | zero => simp [stage,minimumCost,fixed,keys]; omega
+  | succ p ih =>
+    simp only [stage,minimumCost,fixed,keys,List.map_cons,List.sum_cons,
+      List.filterMap_cons,List.length_cons,List.mem_cons] at ih ⊢
+    constructor
+    · omega
+    · grind
+
+theorem traceSummary (i : Nat) :
+    minimumCost (trace key n) = 43 + 79*n ∧ (i ∈ keys (trace key n) ↔ i = key) := by
+  induction n with
+  | zero => simp [trace,minimumCost,fixed,keys]
+  | succ p ih =>
+    simp [trace,minimumCost,fixed,keys] at ih ⊢
+    constructor
+    · omega
+    · grind
+
+theorem routeSummary (xs : Route) (i : Nat) :
+    minimumCost (routeTrace key n xs) = 43 + 79*rounds xs n + 35*xs.length ∧
+    (i ∈ keys (routeTrace key n xs) ↔ i = key ∨ i ∈ xs.map Prod.snd) := by
+  induction xs with
+  | nil => simpa [routeTrace,rounds] using traceSummary key n i
+  | cons p xs ih =>
+    obtain ⟨a,t⟩ := p
+    rw [routeTrace]
+    obtain ⟨fee,hit⟩ := stageSummary key a t (routeTrace key n xs) i
+    rw [fee,hit,ih.1,ih.2]
+    simp only [rounds,List.map_cons,List.sum_cons,List.length_cons,List.mem_cons]
+    constructor
+    · omega
+    · grind
+
+#print axioms stageSummary
+#print axioms traceSummary
+#print axioms routeSummary
+
+theorem routeCache (xs : Route) (unique : cache.Nodup) :
+    (collect cache (keys (routeTrace key n xs))).Perm
+      (collect cache (key :: xs.map Prod.snd)) := by
+  apply (List.perm_ext_iff_of_nodup (once _ _ unique) (once _ _ unique)).mpr
+  intro i
+  rw [allVisited,allVisited,(routeSummary key n xs i).2,List.mem_cons]
+
+-- Charging the data key first is only a rearrangement for computing
+-- the total. The schedule retains access order at every gas boundary.
+theorem allKeys (xs : Route) (unique : cache.Nodup) :
+    (routeCosts cache key n k extra xs ++ [5]).sum + 100 =
+      sequenceGas k extra + tariff cache key + 79*rounds xs n + 10*xs.length +
+        (loads (touch cache key) (xs.map Prod.snd)).sum := by
+  have h := totalCost cache (routeTrace key n xs)
+  have p := (routeCache cache key n xs unique).length_eq
+  have a := accounting cache (key :: xs.map Prod.snd)
+  have f := (routeSummary key n xs key).1
+  have base := total cache key (rounds xs n) k extra
+  unfold minimumCost at f
+  rw [p] at h
+  simp only [loads,List.sum_cons,List.length_cons,List.length_map] at a
+  simp only [routeCosts,charges,List.sum_append,openings] at base ⊢
+  omega
+
+theorem sharedKey (unique : cache.Nodup) :
+    (routeCosts cache key n k extra [(m,key)] ++ [5]).sum + 100 =
+      sequenceGas k extra + tariff cache key + 79*(m+n) + 35 := by
+  rw [allKeys cache key n k extra _ unique]
+  have ht : tariff (touch cache key) key = 25 := by simp [tariff,touched]
+  simp [rounds,loads,ht]
+
+#guard (routeCosts [] 1 0 0 false [(0,1)]).sum+5 = 816
+#guard (routeCosts [] 1 0 0 false [(1,1)]).sum+5 = 895
+#guard (routeCosts [] 1 0 0 false [(0,2)]).sum+5 = 891
+#guard schedule [] (routeTrace 1 0 [(0,1)]) = [10,100,18,25]
+#guard schedule [] (routeTrace 1 0 [(1,1)]) = [18,18,100,18,10,25,18,25]
+#print axioms routeCache
+#print axioms allKeys
+#print axioms sharedKey
+
+theorem savings (unique : cache.Nodup) (different : target ≠ key) (coldTarget : target ∉ cache) :
+    (routeCosts cache key n k extra [(m,target)] ++ [5]).sum =
+      (routeCosts cache key n k extra [(m,key)] ++ [5]).sum + 75 := by
+  have shared := sharedKey cache key n k extra m unique
+  have freshTarget : fresh cache key [(m,target)] := by simp [fresh,different,coldTarget]
+  have other := routeTotal cache key n k extra [(m,target)] freshTarget
+  simp only [rounds,List.map_cons,List.map_nil,List.sum_cons,List.sum_nil,Nat.add_zero,List.length_cons,List.length_nil] at other
+  omega
+
+#print axioms savings
 end Machine.IntegerReopen

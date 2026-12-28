@@ -2635,3 +2635,12 @@ add 110 per jump. Data access history persists across the entire chain.
 Each middle cell fits at most 42 passes. Concatenating the code bytes
 recovers the unsplit fixture. The route, key identities and reference
 links are supplied, and the model does not establish native graph limits.
+
+IntegerReopen.allKeys permits shared or previously seen continuation
+keys in a finite route with a duplicate-free initial cache. To compute
+the total it counts the data key first, then prices the target list
+against that updated cache. Intermediate gas checks still follow the
+actual order of accesses. For a single jump, sharing the data key
+saves 75 relative to a distinct cold target. Key equality is supplied
+to the model. The theorem does not require every modeled route to
+have a physical cell representation.
