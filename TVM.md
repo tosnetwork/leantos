@@ -911,6 +911,12 @@ remaining proof, build and tool provenance records.
   at least 763 gas with the recorded setup fees. The projection tracks
   child contents and the untouched stack, excluding serialization and
   transaction effects. The threshold is specific to this program.
+  StoreOrder.Aliases.decodedParent starts from two valid decoded slices,
+  builds the operands with NEWC, STSLICE and SWAP, and derives the fees
+  from the instruction list with allocation and return charges. On success
+  the new parent contains no bits and exactly one reference, identified
+  by the returned child contents. Below the threshold it reports the
+  first unaffordable cumulative charge. Native cell identities are external.
 
 * C8, C9, CE, CF30–CF33, CF35–CF3F and CF50 cover builder creation,
   slice appends, conversion, occupied and free space, depth and capacity
