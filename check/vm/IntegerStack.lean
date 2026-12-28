@@ -237,4 +237,74 @@ theorem receipt (q r s : Bool) (n w : Nat) (x : Int)
 
 #print axioms roundTrip
 #print axioms receipt
+
+-- Connect the receipt to the independent big-endian load model.
+theorem bigRead (bits : List Int) :
+    Numbers.big (bits.map Int.toNat) = readBits bits := by
+  simp [Numbers.big,readBits,List.foldl_map]
+
+theorem valueRead (s : Bool) (bits : List Int) (suffix : List Nat) :
+    Numbers.value false s bits.length (bits.map Int.toNat ++ suffix) = readValue s bits := by
+  have ht := List.take_left (l₁ := bits.map Int.toNat) (l₂ := suffix)
+  rw [List.length_map] at ht
+  have hd : bits.length - (bits.map Int.toNat ++ suffix).length = 0 := by simp
+  simp only [Numbers.value,Bool.false_eq_true,ite_false,ht,hd,Nat.pow_zero,Nat.mul_one,bigRead]
+  cases s
+  · simp [readValue]
+  cases bits with
+  | nil => simp [readValue,readBits]
+  | cons b bs =>
+    simp [readValue,Literal.signed,Int.pow_succ]
+    have hpow : ((2^bs.length : Nat) : Int) = 2^bs.length := by simp
+    split <;> split <;> omega
+
+theorem loadPayload (s pre q : Bool) (w refs : Nat) (x : Int) (suffix : List Nat)
+    (h : Bits.fits s w x) :
+    Numbers.load false s pre q w refs ((payload false w x).map Int.toNat ++ suffix) =
+      (0, Numbers.encode x ++
+        (if pre then [] else [Int.ofNat w,Int.ofNat (w + suffix.length),0,Int.ofNat refs]) ++
+        (if q then [-1] else [])) := by
+  have hv := valueRead s (payload false w x) suffix
+  have len : (payload false w x).length = w := by simp [payload]
+  rw [len,roundTrip s w x h] at hv
+  simp [Numbers.load,len,hv]
+
+#print axioms bigRead
+#print axioms valueRead
+#print axioms loadPayload
+
+theorem storeLoad (op n w refs : Nat) (x : Int) (suffix : List Nat)
+    (hk : k < 8) (hop : op < 8) (parity : op%2 = k%2)
+    (limitW : w ≤ 257-k%2) (fit : Bits.fits (signed k) w x) (space : n+w ≤ 1023) :
+    let out := evalInput first k ⟨2,n,w+2,x⟩
+    out.1 = 0 ∧
+    Numbers.step op 2 refs (w+3) ((out.2.tail.take w).map Int.toNat ++ suffix) =
+      (0, Numbers.encode x ++
+        (if op%4 ≥ 2 then [] else [Int.ofNat w,Int.ofNat (w+suffix.length),0,Int.ofNat refs]) ++
+        (if op ≥ 4 then [-1] else [])) := by
+  have ho : evalInput first k ⟨2,n,w+2,x⟩ =
+      (0,0 :: (payload false w x ++ if quiet k then [0] else [])) := by
+    have hp := validPair first k hk w (by omega) (.number x) (.builder n)
+    have hc : ¬1023 < n+w := by omega
+    simp only [pair] at hp
+    rw [hp]
+    cases rev k <;> cases first <;> simp [operands,valueFirst,write,fit,hc]
+  have len : (payload false w x).length = w := by simp [payload]
+  have ht := List.take_left (l₁ := payload false w x) (l₂ := if quiet k then [0] else [])
+  rw [len] at ht
+  have ha : Capacity.arg (w+3) (if k%2 = 0 then 257 else 256) = 0 := by
+    unfold Capacity.arg
+    by_cases hz : k%2 = 0 <;> simp [hz] <;> omega
+  simp only [ho,List.tail_cons,ht,true_and]
+  have hv := loadPayload (signed k) (decide (op%4 ≥ 2)) (decide (op ≥ 4)) w refs x suffix fit
+  simp [Numbers.step,ha,hop,show ¬op ≥ 210 by omega,show ¬8 ≤ op by omega,
+    show ¬16 ≤ op by omega,show ¬80 ≤ op by omega,Nat.mod_eq_of_lt hop,parity,signed] at hv ⊢
+  have hh : (k%2 == 0) = decide (k%2 = 0) := by apply Bool.eq_iff_iff.mpr; simp
+  rw [hh]
+  exact hv
+
+#guard Numbers.step 4 2 1 3 [] = (0,Numbers.encode 0 ++ [0,0,0,1,-1])
+#guard Numbers.step 3 2 0 5 [1,0,1] = (0,Numbers.encode 2)
+#guard Numbers.step 0 2 0 5 [1,0,1] = (0,Numbers.encode (-2) ++ [2,3,0,0])
+#print axioms storeLoad
 end Machine.IntegerStack
