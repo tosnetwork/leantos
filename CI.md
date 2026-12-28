@@ -153,7 +153,7 @@ The [extension pair audit](check/extensions/README.md) checks another
 The hosted job uses the same pinned public TOS object already fetched for
 round 2 to reconstruct all 14 plans. It also checks 25 synthetic
 repeated-read rows. Neither native VM nor the Rattle compiler runs in
-this hosted step. Its declarations are separate from the 6,625 in the
+this hosted step. Its declarations are separate from the 6,631 in the
 208 modules.
 
 The Lean runner checks seven additional
@@ -512,7 +512,7 @@ Short IDs here are for navigation. The registries use full tree IDs.
 | 47ff0aeb | 2282b5f5 |
 | 42aa7712 | 0315ee48 |
 | e6878f2e | 64d4675d |
-| 0a0e5638 | 33a66252 |
+| 0a0e5638 | 33a66312 |
 | 1abfda8d | 2b3f4851 |
 | ea5c07f2 | 55735baa |
 | 0d2df5b1 | 785f0431 |

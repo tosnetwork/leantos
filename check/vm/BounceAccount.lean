@@ -829,6 +829,140 @@ theorem graphLookup (rows : List StatRow) (t : Option ParsedTrie)
 #guard (checkedBuild [(2^256,1,0)]).isNone
 #guard (checkedBuild [(1,2^32,0)]).isNone
 #guard (checkedBuild [(1,1,4)]).isNone
+
+def StrictKeys (xs : List StatRow) := xs.Pairwise (fun a b => a.1 < b.1)
+def SharedHigh (n : Nat) (xs : List StatRow) :=
+  ∀ x ∈ xs, ∀ y ∈ xs, x.1 >>> n = y.1 >>> n
+
+theorem xorZero (x y : Nat) (h : x ^^^ y = 0) : x = y := by
+  have e := congrArg (fun z => x ^^^ z) h
+  simpa [← Nat.xor_assoc] using e.symm
+
+theorem lastBound (x : StatRow) (xs : List StatRow) (s : StrictKeys (x::xs)) :
+    ∀ y ∈ x::xs, y.1 ≤ ((x::xs).getLast (by simp)).1 := by
+  induction xs generalizing x with
+  | nil => simp
+  | cons a as ih =>
+    obtain ⟨lt,sorted⟩ := List.pairwise_cons.mp s
+    intro y hy
+    rcases List.mem_cons.mp hy with rfl|h
+    · exact Nat.le_of_lt (lt _ (List.getLast_mem (by simp)))
+    · exact ih a sorted y h
+
+theorem branchHigh (i : Nat) (xs : List StatRow) (shared : SharedHigh (i+1) xs)
+    (b : Bool) : SharedHigh i (xs.filter (fun x => x.1.testBit i == b)) := by
+  intro x hx y hy
+  obtain ⟨mx,bx⟩ := List.mem_filter.mp hx
+  obtain ⟨my,by'⟩ := List.mem_filter.mp hy
+  apply Nat.eq_of_testBit_eq
+  intro j
+  cases j with
+  | zero => simpa using (beq_iff_eq.mp bx).trans (beq_iff_eq.mp by').symm
+  | succ j =>
+    have eq := congrArg (fun z : Nat => z.testBit j) (shared x mx y my)
+    simpa [Nat.add_assoc,Nat.add_comm,Nat.add_left_comm] using eq
+
+theorem splitHigh (x y : StatRow) (ys : List StatRow) (n : Nat)
+    (s : StrictKeys (x::y::ys)) (shared : SharedHigh n (x::y::ys)) :
+    let z := (y::ys).getLast (by simp)
+    let d := bitWidth (x.1 ^^^ z.1)
+    0 < d ∧ d ≤ n ∧ x.1.testBit (d-1) ≠ z.1.testBit (d-1) ∧
+      SharedHigh d (x::y::ys) := by
+  let z := (y::ys).getLast (by simp)
+  let w := x.1 ^^^ z.1
+  have mz : z ∈ y::ys := List.getLast_mem _
+  have lt : x.1 < z.1 := (List.pairwise_cons.mp s).1 z mz
+  have nz : w ≠ 0 := fun e => (Nat.ne_of_lt lt) (xorZero _ _ e)
+  have small : w < 2^n := by
+    have h : w >>> n = 0 := by
+      unfold w
+      rw [Nat.shiftRight_xor_distrib,shared x (by simp) z (by simp [mz]),Nat.xor_self]
+    rw [Nat.shiftRight_eq_div_pow,Nat.div_eq_zero_iff] at h
+    exact h.resolve_left (by simp)
+  have range : x.1 >>> (w.log2+1) = z.1 >>> (w.log2+1) := by
+    apply xorZero
+    rw [← Nat.shiftRight_xor_distrib]
+    exact Nat.shiftRight_eq_zero _ _ Nat.lt_log2_self
+  have ne := Nat.testBit_log2 nz
+  unfold w at ne
+  rw [Nat.testBit_xor] at ne
+  change 0 < bitWidth w ∧ bitWidth w ≤ n ∧ x.1.testBit (bitWidth w-1) ≠
+    z.1.testBit (bitWidth w-1) ∧ SharedHigh (bitWidth w) (x::y::ys)
+  rw [bitWidth,ite_eq_right nz,Nat.add_sub_cancel]
+  refine ⟨by omega,(Nat.log2_lt nz).mpr small,?_,?_⟩
+  · intro e
+    simp [w,e] at ne
+  · have inside (a : StatRow) (ha : a ∈ x::y::ys) :
+        a.1 >>> (w.log2+1) = x.1 >>> (w.log2+1) := by
+      have lo : x.1 ≤ a.1 := by
+        rcases List.mem_cons.mp ha with rfl|h
+        · exact Nat.le_refl _
+        · exact Nat.le_of_lt ((List.pairwise_cons.mp s).1 a h)
+      have hi : a.1 ≤ z.1 := lastBound x _ s a ha
+      apply Nat.le_antisymm
+      · rw [range,Nat.shiftRight_eq_div_pow,Nat.shiftRight_eq_div_pow]
+        exact Nat.div_le_div_right hi
+      · simp only [Nat.shiftRight_eq_div_pow]
+        exact Nat.div_le_div_right lo
+    exact fun a ha b hb => (inside a ha).trans (inside b hb).symm
+
+theorem buildTotal (fuel n : Nat) (xs : List StatRow)
+    (enough : n < fuel) (nonempty : xs ≠ []) (s : StrictKeys xs)
+    (shared : SharedHigh n xs) : ∃ tree, buildTrie fuel n xs = some tree := by
+  induction fuel generalizing n xs with
+  | zero => omega
+  | succ fuel ih =>
+    match xs with
+    | [] => contradiction
+    | [_] => exact ⟨_,rfl⟩
+    | x::y::ys =>
+      let z := (y::ys).getLast (by simp)
+      let d := bitWidth (x.1 ^^^ z.1)
+      let i := d-1
+      obtain ⟨pos,le,ne,high⟩ := splitHigh x y ys n s shared
+      change 0 < d at pos
+      change d ≤ n at le
+      change x.1.testBit i ≠ z.1.testBit i at ne
+      change SharedHigh d _ at high
+      have next : i+1 = d := by unfold i; omega
+      rw [← next] at high
+      have side (b : Bool) : ∃ tree, buildTrie fuel i
+          ((x::y::ys).filter (fun a => a.1.testBit i == b)) = some tree := by
+        apply ih _ _ (by omega) _ (List.Pairwise.filter _ s) (branchHigh i _ high b)
+        have mz : z ∈ y::ys := List.getLast_mem _
+        intro empty
+        have absent (a : StatRow) (ha : a ∈ x::y::ys) : a.1.testBit i ≠ b := by
+          intro e
+          have mem : a ∈ (x::y::ys).filter (fun r => r.1.testBit i == b) :=
+            List.mem_filter.mpr ⟨ha,by simp [e]⟩
+          rw [empty] at mem
+          contradiction
+        have a := absent x (by simp)
+        have c := absent z (by simp [mz])
+        cases b <;> simp_all
+      obtain ⟨l,hl⟩ := side false
+      obtain ⟨r,hr⟩ := side true
+      rw [buildTrie]
+      simp only [List.partition_eq_filter_filter]
+      simp at hl hr
+      simp only [Function.comp_def,Bool.not_not]
+      rw [hl,hr]
+      unfold d z at pos le
+      simp [guard,pos,le]
+
+theorem build256 (rows : List StatRow) (nonempty : rows ≠ []) (s : StrictKeys rows)
+    (fits : ∀ r ∈ rows, r.1 < 2^256) :
+    ∃ tree, buildTrie 257 256 rows = some tree := by
+  apply buildTotal _ _ _ (by decide) nonempty s
+  intro x hx y hy
+  rw [Nat.shiftRight_eq_zero _ _ (fits x hx),Nat.shiftRight_eq_zero _ _ (fits y hy)]
+
+#print axioms xorZero
+#print axioms lastBound
+#print axioms branchHigh
+#print axioms splitHigh
+#print axioms buildTotal
+#print axioms build256
 #print axioms entriesIff
 #print axioms boundLookup
 #print axioms checkedLookup
