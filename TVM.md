@@ -2670,6 +2670,14 @@ unchanged. After a funded setup, replay the body with the remaining
 budget, setup keys and emitted stack entries. Add setup expenditure to
 the resulting charge and to the singleton failure stack on exhaustion.
 
+IntegerPriority.nanCommitGap compares quiet NaN writes followed by
+EQINT against either sign, IFRET and PUSHINT 0. With validated operands
+and identical prefix costs through the store, only a capacity conflict
+can separate the two success decisions. Exactly one path finishes at
+budgets from prefix cost plus 44 through prefix cost plus 66. The
+fully funded difference of 23 gas changes direction with the comparison.
+This is a VM projection without transaction pricing.
+
 SpecialMeter compares immediate and delayed exhaustion checks on CF23
 early rejection after three setup instructions. The attempted charges
 differ exactly at budgets 80 through 579. Capping at the transaction
