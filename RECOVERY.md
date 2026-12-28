@@ -2419,3 +2419,18 @@ inclusion scan and a successful batch scan leave no rows outstanding.
 The batch check alone does not authenticate tips or enforce their order.
 It takes the supplied shard sequence and heights as inputs. It does not
 model shard splits or merges.
+
+### Undelivered parcels and pending fee imports
+
+[TransitBalance.lean](check/recovery/TransitBalance.lean) combines both
+chain replays with the imported prefix and the remaining shard fees.
+The balance includes the value and remaining forwarding fee of each
+undelivered parcel. Omitting pending imports preserves it exactly when
+the uncovered suffix has zero gross fees.
+
+The amount-level result takes an aggregate transit equation. The parcel
+result derives that equation from checked queue deltas and a permutation
+matching opening parcels and sends to closing parcels and deliveries.
+It keeps shard imports and recoveries explicit. The matching premise
+concerns deliveries, independent of later physical queue removal.
+It does not prove message provenance or authenticate the supplied tips.
