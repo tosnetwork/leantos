@@ -2736,3 +2736,13 @@ to compute phase presence. Original information assumes an empty extra
 currency dictionary. The theorem takes the table links as hypotheses.
 It does not derive the bounce decision, authenticate identities, or
 interpret the original application payload.
+
+### Return decisions for linked internal messages
+
+`vm/BounceDecision` reads the decoded bounce flag and value and relates them
+to `block/ReturnPhase`. The caller supplies the execution outcome, capped
+fine inputs and fee quote. Successful actions are assumed to carry neither
+a state-limit failure nor a bounce request. For an eligible failure,
+exactly covering gas, fine and forwarding fees sends a zero-value reply.
+Conservation uses the existing no-rent, non-burning model. This does not
+derive execution flags, validate the cell table or authenticate addresses.
