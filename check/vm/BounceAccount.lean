@@ -560,6 +560,76 @@ theorem leavesExact (fuel n : Nat) (rows : List StatRow) (tree : StatTrie)
         | cons a as ih => cases h : p a <;> simp [h] <;> omega
       exact total _ _
 
+
+def unaryLen : Bits → Option (Nat × Bits)
+  | [] => none
+  | false::tail => some (0,tail)
+  | true::tail => (unaryLen tail).map (fun p => (p.1+1,p.2))
+
+theorem unaryRound (n : Nat) (tail : Bits) :
+    unaryLen (List.replicate n true ++ false::tail) = some (n,tail) := by
+  induction n with
+  | zero => rfl
+  | succ n ih => simp [List.replicate_succ,unaryLen,ih]
+
+def readLabel (n : Nat) (bits : Bits) : Option (Bits × Bits) := do
+  let (m,rest,same) ← match bits with
+    | false::tail => (unaryLen tail).map (fun p => (p.1,p.2,none))
+    | true::false::tail => (takeWord (bitWidth n) tail).map (fun p => (p.1,p.2,none))
+    | true::true::b::tail => (takeWord (bitWidth n) tail).map (fun p => (p.1,p.2,some b))
+    | _ => none
+  guard (m ≤ n)
+  match same with
+  | some b => return (List.replicate m b,rest)
+  | none =>
+    guard (m ≤ rest.length)
+    return (rest.take m,rest.drop m)
+
+theorem labelWord (n m : Nat) (tail : Bits) (bound : m < 2^n) :
+    takeWord n (wireBits n m ++ tail) = some (m,tail) := by
+  simp [takeWord,wireLength,wireRound n m bound]
+
+theorem readEncoded (n : Nat) (xs tail : Bits) (fits : xs.length ≤ n) :
+    readLabel n (dictLabel n xs ++ tail) = some (xs,tail) := by
+  have bound : xs.length < 2^bitWidth n := by
+    apply Nat.lt_of_le_of_lt fits
+    by_cases h : n = 0
+    · simp [h,bitWidth]
+    · simpa [bitWidth,h] using (Nat.lt_log2_self (n := n))
+  unfold dictLabel
+  dsimp only
+  split
+  · rename_i h
+    have eq : List.replicate xs.length (xs.headD false) = xs := by
+      have h' := List.all_eq_true.mp h.1
+      generalize xs.headD false = b at *
+      clear h fits bound
+      induction xs with
+      | nil => rfl
+      | cons x xs ih =>
+        have hx : x = b := by simpa using h' x (by simp)
+        simp [List.replicate_succ,hx,ih (fun y hy => h' y (by simp [hy]))]
+    simp [readLabel,labelWord _ _ _ bound,fits,guard]
+    simpa using eq
+  · split <;> simp [readLabel,labelWord _ _ _ bound,fits,guard,unaryRound]
+
+theorem encodedUnique (n : Nat) (xs ys a b : Bits)
+    (hx : xs.length ≤ n) (hy : ys.length ≤ n)
+    (eq : dictLabel n xs ++ a = dictLabel n ys ++ b) : xs = ys ∧ a = b := by
+  have h := readEncoded n xs a hx
+  rw [eq,readEncoded n ys b hy] at h
+  exact ⟨(congrArg Prod.fst (Option.some.inj h)).symm,
+    (congrArg Prod.snd (Option.some.inj h)).symm⟩
+
+#guard readLabel 0 [false,false,true] == some ([],[true])
+#guard readLabel 1 [false,true,true,false,true,true] == none
+#guard readLabel 2 [true,true,false,true,true] == none
+#guard readLabel 2 [true,false,true,false,true] == none
+#guard readLabel 2 [false,true] == none
+#print axioms unaryRound
+#print axioms labelWord
+#print axioms readEncoded
+#print axioms encodedUnique
 #print axioms labelCost
 #print axioms leavesExact
 #print axioms nodeCount
