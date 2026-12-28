@@ -465,6 +465,104 @@ theorem rowBounds (rows : List (Nat × Nat × Nat))
   have bounds := valid k ((reachableOnce _ _ _ _ h).2 k |>.mpr reach)
   exact ⟨bounds.1,pos,bounds.2,rfl⟩
 
+
+def bitWidth (n : Nat) := if n = 0 then 0 else n.log2 + 1
+
+def sameBits (xs : Bits) := xs.all (· == xs.headD false)
+
+def dictLabel (n : Nat) (xs : Bits) : Bits :=
+  let m := xs.length
+  let k := bitWidth n
+  if sameBits xs ∧ 1 < m ∧ k < 2*m-1 then
+    [true,true,xs.headD false] ++ wireBits k m
+  else if k < m then [true,false] ++ wireBits k m ++ xs
+  else [false] ++ List.replicate m true ++ [false] ++ xs
+
+theorem labelCost (n : Nat) (xs : Bits) :
+    (dictLabel n xs).length ≤ 2*xs.length+2 ∧
+    (dictLabel n xs).length ≤ 2+bitWidth n+xs.length ∧
+    (sameBits xs = true → (dictLabel n xs).length ≤ 3+bitWidth n) := by
+  unfold dictLabel
+  dsimp only
+  split
+  · simp only [List.length_append,List.length_cons,List.length_nil,wireLength]
+    omega
+  · split <;> simp only [List.length_append,List.length_cons,List.length_nil,
+      List.length_replicate,wireLength] <;> refine ⟨by omega,by omega,?_⟩ <;>
+      intro h <;> simp_all <;> omega
+
+inductive StatTrie where
+  | leaf (bits : Bits)
+  | fork (bits : Bits) (left right : StatTrie)
+
+def StatTrie.nodes : StatTrie → List Bits
+  | .leaf xs => [xs]
+  | .fork xs l r => xs :: (l.nodes ++ r.nodes)
+
+def StatTrie.leaves : StatTrie → Nat
+  | .leaf _ => 1
+  | .fork _ l r => l.leaves + r.leaves
+
+theorem nodeCount (tree : StatTrie) : tree.nodes.length + 1 = 2 * tree.leaves := by
+  induction tree <;> simp only [StatTrie.nodes,StatTrie.leaves,List.length_cons,
+    List.length_append,List.length_nil] <;> omega
+
+abbrev StatRow := Nat × Nat × Nat
+
+/-- Input sorted by unsigned 256-bit key. The branch bit is implicit. -/
+def buildTrie : Nat → Nat → List StatRow → Option StatTrie
+  | 0, _, _ => none
+  | _+1, _, [] => none
+  | _+1, n, [(key,c,d)] =>
+    some (.leaf (dictLabel n (wireBits n key) ++ wireBits 32 c ++ wireBits 2 d))
+  | fuel+1, n, first::second::rest => do
+    let rows := first::second::rest
+    let last := (second::rest).getLast (by simp)
+    let differing := bitWidth (first.1 ^^^ last.1)
+    guard (0 < differing ∧ differing ≤ n)
+    let index := differing - 1
+    let common := (wireBits n first.1).take (n - differing)
+    let (left,right) := rows.partition (fun r => !(r.1.testBit index))
+    let l ← buildTrie fuel index left
+    let r ← buildTrie fuel index right
+    return .fork (dictLabel n common) l r
+
+def trieNodes (read : Read) (steps : Nat) (roots : List Nat) : Option (List Bits) := do
+  let rows ← ordinaryRows read steps roots
+  if rows.isEmpty then return []
+  let tree ← buildTrie 257 256 (rows.mergeSort (fun x y => x.1 ≤ y.1))
+  return tree.nodes
+
+#guard dictLabel 0 [] == [false,false]
+#guard dictLabel 4 [true,true] == [false,true,true,false,true,true]
+#guard dictLabel 3 [true,true] == [true,true,true,true,false]
+#guard dictLabel 4 [true,false,true,false] == [true,false,true,false,false,true,false,true,false]
+theorem leavesExact (fuel n : Nat) (rows : List StatRow) (tree : StatTrie)
+    (ok : buildTrie fuel n rows = some tree) : tree.leaves = rows.length := by
+  induction fuel generalizing n rows tree with
+  | zero => simp [buildTrie] at ok
+  | succ fuel ih =>
+    match rows with
+    | [] => simp [buildTrie] at ok
+    | [_] =>
+      simp [buildTrie] at ok
+      subst tree
+      rfl
+    | x::y::ys =>
+      simp only [buildTrie,bind,pure,Option.bind_eq_some_iff,Option.some.injEq] at ok
+      obtain ⟨_,_,l,hl,r,hr,rfl⟩ := ok
+      rw [StatTrie.leaves,ih _ _ _ hl,ih _ _ _ hr]
+      have total (p : StatRow → Bool) (xs : List StatRow) :
+          (xs.partition p).1.length + (xs.partition p).2.length = xs.length := by
+        simp only [List.partition_eq_filter_filter]
+        induction xs with
+        | nil => rfl
+        | cons a as ih => cases h : p a <;> simp [h] <;> omega
+      exact total _ _
+
+#print axioms labelCost
+#print axioms leavesExact
+#print axioms nodeCount
 #print axioms edgeSupport
 #print axioms rowBounds
 #print axioms rowsExact
