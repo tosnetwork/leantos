@@ -2663,3 +2663,9 @@ IntegerReopen.overlapBudget extends this prefix criterion to arbitrary
 lists of keys. Duplicate preloads, keys already cached and keys unused
 in the prefix do not contribute any further savings. Cache membership
 determines charges even if the initial list itself contains duplicates.
+
+IntegerReopen.setupFailure and setupPaid split RefFlow execution at an
+arbitrary setup boundary. An unfunded setup returns its first overspend
+unchanged. After a funded setup, replay the body with the remaining
+budget, setup keys and emitted stack entries. Add setup expenditure to
+the resulting charge and to the singleton failure stack on exhaustion.
