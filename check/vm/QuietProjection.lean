@@ -210,4 +210,61 @@ theorem reloadCharge (cache : Cache) (retain clear : Bool) (base : List (Item Na
     grind
 
 #print axioms reloadCharge
+
+def reloadBill (cache : Cache) (retain clear : Bool) (keys : List Nat) :=
+  reloadFees (retain && clear) (loads cache (attempts retain clear keys))
+
+theorem reloadSuccess (cache : Cache) (retain clear : Bool) (base : List (Item Nat))
+    (keys : List Nat) (g : Nat) :
+    (reloadResult cache retain clear base keys g).map Prod.fst = some 0 ↔
+      (reloadBill cache retain clear keys).sum ≤ g := by
+  cases keys with
+  | nil => simp [reloadResult,failedSteps,reloadBill,attempts,Page.threshold]; grind
+  | cons k ks =>
+    simp [reloadResult,failedStack,reloadBill,Page.threshold]
+    grind
+
+theorem reloadExhausted (cache : Cache) (retain clear : Bool) (base : List (Item Nat))
+    (keys : List Nat) (g : Nat) (low : g < (reloadBill cache retain clear keys).sum) :
+    ∃ pre cost post, reloadBill cache retain clear keys = pre ++ cost::post ∧
+      pre.sum ≤ g ∧ g < pre.sum + cost ∧
+      reloadResult cache retain clear base keys g =
+        some (14,pre.sum + cost,[.num (pre.sum + cost)]) := by
+  obtain ⟨pre,cost,post,bill,paid,over,used⟩ := Page.firstUnpaid g _ low
+  refine ⟨pre,cost,post,bill,paid,over,?_⟩
+  unfold reloadBill at used
+  cases keys with
+  | nil => simp [reloadResult,failedSteps,attempts] at used ⊢; grind
+  | cons k ks => simp [reloadResult,failedStack,used,over]
+
+/-- With a cold cache and one intervening DROP, the retaining variant
+reads only the first key. Each other distinct key adds 75 to the other bill. -/
+theorem singleDropGap (k : Nat) (ks : List Nat) :
+    (reloadBill [] false false (k::ks)).sum + 75 =
+      (reloadBill [] true false (k::ks)).sum + 75 * (collect [] (k::ks)).length := by
+  have size (cache : Cache) (keys : List Nat) : (loads cache keys).length = keys.length := by
+    induction keys generalizing cache with
+    | nil => rfl
+    | cons x xs ih => simp [loads,ih]
+  have h := accounting [] (k::ks)
+  have warm := known [k] (List.replicate ks.length k) (by simp)
+  simp [reloadBill,attempts,reloadSum,size,loads,touch,tariff,warm.2] at *
+  omega
+
+#print axioms reloadSuccess
+#print axioms reloadExhausted
+#print axioms singleDropGap
+
+theorem singleDropWindow (base : List (Item Nat)) (k : Nat) (ks : List Nat) (g : Nat) :
+    let keys := k::ks
+    let bill := (reloadBill [] true false keys).sum
+    ((reloadResult [] true false base keys g).map Prod.fst = some 0 ∧
+      (reloadResult [] false false base keys g).map Prod.fst ≠ some 0) ↔
+      bill ≤ g ∧ g + 75 < bill + 75 * (collect [] keys).length := by
+  dsimp only
+  rw [reloadSuccess,ne_eq,reloadSuccess]
+  have gap := singleDropGap k ks
+  omega
+
+#print axioms singleDropWindow
 end Machine.QuietProjection
