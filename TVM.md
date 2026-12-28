@@ -2463,3 +2463,18 @@ gas for quiet stores and 111 for strict stores. The capped amounts only
 differ above those thresholds. The quiet success path requires 129 gas
 to commit the new marker. These claims use a fixed instruction schedule
 and exclude transaction-level storage fees and actions.
+
+### Address program compute receipts
+
+[AddressReceipt.lean](check/vm/AddressReceipt.lean) projects the direct
+return and conditional marker programs onto charged gas, compute exit
+and a data change flag. The prefix is already paid. The remaining gas
+budget caps the amount charged for the address sequence. The comparison
+of compute fees assumes a shared positive linear price per gas unit.
+
+In the marker program, a quiet failure that returns successfully leaves
+the original data in place. Exhaustion and unhandled overflow also leave
+it in place through rollback. A successful marker write changes the
+account data only if the marker and original value are distinct. The
+model assumes this distinction and no later action rollback. It does
+not compute storage fees, other balance changes or transaction roots.
