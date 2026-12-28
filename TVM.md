@@ -2842,3 +2842,14 @@ account balance. For accepted inputs the old balance plus incoming value
 equals the new balance plus returned value, remaining forwarding fee and
 total transaction fees. Account balances are supplied by a reader. This
 does not compute the rent schedule or cover arrears or status changes.
+
+### Account-backed bounce balances
+
+`vm/BounceAccount` reads the Account reference of each ShardAccount
+and derives the two native balances used in the conservation equation.
+It handles an absent account or a standard active account without due
+payment or extra currencies. It checks transaction status bits, active
+addresses and the post-payment time and logical time for a single output.
+The reader checks StateInit shape and reference count. It does not
+authenticate keys, execute code, recompute storage statistics or derive
+the rent schedule.
