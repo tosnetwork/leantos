@@ -2284,6 +2284,50 @@ theorem takeCount (before after : Read) (oldRoot newRoot : Nat) (key : Bits)
 #print axioms rowsDistinct
 #print axioms uniqueBinding
 #print axioms takeCount
+structure QueueStep where
+  adding : Bool
+  key : Bits
+  value : Payload
+  table : Read
+  root : Nat
+
+/-- Each step starts from the preceding result. Return the final leaf count. -/
+def queueTrace (table : Read) (root : Nat) : List QueueStep → Option Nat
+  | [] => (queueSnapshot table root).map List.length
+  | s::ss => do
+    let ok ← (if s.adding then queueAdd else queueTake) table s.table root s.root s.key s.value
+    guard ok
+    queueTrace s.table s.root ss
+
+theorem traceCount (table : Read) (root : Nat) (steps : List QueueStep)
+    (xs : List QueueRow) (final : Nat) (a : queueSnapshot table root = some xs)
+    (ok : queueTrace table root steps = some final) :
+    xs.length + (steps.filter (·.adding)).length =
+      final + (steps.filter (fun s => !s.adding)).length := by
+  induction steps generalizing table root xs with
+  | nil => simp [queueTrace,a] at ok; simp [ok]
+  | cons s ss ih =>
+    cases b : s.adding
+    · simp [queueTrace,b,bind,Option.bind_eq_some_iff,guard] at ok
+      obtain ⟨op,rest⟩ := ok
+      cases h : queueSnapshot s.table s.root with
+      | none => simp [queueTake,queueDelete,h,bind,a] at op
+      | some ys =>
+        have delta := takeCount table s.table root s.root s.key s.value xs ys a h op
+        have tail := ih _ _ _ h rest
+        simp [b]
+        omega
+    · simp [queueTrace,b,bind,Option.bind_eq_some_iff,guard] at ok
+      obtain ⟨op,rest⟩ := ok
+      cases h : queueSnapshot s.table s.root with
+      | none => simp [queueAdd,queueWrite,h,bind,a] at op
+      | some ys =>
+        have delta := (addCount table s.table root s.root s.key s.value xs ys a h op).1
+        have tail := ih _ _ _ h rest
+        simp [b]
+        omega
+
+#print axioms traceCount
 #print axioms rowPath
 #print axioms snapshotMember
 #print axioms deleteExact
