@@ -51,6 +51,7 @@ def skip : Bits → Option (Nat × Bits)
   | _ => none
 
 structure Receipt where
+  storageFee : Nat
   outcome : BounceDecision.Outcome
   failure : Failure
   credit : Nat
@@ -59,35 +60,36 @@ structure Receipt where
   localFee : Nat
   forward : Nat
 
--- Ordinary aborted transaction with no rent or due fees, no extra
+-- Ordinary aborted transaction with no due fees, no extra
 -- currencies, unchanged storage status and a successful bounce.
-def finish (amount : Nat) (x : BounceDecision.Outcome) (failure : Failure) (xs : Bits) : Option Receipt := do
+def finish (storageFee amount : Nat) (x : BounceDecision.Outcome) (failure : Failure) (xs : Bits) : Option Receipt := do
   let true::true::true::a := xs | none
   let (cells,b) ← variableWord 3 7 a
   let (bits,c) ← variableWord 3 7 b
   let (localFee,d) ← variableWord 4 16 c
   let (forward,[false]) ← variableWord 4 16 d | none
-  return ⟨x,failure,amount,cells,bits,localFee,forward⟩
+  return ⟨storageFee,x,failure,amount,cells,bits,localFee,forward⟩
 
 def parse (limit requested : Bool) (root : Bits) (children : List Bits) : Option Receipt := do
   -- 0000 ordinary, credit_first false, storage present.
-  -- Then zero collected, no due, unchanged, credit present, no due collected.
+  -- Then storage fees collected, no due, unchanged, credit present, no due collected.
   let (1,a) ← takeWord 6 root | none
-  let (2,b) ← takeWord 8 a | none
+  let (storageFee,rest) ← variableWord 4 16 a
+  let (2,b) ← takeWord 4 rest | none
   let (amount,false::c) ← variableWord 4 16 b | none
   match c,children with
   | false::rest,[] =>
     let (reason,false::tail) ← skip rest | none
-    finish amount .skipped (.skipped reason) tail
+    finish storageFee amount .skipped (.skipped reason) tail
   | true::false::_::_::rest,[vm] =>
     let (charge,false::tail) ← variableWord 4 16 rest | none
     let (code,stats) ← counters vm
-    finish amount (.failed charge) (.compute code stats) tail
+    finish storageFee amount (.failed charge) (.compute code stats) tail
   | true::true::_::_::rest,[vm,action] =>
     let (charge,true::tail) ← variableWord 4 16 rest | none
     let (_,stats) ← counters vm
     let (code,penalty) ← actionResult action
-    finish amount (.action charge false limit requested penalty penalty) (.action code stats) tail
+    finish storageFee amount (.action charge false limit requested penalty penalty) (.action code stats) tail
   | _,_ => none
 
 def agrees (r : Receipt) (i m : Internal) (keys : List Nat) (db : Table) (t : Tariff) :=
@@ -252,7 +254,7 @@ def receipt (read : Read) (limit requested : Bool) (id : Nat) : Option Receipt :
   parse limit requested root children
 
 def fees (r : Receipt) :=
-  r.localFee + BurnFlow.Flow.Blackhole.ReturnPhase.gas (phase r.outcome) + fine (phase r.outcome)
+  r.storageFee + r.localFee + BurnFlow.Flow.Blackhole.ReturnPhase.gas (phase r.outcome) + fine (phase r.outcome)
 
 def transaction (read : Read) (steps : Nat) (tariff : Tariff)
     (limit requested : Bool) (root : Payload) : Option Bool := do
@@ -278,18 +280,19 @@ theorem transactionFields (ok : transaction read steps t limit requested root = 
   exact ⟨h,first,last,recd,input,hh,hm,hr,hi,v ▸ hv,total,addr⟩
 
 theorem transactionConservation (ok : transaction read steps t limit requested root = some true) :
-    ∃ h first last input output,
+    ∃ h first last input output recd,
       header root = some h ∧ messages read h.messages = some (first,last) ∧
       getInternal first = some input ∧ getInternal last = some output ∧
+      receipt read limit requested h.description = some recd ∧
       h.account = input.dst.drop 8 ∧
-      output.value.value + output.fee.value + h.total = input.value.value := by
-  obtain ⟨h,first,last,recd,input,hh,hm,_,hi,hv,total,addr⟩ :=
+      output.value.value + output.fee.value + h.total = input.value.value + recd.storageFee := by
+  obtain ⟨h,first,last,recd,input,hh,hm,hr,hi,hv,total,addr⟩ :=
     transactionFields t read steps limit requested root ok
   obtain ⟨_,i',output,_,_,visited,hi',ho,_,_,_,ha⟩ :=
     verified recd t read steps h.clock first last hv
   rw [hi] at hi'
   cases hi'
-  refine ⟨h,first,last,input,output,hh,hm,hi,ho,addr,?_⟩
+  refine ⟨h,first,last,input,output,recd,hh,hm,hi,ho,hr,addr,?_⟩
   have credit := conservedCredit recd input output visited (storageView read) t ha
   rw [total]
   unfold fees
@@ -486,6 +489,40 @@ theorem chainUnique (ids : List Nat) (a : Chain read before ids after)
       cases nextUnique _ _ _ _ _ h h'
       exact ih _ tail
 
+def withBalance (read : Read) (steps : Nat) (t : Tariff) (limit requested : Bool)
+    (root : Payload) (old new : Nat) : Option Bool := do
+  let valid ← transaction read steps t limit requested root
+  let h ← header root
+  let r ← receipt read limit requested h.description
+  return valid && old == new + r.storageFee
+
+theorem balanceFields (old new : Nat)
+    (ok : withBalance read steps t limit requested root old new = some true) :
+    transaction read steps t limit requested root = some true ∧
+    ∃ h r, header root = some h ∧ receipt read limit requested h.description = some r ∧
+      old = new + r.storageFee := by
+  unfold withBalance at ok
+  simp only [bind,pure,Option.bind_eq_some_iff,Option.some.injEq,Bool.and_eq_true,beq_iff_eq] at ok
+  obtain ⟨v,hv,h,hh,r,hr,e,b⟩ := ok
+  exact ⟨e ▸ hv,h,r,hh,hr,b⟩
+
+theorem balanceConservation (old new : Nat)
+    (ok : withBalance read steps t limit requested root old new = some true) :
+    ∃ h first last input output,
+      header root = some h ∧ messages read h.messages = some (first,last) ∧
+      getInternal first = some input ∧ getInternal last = some output ∧
+      old + input.value.value = new + output.value.value + output.fee.value + h.total := by
+  obtain ⟨valid,h,r,hh,hr,b⟩ := balanceFields t read steps limit requested root old new ok
+  obtain ⟨j,first,last,input,output,s,hj,hm,hi,ho,hs,_,eq⟩ :=
+    transactionConservation t read steps limit requested root valid
+  rw [hh] at hj
+  cases hj
+  rw [hr] at hs
+  cases hs
+  exact ⟨h,first,last,input,output,hh,hm,hi,ho,by omega⟩
+
+#print axioms balanceFields
+#print axioms balanceConservation
 #print axioms stepFields
 #print axioms nextUnique
 #print axioms checkedFields

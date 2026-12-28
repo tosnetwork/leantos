@@ -2802,7 +2802,7 @@ The checker does not execute the transaction or decode its descriptor.
 description and its ordered leaf bitstrings. It reads the credit, gas
 charge, failure fields, action fee, storage counts and forwarding split.
 The verifier compares these with the message pair and graph traversal.
-The supported layout has storage before credit, no rent or due fees,
+The supported layout has storage before credit, collected rent without due fees,
 unchanged status, no extra currencies, a successful bounce and no
 destruction. For failed actions the recorded action fee represents the
 already capped fine. State-limit and request flags are supplied.
@@ -2818,7 +2818,7 @@ prefix and eight bits per declared byte, leaving the suffix untouched.
 For a single output at dictionary key zero, `transaction` reads the
 transaction clock, account bits, total fees, both message links and
 the description from a supplied cell table. Accepted replies conserve
-incoming value across returned value, remaining fee and total fees.
+incoming value plus collected rent across returned value, remaining fee and total fees.
 The checker does not follow the state update, validate previous history,
 authenticate cell identities or infer the failed action trigger flags.
 
@@ -2836,3 +2836,9 @@ the decoded transaction time. A chain of successful history steps for
 a fixed table, starting wrapper and key sequence has a unique final
 wrapper and advances logical time when nonempty. History steps alone
 do not check message accounting, cell identities or account execution.
+
+`withBalance` checks that collected storage fees came from the previous
+account balance. For accepted inputs the old balance plus incoming value
+equals the new balance plus returned value, remaining forwarding fee and
+total transaction fees. Account balances are supplied by a reader. This
+does not compute the rent schedule or cover arrears or status changes.
