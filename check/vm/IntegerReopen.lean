@@ -286,4 +286,126 @@ theorem splitPaid (first : Bool) (op g w : Nat) (x : Int) (a : Addition)
 #guard (splitCosts [2] 1 2 40 40 0 false).sum + 5 = 7136
 #print axioms splitTotal
 #print axioms splitPaid
+
+-- Each pair gives the passes before a jump and the target cell key.
+-- The final cell has n passes and the load, with no outgoing edge.
+abbrev Route := List (Nat × Nat)
+
+def stage (key target : Nat) (rest : List RefFlow.Op) : Nat → List RefFlow.Op
+  | 0 => .pay 10 :: .load target :: rest
+  | p+1 => .pay 18 :: .pay 18 :: .load key :: .pay 18 :: stage key target rest p
+
+def routeTrace (key n : Nat) : Route → List RefFlow.Op
+  | [] => trace key n
+  | (p,t)::xs => stage key t (routeTrace key n xs) p
+
+def fresh (cache : Cache) (key : Nat) (xs : Route) :=
+  (xs.map Prod.snd).Nodup ∧ ∀ t ∈ xs.map Prod.snd, t ≠ key ∧ t ∉ cache
+
+def rounds (xs : Route) (n : Nat) := (xs.map Prod.fst).sum + n
+
+theorem stageCost (rest : List RefFlow.Op) (fee : Nat) (distinct : target ≠ key)
+    (absent : target ∉ cache)
+    (base : ∀ c : Cache, (∀ t ∈ c, t = key ∨ t ∈ cache) →
+      (schedule (touch c target) rest).sum = fee + tariff c key) :
+    (schedule cache (stage key target rest m)).sum =
+      fee + tariff cache key + 79*m + 110 := by
+  induction m generalizing cache with
+  | zero =>
+    have ht : tariff cache target = 100 := by simp [tariff,absent]
+    simp [stage,schedule,ht,base cache (fun _ h => Or.inr h)]
+    omega
+  | succ p ih =>
+    have ht : tariff (touch cache key) key = 25 := by simp [tariff,touched]
+    have hx : target ∉ touch cache key := by simp [touched,distinct,absent]
+    have next := ih (touch cache key) hx (fun c hc => base c (by
+      intro t h
+      have he := hc t h
+      simp [touched] at he
+      exact he))
+    simp only [stage,schedule,List.sum_cons,next,ht]
+    omega
+
+theorem routeCost (xs : Route) (h : fresh cache key xs) :
+    (schedule cache (routeTrace key n xs)).sum =
+      18 + tariff cache key + 79*rounds xs n + 110*xs.length := by
+  induction xs generalizing cache with
+  | nil => simp [routeTrace,openings,rounds]
+  | cons pair xs ih =>
+    obtain ⟨p,t⟩ := pair
+    simp only [fresh,List.map_cons,List.nodup_cons] at h
+    have ht := h.2 t (by simp)
+    let fee := 18 + 79*rounds xs n + 110*xs.length
+    have base : ∀ c : Cache, (∀ i ∈ c, i = key ∨ i ∈ cache) →
+        (schedule (touch c t) (routeTrace key n xs)).sum = fee + tariff c key := by
+      intro c hc
+      have hn : fresh (touch c t) key xs := by
+        refine ⟨h.1.2,?_⟩
+        intro i hi
+        have ok := h.2 i (List.mem_cons_of_mem _ hi)
+        refine ⟨ok.1,?_⟩
+        intro hit
+        rcases (touched ..).mp hit with rfl | hm
+        · exact h.1.1 hi
+        · exact (hc i hm).elim ok.1 ok.2
+      have same : tariff (touch c t) key = tariff c key := by
+        simp [tariff,touched,Ne.symm ht.1]
+      rw [ih _ hn,same]
+      unfold fee
+      omega
+    rw [routeTrace,stageCost cache key p t _ fee ht.1 ht.2 base]
+    simp [fee,rounds]
+    omega
+
+#print axioms stageCost
+#print axioms routeCost
+
+def routeCosts (cache : Cache) (key n k : Nat) (extra : Bool) (xs : Route) :=
+  [18,18] ++ (if rev k then [18] else []) ++ [18,26] ++
+  (if quiet k then [18] else []) ++ (if extra then [18] else []) ++
+  [18,500] ++ schedule cache (routeTrace key n xs) ++ [34,26]
+
+theorem routeTotal (xs : Route) (h : fresh cache key xs) :
+    (routeCosts cache key n k extra xs ++ [5]).sum + 100 =
+      sequenceGas k extra + tariff cache key + 79*rounds xs n + 110*xs.length := by
+  have base := total cache key (rounds xs n) k extra
+  simp only [routeCosts,charges,List.sum_append,routeCost cache key n xs h,openings] at base ⊢
+  omega
+
+def middleBytes (xs : Route) := xs.map fun p => passes p.1
+
+theorem passesOpen (p z : Nat) : passes p ++ openBytes z = openBytes (p+z) := by
+  induction p with
+  | zero => simp [passes]
+  | succ p ih => simp [passes,Nat.succ_add,openBytes,ih]
+
+theorem chainBytes (xs : Route) (op w : Nat) :
+    firstCell k m extra ++ (middleBytes xs).flatten ++ lastCell op w n =
+      program k op w (m + rounds xs n) extra := by
+  have h : (middleBytes xs).flatten ++ openBytes n = openBytes (rounds xs n) := by
+    induction xs with
+    | nil => simp [middleBytes,rounds]
+    | cons p xs ih =>
+      change (passes p.1 ++ (middleBytes xs).flatten) ++ _ = _
+      rw [List.append_assoc,ih,passesOpen]
+      simp [rounds,Nat.add_assoc]
+  simp only [program,firstCell,lastCell,List.append_assoc,← passesOpen m (rounds xs n),← h]
+
+theorem middleLimit (xs : Route) :
+    (∀ cell ∈ middleBytes xs, 8*cell.length ≤ 1023) ↔ ∀ p ∈ xs, p.1 ≤ 42 := by
+  have len (z : Nat) : (passes z).length = 3*z := by
+    induction z with
+    | zero => rfl
+    | succ z ih => simp [passes,ih]; omega
+  simp only [middleBytes,List.forall_mem_map,len]
+  constructor <;> intro h p hp <;> specialize h p hp <;> omega
+
+#guard (routeCosts [] 9 0 0 false [(0,1),(1,2)]).sum+5 = 1080
+#guard (routeCosts [] 9 0 0 false [(0,1),(1,1)]).sum+5 = 1005
+#guard (passes 42).length = 126
+#guard (passes 43).length = 129
+#print axioms routeTotal
+#print axioms passesOpen
+#print axioms chainBytes
+#print axioms middleLimit
 end Machine.IntegerReopen
