@@ -2499,3 +2499,14 @@ needed by WindowLedger from the opening suffix and fresh rows.
 This checks height and block labels within supplied histories. The
 initial tip, chain linkage and authenticity of those labels remain
 external obligations.
+
+### Binding tips to archive files
+
+[ArchiveTips.lean](check/recovery/ArchiveTips.lean) pairs each master
+declaration with its declared shard file hash. The archive lists an
+anchor followed by one reference per shard row in order, with unique
+heights. A matching declaration must agree with the stored root and
+file hash at that height, including for repeated tips. The interval
+proof uses an exact extension of the opening archive and preserves the
+batch guarantee from ImportCut. This model assumes a single shard and
+externally computed labels. It does not parse files or compute hashes.
