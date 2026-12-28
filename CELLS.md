@@ -2621,3 +2621,18 @@ one-frame request can retain arbitrarily many bytes. Even with legal
 frames of a single fixed length, one completed request can leave an
 arbitrarily long suffix for the caller. These are length bounds on the
 model. They do not bound runtime, memory allocation or output storage.
+
+### Root table order and repeated references
+
+`check/cells/RootScan.lean` relates the two read orders for a generic
+root table. Given the same reference width, cell count and root count,
+`Cells.RootScan.both` checks agreement on rejection or on the ordered
+roots and remaining bytes. It maps wire index `i` to internal slot
+`n - i - 1` and counts occurrences of one arbitrary cell up to two when
+caching is enabled. Child references are counted later. The separate
+`finish` theorem adds the minimum body length check.
+
+The model starts after header validation and assumes the same byte list.
+Failure carries no cursor or error description. These proofs cover the
+Lean readers. Native allocation, later cell decoding and the connection
+to each production loop remain separate obligations.
