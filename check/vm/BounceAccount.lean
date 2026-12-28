@@ -2192,6 +2192,35 @@ theorem takeExact (before after : Read) (oldRoot newRoot : Nat) (key : Bits)
 
 #print axioms addExact
 #print axioms takeExact
+theorem splitCount (rows : List QueueRow) (key : Bits) :
+    rows.length = (rows.filter (fun r => r.1 == key)).length +
+      (rows.filter (fun r => r.1 != key)).length := by
+  induction rows with
+  | nil => rfl
+  | cons r rs ih =>
+    by_cases h : r.1 = key <;> simp [h] <;> omega
+
+/-- An accepted insertion adds one leaf and admits removal of that binding. -/
+theorem addCount (before after : Read) (oldRoot newRoot : Nat) (key : Bits)
+    (value : Payload) (xs ys : List QueueRow)
+    (a : queueSnapshot before oldRoot = some xs) (b : queueSnapshot after newRoot = some ys)
+    (ok : queueAdd before after oldRoot newRoot key value = some true) :
+    ys.length = xs.length + 1 ∧ queueTake after before newRoot oldRoot key value = some true := by
+  have member := (addExact before after oldRoot newRoot key value ok).2 key value
+  simp [queueAdd,queueWrite,a,b,bind,pure] at ok
+  obtain ⟨⟨⟨width,target⟩,others⟩,absent⟩ := ok
+  have same : xs.filter (fun r => r.1 != key) = xs := by
+    apply List.filter_eq_self.mpr
+    simpa using absent
+  rw [same] at others
+  have eq := splitCount ys key
+  rw [target,others] at eq
+  constructor
+  · simpa [Nat.add_comm] using eq
+  · simp [queueTake,queueDelete,b,a,others,width,member,bind,pure]
+
+#print axioms splitCount
+#print axioms addCount
 #print axioms rowPath
 #print axioms snapshotMember
 #print axioms deleteExact
