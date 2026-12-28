@@ -2478,3 +2478,18 @@ it in place through rollback. A successful marker write changes the
 account data only if the marker and original value are distinct. The
 model assumes this distinction and no later action rollback. It does
 not compute storage fees, other balance changes or transaction roots.
+
+### Empty-body follow-up after a conditional address store
+
+[AddressFollow.lean](check/vm/AddressFollow.lean) projects accounts
+onto data identity and signed balance. A subsequent successful empty
+message returns early without modifying C4. It has a common net credit
+and a separately supplied compute fee. This projection preserves both
+data equality and the balance gap. It excludes transaction history,
+which can differ even for equal projected accounts.
+
+Under AddressReceipt's assumptions, with distinct data and marker,
+positive store gas price and differing store decisions, the projections
+first differ at 81 gas for quiet stores and 111 for strict stores.
+The former can differ in balance alone before the marker is committed.
+The latter can differ in data alone at exactly 111.
