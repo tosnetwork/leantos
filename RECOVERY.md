@@ -2589,3 +2589,18 @@ therefore fails. Two accepted observations in height order are connected
 by replaying exactly the intervening rows, leaving the later suffix.
 The read must bind the observation to the intended snapshot. Replacing
 both inputs with an older consistent pair can still pass.
+
+### Checking progress against a retained observation
+
+[ReplayProgress.lean](check/recovery/ReplayProgress.lean) takes a
+separately retained height and state root as a lower bound. It replays
+from the anchor to that height and checks both fields before accepting
+a confirmed snapshot at or above the bound. The intervening rows must
+replay from the observed point to the snapshot. At equal height the
+roots must agree. A snapshot below the observation fails even when
+its flags and state agree with one another.
+
+This check assumes a trusted observation on the same fixed history.
+An observed response alone does not guarantee durable storage. Failure
+can indicate that more replay is needed. A stale observation cannot
+rule out later progress, and replacing both sources can go undetected.
