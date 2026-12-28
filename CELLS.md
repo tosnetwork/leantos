@@ -2651,3 +2651,16 @@ The `readers` theorem connects the arithmetic check to `bounded` and
 conditions. Arithmetic alone permits zero lengths. Decoding still requires
 valid records. The proof concerns Lean readers and assumes natural number
 offsets. It does not cover native machine arithmetic or allocation.
+
+### Reading children from the completed suffix
+
+`check/cells/ReferenceSuffix.lean` folds the rows in reverse order and
+appends each constructed value to a single buffer. For wire reference
+`j`, the slot is `total - 1 - j`. The reader checks both bounds before
+subtraction and preserves the order and multiplicity of a row's children.
+
+`build` relates the whole fold, including rejection, to `Layered.build`.
+`replay` reconstructs the inputs to any successful row using just the
+prefix available at that callback. The model shares the existing step
+function and assumes unbounded lists and natural numbers. It leaves
+native storage, allocation failure and object lifetimes open.
