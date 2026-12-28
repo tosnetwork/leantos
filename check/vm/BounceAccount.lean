@@ -20,9 +20,9 @@ def Account.atAddress (address : Bits) : Account → Bool
   | .absent => true
   | .active addr .. => addr == address
 
-def extra : Bits → Option Bits
-  | false::false::false::tail => some tail
-  | false::false::true::tail => (takeWord 256 tail).map Prod.snd
+def extra : Bits → Option (Bool × Bits)
+  | false::false::false::tail => some (false,tail)
+  | false::false::true::tail => (takeWord 256 tail).map (fun x => (true,x.2))
   | _ => none
 
 def optional (n : Nat) : Bits → Option Bits
@@ -35,20 +35,22 @@ def activeLayout (xs : Bits) (refs : List Nat) : Option Unit := do
   let [code,data,library] ← optional 2 tail | none
   guard (refs.length = code.toNat + data.toNat + library.toNat)
 
-def layout (p : Payload) : Option (Account × Nat) := do
+def details (p : Payload) : Option ((Account × Nat) × Bool) := do
   match p with
-  | ([false],[]) => return (.absent,0)
+  | ([false],[]) => return ((.absent,0),false)
   | (true::xs,refs) =>
     let (addr,a) ← getEndpoint xs
     let (cells,b) ← variableWord 3 7 a
     let (bits,c) ← variableWord 3 7 b
-    let d ← extra c
+    let (stored,d) ← extra c
     let (paid,false::e) ← takeWord 32 d | none
     let (lt,f) ← takeWord 64 e
     let (amount,false::true::state) ← variableWord 4 16 f | none
     activeLayout state refs
-    return (.active addr paid lt amount cells bits,e.length)
+    return ((.active addr paid lt amount cells bits,e.length),stored)
   | _ => none
+
+def layout (p : Payload) : Option (Account × Nat) := (details p).map Prod.fst
 
 def decode (p : Payload) : Option Account := (layout p).map Prod.fst
 
@@ -110,7 +112,7 @@ theorem missing (s : Shard) (decoded : shard pre = some s) (absent : read s.acco
 
 theorem absentIff (bits : Bits) (refs : List Nat) :
     decode (false::bits,refs) = some .absent ↔ bits = [] ∧ refs = [] := by
-  cases bits <;> cases refs <;> simp [decode,layout]
+  cases bits <;> cases refs <;> simp [decode,layout,details]
 
 #guard decode ([false],[]) == some .absent
 #guard decode ([false],[0]) == none
@@ -303,6 +305,46 @@ theorem changedRefs (old new : Nat) (a b : List Nat) (different : a ≠ b) :
 #guard adjust 115 107 [1,2] [1,2] 6 237 == some (6,229)
 #guard adjust 107 107 [1,2] [2,1] 6 229 == none
 #guard adjust 107 107 [] [] 1 106 == none
+/-- Active v16/17 accounts with validated configuration and normalized slices. -/
+def needsFull (store master stored : Bool) (cells : Nat) (a b : List Nat) : Bool :=
+  a != b || (store && !master && !stored && decide (25 < cells))
+
+def updateStat (read : Read) (steps : Nat) (store master stored : Bool)
+    (cells bits old new : Nat) (a b : List Nat) :=
+  if needsFull store master stored cells a b then recount read steps new b
+  else adjust old new a b cells bits
+
+variable (store master stored : Bool) (old new : Nat) (a b : List Nat)
+
+theorem fullIff : needsFull store master stored cells a b = true ↔
+    a ≠ b ∨ store = true ∧ master = false ∧ stored = false ∧ 25 < cells := by
+  simp [needsFull,and_assoc]
+
+theorem updateExact (counted : recount read steps old a = some (cells,bits)) :
+    updateStat read steps store master stored cells bits old new a b =
+      recount read steps new b := by
+  unfold updateStat
+  split
+  · rfl
+  · apply adjustExact read steps cells bits old new a b counted
+    apply Classical.byContradiction
+    intro h
+    exact (by assumption : ¬ needsFull store master stored cells a b = true)
+      ((fullIff cells store master stored a b).mpr (.inl h))
+
+theorem detailsLayout (p : Payload) (acc : Account)
+    (h : details p = some ((acc,old),stored)) : layout p = some (acc,old) := by
+  simp [layout,h]
+
+#guard !needsFull true false false 25 [1] [1]
+#guard needsFull true false false 26 [1] [1]
+#guard !needsFull true true false 26 [1] [1]
+#guard !needsFull true false true 26 [1] [1]
+#guard !needsFull false false false 26 [1] [1]
+#guard needsFull false true true 1 [1,2] [2,1]
+#print axioms fullIff
+#print axioms updateExact
+#print axioms detailsLayout
 #print axioms adjustExact
 #print axioms adjustedUsage
 #print axioms changedRefs
