@@ -2575,3 +2575,10 @@ validation order. The accumulator reads most significant bit first and
 uses the sign bit for signed values, including the empty encoding of
 zero. This result assumes a fitting value and available capacity. It
 does not prove the native builder implementation or its cell digest.
+
+IntegerStack.storeLoad connects CF00–07 store receipts to D700–07 load
+dispatch with the same signedness. For valid widths, fitting values and
+sufficient capacity it proves the encoded value, remaining slice window
+or preload result, and quiet load flag. The load starts at the stored
+payload with any suffix and reference count. Positioning the slice,
+building and opening a cell, and gas costs are outside this theorem.
