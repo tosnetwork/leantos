@@ -5,12 +5,12 @@ open Machine.AddressStore Machine.BounceDecision Machine.BounceDescription
 
 inductive Account where
   | absent
-  | active (address : Bits) (paidThrough endTime balance : Nat)
+  | active (address : Bits) (paidThrough endTime balance cells bits : Nat)
   deriving DecidableEq
 
 def Account.balance : Account → Nat
   | .absent => 0
-  | .active _ _ _ amount => amount
+  | .active _ _ _ amount _ _ => amount
 
 def Account.status : Account → Bits
   | .absent => [true,true]
@@ -40,14 +40,14 @@ def decode (p : Payload) : Option Account := do
   | ([false],[]) => return .absent
   | (true::xs,refs) =>
     let (addr,a) ← getEndpoint xs
-    let (_,b) ← variableWord 3 7 a
-    let (_,c) ← variableWord 3 7 b
+    let (cells,b) ← variableWord 3 7 a
+    let (bits,c) ← variableWord 3 7 b
     let d ← extra c
     let (paid,false::e) ← takeWord 32 d | none
     let (lt,f) ← takeWord 64 e
     let (amount,false::true::state) ← variableWord 4 16 f | none
     activeLayout state refs
-    return .active addr paid lt amount
+    return .active addr paid lt amount cells bits
   | _ => none
 
 def fromShard (read : Read) (wrapper : Payload) : Option Account := do
@@ -57,7 +57,7 @@ def fromShard (read : Read) (wrapper : Payload) : Option Account := do
 
 def Account.current (clock : Clock) : Account → Bool
   | .absent => true
-  | .active _ paid lt _ => paid == clock.now && lt == clock.start + 2
+  | .active _ paid lt .. => paid == clock.now && lt == clock.start + 2
 
 def verifyAccounts (read : Read) (steps : Nat) (t : Tariff) (limit requested : Bool)
     (id : Nat) (pre post : Payload) : Option Bool := do
@@ -114,6 +114,119 @@ theorem absentIff (bits : Bits) (refs : List Nat) :
 #guard decode ([false],[0]) == none
 #guard decode ([true],[]) == none
 
+structure Period where
+  since : Nat
+  bitRate : Nat
+  cellRate : Nat
+  masterBit : Nat
+  masterCell : Nat
+
+def unitRate (mc : Bool) (cells bits : Nat) (p : Period) :=
+  if mc then p.masterBit * bits + p.masterCell * cells
+  else p.bitRate * bits + p.cellRate * cells
+
+-- Intersect each period with [paid, now). Prices are supplied in
+-- chronological order. Round once, after summing every contribution.
+def accrued (mc : Bool) (cells bits paid now : Nat) : List Period → Nat
+  | [] => 0
+  | [p] => (now - max paid p.since) * unitRate mc cells bits p
+  | p::q::ps =>
+    (min now q.since - max paid p.since) * unitRate mc cells bits p +
+    accrued mc cells bits paid now (q::ps)
+
+def charge (special mc : Bool) (cells bits paid now : Nat) (ps : List Period) :=
+  if special || paid == 0 then 0
+  else (accrued mc cells bits paid now ps + 65535) / 65536
+
+def due (special mc : Bool) (now : Nat) (ps : List Period) : Account → Nat
+  | .absent => 0
+  | .active _ paid _ _ cells bits => charge special mc cells bits paid now ps
+
+def priced (read : Read) (steps : Nat) (t : Tariff) (limit requested : Bool)
+    (id : Nat) (pre post : Payload) (special mc : Bool) (ps : List Period) : Option Bool := do
+  let valid ← verifyAccounts read steps t limit requested id pre post
+  let a ← fromShard read pre
+  let tx ← read id
+  let h ← header tx
+  let r ← receipt read limit requested h.description
+  return valid && r.storageFee == due special mc h.clock.now ps a
+
+variable (special mc : Bool) (cells bits paid now : Nat) (ps : List Period)
+
+theorem splitAccrued (mid : Nat) (lo : paid ≤ mid) (hi : mid ≤ now) :
+    accrued mc cells bits paid now ps =
+      accrued mc cells bits paid mid ps + accrued mc cells bits mid now ps := by
+  induction ps with
+  | nil => rfl
+  | cons p tail ih =>
+    cases tail with
+    | nil =>
+      simp only [accrued]
+      rw [← Nat.add_mul]
+      congr 1
+      omega
+    | cons q ps =>
+      simp only [accrued,ih]
+      have span : min now q.since - max paid p.since =
+          (min mid q.since - max paid p.since) + (min now q.since - max mid p.since) := by omega
+      rw [span,Nat.add_mul]
+      omega
+
+theorem ceiling (budget : Nat) (normal : special = false) (init : paid ≠ 0) :
+    charge special mc cells bits paid now ps ≤ budget ↔
+      accrued mc cells bits paid now ps ≤ budget * 65536 := by
+  simp [charge,normal,init]
+  omega
+
+theorem noElapsed (h : now ≤ paid) : accrued mc cells bits paid now ps = 0 := by
+  induction ps with
+  | nil => rfl
+  | cons p tail ih =>
+    cases tail with
+    | nil =>
+      simp only [accrued,show now - max paid p.since = 0 by omega,Nat.zero_mul]
+    | cons q ps =>
+      simp only [accrued,ih,show min now q.since - max paid p.since = 0 by omega,
+        Nat.zero_mul,Nat.add_zero]
+
+theorem pricedFields (ok : priced read steps t limit requested id pre post special mc ps = some true) :
+    verifyAccounts read steps t limit requested id pre post = some true ∧
+    ∃ a tx h r, fromShard read pre = some a ∧ read id = some tx ∧ header tx = some h ∧
+      receipt read limit requested h.description = some r ∧
+      r.storageFee = due special mc h.clock.now ps a := by
+  unfold priced at ok
+  simp only [bind,pure,Option.bind_eq_some_iff,Option.some.injEq,Bool.and_eq_true,beq_iff_eq] at ok
+  obtain ⟨v,hv,a,ha,tx,ht,h,hh,r,hr,yes,eq⟩ := ok
+  exact ⟨yes ▸ hv,a,tx,h,r,ha,ht,hh,hr,eq⟩
+
+theorem pricedDebit (ok : priced read steps t limit requested id pre post special mc ps = some true) :
+    ∃ a b tx h, fromShard read pre = some a ∧ fromShard read post = some b ∧
+      read id = some tx ∧ header tx = some h ∧
+      a.balance = b.balance + due special mc h.clock.now ps a := by
+  obtain ⟨valid,a,tx,h,r,ha,ht,hh,hr,eq⟩ :=
+    pricedFields read steps t limit requested id pre post special mc ps ok
+  obtain ⟨_,tx',_,_,_,_,a',b,ht',_,_,_,ha',hb,funds,_⟩ :=
+    accepted read steps t limit requested id pre post valid
+  rw [ht] at ht'
+  cases ht'
+  rw [ha] at ha'
+  cases ha'
+  obtain ⟨_,j,s,hj,hs,debit⟩ := balanceFields t read steps limit requested tx _ _ funds
+  rw [hh] at hj
+  cases hj
+  rw [hr] at hs
+  cases hs
+  exact ⟨a,b,tx,h,ha,hb,ht,hh,by rw [debit,eq]⟩
+
+#guard charge false false 1 0 1 3 [⟨0,0,1,0,0⟩,⟨2,0,1,0,0⟩] == 1
+#guard charge false true 1 0 1 3 [⟨0,0,1,0,65536⟩] == 2
+#guard charge false true 1 0 0 3 [⟨0,0,1,0,65536⟩] == 0
+
+#print axioms splitAccrued
+#print axioms ceiling
+#print axioms noElapsed
+#print axioms pricedFields
+#print axioms pricedDebit
 #print axioms accepted
 #print axioms conserved
 #print axioms missing

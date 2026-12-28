@@ -2851,5 +2851,13 @@ It handles an absent account or a standard active account without due
 payment or extra currencies. It checks transaction status bits, active
 addresses and the post-payment time and logical time for a single output.
 The reader checks StateInit shape and reference count. It does not
-authenticate keys, execute code, recompute storage statistics or derive
-the rent schedule.
+authenticate keys, execute code, recompute storage statistics or validate
+the supplied rent schedule.
+
+`priced` uses the recorded cell and bit counts and last payment time
+to compute storage rent from a supplied chronological schedule. It
+clips each interval to the billing window, selects ordinary or masterchain
+rates and rounds up once after summing the scaled charges. The pre-balance
+equals the post-balance plus this computed charge on acceptance.
+Special status and chain selection are external. The calculation assumes
+nonnegative arithmetic without machine overflow and no prior arrears.
