@@ -533,3 +533,67 @@ theorem retryGap (rev : Bool) (src dst : Data α) (xs : Stack α)
 #print axioms retryBill
 #print axioms retryGap
 end StoreOrder.Aliases
+
+namespace StoreOrder.Aliases
+open Machine Machine.Builder Value
+
+def setupOps (rev : Bool) : List Nat :=
+  [0xc8,0xce,1,0xc8,0xce] ++ if rev then [] else [1]
+
+def setupPair (rev : Bool) (src dst : Data α) (xs : Stack α) :=
+  (setupOps rev).foldlM (fun st op =>
+    if op = 1 then match st with
+      | a :: b :: tail => some (b :: a :: tail)
+      | _ => none
+    else exec empty false op st) (slice dst :: slice src :: xs)
+
+theorem fromSlices (rev : Bool) (src dst : Data α) (xs : Stack α)
+    (hs : valid src) (hd : valid dst) :
+    setupPair rev src dst xs = some (operands rev src dst xs) := by
+  have build (d : Data α) (ok : valid d) : chain empty [d] = some d := by
+    have fit : fits 0 0 d.bits.length d.refs.length := by simpa [fits,valid] using ok
+    simp [chain,empty,Builder.append,fit,join]
+  cases rev <;> simp [setupPair,setupOps,exec,build src hs,build dst hd,operands]
+
+def retryOps (rev : Bool) :=
+  setupOps rev ++ [put rev,0x30,put rev,0x30] ++ (if rev then [1] else []) ++
+    [0x30,0xc8,0xcf19]
+
+theorem decodedFees (rev : Bool) :
+    (retryOps rev).flatMap charge ++ [500,5] = retryPlan rev := by
+  cases rev <;> decide
+
+-- Each reference of the new parent is identified by the child's contents.
+def parentRun (take rev : Bool) (src dst : Data α) (xs : Stack α) (g : Nat) :=
+  let gas := spend g 0 ((retryOps rev).flatMap charge ++ [500,5])
+  let result : Option (Data (Data α) × Stack α) := do
+    let st ← setupPair rev src dst xs
+    let run := exec src take
+    let first ← run (put rev) st
+    let pair ← run 0x30 first
+    let second ← run (put rev) pair
+    let (child,rest) ← replaceTarget rev second
+    pure (join empty (Store.fragment 1 child empty),rest)
+  if g < gas then (14,gas,none) else (0,gas,result)
+
+theorem decodedParent (take rev : Bool) (src dst : Data α) (xs : Stack α)
+    (hs : valid src) (hd : valid dst) (full : dst.refs.length = 4) (g : Nat) :
+    parentRun take rev src dst xs g =
+      if g < 763 then (14,spend g 0 (retryPlan rev),none)
+      else (0,763,some (⟨[],[if take then empty else src]⟩,xs)) := by
+  unfold parentRun
+  rw [decodedFees,fromSlices rev src dst xs hs hd]
+  by_cases paid : 763 ≤ g
+  · have h : 0 + (retryPlan rev).sum ≤ g := by simpa [retryBill] using paid
+    rw [spendCovered g 0 _ h,retryBill]
+    cases rev <;> cases take <;>
+      simp [Nat.not_lt.mpr paid,put,exec,link,Store.result,Store.store,Store.room,
+        Store.rollback,full,operands,replaceTarget,empty,join,Store.fragment]
+  · have h := threshold g 0 (retryPlan rev)
+    rw [retryBill,Nat.zero_add] at h
+    simp [Nat.lt_of_not_ge paid,Nat.lt_of_not_ge (mt h.mp paid)]
+
+#print axioms fromSlices
+#print axioms decodedFees
+#print axioms decodedParent
+end StoreOrder.Aliases
