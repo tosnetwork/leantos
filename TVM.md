@@ -2686,3 +2686,11 @@ a trailing payload if only the value is checked. For a whole-slice store
 with at most four references, up to 656 trailing bits fit with the time.
 At 657 through 720 bits the address fits but appending the time fails.
 These bounds concern cell capacity, independent of the gas budget.
+
+AddressStore.metaIff proves both directions of the MsgMetadata prefix
+codec in the shared standard-address domain. It checks the zero tag
+and 100 address prefix and preserves the depth, workchain, account and
+time as wire bits. Success reconstructs the exact input with its
+unconsumed bits and references. metaRemainder connects this result to
+readTime. This model does not require exhaustion of an enclosing slice,
+interpret numeric fields, or specify cursor state after an error.

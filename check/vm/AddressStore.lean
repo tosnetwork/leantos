@@ -143,4 +143,86 @@ theorem lateOverflow (hh : header.length = 36) (ha : addr.length = 267)
 #print axioms strictEnd
 #print axioms appendFits
 #print axioms lateOverflow
+
+-- Shared standard-address domain of the two host readers. Keep the
+-- numeric fields as wire bits, including the signed workchain byte.
+structure Fields where
+  depth : List Bool
+  account : List Bool
+  time : List Bool
+  deriving DecidableEq, Repr
+
+def Fields.valid (v : Fields) :=
+  v.depth.length = 32 ∧ v.account.length = 264 ∧ v.time.length = 64
+
+def packMeta (v : Fields) : List Bool :=
+  [false,false,false,false] ++ v.depth ++ [true,false,false] ++ v.account ++ v.time
+
+def unpackMeta (p : Payload) : Option (Fields × Payload) :=
+  let bits := p.1
+  let d := bits.drop 4
+  let a := d.drop 32
+  let id := a.drop 3
+  let t := id.drop 264
+  if bits.take 4 = [false,false,false,false] ∧ a.take 3 = [true,false,false] ∧
+      367 ≤ bits.length then
+    some (⟨d.take 32,id.take 264,t.take 64⟩,t.drop 64,p.2)
+  else none
+
+theorem metaLength (v : Fields) (h : v.valid) : (packMeta v).length = 367 := by
+  simp [packMeta,h.1,h.2.1,h.2.2]
+
+theorem metaRead (v : Fields) (h : v.valid) (suffix : List Bool) :
+    unpackMeta (packMeta v ++ suffix,refs) = some (v,suffix,refs) := by
+  simp only [unpackMeta,packMeta,List.append_assoc,← h.1,← h.2.1,← h.2.2]
+  simp
+  obtain ⟨_,_,_⟩ := h
+  omega
+
+theorem metaWrite (p : Payload) (v : Fields) (rest : Payload)
+    (ok : unpackMeta p = some (v,rest)) :
+    v.valid ∧ (packMeta v ++ rest.1,rest.2) = p := by
+  obtain ⟨bits,rs⟩ := p
+  simp only [unpackMeta] at ok
+  split at ok
+  next h =>
+    obtain ⟨tag,addr,len⟩ := h
+    cases ok
+    constructor
+    · simp only [Fields.valid,List.length_take,List.length_drop]
+      omega
+    · simp only [packMeta,← tag,← addr,List.append_assoc,List.take_append_drop]
+  next => contradiction
+
+theorem metaIff (p : Payload) (v : Fields) (rest : Payload) :
+    unpackMeta p = some (v,rest) ↔ v.valid ∧ (packMeta v ++ rest.1,rest.2) = p := by
+  refine ⟨metaWrite p v rest,?_⟩
+  rintro ⟨h,rfl⟩
+  exact metaRead _ v h _
+
+theorem metaTruncated (p : Payload) (h : p.1.length < 367) : unpackMeta p = none := by
+  simp [unpackMeta,Nat.not_le.mpr h]
+
+theorem metaRemainder (p : Payload) (v : Fields) (rest : Payload)
+    (ok : unpackMeta p = some (v,rest)) :
+    readTime p = (v.time,rest) := by
+  obtain ⟨h,rfl⟩ := metaWrite p v rest ok
+  simp only [readTime,packMeta,List.append_assoc]
+  have w : (([false,false,false,false] ++ v.depth) ++ [true,false,false] ++ v.account).length = 303 := by
+    simp [h.1,h.2.1]
+  simp only [← w,← h.2.2]
+  simp
+
+#guard unpackMeta (List.replicate 367 false,[]) = none
+#guard unpackMeta (List.replicate 367 true,[]) = none
+#guard unpackMeta (packMeta ⟨List.replicate 32 false,List.replicate 264 false,
+  List.replicate 64 true⟩ ++ [true],[1]) =
+  some (⟨List.replicate 32 false,List.replicate 264 false,List.replicate 64 true⟩,[true],[1])
+
+#print axioms metaLength
+#print axioms metaRead
+#print axioms metaWrite
+#print axioms metaIff
+#print axioms metaTruncated
+#print axioms metaRemainder
 end Machine.AddressStore
