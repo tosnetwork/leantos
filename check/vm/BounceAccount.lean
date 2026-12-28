@@ -394,6 +394,80 @@ theorem outputExact (p q : Payload) (x y : Bits) (i j k l m n d v : Nat)
 #guard dictionaryOK true false false 26 25 (some 0) (some 0)
 #guard !dictionaryOK true true false 26 37 (some 0) (some 0)
 #guard !dictionaryOK false false true 26 37 none (some 1)
+
+/-- Ordinary cells only. Visit each parent once but retain every incoming edge. -/
+def incoming (db : Table) (roots keys : List Nat) :=
+  roots ++ keys.flatMap (fun k => ((db k).map StorageCell.refs).getD [])
+
+def ordinaryRows (read : Read) (steps : Nat) (roots : List Nat) :
+    Option (List (Nat × Nat × Nat)) := do
+  let db := storageView read
+  let keys ← walk db steps roots []
+  let edges := incoming db roots keys
+  let rows := keys.map (fun k => (k,edges.count k,0))
+  guard (rows.all (fun r => decide (r.1 < 2^256 ∧ r.2.1 < 2^32)))
+  return rows
+
+variable (db : Table) (roots keys : List Nat)
+
+theorem edgeSupport (ok : walk db steps roots [] = some keys) (k : Nat) :
+    0 < (incoming db roots keys).count k ↔ Reach db roots k := by
+  obtain ⟨_,reach⟩ := reachableOnce db steps roots keys ok
+  rw [List.count_pos_iff]
+  simp only [incoming,List.mem_append,List.mem_flatMap]
+  constructor
+  · rintro (h|⟨j,hj,h⟩)
+    · exact Reach.root k h
+    cases e : db j with
+    | none => simp [e] at h
+    | some c => exact Reach.child j c k ((reach j).mp hj) e (by simpa [e] using h)
+  · intro h
+    cases h with
+    | root _ hm => exact .inl hm
+    | child j c _ r e hm => exact .inr ⟨j,(reach j).mpr r,by simpa [e] using hm⟩
+
+theorem rowsExact (rows : List (Nat × Nat × Nat))
+    (ok : ordinaryRows read steps roots = some rows) :
+    (rows.map Prod.fst).Nodup ∧
+    ∃ ks, walk (storageView read) steps roots [] = some ks ∧
+      ∀ k c d, (k,c,d) ∈ rows ↔ Reach (storageView read) roots k ∧
+        c = (incoming (storageView read) roots ks).count k ∧ d = 0 := by
+  unfold ordinaryRows at ok
+  simp only [bind,pure,Option.bind_eq_some_iff,Option.some.injEq] at ok
+  obtain ⟨ks,h,_,_,rfl⟩ := ok
+  obtain ⟨nd,r⟩ := reachableOnce _ _ _ _ h
+  refine ⟨by simpa [List.map_map,Function.comp_def] using nd,ks,h,?_⟩
+  intro k c d
+  simp [r,eq_comm]
+  constructor
+  · rintro ⟨_,hr,rfl,hc,hd⟩
+    exact ⟨hr,hc,hd⟩
+  · rintro ⟨hr,hc,hd⟩
+    exact ⟨k,hr,rfl,hc,hd⟩
+
+#guard ordinaryRows (fun k => if k == 1 then some ([],[2,2]) else some ([],[]))
+  5 [1,1] == some [(2,2,0),(1,2,0)]
+#guard ordinaryRows (fun _ => none) 1 [1] == none
+#guard ordinaryRows (fun _ => some ([],[])) 2 [2^256] == none
+theorem rowBounds (rows : List (Nat × Nat × Nat))
+    (ok : ordinaryRows read steps roots = some rows)
+    (k c d : Nat) (mem : (k,c,d) ∈ rows) :
+    k < 2^256 ∧ 0 < c ∧ c < 2^32 ∧ d = 0 := by
+  obtain ⟨_,ks,h,r⟩ := rowsExact read steps roots rows ok
+  obtain ⟨reach,rfl,rfl⟩ := (r k c d).mp mem
+  have pos := (edgeSupport steps (storageView read) roots ks h k).mpr reach
+  unfold ordinaryRows at ok
+  simp only [bind,pure,Option.bind_eq_some_iff,Option.some.injEq] at ok
+  obtain ⟨xs,hx,u,valid,rfl⟩ := ok
+  simp [guard] at valid
+  rw [h] at hx
+  cases hx
+  have bounds := valid k ((reachableOnce _ _ _ _ h).2 k |>.mpr reach)
+  exact ⟨bounds.1,pos,bounds.2,rfl⟩
+
+#print axioms edgeSupport
+#print axioms rowBounds
+#print axioms rowsExact
 #print axioms reusedDictionary
 #print axioms rebuiltDictionary
 #print axioms outputExact
