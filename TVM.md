@@ -2547,3 +2547,16 @@ outputs only, excluding the untouched tail.
 Both write policies have the same success status even when they disagree
 on the error code or quiet flag. The input is already decoded and the
 model assumes enough gas. It does not prove native decoder equivalence.
+
+### Mapping ordered operands to the integer store model
+
+[IntegerStack.lean](check/vm/IntegerStack.lean) proves that the ordered
+entry model and the tag-based instruction model agree on CF00 through
+CF07 for either rejection policy. The mapping distinguishes short
+stacks, invalid widths and operand faults. It preserves reversal,
+signed limits and NaN values. The proof covers arbitrary stack tails
+but compares only the instruction outputs.
+
+The metered comparison takes a supplied cost list through the opcode.
+The tag summary does not encode how the input stack was built. Native
+decoding and the cost of preparing operands require separate checks.
