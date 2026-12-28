@@ -2402,3 +2402,20 @@ final outstanding amount plus the initial shard pool and master imports.
 The proof keeps both endpoints in the equation so delayed imports do
 not disappear through truncated subtraction. It does not establish the
 reconciliation from network delivery or inclusion history.
+
+### Delayed imports of validator fees
+
+[ImportBatches.lean](check/recovery/ImportBatches.lean) consumes the
+ordered prefix of shard entries covered by each master tip. The amount
+must equal the fees of the newly covered rows. A repeated tip can import
+zero. Stopping early leaves a suffix for a later replay.
+
+The outstanding balance theorem retains shard recoveries. With zero
+shard recovery and successful replays on both chains, the joint theorem
+derives the carry condition of the fee pool model for an initially empty
+backlog. The suffix supplies the closing backlog. A successful full
+inclusion scan and a successful batch scan leave no rows outstanding.
+
+The batch check alone does not authenticate tips or enforce their order.
+It takes the supplied shard sequence and heights as inputs. It does not
+model shard splits or merges.
