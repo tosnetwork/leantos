@@ -111,7 +111,7 @@ EXPECTED = {
     "vm/RegisteredCalls": 15,
     "vm/OptionalCalls": 19,
     "vm/ExtensionCalls": 21,
-    "vm/StoreOrder": 23,
+    "vm/StoreOrder": 27,
     "cells/Cells": 1098,
     "cells/RootScan": 5,
     "cells/CellWords": 27,

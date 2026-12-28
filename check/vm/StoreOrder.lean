@@ -463,3 +463,73 @@ end StoreOrder.Fill
 #print axioms StoreOrder.Fill.expandedReceipt
 #print axioms StoreOrder.Fill.agreement
 #print axioms StoreOrder.Fill.stored
+
+namespace StoreOrder.Aliases
+open Machine Machine.Builder Value
+
+def operands (rev : Bool) (src dst : Data α) (xs : Stack α) : Stack α :=
+  if rev then builder src :: builder dst :: xs else builder dst :: builder src :: xs
+
+def twice (take rev : Bool) (src dst : Data α) (xs : Stack α) := do
+  let run := exec src take
+  let first ← run (put rev) (operands rev src dst xs)
+  let pair ← run 0x30 first
+  run (put rev) pair
+
+theorem twiceStack (take rev : Bool) (src dst : Data α) (xs : Stack α)
+    (full : dst.refs.length = 4) :
+    twice take rev src dst xs =
+      some (num (-1) :: operands rev (if take then empty else src) dst xs) := by
+  cases rev <;> cases take <;>
+    simp [twice,operands,put,exec,link,Store.result,Store.store,Store.room,Store.rollback,full]
+
+-- The final child identity is represented by its complete builder contents.
+def replaceTarget (rev : Bool) (stack : Stack α) : Option (Data α × Stack α) := do
+  let run := exec empty false
+  let pair ← run 0x30 stack
+  let ordered ← if rev then
+      match pair with
+      | a :: b :: xs => some (b :: a :: xs)
+      | _ => none
+    else some pair
+  let kept ← run 0x30 ordered
+  let builder dst :: builder src :: rest ← run 0xc8 kept | none
+  if Store.result dst src 1 false true = (0,[3,0,1,0]) then some (src,rest) else none
+
+theorem replacement (take rev : Bool) (src dst : Data α) (xs : Stack α)
+    (full : dst.refs.length = 4) :
+    (twice take rev src dst xs).bind (replaceTarget rev) =
+      some ((if take then empty else src),xs) := by
+  rw [twiceStack take rev src dst xs full]
+  cases rev <;> cases take <;> rfl
+
+def retryPlan (rev : Bool) : List Nat :=
+  List.replicate (if rev then 5 else 6) 18 ++
+    ([put rev,0x30,put rev,0x30] ++ (if rev then [1] else []) ++
+      [0x30,0xc8,0xcf19]).flatMap charge ++ [500,5]
+
+theorem retryBill (rev : Bool) : (retryPlan rev).sum = 763 := by
+  cases rev <;> decide
+
+def retried (take rev : Bool) (src dst : Data α) (xs : Stack α) (g : Nat) :=
+  let gas := spend g 0 (retryPlan rev)
+  if g < gas then (14,gas,none)
+  else (0,gas,(twice take rev src dst xs).bind (replaceTarget rev))
+
+theorem retryGap (rev : Bool) (src dst : Data α) (xs : Stack α)
+    (full : dst.refs.length = 4) (g : Nat) :
+    retried false rev src dst xs g ≠ retried true rev src dst xs g ↔
+      src ≠ empty ∧ 763 ≤ g := by
+  have h := threshold g 0 (retryPlan rev)
+  rw [retryBill,Nat.zero_add] at h
+  unfold retried
+  rw [replacement false rev src dst xs full,replacement true rev src dst xs full]
+  by_cases paid : 763 ≤ g
+  · simp [Nat.not_lt.mpr (h.mpr paid),paid]
+  · simp [Nat.lt_of_not_ge (mt h.mp paid),paid]
+
+#print axioms twiceStack
+#print axioms replacement
+#print axioms retryBill
+#print axioms retryGap
+end StoreOrder.Aliases
