@@ -1,0 +1,70 @@
+import Machine
+
+namespace Machine.QuietProjection
+
+-- Isolated failed cold XLOADQ on a cell, with optional DROP of the flag.
+-- The payload remains opaque so the retained cell is observable by identity.
+inductive Item (α : Type) where
+  | cell (value : α)
+  | num (value : Nat)
+  deriving DecidableEq, Repr
+
+abbrev Result (α : Type) := Nat × Nat × List (Item α)
+
+def refusal (retain drop : Bool) (c : α) (g : Nat) : Result α :=
+  let stack := if retain then [Item.cell c] else []
+  if g < 26 then (14,26,[.num 26])
+  else if g < 126 then (14,126,[.num 126])
+  else if drop && g < 144 then (14,144,[.num 144])
+  else if g < (if drop then 149 else 131) then
+    let charge := if drop then 149 else 131
+    (14,charge,[.num charge])
+  else (0,if drop then 149 else 131,if drop then stack else stack ++ [.num 0])
+
+def encode (x : Item α) : Int := match x with
+  | .cell _ => 1
+  | .num n => Int.ofNat n
+
+def project (r : Result α) := (r.1,r.2.1,r.2.2.map encode)
+
+theorem current (c : α) (g bits refs : Nat) :
+    project (refusal false false c g) =
+      OpenCell.run 26 g (OpenCell.step 0x3b 3 bits refs true) := by
+  rw [OpenCell.quietFailure]
+  simp [project,refusal,OpenCell.run,Literal.run]
+  (repeat' split) <;> first | rfl | omega | simp [encode] <;> omega
+
+theorem manual (c : α) (g : Nat) :
+    project (refusal true false c g) = OpenCell.run 26 g (true,0,[1,0]) := by
+  simp [project,refusal,OpenCell.run,Literal.run]
+  (repeat' split) <;> first | rfl | omega | simp [encode] <;> omega
+
+theorem observable (c : α) (g : Nat) (drop : Bool) :
+    refusal true drop c g ≠ refusal false drop c g ↔
+      (if drop then 149 else 131) ≤ g := by
+  cases drop <;> simp [refusal] <;> (repeat' split) <;> simp <;> omega
+
+theorem sameCharge (c : α) (g : Nat) (drop : Bool) :
+    let a := refusal true drop c g
+    let b := refusal false drop c g
+    (a.1,a.2.1) = (b.1,b.2.1) := by
+  cases drop <;> simp [refusal] <;> (repeat' split) <;> simp
+
+theorem retainIdentity (c : α) (g : Nat) (h : 149 ≤ g) :
+    refusal true true c g = (0,149,[.cell c]) ∧
+    refusal false true c g = (0,149,[]) := by
+  simp [refusal,show ¬g < 26 by omega,show ¬g < 126 by omega,
+    show ¬g < 144 by omega,Nat.not_lt.mpr h]
+
+#guard refusal true false 7 130 = (14,131,[.num 131])
+#guard refusal true false 7 131 = (0,131,[.cell 7,.num 0])
+#guard refusal false true 7 143 = (14,144,[.num 144])
+#guard refusal true true 7 144 = (14,149,[.num 149])
+#guard refusal true true 7 149 = (0,149,[.cell 7])
+
+#print axioms current
+#print axioms manual
+#print axioms observable
+#print axioms sameCharge
+#print axioms retainIdentity
+end Machine.QuietProjection
