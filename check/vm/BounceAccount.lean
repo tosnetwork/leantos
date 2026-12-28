@@ -626,6 +626,122 @@ theorem encodedUnique (n : Nat) (xs ys a b : Bits)
 #guard readLabel 2 [true,true,false,true,true] == none
 #guard readLabel 2 [true,false,true,false,true] == none
 #guard readLabel 2 [false,true] == none
+
+inductive ParsedTrie where
+  | leaf (label : Bits) (value : Nat × Nat)
+  | fork (label : Bits) (left right : ParsedTrie)
+
+def parseTrie : Nat → Nat → List Bits → Option (ParsedTrie × List Bits)
+  | 0,_,_ => none
+  | _+1,_,[] => none
+  | fuel+1,n,node::rest => do
+    let (xs,tail) ← readLabel n node
+    guard (dictLabel n xs ++ tail == node)
+    if xs.length == n then
+      let (count,d) ← takeWord 32 tail
+      let (depth,[]) ← takeWord 2 d | none
+      return (.leaf xs (count,depth),rest)
+    guard tail.isEmpty
+    let next := n-xs.length-1
+    let (l,more) ← parseTrie fuel next rest
+    let (r,last) ← parseTrie fuel next more
+    return (.fork xs l r,last)
+
+def stripLabel (xs key : Bits) : Option Bits :=
+  if key.take xs.length = xs then some (key.drop xs.length) else none
+
+theorem stripIff (xs key tail : Bits) :
+    stripLabel xs key = some tail ↔ key = xs ++ tail := by
+  constructor
+  · unfold stripLabel
+    split
+    · rename_i eq
+      intro h
+      rw [← Option.some.inj h]
+      exact (by simpa only [eq] using (List.take_append_drop xs.length key).symm)
+    · simp
+  · rintro rfl
+    simp [stripLabel]
+
+def ParsedTrie.find : ParsedTrie → Bits → Option (Nat × Nat)
+  | .leaf xs v,key => if key = xs then some v else none
+  | .fork xs l r,key =>
+    match stripLabel xs key with
+    | some (false::tail) => l.find tail
+    | some (true::tail) => r.find tail
+    | _ => none
+
+def ParsedTrie.path : ParsedTrie → Bits → Nat × Nat → Prop
+  | .leaf xs v,key,w => key = xs ∧ v = w
+  | .fork xs l r,key,w =>
+    (∃ tail, key = xs ++ false::tail ∧ l.path tail w) ∨
+    (∃ tail, key = xs ++ true::tail ∧ r.path tail w)
+
+theorem lookupIff (t : ParsedTrie) (key : Bits) (w : Nat × Nat) :
+    t.find key = some w ↔ t.path key w := by
+  induction t generalizing key with
+  | leaf xs v => simp [ParsedTrie.find,ParsedTrie.path]
+  | fork xs l r il ir =>
+    simp only [ParsedTrie.find,ParsedTrie.path,← stripIff]
+    cases stripLabel xs key with
+    | none => simp
+    | some rest =>
+      cases rest with
+      | nil => simp
+      | cons b tail => cases b <;> simp [il,ir]
+
+theorem lookupMissing (t : ParsedTrie) (key : Bits) :
+    t.find key = none ↔ ∀ w, ¬ t.path key w := by
+  simp only [← lookupIff]
+  cases t.find key <;> simp
+
+theorem lookupUnique (t : ParsedTrie) (key : Bits) (x y : Nat × Nat)
+    (hx : t.path key x) (hy : t.path key y) : x = y := by
+  exact Option.some.inj (((lookupIff t key x).mpr hx).symm.trans ((lookupIff t key y).mpr hy))
+
+#guard (ParsedTrie.fork [] (.leaf [] (2,0)) (.leaf [] (3,0))).find [false] == some (2,0)
+#guard (ParsedTrie.fork [true] (.leaf [] (2,0)) (.leaf [] (3,0))).find [false,true] == none
+inductive ParsedTrie.Valid : ParsedTrie → Nat → Prop where
+  | leaf (xs : Bits) (c d : Nat) (hc : c < 2^32) (hd : d < 4) :
+    Valid (.leaf xs (c,d)) xs.length
+  | fork (xs : Bits) (l r : ParsedTrie) (n : Nat) (hl : Valid l n) (hr : Valid r n) :
+    Valid (.fork xs l r) (xs.length + 1 + n)
+
+def ParsedTrie.encode : ParsedTrie → Nat → List Bits
+  | .leaf xs (c,d),n => [dictLabel n xs ++ (wireBits 32 c ++ wireBits 2 d)]
+  | .fork xs l r,n =>
+    let next := n-xs.length-1
+    dictLabel n xs :: (l.encode next ++ r.encode next)
+
+theorem parseEncoded (t : ParsedTrie) (n : Nat) (h : t.Valid n) (fuel : Nat)
+    (enough : n < fuel) (rest : List Bits) :
+    parseTrie fuel n (t.encode n ++ rest) = some (t,rest) := by
+  induction h generalizing fuel rest with
+  | leaf xs c d hc hd =>
+    cases fuel with
+    | zero => omega
+    | succ fuel =>
+      have last : takeWord 2 (wireBits 2 d) = some (d,[]) := by
+        simpa using labelWord 2 d [] hd
+      simp [ParsedTrie.encode,parseTrie,readEncoded _ _ _ (Nat.le_refl _),
+        labelWord _ _ _ hc,last,guard]
+  | fork xs l r m hl hr il ir =>
+    cases fuel with
+    | zero => omega
+    | succ fuel =>
+      have width : xs.length ≤ xs.length + 1 + m := by omega
+      have shorter : xs.length ≠ xs.length + 1 + m := by omega
+      have next : xs.length + 1 + m - xs.length - 1 = m := by omega
+      have dec : readLabel (xs.length + 1 + m) (dictLabel (xs.length + 1 + m) xs) =
+          some (xs,[]) := by simpa using readEncoded _ xs [] width
+      simp [ParsedTrie.encode,parseTrie,dec,shorter,next,guard,
+        il fuel (by omega),ir fuel (by omega)]
+
+#print axioms stripIff
+#print axioms parseEncoded
+#print axioms lookupIff
+#print axioms lookupMissing
+#print axioms lookupUnique
 #print axioms unaryRound
 #print axioms labelWord
 #print axioms readEncoded
