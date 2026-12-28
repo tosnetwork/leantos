@@ -169,6 +169,144 @@ theorem splitExact (fits : (prices t bits cells).full < 2^64) :
     rw [Nat.mod_eq_of_lt (by omega : (prices t bits cells).full - mine (prices t bits cells) < 2^120)]
     omega
 
+-- Keys stand for cell identities supplied by the caller. Both references
+-- share one visited set. The body root is not part of the initial worklist.
+structure StorageCell where
+  bits : Nat
+  refs : List Nat
+
+abbrev Table := Nat → Option StorageCell
+
+def walk (db : Table) : Nat → List Nat → List Nat → Option (List Nat)
+  | _, [], seen => some seen
+  | 0, _::_, _ => none
+  | n+1, k::ks, seen =>
+    if k ∈ seen then walk db n ks seen
+    else do
+      let c ← db k
+      walk db n (c.refs ++ ks) (k::seen)
+
+def width (db : Table) (k : Nat) := ((db k).map StorageCell.bits).getD 0
+
+def storagePrices (db : Table) (fuel original info : Nat) (tariff : Tariff) :=
+  (walk db fuel [original,info] []).map fun keys =>
+    prices tariff (keys.map (width db)).sum keys.length
+
+variable (db : Table) (fuel : Nat) (todo seen result : List Nat)
+
+theorem distinctKeys (unique : seen.Nodup) (ok : walk db fuel todo seen = some result) :
+    result.Nodup := by
+  induction fuel generalizing todo seen with
+  | zero => cases todo <;> simp_all [walk]
+  | succ n ih =>
+    cases todo with
+    | nil => simp_all [walk]
+    | cons k ks =>
+      simp only [walk] at ok
+      split at ok
+      · exact ih _ _ unique ok
+      · cases h : db k with
+        | none => simp [h] at ok
+        | some c =>
+          simp [h] at ok
+          exact ih _ _ (by simp_all) ok
+
+def ClosedAt (table : Table) (keys : List Nat) (k : Nat) :=
+  ∃ c, table k = some c ∧ ∀ j ∈ c.refs, j ∈ keys
+
+theorem walkSpec (ok : walk db fuel todo seen = some result) :
+    (∀ k ∈ seen, k ∈ result) ∧ (∀ k ∈ todo, k ∈ result) ∧
+    (∀ k ∈ result, k ∈ seen ∨ ClosedAt db result k) := by
+  induction fuel generalizing todo seen with
+  | zero => cases todo <;> simp_all [walk]
+  | succ n ih =>
+    cases todo with
+    | nil => simp_all [walk]
+    | cons k ks =>
+      simp only [walk] at ok
+      split at ok
+      · rename_i h
+        obtain ⟨old,rest,cl⟩ := ih _ _ ok
+        exact ⟨old,by simp [old k h]; exact rest,cl⟩
+      · cases h : db k with
+        | none => simp [h] at ok
+        | some c =>
+          simp [h] at ok
+          obtain ⟨old,rest,cl⟩ := ih _ _ ok
+          have hk := old k (by simp)
+          have ck : ClosedAt db result k :=
+            ⟨c,h,fun j hj => rest j (by simp [hj])⟩
+          refine ⟨fun j hj => old j (by simp [hj]),?_,?_⟩
+          · intro j hj
+            rcases List.mem_cons.mp hj with rfl|h'
+            · exact hk
+            · exact rest j (by simp [h'])
+          · intro j hj
+            rcases cl j hj with h'|h'
+            · rcases List.mem_cons.mp h' with rfl|hs
+              · exact .inr ck
+              · exact .inl hs
+            · exact .inr h'
+
+theorem minimal (ok : walk db fuel todo seen = some result)
+    (keep : Nat → Prop) (old : ∀ k ∈ seen, keep k) (roots : ∀ k ∈ todo, keep k)
+    (step : ∀ k c, keep k → db k = some c → ∀ j ∈ c.refs, keep j) :
+    ∀ k ∈ result, keep k := by
+  induction fuel generalizing todo seen with
+  | zero => cases todo <;> simp_all [walk]
+  | succ n ih =>
+    cases todo with
+    | nil => simp_all [walk]
+    | cons k ks =>
+      simp only [walk] at ok
+      have hk := roots k (by simp)
+      have tail : ∀ j ∈ ks, keep j := fun j hj => roots j (by simp [hj])
+      split at ok
+      · exact ih _ _ ok old tail
+      · cases h : db k with
+        | none => simp [h] at ok
+        | some c =>
+          simp [h] at ok
+          apply ih _ _ ok
+          · simp [hk]; exact old
+          · intro j hj
+            rcases List.mem_append.mp hj with h'|h'
+            · exact step k c hk h j h'
+            · exact tail j h'
+
+inductive Reach (table : Table) (roots : List Nat) : Nat → Prop where
+  | root (k) : k ∈ roots → Reach table roots k
+  | child (k c j) : Reach table roots k → table k = some c → j ∈ c.refs → Reach table roots j
+
+theorem reachableOnce (ok : walk db fuel todo [] = some result) :
+    result.Nodup ∧ ∀ k, k ∈ result ↔ Reach db todo k := by
+  obtain ⟨_,roots,cl⟩ := walkSpec db fuel todo [] result ok
+  refine ⟨distinctKeys db fuel todo [] result (by simp) ok,fun k => ⟨?_,?_⟩⟩
+  · exact minimal db fuel todo [] result ok (Reach db todo) (by simp) Reach.root
+      (fun i c hi hc j hj => Reach.child i c j hi hc hj) k
+  · intro h
+    induction h with
+    | root i hi => exact roots i hi
+    | child i c j _ hc hj ih =>
+      obtain ⟨d,hd,links⟩ := (cl i ih).resolve_left (by simp)
+      rw [hc] at hd
+      cases hd
+      exact links j hj
+
+private def shared : Table
+  | 1 => some ⟨7,[2,2]⟩
+  | 2 => some ⟨3,[]⟩
+  | _ => none
+
+#guard walk shared 4 [1,2] [] == some [2,1]
+#guard walk shared 3 [1,2] [] == none
+#guard walk shared 5 [1,3] [] == none
+#guard ((storagePrices shared 4 1 2 ⟨0,65536,65536,0⟩).map Prices.full) == some 12
+
+#print axioms distinctKeys
+#print axioms walkSpec
+#print axioms minimal
+#print axioms reachableOnce
 #print axioms splitExact
 #print axioms triggerEq
 #print axioms agrees
