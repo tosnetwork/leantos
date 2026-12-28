@@ -2861,3 +2861,6 @@ rates and rounds up once after summing the scaled charges. The pre-balance
 equals the post-balance plus this computed charge on acceptance.
 Special status and chain selection are external. The calculation assumes
 nonnegative arithmetic without machine overflow and no prior arrears.
+For active post-state accounts, the last payment field must be zero
+for special accounts and equal the transaction time otherwise. The
+same special flag drives both this check and the rent exemption.

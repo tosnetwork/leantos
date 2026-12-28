@@ -55,12 +55,12 @@ def fromShard (read : Read) (wrapper : Payload) : Option Account := do
   let cell ← read s.accountKey
   decode cell
 
-def Account.current (clock : Clock) : Account → Bool
+def Account.current (clock : Clock) (special : Bool) : Account → Bool
   | .absent => true
-  | .active _ paid lt .. => paid == clock.now && lt == clock.start + 2
+  | .active _ paid lt .. => paid == (if special then 0 else clock.now) && lt == clock.start + 2
 
 def verifyAccounts (read : Read) (steps : Nat) (t : Tariff) (limit requested : Bool)
-    (id : Nat) (pre post : Payload) : Option Bool := do
+    (id : Nat) (pre post : Payload) (special : Bool) : Option Bool := do
   let valid ← checkedStep read steps t limit requested id pre post
   let tx ← read id
   let h ← header tx
@@ -69,19 +69,19 @@ def verifyAccounts (read : Read) (steps : Nat) (t : Tariff) (limit requested : B
   let a ← fromShard read pre
   let b ← fromShard read post
   let funds ← withBalance read steps t limit requested tx a.balance b.balance
-  return valid && funds && b.current h.clock && a.atAddress input.dst && b.atAddress input.dst &&
+  return valid && funds && b.current h.clock special && a.atAddress input.dst && b.atAddress input.dst &&
     (tx.1.drop 691).take 4 == a.status ++ b.status
 
 variable (read : Read) (steps : Nat) (t : Tariff) (limit requested : Bool)
-  (id : Nat) (pre post : Payload)
+  (id : Nat) (pre post : Payload) (special : Bool)
 
-theorem accepted (ok : verifyAccounts read steps t limit requested id pre post = some true) :
+theorem accepted (ok : verifyAccounts read steps t limit requested id pre post special = some true) :
     checkedStep read steps t limit requested id pre post = some true ∧
     ∃ tx h first last input a b,
       read id = some tx ∧ header tx = some h ∧ messages read h.messages = some (first,last) ∧
       getInternal first = some input ∧ fromShard read pre = some a ∧ fromShard read post = some b ∧
       withBalance read steps t limit requested tx a.balance b.balance = some true ∧
-      b.current h.clock = true ∧ a.atAddress input.dst = true ∧ b.atAddress input.dst = true ∧
+      b.current h.clock special = true ∧ a.atAddress input.dst = true ∧ b.atAddress input.dst = true ∧
       (tx.1.drop 691).take 4 = a.status ++ b.status := by
   unfold verifyAccounts at ok
   simp only [bind,pure,Option.bind_eq_some_iff,Option.some.injEq,Bool.and_eq_true,
@@ -89,7 +89,7 @@ theorem accepted (ok : verifyAccounts read steps t limit requested id pre post =
   obtain ⟨v,hv,tx,ht,h,hh,⟨first,last⟩,hm,input,hi,a,ha,b,hb,f,hf,e,g,rest⟩ := ok
   exact ⟨e ▸ hv,tx,h,first,last,input,a,b,ht,hh,hm,hi,ha,hb,g ▸ hf,rest⟩
 
-theorem conserved (ok : verifyAccounts read steps t limit requested id pre post = some true) :
+theorem conserved (ok : verifyAccounts read steps t limit requested id pre post special = some true) :
     ∃ tx h first last input output a b,
       read id = some tx ∧ header tx = some h ∧ messages read h.messages = some (first,last) ∧
       getInternal first = some input ∧ getInternal last = some output ∧
@@ -97,7 +97,7 @@ theorem conserved (ok : verifyAccounts read steps t limit requested id pre post 
       a.balance + input.value.value =
         b.balance + output.value.value + output.fee.value + h.total := by
   obtain ⟨_,tx,_,_,_,_,a,b,ht,_,_,_,ha,hb,ok' ,_⟩ :=
-    accepted read steps t limit requested id pre post ok
+    accepted read steps t limit requested id pre post special ok
   obtain ⟨h,first,last,input,output,hh,hm,hi,ho,eq⟩ :=
     balanceConservation t read steps limit requested tx _ _ ok'
   exact ⟨tx,h,first,last,input,output,a,b,ht,hh,hm,hi,ho,ha,hb,eq⟩
@@ -144,14 +144,14 @@ def due (special mc : Bool) (now : Nat) (ps : List Period) : Account → Nat
 
 def priced (read : Read) (steps : Nat) (t : Tariff) (limit requested : Bool)
     (id : Nat) (pre post : Payload) (special mc : Bool) (ps : List Period) : Option Bool := do
-  let valid ← verifyAccounts read steps t limit requested id pre post
+  let valid ← verifyAccounts read steps t limit requested id pre post special
   let a ← fromShard read pre
   let tx ← read id
   let h ← header tx
   let r ← receipt read limit requested h.description
   return valid && r.storageFee == due special mc h.clock.now ps a
 
-variable (special mc : Bool) (cells bits paid now : Nat) (ps : List Period)
+variable (mc : Bool) (cells bits paid now : Nat) (ps : List Period)
 
 theorem splitAccrued (mid : Nat) (lo : paid ≤ mid) (hi : mid ≤ now) :
     accrued mc cells bits paid now ps =
@@ -190,7 +190,7 @@ theorem noElapsed (h : now ≤ paid) : accrued mc cells bits paid now ps = 0 := 
         Nat.zero_mul,Nat.add_zero]
 
 theorem pricedFields (ok : priced read steps t limit requested id pre post special mc ps = some true) :
-    verifyAccounts read steps t limit requested id pre post = some true ∧
+    verifyAccounts read steps t limit requested id pre post special = some true ∧
     ∃ a tx h r, fromShard read pre = some a ∧ read id = some tx ∧ header tx = some h ∧
       receipt read limit requested h.description = some r ∧
       r.storageFee = due special mc h.clock.now ps a := by
@@ -206,7 +206,7 @@ theorem pricedDebit (ok : priced read steps t limit requested id pre post specia
   obtain ⟨valid,a,tx,h,r,ha,ht,hh,hr,eq⟩ :=
     pricedFields read steps t limit requested id pre post special mc ps ok
   obtain ⟨_,tx',_,_,_,_,a',b,ht',_,_,_,ha',hb,funds,_⟩ :=
-    accepted read steps t limit requested id pre post valid
+    accepted read steps t limit requested id pre post special valid
   rw [ht] at ht'
   cases ht'
   rw [ha] at ha'
@@ -218,6 +218,10 @@ theorem pricedDebit (ok : priced read steps t limit requested id pre post specia
   cases hs
   exact ⟨a,b,tx,h,ha,hb,ht,hh,by rw [debit,eq]⟩
 
+#guard Account.current ⟨7,0,10⟩ true (.active [] 0 9 0 0 0)
+#guard !Account.current ⟨7,0,10⟩ true (.active [] 10 9 0 0 0)
+#guard Account.current ⟨7,0,10⟩ false (.active [] 10 9 0 0 0)
+#guard !Account.current ⟨7,0,10⟩ false (.active [] 0 9 0 0 0)
 #guard charge false false 1 0 1 3 [⟨0,0,1,0,0⟩,⟨2,0,1,0,0⟩] == 1
 #guard charge false true 1 0 1 3 [⟨0,0,1,0,65536⟩] == 2
 #guard charge false true 1 0 0 3 [⟨0,0,1,0,65536⟩] == 0
