@@ -2578,3 +2578,14 @@ The reader must bind the bits to a complete ordered candidate list
 from a consistent snapshot and compare the reconstructed state to the
 database. A stale but internally consistent snapshot can pass. The
 checker does not select among forks or infer publication progress.
+
+### Cross-checking the independently read state
+
+[SnapshotCheck.lean](check/recovery/SnapshotCheck.lean) compares the
+reconstructed endpoint with the supplied point and ordered queue. For
+fixed rows and anchor, only one marker vector can pass for a particular
+observation. Changing any bits while holding that observation fixed
+therefore fails. Two accepted observations in height order are connected
+by replaying exactly the intervening rows, leaving the later suffix.
+The read must bind the observation to the intended snapshot. Replacing
+both inputs with an older consistent pair can still pass.
