@@ -2875,6 +2875,8 @@ For active account pairs `checkOutput` checks stored cells and bits plus Storage
 
 `checkOrdinary` additionally checks enabled off-masterchain rebuilds against the ordinary graph. At or above the configured threshold, `ordinaryOutput` requires a nonempty checked trie whose root matches the decoded field under a supplied 256-bit digest function. Below threshold it still requires successful graph traversal and construction. The graph identities and digest implementation remain external.
 
+Given accurate old counts and active layouts, `ordinaryReuse` characterizes acceptance by recount and unchanged storage field. On a full rebuild below threshold, `ordinaryBelow` requires recount, no field and successful ordinary row extraction. At or above threshold, `ordinaryGraph` ties the checked root to a trie whose lookups recover reachability, incoming multiplicity and zero Merkle depth for every 256-bit key. These statements assume enabled storage outside the masterchain.
+
 For ordinary cells on a supplied acyclic graph, `ordinaryRows` produces one storage dictionary entry per reachable identity. It counts every root occurrence and every reference from each distinct reachable parent, with 32-bit positive counts and zero Merkle depth. It checks key width but assumes key identity and ordinary cell kind. This does not encode the dictionary trie or compute its root hash.
 
 `trieNodes` sorts ordinary storage rows by their 256-bit keys, builds the binary dictionary and emits node bits in preorder. `labelCost` bounds the chosen encoding by each applicable label form. Successful builds preserve leaf count and have twice that many nodes minus one.
