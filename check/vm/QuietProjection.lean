@@ -67,4 +67,88 @@ theorem retainIdentity (c : α) (g : Nat) (h : 149 ≤ g) :
 #print axioms observable
 #print axioms sameCharge
 #print axioms retainIdentity
+
+open Machine.RefFlow
+
+/-- Gas is local to this instruction sequence. History lists earlier registered loads. -/
+def cachedRefusal (initial : Cache) (history : List Nat) (key : Nat)
+    (retain drop : Bool) (c : α) (g : Nat) : Result α :=
+  let load := 26 + tariff (collect initial history) key
+  let total := load + (if drop then 18 else 0) + 5
+  let stack := if retain then [Item.cell c] else []
+  if g < 26 then (14,26,[.num 26])
+  else if g < load then (14,load,[.num load])
+  else if drop && g < load + 18 then (14,load+18,[.num (load+18)])
+  else if g < total then (14,total,[.num total])
+  else (0,total,if drop then stack else stack ++ [.num 0])
+
+theorem coldRefusal (initial : Cache) (history : List Nat) (key : Nat)
+    (fresh : key ∉ history ∧ key ∉ initial) (retain drop : Bool) (c : α) (g : Nat) :
+    cachedRefusal initial history key retain drop c g = refusal retain drop c g := by
+  cases drop <;> simp [cachedRefusal,refusal,tariff,allVisited,fresh.1,fresh.2]
+
+theorem historyObservable (initial : Cache) (history : List Nat) (key : Nat)
+    (drop : Bool) (c : α) (g : Nat) :
+    cachedRefusal initial history key true drop c g ≠
+      cachedRefusal initial history key false drop c g ↔
+      (if key ∈ history ∨ key ∈ initial then (if drop then 74 else 56)
+       else (if drop then 149 else 131)) ≤ g := by
+  by_cases hit : key ∈ history ∨ key ∈ initial
+  · cases drop <;> simp [cachedRefusal,tariff,allVisited,hit] <;>
+      (repeat' split) <;> simp <;> omega
+  · rw [coldRefusal _ _ _ (not_or.mp hit),coldRefusal _ _ _ (not_or.mp hit),observable,ite_eq_right hit]
+
+#print axioms coldRefusal
+#print axioms historyObservable
+
+/-- Every attempted load fails after registration. A single DROP leaves
+the retained cell on top, so the next load sees the same key. -/
+def attempts (retain clear : Bool) (keys : List Nat) : List Nat :=
+  match keys with
+  | [] => []
+  | k::ks => if retain && !clear then k :: List.replicate ks.length k else k::ks
+
+def reloadFees (extra : Bool) : List Nat → List Nat
+  | [] => [5]
+  | [x] => [26,x,5]
+  | x::y::xs => [26,x,18] ++ (if extra then [18] else []) ++ reloadFees extra (y::xs)
+
+def reloadGas (cache : Cache) (retain clear : Bool) (keys : List Nat) (budget : Nat) :=
+  Page.charge budget 0 (reloadFees (retain && clear) (loads cache (attempts retain clear keys)))
+
+theorem reloadSum (extra : Bool) (xs : List Nat) :
+    (reloadFees extra xs).sum = 26 * xs.length + xs.sum +
+      (if extra then 36 else 18) * (xs.length - 1) + 5 := by
+  induction xs with
+  | nil => simp [reloadFees]
+  | cons x xs ih =>
+    cases xs with
+    | nil => simp [reloadFees]; omega
+    | cons y ys =>
+      cases extra <;> simp [reloadFees] at * <;> omega
+
+theorem normalizedCost (cache : Cache) (keys : List Nat) :
+    (reloadFees true (loads cache (attempts true true keys))).sum =
+      (reloadFees false (loads cache (attempts false false keys))).sum +
+        18 * (keys.length - 1) := by
+  have size : (loads cache keys).length = keys.length := by
+    induction keys generalizing cache with
+    | nil => rfl
+    | cons k ks ih => simp [loads,ih]
+  have same (r : Bool) : attempts r true keys = keys := by cases keys <;> simp [attempts]
+  have plain : attempts false false keys = keys := by cases keys <;> simp [attempts]
+  rw [same,plain,reloadSum,reloadSum,size]
+  simp
+  omega
+
+#print axioms reloadSum
+#print axioms normalizedCost
+theorem fundedReload (cache : Cache) (keys : List Nat) (retain clear : Bool) (budget : Nat)
+    (ok : (reloadFees (retain && clear) (loads cache (attempts retain clear keys))).sum ≤ budget) :
+    reloadGas cache retain clear keys budget =
+      (reloadFees (retain && clear) (loads cache (attempts retain clear keys))).sum := by
+  simpa [reloadGas,Page.charge] using Nested.funded budget 0
+    (reloadFees (retain && clear) (loads cache (attempts retain clear keys))) [] (by simpa)
+
+#print axioms fundedReload
 end Machine.QuietProjection

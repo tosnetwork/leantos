@@ -2678,6 +2678,19 @@ XLOADQ alone and 149 with DROP. Both variants charge the same gas
 on these traces. The model assumes failure of the underlying load.
 It does not decide which exotic cells load or change version policy.
 
+For cachedRefusal the failure is still assumed. A prior registration in
+the supplied initial cache or load history reduces the modeled load
+charge from 100 to 25. The stack difference then becomes visible at
+56 gas, or 74 with DROP. Gas excludes the cost of the prior history.
+This does not determine which loads production code registers.
+
+For repeated failed XLOADQ with registration, a single DROP between
+loads reuses the top cell under the retaining policy. Clearing both
+outputs instead exposes the next input. With equal attempted keys the
+extra DROP costs 18 per transition on fully funded runs. reloadGas
+models the first unpaid charge and includes one final return. It assumes
+no other charges or cache resets.
+
 AddressStore.strictEnd relates the strict store predicate to reading a
 complete MsgMetadata field sequence with no residual bits or references.
 It assumes a valid four-bit constructor, uint32 depth and a standard
