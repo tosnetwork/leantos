@@ -2864,3 +2864,5 @@ nonnegative arithmetic without machine overflow and no prior arrears.
 For active post-state accounts, the last payment field must be zero
 for special accounts and equal the transaction time otherwise. The
 same special flag drives both this check and the rent exemption.
+
+For ordinary active accounts without extra currencies, `metered` recounts both storage slices from last_trans_lt through StateInit and their distinct reachable children before accepting the fee check. Absent accounts carry no statistics. Keys and payloads are supplied, and this does not validate hashes, incremental cache updates or special cell semantics.
