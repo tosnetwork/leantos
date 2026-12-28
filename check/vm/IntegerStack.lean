@@ -307,4 +307,95 @@ theorem storeLoad (op n w refs : Nat) (x : Int) (suffix : List Nat)
 #guard Numbers.step 3 2 0 5 [1,0,1] = (0,Numbers.encode 2)
 #guard Numbers.step 0 2 0 5 [1,0,1] = (0,Numbers.encode (-2) ++ [2,3,0,0])
 #print axioms storeLoad
+
+-- NEWC, STSLICE, optional SWAP, ROT, store, optional DROP and STSLICE,
+-- ENDC, CTOS on first access, PUSHINT16, load. The report adds RET.
+def sequenceCosts (k : Nat) (extra : Bool) : List Nat :=
+  [18,18] ++ (if rev k then [18] else []) ++ [18,26] ++
+  (if quiet k then [18] else []) ++ (if extra then [18] else []) ++
+  [18,500,18,100,34,26]
+
+def sequenceGas (k : Nat) (extra : Bool) : Nat :=
+  781 + (if rev k then 18 else 0) + (if quiet k then 18 else 0) +
+    (if extra then 18 else 0)
+
+theorem totalGas (extra : Bool) :
+    (sequenceCosts k extra ++ [5]).sum = sequenceGas k extra := by
+  unfold sequenceCosts sequenceGas
+  cases rev k <;> cases quiet k <;> cases extra <;> decide
+
+theorem unpaid (g used c : Nat) (before after : List Nat)
+    (paid : used + before.sum ≤ g) (short : g < used + before.sum + c) :
+    Builder.spend g used (before ++ c :: after) = used + before.sum + c := by
+  induction before generalizing used with
+  | nil => simp [Builder.spend] at *; omega
+  | cons a xs ih =>
+    simp only [List.sum_cons] at paid short
+    simp only [List.cons_append,Builder.spend,List.sum_cons]
+    rw [ite_eq_right (by omega),ih (used+a) (by omega) (by omega)]
+    omega
+
+theorem stopGas (extra : Bool) (g c : Nat) (before after : List Nat) (ys : List Int)
+    (splitAt : sequenceCosts k extra ++ [5] = before ++ c :: after)
+    (paid : before.sum ≤ g) (short : g < before.sum+c) :
+    report g (sequenceCosts k extra) (0,ys) =
+      (14,before.sum+c,[Int.ofNat (before.sum+c)]) := by
+  simp only [report,ite_true,splitAt]
+  rw [unpaid g 0 c before after (by omega) (by omega)]
+  simp [short]
+
+#print axioms totalGas
+#print axioms unpaid
+#print axioms stopGas
+
+theorem sequenceReport (extra : Bool) (g : Nat) (ys : List Int) :
+    report g (sequenceCosts k extra) (0,ys) =
+      if sequenceGas k extra ≤ g then (0,sequenceGas k extra,ys)
+      else let spent := Builder.spend g 0 (sequenceCosts k extra ++ [5])
+           (14,spent,[Int.ofNat spent]) := by
+  simp only [report,ite_true]
+  by_cases hg : sequenceGas k extra ≤ g
+  · rw [Builder.spendCovered g 0 _ (by rw [totalGas]; omega)]
+    simp only [Nat.zero_add,ite_true,ite_false,totalGas,hg,show ¬g < sequenceGas k extra by omega]
+  · have h := spendOver g 0 (sequenceCosts k extra ++ [5]) (by rw [totalGas]; omega)
+    simp [hg,h]
+
+-- Requires a successful store. The optional suffix is appended by STSLICE.
+def reload (first : Bool) (k op w refs : Nat) (x : Int) (suffix : List Nat) :=
+  let out := evalInput first k ⟨2,0,w+2,x⟩
+  Numbers.step op 2 refs (w+3) ((out.2.tail.take w).map Int.toNat ++ suffix)
+
+theorem meteredLoad (op w refs g : Nat) (x : Int) (suffix : List Nat) (extra : Bool)
+    (hk : k < 8) (hop : op < 8) (parity : op%2 = k%2)
+    (limitW : w ≤ 257-k%2) (fit : Bits.fits (signed k) w x) :
+    report g (sequenceCosts k extra) (reload first k op w refs x suffix) =
+      (0,sequenceGas k extra, Numbers.encode x ++
+        (if op%4 ≥ 2 then [] else [Int.ofNat w,Int.ofNat (w+suffix.length),0,Int.ofNat refs]) ++
+        (if op ≥ 4 then [-1] else [])) ↔ sequenceGas k extra ≤ g := by
+  unfold reload
+  rw [(storeLoad first k op 0 w refs x suffix hk hop parity limitW fit (by omega)).2,
+    sequenceReport]
+  split <;> simp_all
+
+#guard sequenceGas 0 false = 781
+#guard sequenceGas 7 true = 835
+#guard report 98 (sequenceCosts 0 false) (0,[]) = (14,598,[598])
+#guard report 616 (sequenceCosts 0 false) (0,[]) = (14,716,[716])
+#guard report 780 (sequenceCosts 0 false) (0,[]) = (14,781,[781])
+#print axioms sequenceReport
+#print axioms meteredLoad
+
+theorem exhaustedLoad (op w refs g c : Nat) (x : Int) (suffix : List Nat) (extra : Bool)
+    (hk : k < 8) (hop : op < 8) (parity : op%2 = k%2)
+    (limitW : w ≤ 257-k%2) (fit : Bits.fits (signed k) w x)
+    (before after : List Nat)
+    (splitAt : sequenceCosts k extra ++ [5] = before ++ c :: after)
+    (paid : before.sum ≤ g) (short : g < before.sum+c) :
+    report g (sequenceCosts k extra) (reload first k op w refs x suffix) =
+      (14,before.sum+c,[Int.ofNat (before.sum+c)]) := by
+  unfold reload
+  rw [(storeLoad first k op 0 w refs x suffix hk hop parity limitW fit (by omega)).2]
+  exact stopGas k extra g c before after _ splitAt paid short
+
+#print axioms exhaustedLoad
 end Machine.IntegerStack

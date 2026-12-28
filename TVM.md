@@ -2582,3 +2582,14 @@ sufficient capacity it proves the encoded value, remaining slice window
 or preload result, and quiet load flag. The load starts at the stored
 payload with any suffix and reference count. Positioning the slice,
 building and opening a cell, and gas costs are outside this theorem.
+
+IntegerStack.meteredLoad and exhaustedLoad apply a fixed charge schedule
+to the successful write/read model. Start with an empty builder and
+a fitting integer, drop the quiet write flag if present, optionally
+append one valid slice, then finalize, open on first access and load
+using PUSHINT16 for the width. The modeled minimum is 781 plus 18 each
+for reversed order, quiet write and optional append. ENDC allocation
+and CTOS first access are separate charges. At the first unpaid charge,
+the model returns code 14 (native -14) and just the cumulative gas.
+The schedule assumes valid intermediate operations. Slice placement,
+native cell creation and cache state remain external assumptions.
