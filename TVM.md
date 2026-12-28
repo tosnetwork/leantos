@@ -2652,3 +2652,9 @@ prefix through the load succeeds while the cold prefix fails exactly
 for budgets from P+25 through P+99. For budgets from P through P+24,
 both fail and report different cumulative gas. These prefix results
 use the supplied operation trace and do not predict later success.
+
+For each RefFlow trace prefix, IntegerReopen.prefixBudget characterizes
+successful replay with a duplicate-free extended cache. Each added key
+that occurs in the prefix reduces the required budget by 75 exactly once.
+Unused keys contribute zero. This concerns scheduled cost and success,
+without comparing actual expenditure after early failure.
