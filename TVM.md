@@ -2669,3 +2669,11 @@ arbitrary setup boundary. An unfunded setup returns its first overspend
 unchanged. After a funded setup, replay the body with the remaining
 budget, setup keys and emitted stack entries. Add setup expenditure to
 the resulting charge and to the singleton failure stack on exhaustion.
+
+QuietProjection models an isolated cold XLOADQ refusal on a cell with
+an optional DROP of the flag. The current OpenCell projection keeps
+only zero, while the stack effect in doc/tvm.tex (D73B) retains the
+input cell below zero. The difference is visible from 131 gas for
+XLOADQ alone and 149 with DROP. Both variants charge the same gas
+on these traces. The model assumes failure of the underlying load.
+It does not decide which exotic cells load or change version policy.
