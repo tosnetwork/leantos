@@ -2821,3 +2821,9 @@ the description from a supplied cell table. Accepted replies conserve
 incoming value across returned value, remaining fee and total fees.
 The checker does not follow the state update, validate previous history,
 authenticate cell identities or infer the failed action trigger flags.
+
+`checkUpdate` additionally follows the second transaction reference and
+requires a leaf containing tag 0x72 and the two expected 256-bit account
+identifiers in order. An accepted transaction has a unique such pair.
+The account reader supplies the expected identifiers. This does not
+derive the state transition or compute account hashes in Lean.

@@ -311,6 +311,69 @@ theorem missingDescription (h : Header) (decoded : header root = some h)
 #guard zeroKey ([false] ++ List.replicate 15 true ++ List.replicate 16 false)
 #guard !zeroKey ([false] ++ List.replicate 15 true ++ List.replicate 15 false)
 
+-- The two account identifiers are supplied by the state reader.
+def updateBits (old new : Nat) : Bits :=
+  wireBits 8 0x72 ++ (wireBits 256 old ++ wireBits 256 new)
+
+def updateFields (bits : Bits) : Option (Nat × Nat) := do
+  let (0x72,a) ← takeWord 8 bits | none
+  let (old,b) ← takeWord 256 a
+  let (new,[]) ← takeWord 256 b | none
+  return (old,new)
+
+def checkUpdate (read : Read) (steps : Nat) (t : Tariff) (limit requested : Bool)
+    (root : Payload) (old new : Nat) : Option Bool := do
+  let h ← header root
+  let xs ← leaf read h.update
+  let actual ← updateFields xs
+  let valid ← transaction read steps t limit requested root
+  return valid && actual == (old,new)
+
+theorem updateRound (old new : Nat) (lo : old < 2^256) (hi : new < 2^256) :
+    updateFields (updateBits old new) = some (old,new) := by
+  have last := takeRound 256 new [] hi
+  rw [List.append_nil] at last
+  simp only [updateFields,updateBits,takeRound 8 0x72 _ (by decide)]
+  simp [takeRound 256 old _ lo,last]
+
+theorem checkedUpdate (old new : Nat)
+    (ok : checkUpdate read steps t limit requested root old new = some true) :
+    transaction read steps t limit requested root = some true ∧
+    ∃ h xs, header root = some h ∧ leaf read h.update = some xs ∧
+      updateFields xs = some (old,new) := by
+  unfold checkUpdate at ok
+  simp only [bind,pure,Option.bind_eq_some_iff,Option.some.injEq,Bool.and_eq_true,
+    beq_iff_eq] at ok
+  obtain ⟨h,hh,xs,hx,actual,ha,valid,hv,v,e⟩ := ok
+  exact ⟨v ▸ hv,h,xs,hh,hx,e ▸ ha⟩
+
+theorem uniqueUpdate (a b c d : Nat)
+    (left : checkUpdate read steps t limit requested root a b = some true)
+    (right : checkUpdate read steps t limit requested root c d = some true) :
+    a = c ∧ b = d := by
+  obtain ⟨_,h,xs,hh,hx,ha⟩ := checkedUpdate t read steps limit requested root a b left
+  obtain ⟨_,j,ys,hj,hy,hc⟩ := checkedUpdate t read steps limit requested root c d right
+  rw [hh] at hj
+  cases hj
+  rw [hx] at hy
+  cases hy
+  rw [ha] at hc
+  simpa using hc
+
+theorem updateRequired (old new : Nat) (h : Header) (decoded : header root = some h)
+    (absent : read h.update = none) :
+    checkUpdate read steps t limit requested root old new = none := by
+  simp [checkUpdate,decoded,leaf,absent]
+
+#guard updateFields (updateBits 1 2) == some (1,2)
+#guard updateFields (updateBits 0 0 ++ [false]) == none
+#guard updateFields ((updateBits 1 2).take 519) == none
+#guard updateFields (List.replicate 520 false) == none
+
+#print axioms updateRound
+#print axioms checkedUpdate
+#print axioms uniqueUpdate
+#print axioms updateRequired
 #print axioms transactionFields
 #print axioms transactionConservation
 #print axioms missingPair
