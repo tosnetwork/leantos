@@ -1198,6 +1198,89 @@ theorem nodeFits (t : ParsedTrie) (n : Nat) (valid : t.Valid n) (width : n ≤ 2
 #guard cellHeader 0 [] == List.replicate 16 false
 #guard forkInput [] (1,3) (2,4) == cellHeader 2 [] ++ wireBits 16 1 ++ wireBits 16 2 ++
   wireBits 256 3 ++ wireBits 256 4
+
+/-- Bind the rebuilt field to the checked ordinary trie. An empty trie
+    cannot supply a root when storage is required. -/
+def storedRoot (hash : Bits → BitVec 256) (t : ParsedTrie) :=
+  ((t.asCells 256).root (fun xs => (hash xs).toNat)).2
+
+def matchesRebuild (hash : Bits → BitVec 256) (threshold count : Nat)
+    (t : Option ParsedTrie) (next : Option Nat) : Bool :=
+  if threshold ≤ count then t.isSome && next == t.map (storedRoot hash)
+  else next.isNone
+
+theorem matchesAbove {threshold count : Nat} (hash : Bits → BitVec 256) (t : Option ParsedTrie)
+    (next : Option Nat) (h : threshold ≤ count) :
+    matchesRebuild hash threshold count t next = true ↔
+      ∃ x, t = some x ∧ next = some (storedRoot hash x) := by
+  cases t <;> simp [matchesRebuild,h]
+
+theorem matchesBelow {threshold count : Nat} (hash : Bits → BitVec 256) (t : Option ParsedTrie)
+    (next : Option Nat) (h : count < threshold) :
+    matchesRebuild hash threshold count t next = true ↔ next = none := by
+  simp [matchesRebuild,Nat.not_le.mpr h]
+
+theorem matchesPresence {threshold count : Nat} (hash : Bits → BitVec 256) (t : Option ParsedTrie)
+    (next prior : Option Nat) (h : matchesRebuild hash threshold count t next = true) :
+    dictionaryOK true false true threshold count prior next = true := by
+  by_cases le : threshold ≤ count
+  · obtain ⟨x,_,rfl⟩ := (matchesAbove hash t next le).mp h
+    simp [dictionaryOK,le]
+  · have := (matchesBelow hash t next (Nat.lt_of_not_le le)).mp h
+    simp [dictionaryOK,le,this]
+
+def verifyRebuild (hash : Bits → BitVec 256) (read : Read) (steps : Nat)
+    (roots : List Nat) (threshold count : Nat) (next : Option Nat) : Option Bool := do
+  let rows ← ordinaryRows read steps roots
+  let t ← checkedBuild rows
+  return matchesRebuild hash threshold count t next
+
+theorem verifyAbove {threshold count : Nat} (hash : Bits → BitVec 256) (read : Read) (steps : Nat)
+    (roots : List Nat) (next : Option Nat) (h : threshold ≤ count) :
+    verifyRebuild hash read steps roots threshold count next = some true ↔
+      ∃ rows x, ordinaryRows read steps roots = some rows ∧ checkedBuild rows = some (some x) ∧
+        next = some (storedRoot hash x) := by
+  simp [verifyRebuild,bind,pure,Option.bind_eq_some_iff,matchesAbove hash _ _ h]
+  constructor
+  · rintro ⟨rows,a,t,b,x,rfl,c⟩
+    exact ⟨rows,a,x,b,c⟩
+  · rintro ⟨rows,a,x,b,c⟩
+    exact ⟨rows,a,some x,b,x,rfl,c⟩
+
+/-- Strengthen the active-account check only on enabled ordinary rebuilds. -/
+def checkOrdinary (hash : Bits → BitVec 256) (read : Read) (steps : Nat)
+    (store master : Bool) (threshold : Nat) (p q : Payload) : Option Bool := do
+  let ok ← checkOutput read steps store master threshold p q
+  if !ok then return false
+  let ((.active _ _ _ _ c _,_),prior) ← rawLayout p | none
+  let ((.active _ _ _ _ d _,_),next) ← rawLayout q | none
+  if store && !master && needsFull store master prior.isSome c p.2 q.2 then
+    verifyRebuild hash read steps q.2 threshold d next
+  else return true
+
+theorem ordinaryOutput (hash : Bits → BitVec 256) (read : Read) (steps threshold : Nat)
+    (p q : Payload) (x y : Bits) (i j k l m n d v : Nat)
+    (hp : rawLayout p = some ((.active x i j k cells bits,old),prior))
+    (hq : rawLayout q = some ((.active y l m n d v,new),next))
+    (full : needsFull true false prior.isSome cells p.2 q.2 = true)
+    (h : threshold ≤ d) :
+    checkOrdinary hash read steps true false threshold p q = some true ↔
+      checkOutput read steps true false threshold p q = some true ∧
+      ∃ rows t, ordinaryRows read steps q.2 = some rows ∧ checkedBuild rows = some (some t) ∧
+        next = some (storedRoot hash t) := by
+  cases e : checkOutput read steps true false threshold p q with
+  | none => simp [checkOrdinary,e]
+  | some b => cases b <;> simp [checkOrdinary,e,hp,hq,full,verifyAbove hash read steps q.2 next h]
+
+#guard !matchesRebuild (fun _ => 0) 26 26 none (some 0)
+#guard matchesRebuild (fun _ => 0) 26 25 none none
+#guard !matchesRebuild (fun _ => 7) 26 26 (some (.leaf (wireBits 256 0) (1,0))) (some 8)
+#guard matchesRebuild (fun _ => 7) 26 26 (some (.leaf (wireBits 256 0) (1,0))) (some 7)
+#print axioms matchesAbove
+#print axioms matchesBelow
+#print axioms matchesPresence
+#print axioms verifyAbove
+#print axioms ordinaryOutput
 #print axioms paddedSize
 #print axioms forkSize
 #print axioms cellsEncode
