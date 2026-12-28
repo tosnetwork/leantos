@@ -2433,3 +2433,18 @@ builder with an implicit true flag. Strict failure signals overflow.
 
 This comparison describes the two choices. It does not establish which
 one the protocol requires or prove either native implementation correct.
+
+### Exhaustion during a standard address store
+
+[AddressBudget.lean](check/vm/AddressBudget.lean) adds the execution
+budget for NEWC, STSLICE, a standard address store and implicit return.
+It uses the same input restrictions except that gas may run out.
+The first two operations must have valid operands and the initial
+slice must fit in the empty builder. The model assumes no gas credit.
+
+For differing store decisions the strict reports first differ at 62
+gas. At that point overflow attempts 112 gas and success attempts 67.
+Both can still report exhaustion. Quiet reports first differ at 67
+when the result is visible. Capping the attempted gas at the supplied
+budget distinguishes only strict outcomes with a budget above 67.
+This cap models a quantity of gas, not a full transaction fee.
