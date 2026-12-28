@@ -2644,3 +2644,11 @@ actual order of accesses. For a single jump, sharing the data key
 saves 75 relative to a distinct cold target. Key equality is supplied
 to the model. The theorem does not require every modeled route to
 have a physical cell representation.
+
+IntegerReopen.firstAccess compares an initially absent key with the
+same key preloaded. The ordered RefFlow schedules differ only at the
+first load of that key. If the preceding operations cost P, the warm
+prefix through the load succeeds while the cold prefix fails exactly
+for budgets from P+25 through P+99. For budgets from P through P+24,
+both fail and report different cumulative gas. These prefix results
+use the supplied operation trace and do not predict later success.

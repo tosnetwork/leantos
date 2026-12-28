@@ -505,4 +505,109 @@ theorem savings (unique : cache.Nodup) (different : target ≠ key) (coldTarget 
   omega
 
 #print axioms savings
+
+-- Budgets are checked in the original execution order, even when the
+-- full charge can be computed by rearranging the keys.
+abbrev Ops := List RefFlow.Op
+
+theorem sameFees (other : Cache) (ops : Ops)
+    (eq : ∀ i, i ∈ cache ↔ i ∈ other) :
+    schedule cache ops = schedule other ops := by
+  induction ops generalizing cache other with
+  | nil => rfl
+  | cons op rest ih =>
+    cases op with
+    | pay _ | push _ => simp only [schedule,ih cache other eq]
+    | load i =>
+      have t : tariff cache i = tariff other i := by simp [tariff,eq]
+      have e : ∀ j, j ∈ touch cache i ↔ j ∈ touch other i := by
+        intro j
+        simp [touched,eq]
+      simp only [schedule,t,ih _ _ e]
+
+theorem beforeFirst (ops : Ops) (unused : key ∉ keys ops) :
+    schedule (touch cache key) ops = schedule cache ops := by
+  induction ops generalizing cache with
+  | nil => rfl
+  | cons op rest ih =>
+    cases op with
+    | pay _ | push _ =>
+      change key ∉ keys rest at unused
+      simp only [schedule,ih cache unused]
+    | load i =>
+      change key ∉ i :: keys rest at unused
+      simp only [List.mem_cons,not_or] at unused
+      have t : tariff (touch cache key) i = tariff cache i := by
+        simp [tariff,touched,Ne.symm unused.1]
+      have e : ∀ j, j ∈ touch (touch cache key) i ↔ j ∈ touch (touch cache i) key := by
+        intro j
+        simp [touched,or_left_comm]
+      rw [schedule,schedule,t,sameFees _ _ rest e,ih _ unused.2]
+
+theorem afterFirst (ops : Ops) (used : key ∈ keys ops) :
+    schedule (collect cache (keys ops)) =
+      schedule (collect (touch cache key) (keys ops)) := by
+  funext rest
+  apply sameFees
+  intro i
+  simp only [allVisited,touched]
+  grind
+
+theorem firstAccess (left right : Ops) (coldKey : key ∉ cache) (unused : key ∉ keys left) :
+    let xs := left ++ .load key :: right
+    let pre := schedule cache left
+    let post := schedule (touch (collect cache (keys left)) key) right
+    schedule cache xs = pre ++ 100 :: post ∧
+    schedule (touch cache key) xs = pre ++ 25 :: post := by
+  have h : tariff (collect cache (keys left)) key = 100 := by
+    simp [tariff,allVisited,unused,coldKey]
+  have t : tariff (collect (touch cache key) (keys left)) key = 25 := by
+    simp [tariff,allVisited,touched]
+  have e : ∀ i, i ∈ touch (collect (touch cache key) (keys left)) key ↔
+      i ∈ touch (collect cache (keys left)) key := by
+    intro i
+    simp only [touched,allVisited]
+    grind
+  simp only [scheduleAppend,schedule,h,t,beforeFirst cache key left unused,
+    sameFees _ _ right e,and_self]
+
+#print axioms sameFees
+#print axioms beforeFirst
+#print axioms afterFirst
+#print axioms firstAccess
+
+theorem accessWindow (left : Ops) (g : Nat) (coldKey : key ∉ cache) (unused : key ∉ keys left) :
+    let xs := left ++ [.load key]
+    let pre := (schedule cache left).sum
+    (play g (touch cache key) xs []).1 = 0 ∧ (play g cache xs []).1 ≠ 0 ↔
+      pre + 25 ≤ g ∧ g < pre + 100 := by
+  obtain ⟨a,b⟩ := firstAccess cache key left [] coldKey unused
+  simp only [ne_eq,succeeds,a,b,schedule,List.sum_append,List.sum_cons,List.sum_nil]
+  omega
+
+theorem failedAccess (left right : Ops) (g : Nat) (coldKey : key ∉ cache)
+    (unused : key ∉ keys left) (paidPrefix : (schedule cache left).sum ≤ g)
+    (low : g < (schedule cache left).sum + 25) :
+    let xs := left ++ .load key :: right
+    let pre := (schedule cache left).sum
+    play g cache xs [] = (14,pre+100,[pre+100]) ∧
+      play g (touch cache key) xs [] = (14,pre+25,[pre+25]) := by
+  have h : tariff (collect cache (keys left)) key = 100 := by
+    simp [tariff,allVisited,unused,coldKey]
+  have t : tariff (collect (touch cache key) (keys left)) key = 25 := by
+    simp [tariff,allVisited,touched]
+  have e := beforeFirst cache key left unused
+  have a := interrupted g cache left right [] key paidPrefix (by rw [h]; omega)
+  have b := interrupted g (touch cache key) left right [] key (by rw [e]; assumption)
+    (by rw [e,t]; assumption)
+  rw [h] at a
+  rw [e,t] at b
+  exact ⟨a,b⟩
+
+#guard play 34 [9] [.pay 10,.load 9] [] = (14,35,[35])
+#guard play 35 [9] [.pay 10,.load 9] [] = (0,35,[])
+#guard play 35 [] [.pay 10,.load 9] [] = (14,110,[110])
+#guard play 110 [] [.pay 10,.load 9] [] = (0,110,[])
+#print axioms accessWindow
+#print axioms failedAccess
 end Machine.IntegerReopen
