@@ -2746,3 +2746,10 @@ a state-limit failure nor a bounce request. For an eligible failure,
 exactly covering gas, fine and forwarding fees sends a zero-value reply.
 Conservation uses the existing no-rent, non-burning model. This does not
 derive execution flags, validate the cell table or authenticate addresses.
+
+The priced variant computes the quote from a tariff and supplied storage
+counts. It rounds the combined bit and cell costs up once, then rounds
+the local fraction down. When the mathematical quote fits 64 bits, the
+128-bit accumulator and low-word model agree with it and the remaining
+fee fits the 120-bit field. This assumes already loaded unsigned inputs.
+The proof does not traverse the cell graph or choose the tariff.

@@ -99,6 +99,77 @@ theorem zeroReply (label time : Nat) (h : matchesInput m e)
 #guard triggers (.action 5 false false true 0 0)
 #guard !triggers (.action 5 false false false 0 0)
 
+structure Tariff where
+  lump : Nat
+  perBit : Nat
+  perCell : Nat
+  first : Fin 65536
+
+def weight (t : Tariff) (bits cells : Nat) := t.perBit * bits + t.perCell * cells
+
+def prices (t : Tariff) (bits cells : Nat) : Prices :=
+  ⟨t.lump + ConfigQuery.rounded (weight t bits cells), t.first⟩
+
+-- Unsigned addition in the wide accumulator, then low word extraction
+-- and the final unsigned addition. Inputs represent already loaded words.
+def wordFee (t : Tariff) (bits cells : Nat) :=
+  (t.lump + (((weight t bits cells + 65535) % 2^128 / 65536) % 2^64)) % 2^64
+
+variable (t : Tariff) (bits cells : Nat)
+
+theorem wordExact (fits : (prices t bits cells).full < 2^64) :
+    wordFee t bits cells = (prices t bits cells).full := by
+  simp only [wordFee,prices,ConfigQuery.rounded] at *
+  rw [Nat.mod_eq_of_lt (by omega : weight t bits cells + 65535 < 2^128)]
+  rw [Nat.mod_eq_of_lt (by omega : (weight t bits cells + 65535) / 65536 < 2^64)]
+  exact Nat.mod_eq_of_lt fits
+
+theorem covers (budget : Nat) :
+    (prices t bits cells).full ≤ budget ↔
+      t.lump * 65536 + weight t bits cells ≤ budget * 65536 := by
+  simp only [prices,ConfigQuery.rounded]
+  omega
+
+theorem pricedSent :
+    resolve x (prices t bits cells) m = .sent ↔
+      m.bounce = true ∧ triggers x = true ∧
+      (fine (phase x) + ReturnPhase.gas (phase x) + t.lump) * 65536 +
+        weight t bits cells ≤ m.value.value * 65536 := by
+  rw [sentIff]
+  simp only [cost,prices,ConfigQuery.rounded]
+  apply and_congr_right; intro _
+  apply and_congr_right; intro _
+  omega
+
+theorem pricedLink (h : matchesInput m e)
+    (valid : a.valid) (tail : tailValid v) (msg : m.valid)
+    (child : lookup v.1 = some (putInternal m))
+    (fits : (prices t bits cells).full < 2^64) :
+    evaluate lookup (putEnvelope a v) x (prices t bits cells) =
+      some (decideReturn (phase x) ⟨wordFee t bits cells,t.first⟩ e) := by
+  rw [wordExact t bits cells fits]
+  exact linkedDecision lookup a v m e x (prices t bits cells) valid tail msg child h
+
+#guard (prices ⟨5,1,1,0⟩ 1 1).full == 6
+#guard (prices ⟨5,1,1,0⟩ 65535 1).full == 6
+#guard (prices ⟨5,1,1,0⟩ 65536 1).full == 7
+#guard wordFee ⟨2^64-1,1,0,0⟩ 1 0 == 0
+
+theorem splitExact (fits : (prices t bits cells).full < 2^64) :
+    let q := prices t bits cells
+    mine q * 65536 ≤ q.full * t.first.val ∧
+    q.full * t.first.val < (mine q + 1) * 65536 ∧
+    mine q + (reply (phase x) q e 0 0).remaining.toNat = q.full := by
+  have h := bounded (prices t bits cells)
+  dsimp only
+  refine ⟨?_,?_,?_⟩
+  · simp only [mine,prices]; omega
+  · simp only [mine,prices]; omega
+  · simp only [reply,amount,BitVec.toNat_ofNat]
+    rw [Nat.mod_eq_of_lt (by omega : (prices t bits cells).full - mine (prices t bits cells) < 2^120)]
+    omega
+
+#print axioms splitExact
 #print axioms triggerEq
 #print axioms agrees
 #print axioms linkedDecision
@@ -107,4 +178,8 @@ theorem zeroReply (label time : Nat) (h : matchesInput m e)
 #print axioms insufficientIff
 #print axioms disabledIff
 #print axioms zeroReply
+#print axioms wordExact
+#print axioms covers
+#print axioms pricedSent
+#print axioms pricedLink
 end Machine.BounceDecision
