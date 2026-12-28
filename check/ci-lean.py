@@ -174,6 +174,7 @@ EXPECTED = {
     "recovery/Carry": 10,
     "recovery/Inclusion": 7,
     "recovery/ValueFlow": 9,
+    "recovery/FeePool": 4,
     "recovery/Amounts": 7,
     "recovery/QueueValue": 9,
     "recovery/ParcelHistory": 8,
