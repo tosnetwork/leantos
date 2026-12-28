@@ -2593,3 +2593,11 @@ and CTOS first access are separate charges. At the first unpaid charge,
 the model returns code 14 (native -14) and just the cumulative gas.
 The schedule assumes valid intermediate operations. Slice placement,
 native cell creation and cache state remain external assumptions.
+
+IntegerStack.executeSequence derives the append charge, suffix and
+reference count from a single optional slice. With a valid store and
+matching load, completed characterizes success by capacity and budget.
+Appending an empty slice still costs 18. On overflow STSLICE stops the
+sequence before ENDC. The exception costs 50, with code 8 if covered
+and out-of-gas if the exception itself is unpaid. The model uses lengths
+and reference counts and assumes the source slice exists.
