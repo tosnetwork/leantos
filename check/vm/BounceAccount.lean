@@ -1565,6 +1565,97 @@ theorem bounceTotalsAppend (xs ys : List Nat) (f g : BounceTotals)
     simp [bounceTotals,bind,pure,Option.bind_eq_some_iff] at left
     obtain ⟨txB,txR,ht,h,hh,fB,fR,lB,lR,hm,input,hi,output,ho,r,hr,rfl⟩ := left
     simp [bounceTotals,ht,hh,hm,hi,ho,ih r hr,Nat.add_assoc]
+
+def messageKeys (read : Read) (id : Nat) : Option (Nat × Nat) := do
+  let ([true,true],[src,dict]) ← read id | none
+  let (label,[dst]) ← read dict | none
+  guard (zeroKey label)
+  return (src,dst)
+
+theorem messageKeysExact (first last : Payload)
+    (ok : messages read id = some (first,last)) :
+    ∃ src dst, messageKeys read id = some (src,dst) ∧ read src = some first ∧ read dst = some last := by
+  simp [messages,bind,pure,Option.bind_eq_some_iff] at ok
+  obtain ⟨a,b,h,rest⟩ := ok
+  split at rest <;> try contradiction
+  rename_i src dict shape
+  cases shape
+  simp [Option.bind_eq_some_iff] at rest
+  obtain ⟨lab,refs,d,e⟩ := rest
+  split at e <;> try contradiction
+  rename_i label dst shape
+  cases shape
+  simp [guard,Option.bind_eq_some_iff] at e
+  exact ⟨src,dst,by simp [messageKeys,h,d,guard,e.1],e.2⟩
+
+structure PendingBounce where
+  tx : Nat
+  sourceKey : Nat
+  outputKey : Nat
+  value : Nat
+  remaining : Nat
+  created : Nat
+  deriving DecidableEq
+
+def pendingBounces (read : Read) : List Nat → Option (List PendingBounce)
+  | [] => some []
+  | k::ks => do
+    let tx ← read k
+    let h ← header tx
+    let (src,dst) ← messageKeys read h.messages
+    let payload ← read dst
+    let output ← getInternal payload
+    let rest ← pendingBounces read ks
+    return ⟨k,src,dst,output.value.value,output.fee.value,wireNat (output.created.take 64)⟩ :: rest
+
+theorem pendingExact (ids : List Nat) (f : BounceTotals)
+    (ok : bounceTotals read ids = some f) :
+    ∃ rows, pendingBounces read ids = some rows ∧ rows.map PendingBounce.tx = ids ∧
+      (rows.map PendingBounce.value).sum = f.returned ∧
+      (rows.map PendingBounce.remaining).sum = f.forward := by
+  induction ids generalizing f with
+  | nil =>
+    simp [bounceTotals] at ok
+    subst f
+    exact ⟨[],rfl,rfl,rfl,rfl⟩
+  | cons k ks ih =>
+    simp [bounceTotals,bind,pure,Option.bind_eq_some_iff] at ok
+    obtain ⟨txB,txR,ht,h,hh,fB,fR,lB,lR,hm,input,hi,output,ho,r,hr,rfl⟩ := ok
+    obtain ⟨src,dst,hk,_,hd⟩ := messageKeysExact read h.messages _ _ hm
+    obtain ⟨rows,hp,order,v,w⟩ := ih r hr
+    refine ⟨⟨k,src,dst,output.value.value,output.fee.value,wireNat (output.created.take 64)⟩ :: rows,?_⟩
+    simp [pendingBounces,ht,hh,hk,hd,ho,hp,order,v,w]
+
+theorem pendingFunds (xs : List (Nat × Payload)) (total : Nat)
+    (ok : runRent pre xs post = some total) :
+    ∃ f rows, bounceTotals read (xs.map Prod.fst) = some f ∧
+      pendingBounces read (xs.map Prod.fst) = some rows ∧ rows.map PendingBounce.tx = xs.map Prod.fst ∧
+      f.incoming + total = (rows.map PendingBounce.value).sum +
+        (rows.map PendingBounce.remaining).sum + f.fees := by
+  obtain ⟨f,hf,eq⟩ :=
+    rentChainSettlement read steps t limit requested pre post special mc ps store threshold digest xs total ok
+  obtain ⟨rows,hp,order,v,w⟩ := pendingExact read _ f hf
+  exact ⟨f,rows,hf,hp,order,by rw [v,w,eq]⟩
+
+theorem pendingBound (ids : List Nat) (rows : List PendingBounce)
+    (ok : pendingBounces read ids = some rows) (p : PendingBounce) (mem : p ∈ rows) :
+    ∃ tx h payload output, read p.tx = some tx ∧ header tx = some h ∧
+      messageKeys read h.messages = some (p.sourceKey,p.outputKey) ∧
+      read p.outputKey = some payload ∧ getInternal payload = some output ∧
+      p.value = output.value.value ∧ p.remaining = output.fee.value ∧
+      p.created = wireNat (output.created.take 64) := by
+  induction ids generalizing rows with
+  | nil => simp [pendingBounces] at ok; subst rows; contradiction
+  | cons k ks ih =>
+    simp [pendingBounces,bind,pure,Option.bind_eq_some_iff] at ok
+    obtain ⟨txB,txR,ht,h,hh,src,dst,hk,bits,refs,hd,out,ho,rest,hr,rfl⟩ := ok
+    rcases List.mem_cons.mp mem with rfl | tail
+    · exact ⟨_,_,_,_,ht,hh,hk,hd,ho,rfl,rfl,rfl⟩
+    · exact ih rest hr tail
+#print axioms messageKeysExact
+#print axioms pendingExact
+#print axioms pendingFunds
+#print axioms pendingBound
 #print axioms rentChainFlow
 #print axioms rentChainSettlement
 #print axioms bounceTotalsAppend
