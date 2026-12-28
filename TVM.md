@@ -2774,3 +2774,10 @@ The same payload lookup decodes the original information and supplies
 widths and child references. Missing original or information cells fail.
 This reconstructs the quote for an existing reply. It does not establish
 that the supplied identities are authentic or that a reply was required.
+
+`checkReply` decodes an internal message and checks its bounce flags,
+returned amount and remaining forwarding fee against the decoded
+original amount, reconstructed quote and supplied execution outcome.
+Passing implies conservation and, for a bounce-enabled input of the
+same amount, a send decision. This does not authenticate the sender,
+match transaction identities or derive the execution outcome.

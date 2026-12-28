@@ -460,6 +460,50 @@ theorem missingOriginal (missing : lookup b.original = none) :
   rw [decodedPrice lookup t _ b o hb ho info]
   cases fuel <;> simp [storagePrices,walk,storageView,missing]
 
+-- Check a delivered reply against a supplied execution outcome.
+-- This checks its own accounting, not the provenance of the input fields.
+def balanced (msg : Internal) (origin : Origin) (fee : Prices) (outcome : Outcome) : Bool :=
+  msg.bounced && !msg.bounce && triggers outcome &&
+  msg.value.value + cost outcome fee == origin.value.value &&
+  msg.fee.value + mine fee == fee.full
+
+def checkReply (read : Nat → Option Payload) (steps : Nat) (tariff : Tariff)
+    (outcome : Outcome) (cell : Payload) : Option Bool := do
+  let msg ← getInternal cell
+  let body ← resolveBody read msg.body
+  let (origin,fee) ← priceBody read steps tariff body
+  return balanced msg origin fee outcome
+
+theorem balancedIff :
+    balanced m o q x = true ↔
+      m.bounced = true ∧ m.bounce = false ∧ triggers x = true ∧
+      m.value.value + cost x q = o.value.value ∧ m.fee.value + mine q = q.full := by
+  simp [balanced,and_assoc]
+
+theorem accounted (ok : balanced m o q x = true) :
+    m.value.value + m.fee.value + paid (phase x) q = o.value.value := by
+  obtain ⟨_,_,_,v,w⟩ := (balancedIff m x q o).mp ok
+  unfold cost at v
+  unfold paid
+  omega
+
+theorem acceptedSent (incoming : Internal) (enabled : incoming.bounce = true)
+    (same : incoming.value.value = o.value.value) (ok : balanced m o q x = true) :
+    resolve x q incoming = .sent := by
+  obtain ⟨_,_,tr,v,_⟩ := (balancedIff m x q o).mp ok
+  exact (sentIff incoming x q).mpr ⟨enabled,tr,by omega⟩
+
+theorem checkDecoded (cell body : Payload) (decoded : getInternal cell = some m)
+    (found : resolveBody lookup m.body = some body)
+    (priced : priceBody lookup fuel t body = some (o,q)) :
+    checkReply lookup fuel t x cell = some true ↔
+      m.bounced = true ∧ m.bounce = false ∧ triggers x = true ∧
+      m.value.value + cost x q = o.value.value ∧ m.fee.value + mine q = q.full := by
+  simp [checkReply,decoded,found,priced,balancedIff]
+#print axioms balancedIff
+#print axioms accounted
+#print axioms acceptedSent
+#print axioms checkDecoded
 #print axioms decodedPrice
 #print axioms decodedEnvelope
 #print axioms completeBody
