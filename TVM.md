@@ -2626,3 +2626,12 @@ the original program. The first cell fits 39 or 40 passes and the
 second fits 40. With distinct data and code keys, the added cost is
 10 plus the continuation access tariff (100 cold or 25 cached).
 The reference link and key identities are inputs to the model.
+
+IntegerReopen.routeTotal extends the charge calculation to a finite
+chain. Each pair in the route specifies the number of complete passes
+before a jump and the key of the next code cell. Distinct continuation
+keys absent from the initial cache and different from the data key
+add 110 per jump. Data access history persists across the entire chain.
+Each middle cell fits at most 42 passes. Concatenating the code bytes
+recovers the unsplit fixture. The route, key identities and reference
+links are supplied, and the model does not establish native graph limits.
