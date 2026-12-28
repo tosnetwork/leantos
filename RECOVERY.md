@@ -2548,3 +2548,18 @@ order preserves the two final points and queues or the same rejection.
 The original order need only consume both lists exactly. It may fail
 the causal check. This result does not equate intermediate observations,
 cross-chain reads, notifications or storage effects in a running node.
+
+### Recovering a position from applied state
+
+[ResumePosition.lean](check/recovery/ResumePosition.lean) derives a
+candidate prefix length from the local applied height relative to the
+anchor. It replays that prefix and compares the entire point and ordered
+queue. It returns a suffix exactly when replaying the complementary
+prefix gives the supplied state. For two chains, a continuation consuming
+both recovered suffixes produces the same endpoint or rejection as a
+complete replay under the chain-local model.
+
+The caller must supply the actual applied states and the original row
+lists. An older valid checkpoint can also pass. The checker cannot infer
+the latest durable checkpoint from a client cursor, establish atomic
+writes or decide whether external notifications should be repeated.
