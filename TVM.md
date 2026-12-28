@@ -2885,6 +2885,8 @@ Given accurate old counts and active layouts, `ordinaryReuse` characterizes acce
 
 `pendingBounces` projects index-zero output references in transaction order. Each row binds the transaction and both message keys to the message container and the outgoing value, residual fee and creation time to the decoded output. On accepted chains the sums preserve the recorded amounts. Repeated IDs are retained. The projection alone does not certify acceptance, enqueueing or delivery.
 
+`queueBatch` checks equal-length ordered lists of pending outputs and EnqueuedMsg cell references. It follows each envelope and checks the message reference, remaining fee and creation time for newly queued messages. Only v1 envelopes with regular addresses and a caller-supplied route are covered. Cell identities, routing, actual queue membership and delivery are external.
+
 For ordinary cells on a supplied acyclic graph, `ordinaryRows` produces one storage dictionary entry per reachable identity. It counts every root occurrence and every reference from each distinct reachable parent, with 32-bit positive counts and zero Merkle depth. It checks key width but assumes key identity and ordinary cell kind. This does not encode the dictionary trie or compute its root hash.
 
 `trieNodes` sorts ordinary storage rows by their 256-bit keys, builds the binary dictionary and emits node bits in preorder. `labelCost` bounds the chosen encoding by each applicable label form. Successful builds preserve leaf count and have twice that many nodes minus one.

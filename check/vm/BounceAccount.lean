@@ -1652,6 +1652,84 @@ theorem pendingBound (ids : List Nat) (rows : List PendingBounce)
     rcases List.mem_cons.mp mem with rfl | tail
     · exact ⟨_,_,_,_,ht,hh,hk,hd,ho,rfl,rfl,rfl⟩
     · exact ih rest hr tail
+
+/-- Version one with regular intermediate addresses. The route is supplied
+    by the caller. Each regular address is a zero tag and seven bits. -/
+def regularFee (cur hop : Nat) (xs : Bits) : Option Nat := do
+  guard (cur ≤ 96 ∧ hop ≤ 96)
+  let (4,a) ← takeWord 4 xs | none
+  let (i,b) ← takeWord 8 a
+  let (j,c) ← takeWord 8 b
+  guard (i = cur ∧ j = hop)
+  let (fee,[]) ← getAmount c | none
+  return fee.value
+
+theorem regularRound (cur hop : Nat) (fee : Amount) (a : cur ≤ 96) (b : hop ≤ 96)
+    (valid : fee.valid) :
+    regularFee cur hop (wireBits 4 4 ++ wireBits 8 cur ++ wireBits 8 hop ++ putAmount fee) =
+      some fee.value := by
+  have h := amountRound fee [] valid
+  simp only [List.append_nil] at h
+  simp [regularFee,guard,a,b,List.append_assoc,labelWord 4 4 _ (by decide),
+    labelWord 8 cur _ (by omega),labelWord 8 hop _ (by omega),h]
+
+def enqueued (read : Read) (cur hop : Nat) (p : PendingBounce) (key : Nat) : Option Bool := do
+  let (bits,[env]) ← read key | none
+  let (data,[msg]) ← read env | none
+  let fee ← regularFee cur hop data
+  return bits.length == 64 && wireNat bits == p.created &&
+    msg == p.outputKey && fee == p.remaining
+
+theorem enqueuedExact (cur hop : Nat) (p : PendingBounce) (key : Nat) :
+    enqueued read cur hop p key = some true ↔
+      ∃ bits env data, read key = some (bits,[env]) ∧ read env = some (data,[p.outputKey]) ∧
+        regularFee cur hop data = some p.remaining ∧ bits.length = 64 ∧ wireNat bits = p.created := by
+  constructor
+  · intro ok
+    simp [enqueued,bind,pure,Option.bind_eq_some_iff] at ok
+    obtain ⟨bits,refs,h,r⟩ := ok
+    split at r <;> try contradiction
+    rename_i bits' env shape
+    cases shape
+    simp [Option.bind_eq_some_iff] at r
+    obtain ⟨data,keys,g,s⟩ := r
+    split at s <;> try contradiction
+    rename_i data' msg shape
+    cases shape
+    simp [Option.bind_eq_some_iff] at s
+    rw [s.2.2] at g
+    exact ⟨bits,env,data,h,g,s.1,s.2.1⟩
+  · rintro ⟨bits,env,data,h,g,f,n,t⟩
+    simp [enqueued,h,g,f,n,t]
+
+def queueBatch (read : Read) (cur hop : Nat) : List PendingBounce → List Nat → Bool
+  | [],[] => true
+  | p::ps,k::ks => enqueued read cur hop p k == some true && queueBatch read cur hop ps ks
+  | _,_ => false
+
+theorem queueBatchExact (cur hop : Nat) (rows : List PendingBounce) (keys : List Nat) :
+    queueBatch read cur hop rows keys = true ↔
+      rows.length = keys.length ∧
+        ∀ p k, (p,k) ∈ rows.zip keys → enqueued read cur hop p k = some true := by
+  induction rows generalizing keys with
+  | nil => cases keys <;> simp [queueBatch]
+  | cons x xs ih =>
+    cases keys with
+    | nil => simp [queueBatch]
+    | cons y ys =>
+      simp [queueBatch,ih]
+      grind
+
+theorem enqueuedUnique (cur hop : Nat) (p q : PendingBounce) (key : Nat)
+    (a : enqueued read cur hop p key = some true) (b : enqueued read cur hop q key = some true) :
+    p.outputKey = q.outputKey ∧ p.created = q.created ∧ p.remaining = q.remaining := by
+  obtain ⟨bits,env,data,h,g,f,_,t⟩ := (enqueuedExact read cur hop p key).mp a
+  obtain ⟨bits',env',data',h',g',f',_,t'⟩ := (enqueuedExact read cur hop q key).mp b
+  grind
+#print axioms regularRound
+#print axioms enqueuedExact
+#print axioms queueBatchExact
+#print axioms enqueuedUnique
 #print axioms messageKeysExact
 #print axioms pendingExact
 #print axioms pendingFunds
