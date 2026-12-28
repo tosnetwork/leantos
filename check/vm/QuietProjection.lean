@@ -67,4 +67,37 @@ theorem retainIdentity (c : α) (g : Nat) (h : 149 ≤ g) :
 #print axioms observable
 #print axioms sameCharge
 #print axioms retainIdentity
+
+open Machine.RefFlow
+
+/-- Gas is local to this instruction sequence. History lists earlier registered loads. -/
+def cachedRefusal (initial : Cache) (history : List Nat) (key : Nat)
+    (retain drop : Bool) (c : α) (g : Nat) : Result α :=
+  let load := 26 + tariff (collect initial history) key
+  let total := load + (if drop then 18 else 0) + 5
+  let stack := if retain then [Item.cell c] else []
+  if g < 26 then (14,26,[.num 26])
+  else if g < load then (14,load,[.num load])
+  else if drop && g < load + 18 then (14,load+18,[.num (load+18)])
+  else if g < total then (14,total,[.num total])
+  else (0,total,if drop then stack else stack ++ [.num 0])
+
+theorem coldRefusal (initial : Cache) (history : List Nat) (key : Nat)
+    (fresh : key ∉ history ∧ key ∉ initial) (retain drop : Bool) (c : α) (g : Nat) :
+    cachedRefusal initial history key retain drop c g = refusal retain drop c g := by
+  cases drop <;> simp [cachedRefusal,refusal,tariff,allVisited,fresh.1,fresh.2]
+
+theorem historyObservable (initial : Cache) (history : List Nat) (key : Nat)
+    (drop : Bool) (c : α) (g : Nat) :
+    cachedRefusal initial history key true drop c g ≠
+      cachedRefusal initial history key false drop c g ↔
+      (if key ∈ history ∨ key ∈ initial then (if drop then 74 else 56)
+       else (if drop then 149 else 131)) ≤ g := by
+  by_cases hit : key ∈ history ∨ key ∈ initial
+  · cases drop <;> simp [cachedRefusal,tariff,allVisited,hit] <;>
+      (repeat' split) <;> simp <;> omega
+  · rw [coldRefusal _ _ _ (not_or.mp hit),coldRefusal _ _ _ (not_or.mp hit),observable,ite_eq_right hit]
+
+#print axioms coldRefusal
+#print axioms historyObservable
 end Machine.QuietProjection
