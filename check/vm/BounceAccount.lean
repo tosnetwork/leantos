@@ -1816,6 +1816,103 @@ theorem queuePathUnique (node : Nat) (key : Bits) (x y : Payload)
   have f := queuePathComplete read a (key.length+1) (by omega)
   have g := queuePathComplete read b (key.length+1) (by omega)
   exact Option.some.inj (f.symm.trans g)
+
+/-- Fresh v1 regular envelopes carry no emitted_lt override. -/
+def queueCreated (table : Read) (env : Nat) : Option Nat := do
+  let (bits,[msg]) ← table env | none
+  let (4,a) ← takeWord 4 bits | none
+  let (cur,b) ← takeWord 8 a
+  let (hop,_) ← takeWord 8 b
+  let _ ← regularFee cur hop bits
+  let payload ← table msg
+  let output ← getInternal payload
+  return wireNat (output.created.take 64)
+
+structure QueueTimes where
+  earliest : Nat
+  times : List Nat
+  deriving DecidableEq
+
+def QueueTimes.exactMin (q : QueueTimes) :=
+  q.earliest ∈ q.times ∧ ∀ t ∈ q.times, q.earliest ≤ t
+
+def combineTimes (l r : QueueTimes) : QueueTimes :=
+  ⟨min l.earliest r.earliest,l.times ++ r.times⟩
+
+theorem combineMin (l r : QueueTimes) (hl : l.exactMin) (hr : r.exactMin) :
+    (combineTimes l r).exactMin := by
+  unfold QueueTimes.exactMin at *
+  simp only [combineTimes,List.mem_append]
+  constructor
+  · rcases Nat.le_total l.earliest r.earliest with h | h
+    · exact Or.inl (by rw [Nat.min_eq_left h]; exact hl.1)
+    · exact Or.inr (by rw [Nat.min_eq_right h]; exact hr.1)
+  · rintro t (a | b)
+    · exact Nat.le_trans (Nat.min_le_left _ _) (hl.2 t a)
+    · exact Nat.le_trans (Nat.min_le_right _ _) (hr.2 t b)
+
+def queueTimes (table : Read) : Nat → Nat → Nat → Option QueueTimes
+  | 0,_,_ => none
+  | fuel+1,n,node => do
+    let (bits,refs) ← table node
+    let (label,rest) ← readLabel n bits
+    let (extra,tail) ← takeWord 64 rest
+    if label.length = n then
+      let [env] := refs | none
+      guard (tail.length = 64)
+      let t ← queueCreated table env
+      guard (extra = t)
+      return ⟨t,[t]⟩
+    else
+      let [left,right] := refs | none
+      guard (label.length < n ∧ tail = [])
+      let l ← queueTimes table fuel (n-label.length-1) left
+      let r ← queueTimes table fuel (n-label.length-1) right
+      let q := combineTimes l r
+      guard (extra = q.earliest)
+      return q
+
+theorem queueTimesMin (fuel n node : Nat) (q : QueueTimes)
+    (ok : queueTimes read fuel n node = some q) : q.exactMin := by
+  induction fuel generalizing n node q with
+  | zero => simp [queueTimes] at ok
+  | succ fuel ih =>
+    simp [queueTimes,bind,pure,Option.bind_eq_some_iff] at ok
+    obtain ⟨bits,refs,h,label,rest,l,extra,tail,e,r⟩ := ok
+    split at r
+    · split at r <;> try contradiction
+      simp [Option.bind_eq_some_iff,guard] at r
+      obtain ⟨_,t,_,_,rfl⟩ := r
+      simp [QueueTimes.exactMin]
+    · split at r <;> try contradiction
+      simp [Option.bind_eq_some_iff,guard] at r
+      obtain ⟨_,a,ha,b,hb,_,rfl⟩ := r
+      exact combineMin a b (ih _ _ a ha) (ih _ _ b hb)
+
+def queueMinimum (table : Read) (wrapper : Nat) : Option QueueTimes := do
+  let (true::aug,[root]) ← table wrapper | none
+  guard (aug.length = 64)
+  let q ← queueTimes table 353 352 root
+  guard (wireNat aug = q.earliest)
+  return q
+
+theorem wrapperMinimum (wrapper root : Nat) (aug : Bits) (q : QueueTimes)
+    (h : read wrapper = some (true::aug,[root])) :
+    queueMinimum read wrapper = some q ↔
+      aug.length = 64 ∧ queueTimes read 353 352 root = some q ∧ wireNat aug = q.earliest := by
+  simp [queueMinimum,h,bind,pure,guard,Option.bind_eq_some_iff]
+
+theorem minimumWitness (wrapper : Nat) (q : QueueTimes)
+    (ok : queueMinimum read wrapper = some q) : q.exactMin := by
+  simp [queueMinimum,bind,pure,Option.bind_eq_some_iff] at ok
+  obtain ⟨bits,refs,h,r⟩ := ok
+  split at r <;> try contradiction
+  simp [Option.bind_eq_some_iff] at r
+  exact queueTimesMin read _ _ _ q r.2.1
+#print axioms combineMin
+#print axioms queueTimesMin
+#print axioms wrapperMinimum
+#print axioms minimumWitness
 #print axioms queuePathComplete
 #print axioms queuePathSound
 #print axioms queueMemberExact
