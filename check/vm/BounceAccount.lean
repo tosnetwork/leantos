@@ -1909,6 +1909,118 @@ theorem minimumWitness (wrapper : Nat) (q : QueueTimes)
   split at r <;> try contradiction
   simp [Option.bind_eq_some_iff] at r
   exact queueTimesMin read _ _ _ q r.2.1
+
+theorem pathTime {node : Nat} {key : Bits} {value : Payload}
+    (path : QueuePath read node key value) (fuel : Nat) (q : QueueTimes)
+    (ok : queueTimes read fuel key.length node = some q) :
+    ∃ env t, value.2 = [env] ∧ queueCreated read env = some t ∧ t ∈ q.times := by
+  induction path generalizing fuel q with
+  | @leaf node bits refs key aug value h l a =>
+    cases fuel with
+    | zero => simp [queueTimes] at ok
+    | succ fuel =>
+      have cut : takeWord 64 (aug ++ value) = some (wireNat aug,value) := by
+        rw [← a]
+        simp [takeWord]
+      simp [queueTimes,h,l,cut,bind,pure] at ok
+      split at ok <;> try contradiction
+      simp [guard,Option.bind_eq_some_iff] at ok
+      obtain ⟨_,t,ht,_,rfl⟩ := ok
+      exact ⟨_,t,rfl,ht,by simp⟩
+  | @fork node bits left right label aug bit tail value h l a child ih =>
+    cases fuel with
+    | zero => simp [queueTimes] at ok
+    | succ fuel =>
+      have cut : takeWord 64 aug = some (wireNat aug,[]) := by
+        rw [← a]
+        simp [takeWord]
+      have size : label.length < (label ++ bit::tail).length := by simp
+      have width : (label ++ bit::tail).length - label.length - 1 = tail.length := by simp
+      simp only [queueTimes,h,l,cut,ite_eq_right (Nat.ne_of_lt size),width,bind,pure,Option.bind_some] at ok
+      simp [guard,Option.bind_eq_some_iff] at ok
+      obtain ⟨x,hx,y,hy,_,rfl⟩ := ok
+      cases bit
+      · obtain ⟨env,t,ref,ht,mem⟩ := ih fuel x hx
+        exact ⟨env,t,ref,ht,List.mem_append_left _ mem⟩
+      · obtain ⟨env,t,ref,ht,mem⟩ := ih fuel y hy
+        exact ⟨env,t,ref,ht,List.mem_append_right _ mem⟩
+
+theorem timePath (fuel n node : Nat) (q : QueueTimes) (t : Nat)
+    (ok : queueTimes read fuel n node = some q) (mem : t ∈ q.times) :
+    ∃ key bits env, key.length = n ∧ QueuePath read node key (bits,[env]) ∧
+      queueCreated read env = some t := by
+  induction fuel generalizing n node q with
+  | zero => simp [queueTimes] at ok
+  | succ fuel ih =>
+    simp [queueTimes,bind,pure,Option.bind_eq_some_iff] at ok
+    obtain ⟨bits,refs,h,label,rest,l,extra,tail,e,r⟩ := ok
+    unfold takeWord at e
+    split at e <;> try contradiction
+    rename_i enough
+    cases e
+    have len : (rest.take 64).length = 64 := by simp [enough]
+    split at r
+    · rename_i size
+      split at r <;> try contradiction
+      simp [Option.bind_eq_some_iff,guard] at r
+      obtain ⟨_,u,hu,_,rfl⟩ := r
+      simp at mem
+      rw [mem]
+      subst n
+      exact ⟨label,rest.drop 64,_,rfl,.leaf h (by simpa using l) len,hu⟩
+    · split at r <;> try contradiction
+      simp [Option.bind_eq_some_iff,guard] at r
+      obtain ⟨⟨small,empty⟩,a,ha,b,hb,_,rfl⟩ := r
+      have width : rest.length = 64 := by omega
+      rcases List.mem_append.mp mem with left | right
+      · obtain ⟨key,v,env,hk,path,created⟩ := ih _ _ a ha left
+        have size : (label ++ false::key).length = n := by simp; omega
+        exact ⟨_,v,env,size,.fork h (by rw [size]; exact l) width path,created⟩
+      · obtain ⟨key,v,env,hk,path,created⟩ := ih _ _ b hb right
+        have size : (label ++ true::key).length = n := by simp; omega
+        exact ⟨_,v,env,size,.fork h (by rw [size]; exact l) width path,created⟩
+
+theorem earliestMember (wrapper root : Nat) (aug : Bits) (q : QueueTimes)
+    (h : read wrapper = some (true::aug,[root])) (ok : queueMinimum read wrapper = some q) :
+    ∃ key bits env, queueMember read wrapper key (bits,[env]) = true ∧
+      queueCreated read env = some q.earliest := by
+  obtain ⟨width,scan,_⟩ := (wrapperMinimum read wrapper root aug q h).mp ok
+  obtain ⟨key,bits,env,n,path,created⟩ :=
+    timePath read _ _ _ q _ scan (minimumWitness read wrapper q ok).1
+  exact ⟨key,bits,env,(queueMemberExact read wrapper root aug key _ h).mpr ⟨n,width,path⟩,created⟩
+
+theorem memberBound (wrapper root : Nat) (aug key bits : Bits) (env : Nat) (q : QueueTimes)
+    (h : read wrapper = some (true::aug,[root])) (ok : queueMinimum read wrapper = some q)
+    (member : queueMember read wrapper key (bits,[env]) = true) :
+    ∃ t, queueCreated read env = some t ∧ q.earliest ≤ t := by
+  obtain ⟨n,_,path⟩ := (queueMemberExact read wrapper root aug key _ h).mp member
+  have scan := ((wrapperMinimum read wrapper root aug q h).mp ok).2.1
+  rw [← n] at scan
+  obtain ⟨e,t,ref,created,mem⟩ := pathTime read path _ q scan
+  simp at ref
+  subst e
+  exact ⟨t,created,(minimumWitness read wrapper q ok).2 t mem⟩
+
+def queueSummary (table : Read) (wrapper : Nat) : Option QueueTimes :=
+  if table wrapper = some (List.replicate 65 false,[]) then some ⟨0,[]⟩
+  else queueMinimum table wrapper
+
+theorem emptySummary (wrapper : Nat) (t : Nat) :
+    queueSummary read wrapper = some ⟨t,[]⟩ ↔
+      read wrapper = some (List.replicate 65 false,[]) ∧ t = 0 := by
+  unfold queueSummary
+  split
+  · rename_i h
+    simp [h,eq_comm]
+  · rename_i h
+    simp only [h,false_and,iff_false]
+    intro bad
+    exact List.not_mem_nil (minimumWitness read wrapper _ bad).1
+#print axioms pathTime
+#print axioms timePath
+#print axioms earliestMember
+#print axioms memberBound
+#print axioms emptySummary
 #print axioms combineMin
 #print axioms queueTimesMin
 #print axioms wrapperMinimum
