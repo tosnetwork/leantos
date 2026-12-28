@@ -2677,3 +2677,12 @@ input cell below zero. The difference is visible from 131 gas for
 XLOADQ alone and 149 with DROP. Both variants charge the same gas
 on these traces. The model assumes failure of the underlying load.
 It does not decide which exotic cells load or change version policy.
+
+AddressStore.strictEnd relates the strict store predicate to reading a
+complete MsgMetadata field sequence with no residual bits or references.
+It assumes a valid four-bit constructor, uint32 depth and a standard
+267-bit address without anycast. A duplicate uint64 timestamp can mask
+a trailing payload if only the value is checked. For a whole-slice store
+with at most four references, up to 656 trailing bits fit with the time.
+At 657 through 720 bits the address fits but appending the time fails.
+These bounds concern cell capacity, independent of the gas budget.

@@ -70,4 +70,77 @@ theorem resultDiff (dst src : Payload) (q : Bool)
 #print axioms contains
 #print axioms different
 #print axioms resultDiff
+
+-- MsgMetadata with a 4-bit constructor, uint32 depth, standard address
+-- without anycast and uint64 logical time. Observe the entire remainder.
+def readTime (p : Payload) : List Bool × Payload :=
+  let rest := p.1.drop 303
+  (rest.take 64, rest.drop 64, p.2)
+
+def message (header addr tail stamp : List Bool) (refs : List Nat) : Payload :=
+  (header ++ addr ++ tail ++ stamp,refs)
+
+variable (header addr tail stamp : List Bool) (refs : List Nat)
+
+theorem readBack (hh : header.length = 36) (ha : addr.length = 267) :
+    readTime (message header addr tail stamp refs) =
+      ((tail ++ stamp).take 64,(tail ++ stamp).drop 64,refs) := by
+  have w : (header ++ addr).length = 303 := by simp [hh,ha]
+  unfold readTime message
+  simp only [List.append_assoc (header ++ addr),← w,List.drop_left]
+
+theorem cleanEnd (hh : header.length = 36) (ha : addr.length = 267)
+    (hs : stamp.length = 64) :
+    readTime (message header addr tail stamp refs) = (stamp,[],[]) ↔
+      tail = [] ∧ refs = [] := by
+  rw [readBack _ _ _ _ _ hh ha]
+  simp only [Prod.mk.injEq]
+  constructor
+  · rintro ⟨_,h,r⟩
+    have s := congrArg List.length h
+    simp only [List.length_drop,List.length_append,hs,List.length_nil] at s
+    exact ⟨List.length_eq_zero_iff.mp (by omega),r⟩
+  · rintro ⟨rfl,rfl⟩
+    simp [← hs]
+
+theorem maskedTail (hh : header.length = 36) (ha : addr.length = 267)
+    (hs : stamp.length = 64) :
+    readTime (message header addr stamp stamp []) = (stamp,stamp,[]) := by
+  rw [readBack _ _ _ _ _ hh ha]
+  simp [← hs]
+
+theorem strictEnd (hk : 12 ≤ k) (hx : x < 256)
+    (hh : header.length = 36) (ha : addr.length = 267) (hs : stamp.length = 64) :
+    cpp k x (addr ++ tail).length refs.length header.length = true ↔
+      readTime (message header addr tail stamp refs) = (stamp,[],[]) := by
+  rw [exact hk hx,cleanEnd _ _ _ _ _ hh ha hs]
+  simp [hh,ha]
+
+theorem appendFits (hh : header.length = 36) (ha : addr.length = 267)
+    (hs : stamp.length = 64) :
+    rust (addr ++ tail).length refs.length header.length 0 = true ∧
+      (message header addr tail stamp refs).1.length ≤ 1023 ↔
+      tail.length ≤ 656 ∧ refs.length ≤ 4 := by
+  simp [rust,message,hh,ha,hs]
+  omega
+
+theorem lateOverflow (hh : header.length = 36) (ha : addr.length = 267)
+    (hs : stamp.length = 64) :
+    rust (addr ++ tail).length refs.length header.length 0 = true ∧
+      1023 < (message header addr tail stamp refs).1.length ↔
+      657 ≤ tail.length ∧ tail.length ≤ 720 ∧ refs.length ≤ 4 := by
+  simp [rust,message,hh,ha,hs]
+  omega
+
+#guard rust (267+720) 4 36 0
+#guard !rust (267+721) 0 36 0
+#guard readTime (message (List.replicate 36 false) (List.replicate 267 true)
+  [] (List.replicate 64 true) [9]) = (List.replicate 64 true,[],[9])
+
+#print axioms readBack
+#print axioms cleanEnd
+#print axioms maskedTail
+#print axioms strictEnd
+#print axioms appendFits
+#print axioms lateOverflow
 end Machine.AddressStore
