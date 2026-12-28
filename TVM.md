@@ -2753,3 +2753,10 @@ the local fraction down. When the mathematical quote fits 64 bits, the
 128-bit accumulator and low-word model agree with it and the remaining
 fee fits the 120-bit field. This assumes already loaded unsigned inputs.
 The proof does not traverse the cell graph or choose the tariff.
+
+For a supplied table of cell identities, widths and references, the
+storage walk starts at the original body and information references
+without charging the enclosing root. On success the visited list has no
+duplicates and covers exactly the reachable keys. Missing entries and
+exhausted traversal fuel return no quote. Identity assignment, validity
+of the cell graph and production resource limits are external assumptions.
