@@ -370,6 +370,129 @@ theorem updateRequired (old new : Nat) (h : Header) (decoded : header root = som
 #guard updateFields ((updateBits 1 2).take 519) == none
 #guard updateFields (List.replicate 520 false) == none
 
+-- A ShardAccount stores the account reference and the most recent
+-- transaction id and logical time, even when the account is absent.
+structure Shard where
+  accountKey : Nat
+  history : Bits
+  deriving DecidableEq
+
+def shard (p : Payload) : Option Shard := do
+  let [key] := p.2 | none
+  guard (p.1.length = 320)
+  return ⟨key,p.1⟩
+
+def previous (tx : Payload) := (tx.1.drop (4+256+64)).take 320
+def latest (id lt : Nat) := wireBits 256 id ++ wireBits 64 lt
+
+def linked (tx : Payload) (h : Header) (id : Nat) (before after : Shard) :=
+  decide (id < 2^256 ∧ h.clock.start < 2^64) && before.history == previous tx &&
+  after.history == latest id h.clock.start &&
+  decide (wireNat (before.history.drop 256) < h.clock.start)
+
+def step (read : Read) (id : Nat) (before after : Shard) : Option Bool := do
+  let tx ← read id
+  let h ← header tx
+  let xs ← leaf read h.update
+  let actual ← updateFields xs
+  return linked tx h id before after && actual == (before.accountKey,after.accountKey)
+
+def checkedStep (read : Read) (steps : Nat) (t : Tariff) (limit requested : Bool)
+    (id : Nat) (before after : Payload) : Option Bool := do
+  let a ← shard before
+  let b ← shard after
+  let tx ← read id
+  let history ← step read id a b
+  let valid ← checkUpdate read steps t limit requested tx a.accountKey b.accountKey
+  return history && valid
+
+variable (id : Nat) (before middle after : Shard)
+
+theorem stepFields (ok : step read id before after = some true) :
+    ∃ tx h xs, read id = some tx ∧ header tx = some h ∧ leaf read h.update = some xs ∧
+      updateFields xs = some (before.accountKey,after.accountKey) ∧ (id < 2^256 ∧ h.clock.start < 2^64) ∧
+      before.history = previous tx ∧ after.history = latest id h.clock.start ∧
+      wireNat (before.history.drop 256) < h.clock.start := by
+  unfold step at ok
+  simp only [bind,pure,Option.bind_eq_some_iff,Option.some.injEq,Bool.and_eq_true,
+    beq_iff_eq,linked,decide_eq_true_eq] at ok
+  obtain ⟨tx,ht,h,hh,xs,hx,p,hp,⟨⟨⟨bound,prev⟩,post⟩,lt⟩,e⟩ := ok
+  exact ⟨tx,h,xs,ht,hh,hx,e ▸ hp,bound,prev,post,lt⟩
+
+theorem nextUnique (other : Shard) (a : step read id before after = some true)
+    (b : step read id before other = some true) : after = other := by
+  obtain ⟨tx,h,xs,ht,hh,hx,hp,_,_,post,_⟩ := stepFields read id before after a
+  obtain ⟨tx',h',xs',ht',hh',hx',hp',_,_,post',_⟩ := stepFields read id before other b
+  rw [ht] at ht'
+  cases ht'
+  rw [hh] at hh'
+  cases hh'
+  rw [hx] at hx'
+  cases hx'
+  rw [hp] at hp'
+  cases after
+  cases other
+  simp_all
+
+theorem checkedFields (pre post : Payload)
+    (ok : checkedStep read steps t limit requested id pre post = some true) :
+    ∃ a b tx, shard pre = some a ∧ shard post = some b ∧ read id = some tx ∧
+      step read id a b = some true ∧ transaction read steps t limit requested tx = some true := by
+  unfold checkedStep at ok
+  simp only [bind,pure,Option.bind_eq_some_iff,Option.some.injEq,Bool.and_eq_true] at ok
+  obtain ⟨a,ha,b,hb,tx,ht,s,hs,v,hv,e,f⟩ := ok
+  rw [f] at hv
+  exact ⟨a,b,tx,ha,hb,ht,e ▸ hs,(checkedUpdate t read steps limit requested tx _ _ hv).1⟩
+
+def lastTime (s : Shard) := wireNat (s.history.drop 256)
+
+theorem advances (ok : step read id before after = some true) :
+    lastTime before < lastTime after := by
+  obtain ⟨_,h,_,_,_,_,_,bound,_,post,lt⟩ := stepFields read id before after ok
+  unfold lastTime
+  rw [post,latest,wireDrop,wireRound _ _ bound.2]
+  exact lt
+
+theorem consecutive (next : Nat) (a : step read id before middle = some true)
+    (b : step read next middle after = some true) :
+    ∃ tx h, read next = some tx ∧ header tx = some h ∧
+      previous tx = latest id (lastTime middle) ∧ lastTime middle < h.clock.start := by
+  obtain ⟨_,h,_,_,_,_,_,bound,_,post,_⟩ := stepFields read id before middle a
+  obtain ⟨tx,j,_,ht,hj,_,_,_,prev,_,lt⟩ := stepFields read next middle after b
+  refine ⟨tx,j,ht,hj,?_,lt⟩
+  rw [← prev,lastTime,post,latest,wireDrop,wireRound _ _ bound.2]
+  rfl
+
+inductive Chain (table : Read) : Shard → List Nat → Shard → Prop where
+  | empty (s) : Chain table s [] s
+  | cons {a b c k ks} : step table k a b = some true → Chain table b ks c →
+      Chain table a (k::ks) c
+
+theorem chainTime (ids : List Nat) (ok : Chain read before ids after) :
+    lastTime before ≤ lastTime after ∧ (ids ≠ [] → lastTime before < lastTime after) := by
+  induction ok with
+  | empty => simp
+  | cons h _ ih =>
+    have strict := Nat.lt_of_lt_of_le (advances _ _ _ _ h) ih.1
+    exact ⟨Nat.le_of_lt strict,fun _ => strict⟩
+
+theorem chainUnique (ids : List Nat) (a : Chain read before ids after)
+    (b : Chain read before ids middle) : after = middle := by
+  induction a generalizing middle with
+  | empty => cases b; rfl
+  | cons h _ ih =>
+    cases b with
+    | cons h' tail =>
+      cases nextUnique _ _ _ _ _ h h'
+      exact ih _ tail
+
+#print axioms stepFields
+#print axioms nextUnique
+#print axioms checkedFields
+#print axioms advances
+#print axioms consecutive
+#print axioms chainTime
+#print axioms chainUnique
 #print axioms updateRound
 #print axioms checkedUpdate
 #print axioms uniqueUpdate
