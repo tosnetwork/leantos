@@ -2535,3 +2535,16 @@ there is an interleaving respecting the declared references. If neither
 next dependency is available and rows remain, no continuation exists.
 The witness describes a possible order. It does not recover actual
 arrival times, check within-block events or authenticate archive labels.
+
+### Comparing observations at batch boundaries
+
+[BatchEndpoints.lean](check/recovery/BatchEndpoints.lean) consumes the
+next row from the indicated chain, checking the opening point, ordered
+queue and QueueValue conditions. Each update reads only its own chain.
+For fixed row lists a complete interleaving returns exactly the product
+of the separate replays, including failure if either replay fails.
+When the entries match a successful CausalCuts scan, switching to its
+order preserves the two final points and queues or the same rejection.
+The original order need only consume both lists exactly. It may fail
+the causal check. This result does not equate intermediate observations,
+cross-chain reads, notifications or storage effects in a running node.
