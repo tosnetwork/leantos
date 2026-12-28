@@ -92,4 +92,73 @@ theorem metered (hk : k < 8) (xs : List Arg) (g : Nat) (cost : List Nat) :
 #print axioms invalidPair
 #print axioms correspondence
 #print axioms metered
+
+open IntegerStore
+
+-- Decode the nonzero quiet flag and the two indices in the receipt.
+-- The input and result are top first, unlike the native JSON arrays.
+def restores (o : Output) (flag : Int) : Prop :=
+  o.1 = 0 ∧ o.2.head? = some flag ∧ flag ≠ 0
+
+def decode (x b : Arg) (tail : List Arg) (o : Output) : List Arg :=
+  match o with
+  | (0,[flag,1,0]) => .number flag :: x :: b :: tail
+  | (0,[flag,0,1]) => .number flag :: b :: x :: tail
+  | _ => []
+
+theorem restoreShape (q r s nan : Bool) (n w : Nat) (x flag : Int)
+    (h : restores ((if first then valueFirst else write) q r false s nan n w x) flag) :
+    q = true ∧ (flag = -1 ∨ flag = 1) ∧
+      ((if first then valueFirst else write) q r false s nan n w x) =
+        (0,flag :: (if r then [1,0] else [0,1])) := by
+  cases first <;> cases q <;> by_cases cap : 1023 < n+w <;>
+    by_cases fit : Bits.fits s w x <;> cases nan <;>
+    simp [valueFirst,write,cap,fit,reject,restores] at h ⊢ <;> grind
+
+theorem ordered (q r s : Bool) (w : Nat) (a b : Arg) (tail : List Arg) (flag : Int)
+    (h : restores (operands first q r s w a b) flag) :
+    q = true ∧ (flag = -1 ∨ flag = 1) ∧
+      decode (if r then a else b) (if r then b else a) tail (operands first q r s w a b) =
+        .number flag :: a :: b :: tail := by
+  cases r <;> cases a <;> cases b <;> simp [operands] at h ⊢
+  all_goals first | solve | simp [restores] at h
+                  | obtain ⟨hq,hf,he⟩ := restoreShape first _ _ _ _ _ _ _ _ h
+                    exact ⟨hq,hf,by rw [he]; rfl⟩
+
+#print axioms restoreShape
+#print axioms ordered
+
+theorem restoredReport (hk : k < 8) (g : Nat) (cost : List Nat) (top a b : Arg)
+    (tail : List Arg) (flag : Int) (out : Output)
+    (he : out = evalInput first k (summarize k (top :: a :: b :: tail)))
+    (h : restores ((report g cost out).1,(report g cost out).2.2) flag) :
+    quiet k = true ∧ (flag = -1 ∨ flag = 1) ∧
+      decode (if rev k then a else b) (if rev k then b else a) tail
+        ((report g cost out).1,(report g cost out).2.2) =
+      .number flag :: a :: b :: tail := by
+  generalize hr : report g cost out = z at h ⊢
+  unfold report at hr
+  generalize Builder.spend g 0 (cost ++ [if out.1 = 0 then 5 else 50]) = used at hr
+  dsimp only at hr
+  split at hr
+  · subst z; simp [restores] at h
+  · subst z
+    change restores out flag at h
+    rw [correspondence first k hk] at he
+    subst out
+    cases top <;> simp only [enter] at h ⊢
+    all_goals try solve | simp [restores] at h
+    split at h
+    · rename_i valid
+      simp only [ite_eq_left valid]
+      exact ordered first _ _ _ _ _ _ _ _ h
+    · simp [restores] at h
+
+#guard decode .nan (.builder 1) [.number 9] (0,[1,1,0]) =
+  [.number 1,.nan,.builder 1,.number 9]
+#guard decode (.number 7) (.builder 1023) [] (0,[-1,0,1]) =
+  [.number (-1),.builder 1023,.number 7]
+#guard decode .nan (.builder 1) [.other] (14,[1]) = []
+
+#print axioms restoredReport
 end Machine.IntegerStack

@@ -2560,3 +2560,11 @@ but compares only the instruction outputs.
 The metered comparison takes a supplied cost list through the opcode.
 The tag summary does not encode how the input stack was built. Native
 decoding and the cost of preparing operands require separate checks.
+
+For CF00–CF07, IntegerStack.restoredReport covers both validation orders
+with supplied costs. A metered zero exit with a nonzero leading receipt
+flag implies quiet mode and a flag of -1 or 1. Decoding the two operand
+indices restores the original top-first operands under that flag followed
+by the untouched tail. The width is consumed. This decoder is only for
+quiet rejection receipts. It does not reconstruct successful writes or
+the contents of a builder from its length.
