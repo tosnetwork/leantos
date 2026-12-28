@@ -2767,3 +2767,10 @@ completion in two plus four times the domain length traversal steps.
 Extra steps preserve the visited order. The linked decision theorem
 takes the two storage roots separately from the envelope lookup.
 This bound counts worklist steps, not lookup time, gas or VM limits.
+
+For an emitted new-format bounce, `priceEnvelope` checks the bounced
+flag, resolves the body and uses its two references for storage pricing.
+The same payload lookup decodes the original information and supplies
+widths and child references. Missing original or information cells fail.
+This reconstructs the quote for an existing reply. It does not establish
+that the supplied identities are authentic or that a reply was required.
