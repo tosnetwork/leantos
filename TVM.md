@@ -2694,3 +2694,11 @@ time as wire bits. Success reconstructs the exact input with its
 unconsumed bits and references. metaRemainder connects this result to
 readTime. This model does not require exhaustion of an enclosing slice,
 interpret numeric fields, or specify cursor state after an error.
+
+AddressStore.tailCodec starts after routing addresses and forwarding
+fees. It consumes one message reference followed by the two optional
+fields of a v2 envelope. Structural prefix decoding preserves unused
+bits and references. readEnvelopeEnd models complete consumption on
+the common standard-address subset. It requires tag 4 when both fields
+are absent and tag 5 otherwise. The caller supplies the decoded tag
+choice. The routing prefix and the referenced message remain opaque.
