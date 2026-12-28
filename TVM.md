@@ -2718,3 +2718,12 @@ With canonical fees and standard metadata, envelopeLimit bounds the
 root at 757 bits and exactly one message reference. This is the generic
 wire format. The C++ Record_std entry point requires two regular hops.
 The theorem treats the referenced message as opaque.
+
+AddressStore.linkedRound resolves the envelope message reference in a
+supplied cell table. It covers internal messages with standard endpoints
+without anycast, canonical amounts, no extra currencies and no StateInit.
+It preserves the three flags, timestamps as wire bits, and the inline
+body or its child reference. inlineFits characterizes root capacity.
+childFits bounds the message root only. The model assumes the table
+contains the specified message and does not authenticate cell identities,
+decode child body contents or validate transactions.
