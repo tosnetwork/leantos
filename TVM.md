@@ -2760,3 +2760,10 @@ without charging the enclosing root. On success the visited list has no
 duplicates and covers exactly the reachable keys. Missing entries and
 exhausted traversal fuel return no quote. Identity assignment, validity
 of the cell graph and production resource limits are external assumptions.
+
+A finite domain containing both roots and every child, with a table
+entry of at most four references for each domain key, suffices for
+completion in two plus four times the domain length traversal steps.
+Extra steps preserve the visited order. The linked decision theorem
+takes the two storage roots separately from the envelope lookup.
+This bound counts worklist steps, not lookup time, gas or VM limits.
