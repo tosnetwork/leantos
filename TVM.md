@@ -2697,6 +2697,12 @@ an arbitrary base. reloadCharge connects that execution to reloadGas.
 On exhaustion reloadResult reports internal code 14 and only the
 first unpaid cumulative charge. External receipts use -14.
 
+reloadSuccess and reloadExhausted specify the full budget threshold
+and the first unpaid charge. With an empty initial cache and one DROP
+between failures, singleDropGap gives a difference of 75 gas for each
+distinct key beyond the first. singleDropWindow characterizes exactly
+when only the retaining policy finishes within the budget.
+
 AddressStore.strictEnd relates the strict store predicate to reading a
 complete MsgMetadata field sequence with no residual bits or references.
 It assumes a valid four-bit constructor, uint32 depth and a standard

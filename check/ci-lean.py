@@ -64,7 +64,7 @@ EXPECTED = {
     "vm/IntegerEntry": 5,
     "vm/IntegerStack": 29,
     "vm/IntegerReopen": 51,
-    "vm/QuietProjection": 13,
+    "vm/QuietProjection": 17,
     "vm/AddressStore": 54,
     "vm/BounceDecision": 39,
     "vm/BounceDescription": 27,
