@@ -2136,6 +2136,27 @@ theorem deleteExact (before after : Read) (oldRoot newRoot : Nat) (key k : Bits)
   rw [← snapshotMember before _ _ _ _ h,← snapshotMember after _ _ _ _ g]
   simp
 #print axioms pathInRows
+/-- Require exactly the supplied binding and preserve every other row in order. -/
+def queueWrite (before after : Read) (oldRoot newRoot : Nat) (key : Bits)
+    (value : Payload) : Option Bool := do
+  let xs ← queueSnapshot before oldRoot
+  let ys ← queueSnapshot after newRoot
+  return key.length == 352 && ys.filter (fun row => row.1 == key) == [(key,value)] &&
+    ys.filter (fun row => row.1 != key) == xs.filter (fun row => row.1 != key)
+
+theorem writeExact (before after : Read) (oldRoot newRoot : Nat) (key k : Bits)
+    (value v : Payload) (ok : queueWrite before after oldRoot newRoot key value = some true) :
+    queueMember after newRoot k v = true ↔
+      (k = key ∧ v = value) ∨ (k ≠ key ∧ queueMember before oldRoot k v = true) := by
+  simp [queueWrite,bind,pure,Option.bind_eq_some_iff] at ok
+  obtain ⟨xs,h,ys,g,⟨_,target⟩,others⟩ := ok
+  rw [← snapshotMember before _ _ _ _ h,← snapshotMember after _ _ _ _ g]
+  by_cases e : k = key
+  · subst k
+    simpa using congrArg (fun rows => (key,v) ∈ rows) target |>.to_iff
+  · simpa [e] using congrArg (fun rows => (k,v) ∈ rows) others |>.to_iff
+
+#print axioms writeExact
 #print axioms rowPath
 #print axioms snapshotMember
 #print axioms deleteExact

@@ -2895,6 +2895,8 @@ For a successful nonempty scan, `earliestMember` exhibits a 352-bit path attaini
 
 `queueDelete` compares the complete ordered key and inline value lists of two supplied snapshots. Enumeration and path membership agree in both directions. Acceptance removes the specified key and preserves every other key and inline value, including when the target is absent. Augmentation values and the authenticity of referenced cells require separate checks.
 
+`queueWrite` checks insertion and replacement. The new snapshot must contain exactly one target row with the supplied inline value. All other rows must remain unchanged in order. This checks the supplied snapshots without proving a runtime write succeeded.
+
 For ordinary cells on a supplied acyclic graph, `ordinaryRows` produces one storage dictionary entry per reachable identity. It counts every root occurrence and every reference from each distinct reachable parent, with 32-bit positive counts and zero Merkle depth. It checks key width but assumes key identity and ordinary cell kind. This does not encode the dictionary trie or compute its root hash.
 
 `trieNodes` sorts ordinary storage rows by their 256-bit keys, builds the binary dictionary and emits node bits in preorder. `labelCost` bounds the chosen encoding by each applicable label form. Successful builds preserve leaf count and have twice that many nodes minus one.
